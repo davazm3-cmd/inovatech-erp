@@ -324,9 +324,11 @@ Auditoría de UX, decisiones de David del 2026-12-05. Toda pantalla nueva o que 
   el mínimo de 10 px de H-109; uno que ya pasó no vuelve a bajar.
 - **B3. Colores de estado y alarmas** (`TONO_ESTADO` y `tonoDeSeveridad`, `@/components/ui/tono-estado`):
   - **Rojo (`bloqueo`)**: solo lo que impide producir o entregar hoy: bloqueo de equipo, cuarentena, retiro de lote e
-    incidencia de entrega. También el reorden crítico cuando lo disponible es 0 y la no conformidad que bloquea la unidad.
-  - **Naranja (`riesgo`)**: atención próxima: el reorden crítico con existencia, la no conformidad que no bloquea y la
-    alerta alta de mantenimiento de un equipo.
+    incidencia de entrega. También el reorden crítico cuando lo disponible es 0 y la no conformidad que bloquea la unidad
+    (todo rechazo en inspección la bloquea, así que su aviso siempre es crítico).
+  - **Naranja (`riesgo`)**: atención próxima: el reorden crítico con existencia, la no conformidad que no bloquea, la
+    alerta alta de mantenimiento o de uso de un equipo y la falla de equipo, aunque sea de severidad alta (su bloqueo sí
+    es rojo).
   - **Gris (`neutro`)**: informativo. **Verde (`bien`)**: terminado o en regla.
   - La severidad de un aviso la pone el servidor (`critica`, `advertencia`, `info`) y la pantalla solo la traduce. La
     campana va en rojo solo si hay un aviso crítico sin leer; si no, en naranja.

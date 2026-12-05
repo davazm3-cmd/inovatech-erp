@@ -244,8 +244,10 @@ test('falla crítica: bloqueo automático de la estación, UP afectadas desde la
   assert.equal(b.estado, 'activo');
   assert.equal(b.unidades_afectadas, enEstacion);
   assert.equal(b.unidades.length, enEstacion, 'coordinación (produccion.leer) ve el detalle de las UP');
-  const avisos = (await owner.query("SELECT kind,audience_permission FROM notifications WHERE laboratory_id=$1 AND entity='equipo' AND entity_id=$2 ORDER BY kind", [lab, id])).rows;
-  assert.deepEqual(avisos, [{kind: 'equipos.bloqueo', audience_permission: 'equipos.leer'}, {kind: 'equipos.falla', audience_permission: 'equipos.leer'}]);
+  const avisos = (await owner.query("SELECT kind,severity,audience_permission FROM notifications WHERE laboratory_id=$1 AND entity='equipo' AND entity_id=$2 ORDER BY kind", [lab, id])).rows;
+  // B3 (David, 2026-12-05): el bloqueo es crítico (rojo); la falla, aunque sea de severidad alta, es advertencia (naranja).
+  assert.deepEqual(avisos, [{kind: 'equipos.bloqueo', severity: 'critica', audience_permission: 'equipos.leer'},
+    {kind: 'equipos.falla', severity: 'advertencia', audience_permission: 'equipos.leer'}]);
   const visibles = (await http.get(S.tecnico, '/api/v1/avisos?tipo=equipos&limit=100')).body.items.filter(n => n.entity_id === id);
   assert.equal(visibles.length, 2, 'el técnico (equipos.leer) ve los avisos');
   const solape = await http.post(S.admin, `/api/v1/equipos/${id}/bloqueos`, {reason: 'Otro bloqueo'});

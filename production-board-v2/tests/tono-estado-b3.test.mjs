@@ -21,12 +21,15 @@ test('B3: el pie de Notificaciones usa el mismo «sin leer» que la campana', ()
   assert.doesNotMatch(panel, /bg-red-500/, 'el rojo sale de tono-estado, no de una clase escrita a mano');
 });
 
-test('B3: reorden crítico y alerta alta de equipo ya no son críticos por sí solos', () => {
+test('B3: reorden crítico, alerta alta y falla alta de equipo ya no son críticos; el rechazo en inspección sí', () => {
   const inv = leer('apps/api/src/dominio/inventarios.js');
   assert.match(inv, /severity: sinExistencia \? 'critica' : 'advertencia'/);
   assert.match(inv, /const sinExistencia = critico && Number\(p\.l\) <= 0;/);
   const eq = leer('apps/api/src/modulos/equipos.js');
   assert.doesNotMatch(eq, /a\.level === 'alta' \? 'critica'/);
+  assert.match(eq, /const SEVERIDAD_AVISO = \{alta: 'advertencia', media: 'advertencia', baja: 'info'\};/);
+  // La no conformidad de un rechazo bloquea la unidad: siempre crítica.
+  assert.match(leer('apps/api/src/modulos/calidad.js'), /kind: 'calidad\.rechazo', severity: 'critica'/);
 });
 
 test('B5: sin «¿Cómo funciona?» en pantalla', () => {

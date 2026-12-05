@@ -105,7 +105,8 @@ const sinEconomia = (rows, auth, keys) => {
 };
 
 // Notificación por severidad de falla (audiencia equipos.leer; una regla configurada puede deshabilitar el tipo).
-const SEVERIDAD_AVISO = {alta: 'critica', media: 'advertencia', baja: 'info'};
+// B3 (David, 2026-12-05): la falla de severidad alta también es advertencia (naranja); el rojo queda para el bloqueo.
+const SEVERIDAD_AVISO = {alta: 'advertencia', media: 'advertencia', baja: 'info'};
 const NIVEL_ORDEN = {alta: 0, media: 1, baja: 2};
 
 export async function registrar({app, pool, config}) {
