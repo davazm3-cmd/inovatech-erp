@@ -848,7 +848,7 @@ política de importes de la clínica (CA-190).
 - Grupos aislados nuevos: `api_s37_impresion`, `_cancelacion`, `_duplicados`, `_casos_b`, `_repeticion`, `_matrices`.
 - Regresión (`/private/tmp/captura-s37`): build y lint verdes; unitarias 747 aprobadas, 0 fallidas, 1 todo; e2e 9/9;
   API 86 grupos, 1 947 aprobadas, 0 fallidas, 5 omitidas, 12 todo (6 nuevos de las matrices).
-- Decisiones nuevas para David: SPEC línea 24 `ORDEN_ENTREGADA` frente a CA-186; fecha en cerrada y cotizar entregada
+- Decisiones nuevas para David: el pasaje de la SPEC sobre `ORDEN_ENTREGADA` frente a CA-186; fecha en cerrada y cotizar entregada
   sin `ORDEN_CERRADA`; presupuesto impreso con política `designada`; CA-194 frente a D28 con pago aplicado; V-043
   `DENTISTA_NO_VINCULADO` (hoy 403); `CLIENTE_DISTINTO` en la repetición (inferido); orden de validaciones con portal
   sin confirmar (409 antes que 403); etiqueta de repetición y métrica de Calidad inexistentes; texto de confirmación de
