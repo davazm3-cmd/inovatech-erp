@@ -169,7 +169,7 @@ Prioridad: **P1** necesaria para arrancar el ERP (captura de órdenes, producci�
 | PRO-15 | Hornos: la respuesta ya se tiene (sinterizado de 7 a 7.5 h, el horno trabaja solo de noche); contarlo como tiempo de máquina queda en «Decide David» (David, 2026-11-19). | David, 2026-11-19 | no aplica |
 | CAL-12 | Reclamos: construir el registro de reclamos es diseño del producto; pasó a «Decide David» (David, 2026-11-19). | David, 2026-11-19 | no aplica |
 | PRO-T3 | Decidido (HR-4) | ERP-DECISIONES-PENDIENTES.md | hecho |
-| PRO-08 (inciso a, plazos) | Plazos de 5/7/10 días por línea (David, 2026-11-10); los incisos b a d siguen abiertos arriba; se ajusta la semilla `010_base_erp.js:121` (hoy 6/8/9) | David, 2026-11-10 | por construir |
+| PRO-08 (inciso a, plazos) | Plazos de 5/7/10 días por línea (David, 2026-11-10); los incisos b a d siguen abiertos arriba; se ajusta la semilla `010_base_erp.js:121` (hoy 6/8/9) | David, 2026-11-10 | hecha 2026-12-04 (semilla y plan de carga) |
 | PRO-01 / PRO-33 · Guardas | Se quitan «Guarda acetato» (rígida/blanda y termomolde) del catálogo (David, 2026-11-10); «Encerado para prótesis» y «Diseño diagnóstico» siguen | David, 2026-11-10 | por construir |
 | PRO-01 | Lista de precios hecha; sin las guardas de acetato (David, 2026-11-10, ver la nota de Guardas) | 10-31, 10-30 §6 | hecho |
 | PRO-28 | Hecho en rutas; faltan variantes | 10-30 §6 | hecho |
@@ -385,7 +385,7 @@ _Dudas que deja el apartado Barras del artefacto «Flujos de producción del lab
 
 | id | Tema | Posiciones | Respuesta |
 |---|---|---|---|
-| CAP-01 | La fecha de entrega durante la prueba | Laboratorio B (la fecha se recorre) frente a SPEC `docs/specs/SPEC-CAPTURA-ORDEN.md:5916`, 364, 2209 y C15 |  ✔ 2026-11-10: B, la fecha compromiso se recorre los días en prueba (cambiar SPEC y código) |
+| CAP-01 | La fecha de entrega durante la prueba | Laboratorio B (la fecha se recorre) frente a SPEC `docs/specs/SPEC-CAPTURA-ORDEN.md:5916`, 364, 2209 y C15 |  ✔ 2026-11-10: B, la fecha compromiso se recorre los días en prueba (cambiar SPEC y código); hecha el 2026-12-04 (migración 252) |
 | CAP-03 (incluye PRO-13) | Aceptar siempre la orden completa o por trabajo (PRO-13 preguntaba lo mismo: ¿todos los trabajos pasan juntos o uno por uno?) | A del 10-30 (siempre completa) frente a la casilla por trabajo del 2026-10-21; la pantalla `RevisionOrdenPanel.jsx` aún trae «Por trabajos» |  ✔ 2026-11-10: A, siempre la orden completa |
 | CAP-07 | Quién cambia la política de nómina | B (Dirección) frente a AUD-23 y `roles-propuestos.js:30-36`; N5 rehace los roles |  ✔ 2026-11-10: A, Dirección la cambia desde el sistema (AUD-23 deja de aplicar); construido (2026-11-27) |
 | CAP-10 | Días de la entrega | B (N días fijos, N sin definir) frente a DEC-CAP-84 y N1 |  ✔ 2026-11-10: A, basta la casilla de urgencia (N1); la fecha no se adelanta |

@@ -1,5 +1,5 @@
 // ───────────────────────────────────────────────────────────────────────────
-// LABDEN 2.0 · Flow Engine
+// Motor de flujo
 //
 // Capa de dominio operacional: a partir de HECHOS del servidor (Unidades de Producción, sus eventos, la orden y
 // la configuración versionada del laboratorio) deriva las métricas de flujo: Trabajo en Proceso, espera,

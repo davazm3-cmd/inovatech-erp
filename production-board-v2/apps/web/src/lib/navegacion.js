@@ -21,23 +21,52 @@ export const PESTANAS = {
     'destajo', 'rutas', 'historial'],
   // Equipos (SPEC-EQUIPOS, 2026-12-03): sus 7 vistas.
   equipos: ['atender', 'equipos', 'mantenimiento', 'uso', 'historial', 'bloqueos', 'vidautil'],
-  logistica: ['centro', 'flujo', 'consolidador', 'empaque', 'almacen', 'despacho', 'mensajero', 'recepcion', 'custodia', 'caja', 'alertas'],
-  inventarios: ['resumen', 'consumo-pu', 'valor', 'existencias', 'catalogo', 'movimientos', 'recepcion', 'carga-inicial', 'surtido',
-    'material', 'diferencias', 'merma', 'reservas', 'recall', 'unidades', 'conteos', 'reorden', 'compras', 'proveedores', 'equipos', 'movil', 'reportes'],
-  finanzas: ['resumen', 'flow-economics', 'cxc', 'estados', 'pagos', 'notas', 'cobranza', 'aging', 'nomina', 'rentabilidad', 'inventario', 'compras',
-    'activos', 'configuracion'],
-  'inteligencia-negocios': ['operacional', 'hoy', 'produccion', 'productividad', 'calidad', 'rentabilidad', 'clientes', 'finanzas', 'inventario',
-    'logistica', 'estrategias', 'salud'],
-  dentistas: ['resumen', 'clinicas', 'doctores', 'preferencias', 'historial', 'estadisticas', 'cuenta', 'notas', 'archivos'],
+  // Logística (SPEC-LOGISTICA, 2026-12-03): sus 10 vistas.
+  logistica: ['tablero', 'envios', 'rutas', 'entregas', 'recolecciones', 'acuses', 'almacen', 'caja', 'custodia', 'alertas'],
+  // Inventarios (SPEC-INVENTARIOS, 2026-12-03): sus 15 vistas.
+  inventarios: ['existencias', 'recepcion', 'consumo', 'compras', 'conteos', 'movimientos', 'reservas', 'material', 'diferencias', 'merma',
+    'unidades', 'recall', 'reportes', 'equipos', 'carga-inicial'],
+  // Finanzas (SPEC-FINANZAS, 2026-12-03): sus 8 vistas.
+  finanzas: ['cxc', 'pagos', 'estados', 'compras', 'rentabilidad', 'nomina', 'activos', 'configuracion'],
+  // Inteligencia de negocios (SPEC-INTELIGENCIA, 2026-12-03): sus 7 vistas; las subvistas las resuelve la página.
+  'inteligencia-negocios': ['hoy', 'produccion', 'calidad', 'ventas', 'metas', 'areas', 'confianza'],
+  // Dentistas (SPEC-DENTISTAS, 2026-12-04): sus 6 vistas; Preferencias es subvista de Doctores.
+  dentistas: ['clinicas', 'doctores', 'historial', 'estadisticas', 'notas', 'archivos'],
   configuracion: CATEGORIAS.map((c) => c.id),
 };
 
 // Claves de pestaña retiradas que siguen llegando por direcciones guardadas, enlaces y avisos: se traducen a la vista nueva
-// (SPEC-EQUIPOS RE-02).
+// (SPEC-EQUIPOS RE-02, SPEC-LOGISTICA RL-02).
 export const CLAVES_ANTERIORES = {
   equipos: { alertas: 'atender', catalogo: 'equipos', ficha: 'equipos', financiero: 'vidautil' },
+  logistica: { centro: 'tablero', flujo: 'tablero', consolidador: 'envios', empaque: 'envios', despacho: 'rutas', mensajero: 'entregas',
+    recepcion: 'recolecciones' },
+  inventarios: { resumen: 'existencias', catalogo: 'existencias', surtido: 'consumo', 'consumo-pu': 'consumo', reorden: 'compras',
+    proveedores: 'compras', movil: 'conteos', valor: 'reportes' },
+  // Finanzas (SPEC-FINANZAS RF-02): Resumen salió de la barra (ahora es una ventana) y varias pestañas pasaron a subvistas.
+  // `inventario` ya no es de Finanzas: ver REDIRECCION_DE_MODULO.
+  finanzas: { resumen: 'cxc', aging: 'cxc', cobranza: 'cxc', notas: 'pagos', 'flow-economics': 'rentabilidad' },
+  // Inteligencia (SPEC-INTELIGENCIA): doce pestañas pasaron a siete vistas con subvistas.
+  'inteligencia-negocios': { operacional: 'produccion', productividad: 'calidad', rentabilidad: 'ventas', clientes: 'ventas', finanzas: 'areas',
+    inventario: 'areas', logistica: 'areas', estrategias: 'metas', salud: 'confianza' },
+  // Dentistas (SPEC-DENTISTAS RD-02): Resumen es una ventana; Estado de cuenta salió del módulo (D-D2) y abre Clínicas;
+  // Preferencias es subvista de Doctores.
+  dentistas: { resumen: 'clinicas', cuenta: 'clinicas', preferencias: 'doctores' },
 };
+// Claves anteriores que además de la vista nueva fijan una subvista (RB-02): se conservan hasta la página, que las traduce con
+// `vistaInteligencia`: operacional → Producción › flujo, productividad → Calidad › por estación y persona, rentabilidad →
+// Ventas › rentabilidad, clientes → Ventas › clientes.
+const CON_SUBVISTA = { 'inteligencia-negocios': ['operacional', 'productividad', 'rentabilidad', 'clientes'], dentistas: ['preferencias'] };
 export const pestanaVigente = (modulo, pestana) => CLAVES_ANTERIORES[modulo]?.[pestana] ?? pestana;
+
+// Claves que ya no son de su módulo y pasan a otro (SPEC-FINANZAS RF-30): «Inventario · valuación» de Finanzas es Inventarios ›
+// Valor y reportes (subvista Valor del inventario).
+const REDIRECCION_DE_MODULO = { finanzas: { inventario: { modulo: 'inventarios', clave: 'valor' } } };
+// Módulo y clave a los que lleva una petición `modulo`+`clave`: los mismos si no hay redirección.
+export const destinoDe = (modulo, clave) => {
+  const r = REDIRECCION_DE_MODULO[modulo]?.[clave];
+  return r ? { modulo: r.modulo, clave: r.clave } : { modulo, clave };
+};
 
 // ¿La pestaña se puede pedir por la dirección? Existe en el módulo y la sesión puede abrirla (en Configuración decide la página).
 export function pestanaRestaurable(modulo, pestana, can) {
@@ -49,11 +78,13 @@ export function pestanaRestaurable(modulo, pestana, can) {
 // cualquier sesión. Un módulo visible con una pestaña que no se puede abrir conserva el módulo, sin pestaña.
 export function leerDireccion(search, can) {
   const p = new URLSearchParams(search || '');
-  const modulo = p.get('modulo');
+  const pedido = destinoDe(p.get('modulo'), p.get('pestana'));
+  const modulo = pedido.modulo;
   if (modulo === 'cuenta') return { module: 'cuenta', tab: null };
   if (!modulo || !canSeeModule(modulo, can)) return null;
-  const pestana = pestanaVigente(modulo, p.get('pestana'));
-  return { module: modulo, tab: pestanaRestaurable(modulo, pestana, can) ? pestana : null };
+  const pestana = pestanaVigente(modulo, pedido.clave);
+  if (!pestanaRestaurable(modulo, pestana, can)) return { module: modulo, tab: null };
+  return { module: modulo, tab: CON_SUBVISTA[modulo]?.includes(pedido.clave) ? pedido.clave : pestana };
 }
 
 // Pantalla con la que arranca el tablero: la que pide la dirección o, si no pide una válida, la de inicio (AUD-53).

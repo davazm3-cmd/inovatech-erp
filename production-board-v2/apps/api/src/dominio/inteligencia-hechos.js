@@ -1,4 +1,5 @@
 import {fail, isoText} from '../comun.js';
+import {SEDES_ACTIVAS} from './sedes.js';
 import {KPIS, MODULOS_PENDIENTES} from './inteligencia-kpis.js';
 import {rentabilidadOrdenes} from './rentabilidad.js';
 import {movimientosIngreso, netoPorCliente, resumenCanceladas, fueraDelDso, KIND_SE_COBRA, ETIQUETA_SE_COBRA, TIPOS_SE_COBRA} from './ingreso-neto.js';
@@ -288,11 +289,12 @@ async function consumoArticulos(c, ctx, w, nota) {
     col('ordenes', 'Órdenes', 'numero'), col('valor', 'Costo', 'dinero')],
   filas: (d.consumo_por_articulo ?? []).map(x => ({sku: x.code, material: x.name, unidad: x.unit, cantidad: x.net_quantity, ordenes: x.orders, valor: x.valor ?? null})), nota};
 }
-const EQUIPO_COLS = [col('codigo', 'Equipo'), col('nombre', 'Nombre'), col('tipo', 'Tipo'), col('estado', 'Estado (Equipos)'), col('estacion', 'Estación'), col('sede', 'Sede')];
+const EQUIPO_COLS = [col('codigo', 'Equipo'), col('nombre', 'Nombre'), col('tipo', 'Tipo'), col('estado', 'Estado (Equipos)'), col('estacion', 'Estación'),
+  ...(SEDES_ACTIVAS ? [col('sede', 'Sede')] : [])];
 async function equipos(ctx, filtro) {
   const d = datosDe(await equiposLista(ctx), 'Equipos');
   return {modulo: 'Equipos', columnas: EQUIPO_COLS, filas: d.items.filter(filtro).map(i => ({codigo: i.code, nombre: i.name, tipo: i.type_label, estado: i.status,
-    estacion: i.station_label ?? '—', sede: i.site_name ?? '—'}))};
+    estacion: i.station_label ?? '—', ...(SEDES_ACTIVAS ? {sede: i.site_name ?? '—'} : {})}))};
 }
 Object.assign(HECHOS, {
   'hoy.bultos_transito': async (c, ctx) => ({modulo: 'Logística', columnas: [col('bulto', 'Bulto'), col('envio', 'Envío'), col('destino', 'Destino'), col('ruta', 'Ruta'),

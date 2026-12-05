@@ -113,32 +113,32 @@ const FlowEconomics = ({ model, onConfigurar }) => {
     <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-6">
       <SectionHeader
         title="Economía de Flujo"
-        description="Rentabilidad por Unidad de Producción en proceso · no es contabilidad"
+        description="Rentabilidad de los trabajos en proceso · no es contabilidad"
       />
 
       {(!estimaciones || !costos || sinIngreso) && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900" data-testid="fin-flujo-aviso">
           <Settings2 className="h-3.5 w-3.5" />
-          {!estimaciones && <span>{est.error?.status === 403 ? 'Sin permiso para leer las estimaciones de material y mano de obra.' : 'Estimaciones de material y mano de obra sin configurar (finanzas.estimaciones_flujo).'}</span>}
-          {!costos && <span>Costos de referencia del flujo no disponibles (produccion.costos sin permiso o sin configurar).</span>}
-          {sinIngreso && <span>Sin permiso de economía: el ingreso por UP no se muestra.</span>}
+          {!estimaciones && <span>{est.error?.status === 403 ? 'Sin permiso para leer las estimaciones de material y mano de obra.' : 'Faltan las estimaciones de material y mano de obra del laboratorio.'}</span>}
+          {!costos && <span>Los costos de referencia de producción no están disponibles para tu sesión o faltan por configurar.</span>}
+          {sinIngreso && <span>Sin permiso de economía: el ingreso por trabajo no se muestra.</span>}
           <span>Los valores que dependen de ellos se muestran como «—».</span>
           {!estimaciones && est.data?.puede_editar && <Button size="sm" variant="outline" className="h-6 bg-card text-[11px]" onClick={onConfigurar}>Configurar</Button>}
         </div>
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <FlowKpi label="Margen en proceso (real + est.)" value={v(totals.margen)} sub={totals.margen !== null ? `${totals.conMargen} UP · ${totals.margenPct ?? '—'}% del ingreso` : `${rows.length} UP · sin estimación`} icon={TrendingUp} tone="emerald" />
+        <FlowKpi label="Margen en proceso (real + est.)" value={v(totals.margen)} sub={totals.margen !== null ? `${totals.conMargen} trabajo(s) · ${totals.margenPct ?? '—'}% del ingreso` : `${rows.length} trabajo(s) · sin estimación`} icon={TrendingUp} tone="emerald" />
         <FlowKpi label="Costo del retrabajo" value={v(totals.retrabajo)} sub={costos ? `${fmtMXN(costos.costoRetrabajoPU)} por retrabajo` : 'Sin costos de referencia'} icon={RotateCcw} tone={totals.retrabajo > 0 ? 'amber' : undefined} />
-        <FlowKpi label="Costo de retraso" value={v(totals.demora)} sub="UP con atraso" icon={Hourglass} tone={totals.demora > 0 ? 'red' : undefined} />
-        <FlowKpi label="Costo del cuello de botella" value={v(totals.restriccion)} sub={c ? `${c.label} · ${c.impactoUnidadesDia} UP/día` : '—'} icon={AlertTriangle} tone="red" />
+        <FlowKpi label="Costo de retraso" value={v(totals.demora)} sub="Trabajos con atraso" icon={Hourglass} tone={totals.demora > 0 ? 'red' : undefined} />
+        <FlowKpi label="Costo del cuello de botella" value={v(totals.restriccion)} sub={c ? `${c.label} · ${c.impactoUnidadesDia} trabajo(s) por día` : '—'} icon={AlertTriangle} tone="red" />
         <FlowKpi label="Costo de Retraso total" value={v(totals.cod)} sub="por día" icon={Coins} />
       </div>
 
       <div className="rounded-xl border bg-card">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
           <div>
-            <p className="text-[12px] font-semibold">Rentabilidad por Unidad de Producción</p>
+            <p className="text-[12px] font-semibold">Rentabilidad por trabajo</p>
             <p className="text-[11px] text-muted-foreground">Margen de cada unidad en proceso · «real» o «est.»</p>
           </div>
           <button type="button" onClick={() => setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))}
@@ -148,12 +148,12 @@ const FlowEconomics = ({ model, onConfigurar }) => {
         </div>
         <div className="max-h-[480px] overflow-auto">
           {sorted.length === 0 ? (
-            <p className="px-4 py-8 text-center text-xs text-muted-foreground">Sin Unidades de Producción en proceso.</p>
+            <p className="px-4 py-8 text-center text-xs text-muted-foreground">Sin trabajos en proceso.</p>
           ) : (
             <Table data-testid="fin-flujo-tabla">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="text-[11px]">UP · Tipo</TableHead>
+                  <TableHead className="text-[11px]">Trabajo · Tipo</TableHead>
                   <TableHead className="text-[11px]">Orden · Dentista</TableHead>
                   <TableHead className="text-right text-[11px]">Ingreso</TableHead>
                   <TableHead className="text-right text-[11px]">Material</TableHead>
@@ -209,7 +209,7 @@ const FlowEconomics = ({ model, onConfigurar }) => {
         <div className="rounded-xl border bg-card xl:col-span-3">
           <div className="border-b px-4 py-3">
             <p className="text-[12px] font-semibold">Rentabilidad por Dentista</p>
-            <p className="text-[11px] text-muted-foreground">Agregado de las Unidades de Producción en flujo (por dentista solicitante)</p>
+            <p className="text-[11px] text-muted-foreground">Suma de los trabajos en proceso de cada dentista</p>
           </div>
           <div className="grid gap-3 p-4 lg:grid-cols-5">
             <div className="lg:col-span-3">
@@ -217,7 +217,7 @@ const FlowEconomics = ({ model, onConfigurar }) => {
                 <TableHeader>
                   <TableRow>
                     <TableHead className="text-[11px]">Dentista</TableHead>
-                    <TableHead className="text-right text-[11px]">UP</TableHead>
+                    <TableHead className="text-right text-[11px]">Trabajos</TableHead>
                     <TableHead className="text-right text-[11px]">Ingreso</TableHead>
                     <TableHead className="text-right text-[11px]">Margen</TableHead>
                     <TableHead className="text-right text-[11px]">%</TableHead>
@@ -270,10 +270,10 @@ const FlowEconomics = ({ model, onConfigurar }) => {
               <div className="grid grid-cols-2 gap-2">
                 <div className="rounded-lg border bg-muted/30 p-2.5">
                   <p className="text-[10px] uppercase tracking-[0.06em] text-muted-foreground">Producción perdida</p>
-                  <p className="font-mono text-base font-semibold text-red-700">{c.impactoUnidadesDia} UP/día</p>
+                  <p className="font-mono text-base font-semibold text-red-700">{c.impactoUnidadesDia} trabajo(s) por día</p>
                 </div>
                 <div className="rounded-lg border bg-muted/30 p-2.5">
-                  <p className="text-[10px] uppercase tracking-[0.06em] text-muted-foreground">Margen promedio por UP</p>
+                  <p className="text-[10px] uppercase tracking-[0.06em] text-muted-foreground">Margen promedio por trabajo</p>
                   <p className="font-mono text-base font-semibold">{v(costos?.margenPromedioPU)}</p>
                 </div>
                 <div className="rounded-lg border bg-muted/30 p-2.5">

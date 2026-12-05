@@ -102,7 +102,7 @@ test('divisiones por cero y entradas ausentes', () => {
   const sinProduccion = simular({ ...ENTRADAS, produccion: 0 });
   assert.equal(sinProduccion.disponible, false);
   assert.equal(sinProduccion.motivo, 'sin_produccion');
-  assert.match(sinProduccion.detalle, /Ley de Little divide entre la producción/);
+  assert.match(sinProduccion.detalle, /sin entregas no se puede estimar el tiempo de ciclo/);
   assert.equal(simular({ ...ENTRADAS, produccion: null }).motivo, 'sin_produccion');
   assert.equal(simular({ ...ENTRADAS, llegadas: null }).motivo, 'sin_llegadas');
   assert.equal(simular({ ...ENTRADAS, capacidades: [] }).motivo, 'sin_capacidad');
@@ -160,9 +160,9 @@ test('recomendaciones: cada regla con su condición, en orden y con su escenario
   assert.ok(recs.length <= MAX_RECOMENDACIONES);
   const [cap, reseq, wait, rework, toc1, toc2] = recs;
   assert.deepEqual(cap.preset, { estacion: 'diseno', extra: 2 }, 'capacidad extra = sobrecapacidad de hoy');
-  assert.match(cap.impacto, /2 UP por encima/);
+  assert.match(cap.impacto, /2 trabajo\(s\) por encima/);
   assert.deepEqual(reseq.preset, PRESET_RESECUENCIAR);
-  assert.match(reseq.impacto, /1 ya incumplida\(s\) · 2 con buffer < 6 h/);
+  assert.match(reseq.impacto, /1 ya incumplida\(s\) · 2 con menos de 6 h de margen/);
   // Diseño: espera 6 h frente a 4.8 h base (exceso 1.2 h); Escaneo 1 h < 1.2 h; Producción 2 h < 2.4 h.
   assert.equal(wait.titulo, 'Reducir espera en Diseño');
   assert.deepEqual(wait.preset, { espera: 20 }, 'round(1.2 ÷ 6 × 100 ÷ 5) × 5 = 20 %');
@@ -193,7 +193,7 @@ test('recomendaciones: sin la condición o sin el umbral configurado, la regla n
 test('las reglas están documentadas para la interfaz y los escenarios se describen', () => {
   assert.deepEqual(REGLAS_RECOMENDACION.map((r) => r.id), ['cap-constraint', 'resequence', 'wait', 'rework', 'toc']);
   for (const r of REGLAS_RECOMENDACION) assert.ok(r.regla && r.escenario);
-  assert.equal(describirPreset({ estacion: 'diseno', extra: 2 }, (id) => id.toUpperCase()), '+2 UP/día en DISENO');
+  assert.equal(describirPreset({ estacion: 'diseno', extra: 2 }, (id) => id.toUpperCase()), '+2 trabajo(s) al día en DISENO');
   assert.equal(describirPreset({ espera: 20 }), 'espera −20 %');
   assert.equal(describirPreset({ retrabajo: 5 }), 'retrabajo 5 %');
   assert.equal(describirPreset({}), 'sin cambios');

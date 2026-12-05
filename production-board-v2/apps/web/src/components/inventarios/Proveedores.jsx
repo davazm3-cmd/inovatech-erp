@@ -134,7 +134,7 @@ const Proveedores = () => {
           </SelectContent>
         </Select>
         {hasFilters && (
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Limpiar</Button>
+          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>
         )}
         {permisos.proveedores && (
           <Button size="sm" className="h-8 gap-1.5" onClick={() => setEditar({})} data-testid="inv-prov-nuevo"><Plus className="h-3.5 w-3.5" /> Nuevo proveedor</Button>
@@ -159,7 +159,7 @@ const Proveedores = () => {
               )}
               <Vacio icon={Building2} title={hasFilters ? 'Ningún proveedor coincide con los filtros' : 'Sin proveedores'}
                 description="Registra proveedores para cotizar y emitir órdenes de compra."
-                action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button> : null} />
+                action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Quitar filtros</Button> : null} />
             </div>
           ) : (
             <Table>

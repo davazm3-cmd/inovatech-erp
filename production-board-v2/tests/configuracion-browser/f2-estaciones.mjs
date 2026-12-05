@@ -22,15 +22,15 @@ try {
   let dlg = page.getByRole('dialog');
   await dlg.getByLabel('Nombre').fill(nombre);
   await dlg.getByLabel('Responsable').selectOption(TECNICO);
-  await dlg.getByLabel('Sede').selectOption({ index: 1 });
+  assert.equal(await dlg.getByLabel('Sede').count(), 0, 'sedes apagadas: el diálogo no muestra la sede');
   await dlg.getByRole('button', { name: 'Agregar estación' }).click();
   await page.getByText('Estación agregada').waitFor();
-  const fila = sql(`SELECT code||' | '||kind||' | '||on_board||' | '||active||' | '||revision||' | '||(responsible_user_id='${TECNICO}')||' | '||(site_id IS NOT NULL) FROM stations WHERE label='${nombre}'`);
+  const fila = sql(`SELECT code||' | '||kind||' | '||on_board||' | '||active||' | '||revision||' | '||(responsible_user_id='${TECNICO}')||' | '||(site_id IS NULL) FROM stations WHERE label='${nombre}'`);
   const code = fila.split(' | ')[0];
   assert.match(code, /^pulido_recorrido_/);
   assert.equal(fila, `${code} | operativa | true | true | 1 | true | true`);
   await est.getByText(code, { exact: true }).waitFor();
-  ok(`estación creada con código generado ${code}, responsable y sede (BD revisión 1)`);
+  ok(`estación creada con código generado ${code}, responsable y sin sede (apagadas) (BD revisión 1)`);
 
   // 2. Edición con revisión: descripción y fuera del tablero.
   await est.getByRole('button', { name: `Acciones de ${nombre}` }).click();
@@ -43,6 +43,23 @@ try {
   assert.equal(sql(`SELECT on_board||' | '||description||' | '||revision FROM stations WHERE code='${code}'`), 'false | Estación de prueba del recorrido SINTÉTICO | 2');
   await est.locator('li', { hasText: code }).getByText('fuera del tablero').waitFor();
   ok('estación editada: descripción y fuera del tablero (BD revisión 2)');
+
+  // 2b. Sedes apagadas: con una sede asignada por SQL, editar otro campo por la interfaz no la borra.
+  const sedeEst = sql(`UPDATE stations SET site_id=(SELECT id FROM sites WHERE code='centro'), revision=revision+1 WHERE code='${code}' RETURNING site_id`).split('\n')[0].trim();
+  assert.ok(sedeEst, 'la estación quedó con sede asignada');
+  await page.reload();
+  await abrirModulo(page, 'Configuración');
+  await irA(page, 'Estaciones y rutas');
+  await est.getByRole('button', { name: 'Agregar estación' }).waitFor();
+  await est.getByRole('button', { name: `Acciones de ${nombre}` }).click();
+  await page.getByRole('menuitem', { name: 'Editar…' }).click();
+  dlg = page.getByRole('dialog');
+  assert.equal(await dlg.getByLabel('Sede').count(), 0, 'el diálogo de estación no muestra la sede');
+  await dlg.getByLabel('Descripción (opcional)').fill('Descripción editada con sede asignada');
+  await dlg.getByRole('button', { name: 'Guardar estación' }).click();
+  await page.getByText('Estación actualizada').waitFor();
+  assert.equal(sql(`SELECT description||' | '||site_id||' | '||revision FROM stations WHERE code='${code}'`), `Descripción editada con sede asignada | ${sedeEst} | 4`);
+  ok('editar la descripción conserva la sede de la estación (BD: site_id sin cambio, revisión 4)');
 
   // 3. Reordenar: subir la nueva una posición y guardar el orden.
   const orden0 = sql('SELECT string_agg(code, \',\' ORDER BY ordinal) FROM stations').split(',');

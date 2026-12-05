@@ -11,7 +11,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import {porDecidir} from '../apps/api/src/dominio/ingreso-neto.js';
 
-import {abrirModulo, tieneModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, abrirVistaInventarios, barraFinanzas, barraLogistica, esperarVistaFinanzas, tieneModulo, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) throw new Error('Exige ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');
@@ -86,7 +86,9 @@ async function login(usuario) {
 }
 async function irAFinanzas(page) {
   await abrirModulo(page, 'Finanzas');
-  await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
+  await barraFinanzas(page).waitFor({timeout: 15000});
+  // Rediseño 2026-12-03: la insignia de facultades se retiró; lo que la persona puede hacer se comprueba en cada acción.
+  assert.equal(await page.getByTestId('fin-facultades').count(), 0, 'sin insignia de facultades');
 }
 async function pestana(page, nombre) {
   await page.getByRole('tab', {name: new RegExp(nombre)}).first().click();
@@ -108,10 +110,9 @@ async function post(page, path, body) {
 test('finanzas: nota de cargo, pago con aplicación y comprobante, nota de crédito, reverso, estado de cuenta y cobranza desde la interfaz', async () => {
   const {context, page, errores} = await login('finanzas');
   await irAFinanzas(page);
-  assert.match(await page.getByTestId('fin-facultades').innerText(), /registra pagos/);
 
-  // 1. Nota de cargo (Notas de crédito y cargo).
-  await pestana(page, 'Notas de crédito y cargo');
+  // 1. Nota de cargo (Pagos › Notas).
+  await abrirVistaFinanzas(page, 'notas');
   await page.getByRole('button', {name: 'Nueva nota de cargo'}).click();
   await elegir(page, 'Cliente de la nota de cargo', cliente.nombre);
   await page.waitForSelector('text=Vencimiento: hoy + 30 días');
@@ -122,10 +123,11 @@ test('finanzas: nota de cargo, pago con aplicación y comprobante, nota de créd
   const [cargo] = await q("SELECT id,folio,amount::text,kind,due_date-issued_on AS dias FROM charges WHERE customer_id=$1 AND kind='nota_cargo'", [cliente.id]);
   assert.deepEqual([cargo.amount, cargo.kind, cargo.dias], ['1500.00', 'nota_cargo', 30]);
 
-  // 2. Pago en efectivo con distribución FIFO y comprobante.
-  await pestana(page, 'Pagos y aplicaciones');
+  // 2. Pago en efectivo con distribución automática y comprobante.
+  await abrirVistaFinanzas(page, 'pagos', 'pagos');
   // Hallazgo 6 (revisión admin-lab, 2026-11-12): dice qué falta, cierra con un solo Escape y el foco vuelve al botón.
   const botonPago = page.getByRole('button', {name: 'Registrar pago'});
+  assert.equal(await botonPago.isDisabled(), false, 'quien registra pagos tiene «Registrar pago» habilitado');
   await botonPago.click();
   await page.waitForSelector('text=/Para continuar faltan/');
   await page.keyboard.press('Escape');
@@ -154,26 +156,31 @@ test('finanzas: nota de cargo, pago con aplicación y comprobante, nota de créd
   await page.reload();
   await page.waitForSelector('[data-testid="aviso-entorno"]');
   await irAFinanzas(page);
-  await pestana(page, 'Pagos y aplicaciones');
+  await abrirVistaFinanzas(page, 'pagos', 'pagos');
   await page.getByLabel('Buscar pagos').fill(pago.folio);
   const fila = page.getByTestId(`fin-pago-${pago.folio}`);
   await fila.waitFor({timeout: 15000});
   assert.match(await fila.innerText(), /Aplicado[\s\S]*1 archivo/);
 
-  // 4. Nota de crédito desde Cuentas por cobrar.
-  await pestana(page, 'Cuentas por cobrar');
-  await page.getByLabel('Buscar en cuentas por cobrar').fill(cliente.nombre.slice(0, 26));
-  await page.getByRole('button', {name: new RegExp(cliente.nombre.slice(0, 26))}).first().click();
-  await page.getByRole('button', {name: /Reposición|Notas de cargo/}).first().click();
-  await page.getByTestId(`fin-cargo-${cargo.folio}`).getByRole('button', {name: 'Nota de crédito'}).click();
+  // 4. Nota de crédito desde Pagos › Notas (se elige el cliente y el cargo); Cuentas por cobrar ya no la ofrece en el cargo.
+  await abrirVistaFinanzas(page, 'notas');
+  await page.getByRole('button', {name: 'Nueva nota de crédito'}).click();
+  await elegir(page, 'Cliente de la nota de crédito', new RegExp(cliente.nombre.slice(0, 26)));
+  await elegir(page, 'Cargo de la nota de crédito', new RegExp(cargo.folio));
   await page.fill('#nc-importe', '99.90');
   await page.fill('#nc-motivo', 'Ajuste por retraso (e2e)');
   await page.getByRole('button', {name: 'Registrar nota de crédito'}).click();
   await page.waitForSelector('text=/NCR-\\d{5} registrada/', {timeout: 15000});
   assert.equal((await q(SALDO_SQL, [cargo.id]))[0].saldo, '400.00');
+  await abrirVistaFinanzas(page, 'cxc', 'por-cliente');
+  await page.getByLabel('Buscar en cuentas por cobrar').fill(cliente.nombre.slice(0, 26));
+  await page.getByRole('button', {name: new RegExp(cliente.nombre.slice(0, 26))}).first().click();
+  await page.getByRole('button', {name: /Reposición|Notas de cargo/}).first().click();
+  await page.getByTestId(`fin-cargo-${cargo.folio}`).waitFor();
+  assert.equal(await page.getByTestId(`fin-cargo-${cargo.folio}`).getByRole('button', {name: 'Nota de crédito'}).count(), 0, 'la nota de crédito ya no se ofrece desde Cuentas por cobrar');
 
   // 5. Reverso con motivo: el saldo del cargo se restituye y el pago queda reversado (no se borra).
-  await pestana(page, 'Pagos y aplicaciones');
+  await abrirVistaFinanzas(page, 'pagos', 'pagos');
   await page.getByLabel('Buscar pagos').fill(pago.folio);
   await page.getByTestId(`fin-pago-${pago.folio}`).getByRole('button', {name: 'Reversar'}).click();
   await page.fill('#rev-motivo', 'Efectivo no ingresó a caja (e2e)');
@@ -184,11 +191,11 @@ test('finanzas: nota de cargo, pago con aplicación y comprobante, nota de créd
   assert.equal((await q(SALDO_SQL, [cargo.id]))[0].saldo, '1400.10');
 
   // 6. Estado de cuenta: movimientos con signo y saldo que cuadra; impresión en ventana aparte.
-  await pestana(page, 'Estados de cuenta');
+  await abrirVistaFinanzas(page, 'estados');
   await elegir(page, 'Cliente del estado de cuenta', new RegExp(cliente.nombre.slice(0, 26)));
   const estado = page.getByTestId('fin-estado-cuenta').filter({hasText: cliente.nombre.slice(0, 26)});
   await estado.waitFor({timeout: 15000});
-  await page.waitForSelector('text=Cuadra: saldo inicial + movimientos = saldo final');
+  await page.waitForSelector('text=El estado de cuenta cuadra');
   const texto = await estado.innerText();
   for (const t of ['Nota de cargo', 'Pago', 'Nota de crédito', 'Reverso de pago', '$1,400.10']) assert.ok(texto.includes(t), t);
   const [popup] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', {name: 'Imprimir'}).click()]);
@@ -196,8 +203,8 @@ test('finanzas: nota de cargo, pago con aplicación y comprobante, nota de créd
   assert.match(await popup.content(), new RegExp(`Estado de cuenta[\\s\\S]*${cliente.nombre.slice(0, 20)}`));
   await popup.close();
 
-  // 7. Cobranza: abrir el caso y registrar una gestión con compromiso de pago (sin envíos).
-  await pestana(page, 'Cobranza');
+  // 7. Cobranza (Cuentas por cobrar › Cobranza): abrir el caso y registrar una gestión con compromiso de pago (sin envíos).
+  await abrirVistaFinanzas(page, 'cobranza');
   const tarjeta = page.getByTestId(`fin-cobranza-E2E-${cliente.id.slice(0, 6)}`);
   await tarjeta.waitFor({timeout: 15000});
   await tarjeta.getByRole('button', {name: 'Abrir caso'}).click();
@@ -222,11 +229,11 @@ test('finanzas: nota de cargo, pago con aplicación y comprobante, nota de créd
   await page.reload();
   await page.waitForSelector('[data-testid="aviso-entorno"]');
   await irAFinanzas(page);
-  await pestana(page, 'Cobranza');
+  await abrirVistaFinanzas(page, 'cobranza');
   assert.match(await page.getByTestId(`fin-cobranza-E2E-${cliente.id.slice(0, 6)}`).innerText(), /Compromiso vigente[\s\S]*Confirmar el depósito/);
 
   // 8. Antigüedad de saldos: el saldo del cliente está en «Corriente» (vence en 30 días).
-  await pestana(page, 'Antigüedad de saldos');
+  await abrirVistaFinanzas(page, 'aging');
   await page.waitForSelector('[data-testid="fin-aging-clientes"]');
   assert.match(await page.getByTestId('fin-aging-clientes').innerText(), new RegExp(`${cliente.nombre.slice(0, 20)}[\\s\\S]*\\$1,400\\.10`));
   assert.deepEqual(errores, []);
@@ -238,11 +245,11 @@ test('S2-A VL05: pestaña de cuenta para Administración, Finanzas y Dirección;
     const {context,page,errores}=await login(role);
     try{
       if(await tieneModulo(page,'Finanzas'))await abrirModulo(page,'Finanzas');
-      const statement=page.getByRole('tab',{name:/Estados de cuenta/}).first();
+      const statement=barraFinanzas(page).getByTestId('fin-tab-estados');
       if(allowed){
         await statement.waitFor();
         await statement.click();
-        await page.getByRole('heading',{name:'Finanzas'}).waitFor();
+        await esperarVistaFinanzas(page,'estados');
       }else{
         // Sin esperar a que la pantalla termine de cargar, el conteo daba 0 aunque la pestaña fuera a aparecer.
         await page.waitForLoadState('networkidle');
@@ -256,8 +263,8 @@ test('S2-A VL05: pestaña de cuenta para Administración, Finanzas y Dirección;
 test('administración: anticipo con conflicto real (409) y nueva confirmación; finanzas aplica el remanente', async () => {
   const admin = await login('admin-lab');
   await irAFinanzas(admin.page);
-  assert.match(await admin.page.getByTestId('fin-facultades').innerText(), /registra pagos/);
-  await pestana(admin.page, 'Pagos y aplicaciones');
+  await abrirVistaFinanzas(admin.page, 'pagos', 'pagos');
+  assert.equal(await admin.page.getByRole('button', {name: 'Registrar pago'}).isDisabled(), false, 'Administración registra pagos');
   await admin.page.getByRole('button', {name: 'Registrar pago'}).click();
   await elegir(admin.page, 'Cliente del pago', cliente.nombre);
   await admin.page.fill('#pago-monto', '300.00');
@@ -281,7 +288,7 @@ test('administración: anticipo con conflicto real (409) y nueva confirmación; 
 
   const fin = await login('finanzas');
   await irAFinanzas(fin.page);
-  await pestana(fin.page, 'Pagos y aplicaciones');
+  await abrirVistaFinanzas(fin.page, 'pagos', 'pagos');
   await fin.page.getByLabel('Buscar pagos').fill(p.folio);
   await fin.page.getByTestId(`fin-pago-${p.folio}`).getByRole('button', {name: 'Aplicar'}).click();
   await fin.page.getByRole('button', {name: /Distribuir automáticamente/}).click();
@@ -291,7 +298,7 @@ test('administración: anticipo con conflicto real (409) y nueva confirmación; 
   const [a] = await q('SELECT count(*)::int AS n,sum(amount)::text AS total FROM payment_applications WHERE payment_id=$1', [p.id]);
   assert.deepEqual(a, {n: 1, total: '300.00'});
   // Nota de crédito desde la pestaña Notas (selección de cliente y cargo) que deja la nota de cargo concurrente en cero.
-  await pestana(fin.page, 'Notas de crédito y cargo');
+  await abrirVistaFinanzas(fin.page, 'notas');
   await fin.page.getByRole('button', {name: 'Nueva nota de crédito'}).click();
   await elegir(fin.page, 'Cliente de la nota de crédito', new RegExp(cliente.nombre.slice(0, 26)));
   await elegir(fin.page, 'Cargo de la nota de crédito', new RegExp(`${n.body.folio}.*saldo \\$50\\.00`));
@@ -310,7 +317,7 @@ test('administración: anticipo con conflicto real (409) y nueva confirmación; 
 test('configuración financiera: guardar una versión con motivo desde la interfaz', async () => {
   const {context, page, errores} = await login('finanzas');
   await irAFinanzas(page);
-  await pestana(page, 'Configuración financiera');
+  await abrirVistaFinanzas(page, 'configuracion');
   const card = page.getByTestId('fin-cfg-finanzas.estimaciones_flujo');
   await card.waitFor();
   const antes = (await q("SELECT revision FROM settings_current WHERE scope='finanzas.estimaciones_flujo'"))[0].revision;
@@ -329,7 +336,7 @@ test('configuración financiera: guardar una versión con motivo desde la interf
   await page.reload();
   await page.waitForSelector('[data-testid="aviso-entorno"]');
   await irAFinanzas(page);
-  await pestana(page, 'Configuración financiera');
+  await abrirVistaFinanzas(page, 'configuracion');
   await page.getByTestId('fin-cfg-finanzas.estimaciones_flujo').getByText(`Versión ${despues.revision}`).waitFor();
   assert.deepEqual(errores, []);
   await context.close();
@@ -338,26 +345,27 @@ test('configuración financiera: guardar una versión con motivo desde la interf
 test('solo lectura: quien lee Finanzas sin facultades de escritura ve los controles apagados; el servidor responde 403 a sus comandos', () => conLecturaFinanzas(async () => {
   const {context, page, errores} = await login('tecnico');
   await irAFinanzas(page);
-  assert.match(await page.getByTestId('fin-facultades').innerText(), /Solo lectura/);
-  // Panel lateral con datos del servidor; cada métrica abre su pestaña (navegación rápida).
+  // Resumen (ventana) con datos del servidor; cada cifra abre su vista (navegación rápida).
   // AUD-68: como el servidor (contadores de Finanzas), lo por decidir no cuenta como vencido; se usa la misma definición única
   // (dominio/ingreso-neto.js porDecidir). Otras suites pueden dejar canceladas por decidir en la misma base.
   const vencidas = (await q(`SELECT count(DISTINCT ch.customer_id)::int AS n FROM charges ch WHERE ch.laboratory_id=$1
     AND ch.due_date<(clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date
     AND ch.amount>coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.charge_id=ch.id),0)+coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.charge_id=ch.id),0)
     AND NOT ${porDecidir('$1', 'ch.order_id', 'ch.id')}`, [LAB]))[0].n;
-  const tile = page.getByTestId('fin-summary').getByRole('button', {name: /Cuentas vencidas/});
-  await page.getByTestId('fin-summary').getByText(String(vencidas), {exact: true}).first().waitFor();
+  await abrirVistaFinanzas(page, 'resumen');
+  const tile = page.getByTestId('fin-resumen-vencido');
+  await tile.waitFor();
+  assert.match(await tile.innerText(), new RegExp(`${vencidas} cuenta\\(s\\)`));
   await tile.click();
-  await page.getByRole('tab', {name: /Antigüedad de saldos/, selected: true}).waitFor();
-  await pestana(page, 'Pagos y aplicaciones');
+  await esperarVistaFinanzas(page, 'aging');
+  await abrirVistaFinanzas(page, 'pagos', 'pagos');
   await page.waitForSelector('table');
   assert.equal(await page.getByRole('button', {name: 'Registrar pago'}).isDisabled(), true);
   assert.equal(await page.getByRole('button', {name: 'Aplicar'}).count(), 0);
   assert.equal(await page.getByRole('button', {name: /Reversar/}).count(), 0);
-  await pestana(page, 'Notas de crédito y cargo');
+  await abrirVistaFinanzas(page, 'notas');
   assert.equal(await page.getByRole('button', {name: 'Nueva nota de cargo'}).count(), 0);
-  await pestana(page, 'Cobranza');
+  await abrirVistaFinanzas(page, 'cobranza');
   await page.waitForSelector('[data-testid^="fin-cobranza-"]');
   assert.equal(await page.getByRole('button', {name: 'Registrar seguimiento'}).count(), 0);
   const ctxFinanzas = (await q("SELECT id FROM order_contexts WHERE kind='lab_admin' AND user_id='a0000000-0000-4000-8000-000000000007'"))[0].id;
@@ -365,10 +373,14 @@ test('solo lectura: quien lee Finanzas sin facultades de escritura ve los contro
   assert.equal(r.status, 403);
   const n = await post(page, '/finanzas/notas-cargo', {customer_id: cliente.id, concept: 'x', amount: '1.00', expected_account_revision: '0'});
   assert.equal(n.status, 403);
-  // Fase 2 · Compras y CxP en solo lectura: sin captura ni pagos; el servidor rechaza la factura y el pago a proveedor.
-  await pestana(page, 'Compras y CxP');
-  await page.getByTestId('cxp-indicadores').waitFor();
-  await page.waitForSelector('text=Solo lectura (requiere finanzas.cxp)');
+  // Fase 2 · Compras y pagos a proveedores en solo consulta: sin captura ni pagos; el servidor rechaza la factura y el pago a proveedor.
+  // Las cifras de cuentas por pagar viven ahora en el Resumen (antes, las tarjetas de la vista).
+  await abrirVistaFinanzas(page, 'resumen');
+  await page.getByTestId('cxp-saldo').waitFor();
+  await page.keyboard.press('Escape');
+  await abrirVistaFinanzas(page, 'compras');
+  // SPEC-FINANZAS RF-23: sin leyenda «Solo consulta»; lo que no se puede hacer no se ofrece.
+  assert.equal(await page.getByText('Solo consulta').count(), 0);
   assert.equal(await page.getByRole('button', {name: 'Registrar factura'}).count(), 0);
   assert.equal(await page.getByRole('button', {name: 'Pago a proveedor'}).count(), 0);
   await page.waitForSelector('[data-testid^="cxp-factura-FP-"]');
@@ -380,9 +392,13 @@ test('solo lectura: quien lee Finanzas sin facultades de escritura ve los contro
   assert.equal((await post(page, '/finanzas/cxp/pagos', {supplier_id: prv.id, amount: '1.00', method: 'efectivo', paid_on: '2026-01-01', expected_supplier_revision: '0'})).status, 403);
   // Activos sí se leen (equipos.leer). DEC-5: sin «Pagos y costos», Dirección no ve la valuación ni la nómina: las pestañas no
   // se ofrecen y el servidor responde 403.
-  await pestana(page, 'Activos y reposición');
+  await abrirVistaFinanzas(page, 'activos');
   await page.getByTestId('activos-tabla').waitFor({timeout: 15000});
-  for (const nombre of ['Inventario · valuación', 'Nómina productiva']) assert.equal(await page.getByRole('tab', {name: new RegExp(nombre)}).count(), 0, nombre);
+  // La valuación ya no es de Finanzas (vive en Inventarios › Valor y reportes): ni la barra ni «Más» la ofrecen; la nómina tampoco.
+  await barraFinanzas(page).getByTestId('finanzas-mas').click();
+  for (const clave of ['inventario', 'nomina']) assert.equal(await page.getByTestId(`fin-tab-${clave}`).count(), 0, clave);
+  assert.equal(await page.getByText('Inventario · valuación').count(), 0);
+  await page.keyboard.press('Escape');
   for (const url of ['/api/v1/finanzas/inventario/valuacion', '/api/v1/nomina/periodos']) assert.equal(await page.evaluate(async (u) => (await fetch(u)).status, url), 403, url);
   assert.deepEqual(errores, []);
   await context.close();
@@ -432,11 +448,12 @@ test('compras y CxP: factura del proveedor contra la OC, pago con aplicación, r
 
   const {context, page, errores} = await login('finanzas');
   await irAFinanzas(page);
-  assert.match(await page.getByTestId('fin-facultades').innerText(), /paga proveedores/);
-  await pestana(page, 'Compras y CxP');
-  await page.getByTestId('cxp-indicadores').waitFor();
-  // 1. Factura desde la OC: la recepción se propone, el importe se propone con su valor y se captura el del documento.
-  await page.getByRole('tab', {name: 'Compras (OC)'}).click();
+  await abrirVistaFinanzas(page, 'compras');
+  await page.getByRole('tab', {name: 'Órdenes de compra', exact: true}).waitFor();
+  await page.getByRole('button', {name: 'Registrar factura'}).waitFor({timeout: 20000});
+  assert.equal(await page.getByRole('button', {name: 'Pago a proveedor'}).count(), 1, 'quien paga proveedores registra facturas y pagos');
+  // 1. Factura desde la orden de compra: la recepción se propone, el importe se propone con su valor y se captura el del documento.
+  await page.getByRole('tab', {name: 'Órdenes de compra', exact: true}).click();
   await page.getByLabel('Buscar órdenes de compra').fill(`Proveedor e2e ${sufijo}`);
   await page.getByTestId(`cxp-oc-${oc.folio}`).getByRole('button', {name: 'Registrar factura'}).click();
   await page.waitForSelector(`text=REM-E2E-${sufijo}`);
@@ -459,7 +476,7 @@ test('compras y CxP: factura del proveedor contra la OC, pago con aplicación, r
 
   // AUD-14 (b) (David, 2026-10-06; 074): lo que excede lo recibido ($148.00) no se paga sin la autorización de otra persona. Quien
   // registró la factura no la autoriza (botón deshabilitado); Administración, con cuentas por pagar, la autoriza con motivo.
-  await page.getByRole('tab', {name: 'Facturas de proveedor'}).click();
+  await page.getByRole('tab', {name: 'Facturas de proveedor', exact: true}).click();
   await page.getByLabel('Buscar facturas de proveedor').fill(f.folio);
   await page.getByTestId(`cxp-excedente-${f.folio}`).waitFor({timeout: 15000});
   assert.equal(await page.getByTestId(`cxp-autorizar-${f.folio}`).isDisabled(), true);
@@ -471,10 +488,10 @@ test('compras y CxP: factura del proveedor contra la OC, pago con aplicación, r
   await page.reload();
   await page.waitForSelector('[data-testid="aviso-entorno"]');
   await irAFinanzas(page);
-  await pestana(page, 'Compras y CxP');
+  await abrirVistaFinanzas(page, 'compras');
 
   // 2. Pago desde la factura (transferencia con referencia): monto mayor al saldo → anticipo por la diferencia.
-  await page.getByRole('tab', {name: 'Facturas de proveedor'}).click();
+  await page.getByRole('tab', {name: 'Facturas de proveedor', exact: true}).click();
   await page.getByLabel('Buscar facturas de proveedor').fill(f.folio);
   const fila = page.getByTestId(`cxp-factura-${f.folio}`);
   await fila.waitFor({timeout: 15000});
@@ -498,14 +515,14 @@ test('compras y CxP: factura del proveedor contra la OC, pago con aplicación, r
   await page.reload();
   await page.waitForSelector('[data-testid="aviso-entorno"]');
   await irAFinanzas(page);
-  await pestana(page, 'Compras y CxP');
-  await page.getByRole('tab', {name: 'Facturas de proveedor'}).click();
+  await abrirVistaFinanzas(page, 'compras');
+  await page.getByRole('tab', {name: 'Facturas de proveedor', exact: true}).click();
   await elegir(page, 'Estado de la factura', 'Todas');
   await page.getByLabel('Buscar facturas de proveedor').fill(f.folio);
   await page.getByTestId(`cxp-factura-${f.folio}`).filter({hasText: 'Pagada'}).waitFor({timeout: 15000});
 
   // 4. Reverso con motivo: restituye el saldo de la factura; el pago no se borra.
-  await page.getByRole('tab', {name: 'Pagos a proveedores'}).click();
+  await page.getByRole('tab', {name: 'Pagos a proveedores', exact: true}).click();
   await page.getByLabel('Buscar pagos a proveedores').fill(`SPEI-E2E-${sufijo}`);
   const filaPago = page.getByTestId(`cxp-pago-${p.folio}`);
   await filaPago.waitFor({timeout: 15000});
@@ -519,7 +536,7 @@ test('compras y CxP: factura del proveedor contra la OC, pago con aplicación, r
   assert.equal(await saldo(), '1073.00');
 
   // 5. Anulación de la factura (ya sin pagos aplicados): queda anulada con motivo y la recepción vuelve a estar sin factura.
-  await page.getByRole('tab', {name: 'Facturas de proveedor'}).click();
+  await page.getByRole('tab', {name: 'Facturas de proveedor', exact: true}).click();
   await page.getByLabel('Buscar facturas de proveedor').fill(f.folio);
   await page.getByTestId(`cxp-factura-${f.folio}`).getByRole('button', {name: /Anular/}).click();
   await page.fill('#cxp-motivo', 'Importe capturado con fletes por error (e2e)');
@@ -527,23 +544,23 @@ test('compras y CxP: factura del proveedor contra la OC, pago con aplicación, r
   await page.waitForSelector(`text=Factura ${f.folio} anulada`, {timeout: 15000});
   const [an] = await q('SELECT cancelled_at IS NOT NULL AS anulada,cancel_reason FROM supplier_invoices WHERE id=$1', [f.id]);
   assert.deepEqual(an, {anulada: true, cancel_reason: 'Importe capturado con fletes por error (e2e)'});
-  await page.getByRole('tab', {name: 'Compras (OC)'}).click();
+  await page.getByRole('tab', {name: 'Órdenes de compra', exact: true}).click();
   await page.getByLabel('Buscar órdenes de compra').fill(`Proveedor e2e ${sufijo}`);
   assert.match(await page.getByTestId(`cxp-oc-${oc.folio}`).innerText(), /1 sin factura/);
 
   // 6. Antigüedad de cuentas por pagar (tramos de finanzas.aging).
-  await page.getByRole('tab', {name: 'Antigüedad CxP'}).click();
+  await page.getByRole('tab', {name: 'Antigüedad', exact: true}).click();
   await page.getByTestId('cxp-aging-proveedores').waitFor({timeout: 15000});
   assert.match(await page.getByTestId('cxp-aging-proveedores').innerText(), /Zirconia Andina/);
   assert.deepEqual(errores, []);
   await context.close();
 });
 
-test('rentabilidad por orden, valuación de inventario, activos, economía del flujo y caja de Logística con cifras del servidor', async () => {
+test('rentabilidad por orden, valuación (ahora en Inventarios), activos, economía del flujo y caja de Logística con cifras del servidor', async () => {
   const {context, page, errores} = await login('finanzas');
   await irAFinanzas(page);
   const api = (url) => page.evaluate(async (u) => (await fetch(`/api/v1${u}`)).json(), url);
-  // Aviso de efectivo de Logística por recibir (Resumen) y navegación a la Caja de Logística.
+  // Aviso de efectivo de Logística por recibir (franja de la vista) y navegación a la Caja de Logística.
   const [{monto}] = await q("SELECT coalesce(sum(amount),0)::text AS monto FROM logistics_cash_custody WHERE status='entregado'");
   if (Number(monto) > 0) {
     await page.getByTestId('fin-aviso-caja').waitFor({timeout: 15000});
@@ -551,7 +568,7 @@ test('rentabilidad por orden, valuación de inventario, activos, economía del f
   }
 
   // Rentabilidad por orden (últimos 90 días): la fila y los totales son los del servidor.
-  await pestana(page, 'Rentabilidad por orden');
+  await abrirVistaFinanzas(page, 'rentabilidad', 'por-orden');
   await elegir(page, 'Periodo de rentabilidad', 'Últimos 90 días');
   const hoy = await hoyLab();
   const [{d: desde}] = await q('SELECT ($1::date-89)::text AS d', [hoy]);
@@ -574,15 +591,19 @@ test('rentabilidad por orden, valuación de inventario, activos, economía del f
   await page.waitForSelector('text=Mano de obra (participaciones de destajo)');
   await page.keyboard.press('Escape');
 
-  // Valuación: el total es el de Inventarios.
-  await pestana(page, 'Inventario · valuación');
+  // Valuación (D-F5: ya no es de Finanzas): el total es el de Inventarios › Valor y reportes; luego se regresa a Finanzas.
   const valor = await api('/inventario/valor');
-  await page.getByTestId('val-total').waitFor({timeout: 15000});
-  assert.ok((await page.getByTestId('val-total').innerText()).includes(fmt(valor.totals.total)));
+  await abrirModulo(page, 'Inventarios');
+  await abrirVistaInventarios(page, 'valor');
+  await page.getByTestId('inv-valor-total').waitFor({timeout: 15000});
+  assert.ok((await page.getByTestId('inv-valor-total').innerText()).includes(fmt(valor.totals.total)));
+  // Por categoría y almacén (pasó de Finanzas a Inventarios › Valor del inventario, D-F5).
+  await page.getByTestId('val-categorias').waitFor({timeout: 15000});
   assert.match(await page.getByTestId('val-categorias').innerText(), /Cerámica y zirconia/);
+  await irAFinanzas(page);
 
   // Activos: depreciación del servidor y recomendación de reposición de Equipos.
-  await pestana(page, 'Activos y reposición');
+  await abrirVistaFinanzas(page, 'activos');
   const activos = await api('/finanzas/activos');
   const fres = activos.items.find((i) => i.code === 'FRES-N-01');
   await page.getByTestId('activo-FRES-N-01').waitFor({timeout: 15000});
@@ -592,20 +613,21 @@ test('rentabilidad por orden, valuación de inventario, activos, economía del f
   if (evaluar) await page.getByTestId(`activos-plan-${evaluar.code}`).waitFor({timeout: 15000});
 
   // Economía del flujo: costos reales donde existen, rotulados.
-  await pestana(page, 'Rentabilidad por Unidad de Producción');
+  await abrirVistaFinanzas(page, 'flow-economics');
   await page.getByTestId('fin-flujo-tabla').waitFor({timeout: 15000});
   const reales = await api('/finanzas/rentabilidad/unidades');
   if (reales.items.some((u) => u.mano_obra_completa || u.material_completo)) await page.getByTestId('fin-flujo-tabla').getByText('real', {exact: true}).first().waitFor();
 
-  // Panel lateral: facturas de proveedor vencidas abre Compras y CxP.
-  await page.getByTestId('fin-summary').getByRole('button', {name: /Facturas de proveedor vencidas/}).click();
-  await page.getByRole('tab', {name: /Compras y CxP/, selected: true}).waitFor();
+  // Resumen (ventana): la cifra de saldo por pagar abre Compras y pagos a proveedores.
+  await abrirVistaFinanzas(page, 'resumen');
+  await page.getByTestId('cxp-saldo').click();
+  await esperarVistaFinanzas(page, 'compras');
 
   // Caja de Logística desde el aviso de Finanzas.
   if (Number(monto) > 0) {
-    await pestana(page, 'Pagos y aplicaciones');
+    await abrirVistaFinanzas(page, 'pagos');
     await page.getByTestId('fin-aviso-caja').getByRole('button', {name: /Ir a Caja de Logística/}).click();
-    await page.getByTestId('tab-caja').and(page.locator('[aria-selected="true"]')).waitFor({timeout: 15000});
+    await barraLogistica(page).locator('[aria-current="page"]').filter({hasText: 'Caja'}).waitFor({timeout: 15000});
     await page.getByTestId('caja-en-custodia').waitFor({timeout: 15000});
   }
   assert.deepEqual(errores, []);
@@ -616,15 +638,20 @@ test('dentistas → finanzas: «Ver estado de cuenta en Finanzas» abre el estad
   const {context, page, errores} = await login('finanzas');
   const cuentas = await page.evaluate(async () => (await (await fetch('/api/v1/finanzas/cuentas')).json()).items.map(c => ({id: c.customer_id, nombre: c.name})));
   await abrirModulo(page, 'Dentistas');
-  await pestana(page, 'Estado de cuenta');
-  await page.waitForSelector('table tbody tr');
-  const nombres = (await page.locator('table tbody tr td:first-child p:first-child').allInnerTexts()).map(t => t.trim());
+  // SPEC-DENTISTAS: Dentistas ya no tiene «Estado de cuenta»; el acceso «Ver estado de cuenta en Finanzas» vive en la ficha de la clínica.
+  assert.equal(await page.getByTestId('dent-tab-estado-cuenta').count(), 0, 'Dentistas ya no tiene pestaña «Estado de cuenta»');
+  await page.getByTestId('dent-tab-clinicas').click();
   // Distinto del primero de Finanzas: sin el contexto, Finanzas abriría ese por omisión.
-  const objetivo = cuentas.slice(1).find(c => nombres.includes(c.nombre));
+  let objetivo = null;
+  for (const c of cuentas.slice(1)) {
+    await page.getByLabel('Buscar clínica').fill(c.nombre);
+    await page.waitForTimeout(600);
+    const tarjeta = page.getByRole('button', {name: `Abrir ficha de ${c.nombre}`});
+    if (await tarjeta.count()) {objetivo = c; await tarjeta.first().click(); break;}
+  }
   assert.ok(objetivo, 'un cliente con estado de cuenta en ambos módulos');
-  await page.locator('table tbody tr', {hasText: objetivo.nombre}).first().click();
-  await page.getByRole('button', {name: /Ver estado de cuenta en Finanzas/}).click();
-  await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
+  await page.getByRole('dialog', {name: 'Ficha de clínica'}).getByTestId('ficha-ver-estado-cuenta').click();
+  await barraFinanzas(page).waitFor({timeout: 15000});
   const selector = page.getByRole('combobox', {name: 'Cliente del estado de cuenta'});
   let valor = '';
   for (let i = 0; i < 40 && !valor.includes(objetivo.nombre); i++) {valor = await selector.innerText(); if (!valor.includes(objetivo.nombre)) await page.waitForTimeout(250);}
@@ -633,33 +660,28 @@ test('dentistas → finanzas: «Ver estado de cuenta en Finanzas» abre el estad
   await context.close();
 });
 
-test('inteligencia: costo directo, margen y cuentas por pagar con las cifras de Finanzas, y enlace al módulo', async () => {
+test('inteligencia: el margen sale con las cifras de Finanzas, Ventas ya no repite la tabla de margen, y Áreas lleva a Finanzas', async () => {
   const {context, page, errores} = await login('finanzas');
   await abrirModulo(page, 'Inteligencia de Negocios');
-  await page.getByRole('tab', {name: 'Rentabilidad', exact: true}).click();
-  const seccion = page.locator('[data-seccion="costos-margen"]');
-  await seccion.waitFor({timeout: 20000});
+  await abrirVistaInteligencia(page, 'ventas', 'rentabilidad');
+  await esperarVistaInteligencia(page, 'ventas', 'rentabilidad');
+  // SPEC-INTELIGENCIA: costo directo, margen por orden y cuentas por pagar viven en Finanzas › Rentabilidad y Compras y CxP; Ventas ya no los repite.
+  await page.locator('[data-seccion="canceladas"], [data-kpi]').first().waitFor({timeout: 20000});
+  assert.equal(await page.locator('[data-seccion="costos-margen"]').count(), 0);
+  assert.equal(await page.locator('table[data-tabla="menor-margen"]').count(), 0);
   const datos = await page.evaluate(async () => {
     // El periodo que muestra la interfaz: el configurado por defecto en Inteligencia.
     const def = (await (await fetch('/api/v1/inteligencia/resumen')).json()).periodo_default;
     const bi = await (await fetch(`/api/v1/inteligencia/rentabilidad?periodo=${def}`)).json();
     const {desde, hasta} = bi.periodo;
     const fin = await (await fetch(`/api/v1/finanzas/rentabilidad/ordenes?desde=${desde}&hasta=${hasta}`)).json();
-    const cxp = await (await fetch('/api/v1/finanzas/cxp/resumen')).json();
-    return {bi: bi.costos.totales, fin: fin.totales, cxp};
+    return {bi: bi.costos.totales, fin: fin.totales};
   });
   assert.deepEqual(datos.bi, datos.fin, 'Inteligencia usa el mismo cálculo que Finanzas');
-  assert.ok((await seccion.innerText()).includes(`${datos.fin.con_margen} de ${datos.fin.ordenes} orden(es) con costos completos`));
-  const filas = await page.locator('table[data-tabla="menor-margen"] tbody tr').count();
-  assert.equal(filas, Math.min(8, datos.fin.con_margen));
-  await page.getByRole('tab', {name: 'Finanzas', exact: true}).click();
-  const cxp = page.locator('[data-seccion="cxp"]');
-  await cxp.waitFor({timeout: 20000});
-  const dinero = (v) => Number(v).toLocaleString('es-MX', {style: 'currency', currency: 'MXN', minimumFractionDigits: 2, maximumFractionDigits: 2});
-  assert.ok((await cxp.innerText()).includes(dinero(datos.cxp.saldo)), 'saldo por pagar = resumen de Finanzas');
-  await page.getByRole('button', {name: /Abrir Finanzas · Compras y CxP/}).click();
-  await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
-  assert.equal(await page.getByRole('tab', {name: /Compras y CxP/}).getAttribute('aria-selected'), 'true');
+  await abrirVistaInteligencia(page, 'areas');
+  await esperarVistaInteligencia(page, 'areas');
+  await page.locator('[data-area="finanzas"]').getByRole('button', {name: /Ir a Finanzas/}).click();
+  await barraFinanzas(page).waitFor({timeout: 15000});
   assert.deepEqual(errores, []);
   await context.close();
 });

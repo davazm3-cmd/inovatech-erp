@@ -66,9 +66,9 @@ export function capacidadEfectiva(capacidades = [], retrabajoPct = 0, { estacion
 
 // Motivos por los que no se puede simular (división por cero o entradas ausentes).
 export const MOTIVOS_SIN_SIMULACION = Object.freeze({
-  sin_produccion: 'sin UP entregadas en los últimos 7 días: la Ley de Little divide entre la producción diaria',
-  sin_llegadas: 'sin historial de UP incorporadas (llegadas)',
-  sin_capacidad: 'sin capacidad configurada por estación (produccion.capacidad)',
+  sin_produccion: 'no se entregaron trabajos en los últimos 7 días, y sin entregas no se puede estimar el tiempo de ciclo',
+  sin_llegadas: 'todavía no hay historial de trabajos recibidos',
+  sin_capacidad: 'el laboratorio todavía no define la capacidad de cada estación',
 });
 
 export function simular(e, escenario = {}, costos = null) {
@@ -148,18 +148,18 @@ export function recomendaciones({
   if (c?.configurada && saturacionAlta != null && c.utilization >= saturacionAlta) {
     recs.push({
       id: 'cap-constraint', regla: 'cap-constraint', tipo: 'elevar', titulo: `Agregar capacidad en ${c.label}`,
-      detalle: `Utilización ${c.utilization}% (${c.capacityUsed} ÷ ${c.capacityTotal} UP), sobre el umbral de saturación alta configurado (${saturacionAlta}%), con ${c.wip} UP en proceso.`,
+      detalle: `Utilización ${c.utilization}% (${c.capacityUsed} de ${c.capacityTotal} trabajos), por encima del límite de saturación alta (${saturacionAlta}%), con ${c.wip} trabajo(s) en proceso.`,
       impacto: c.sobrecapacidad > 0
-        ? `${c.sobrecapacidad} UP por encima de la capacidad hoy${c.costoEstimado != null ? ` · ${fmt.mxn(c.costoEstimado)}/día (estimación con costos de referencia)` : ''}`
+        ? `${c.sobrecapacidad} trabajo(s) por encima de la capacidad hoy${c.costoEstimado != null ? ` · ${fmt.mxn(c.costoEstimado)}/día (estimación con costos de referencia)` : ''}`
         : 'Sin sobrecapacidad hoy',
       preset: { estacion: c.id, extra: clamp(c.sobrecapacidad || 1, 1, 8) },
     });
   }
   if (enRiesgo > 0) {
     recs.push({
-      id: 'resequence', regla: 'resequence', tipo: 'explotar', titulo: `Re-secuenciar ${enRiesgo} UP en riesgo de entrega`,
-      detalle: 'Priorizar por buffer restante en vez de FIFO: estas UP tienen buffer menor al umbral de riesgo configurado o la fecha compromiso ya incumplida.',
-      impacto: prediccion ? `${prediccion.incumplidas} ya incumplida(s) · ${prediccion.predichas} con buffer < ${prediccion.umbral} h` : `${enRiesgo} UP en riesgo`,
+      id: 'resequence', regla: 'resequence', tipo: 'explotar', titulo: `Reordenar ${enRiesgo} trabajo(s) en riesgo de entrega`,
+      detalle: 'Darles prioridad sobre los demás: están cerca de su fecha de entrega o ya la pasaron.',
+      impacto: prediccion ? `${prediccion.incumplidas} ya incumplida(s) · ${prediccion.predichas} con menos de ${prediccion.umbral} h de margen` : `${enRiesgo} trabajo(s) en riesgo`,
       preset: { ...PRESET_RESECUENCIAR },
     });
   }
@@ -172,14 +172,14 @@ export function recomendaciones({
     recs.push({
       id: 'wait', regla: 'wait', tipo: 'subordinar', titulo: `Reducir espera en ${s.label}`,
       detalle: `Espera promedio ${fmt.horas(s.waitH)} frente a la espera base configurada de ${fmt.horas(base)} para la estación.`,
-      impacto: `${fmt.horas(exceso)} de exceso por UP en espera`,
+      impacto: `${fmt.horas(exceso)} de exceso por trabajo en espera`,
       preset: { espera: clamp(Math.round(((exceso / s.waitH) * 100) / 5) * 5, 5, 50) },
     });
   }
   if (umbralRetrabajo != null && retrabajoPct > umbralRetrabajo) {
     recs.push({
       id: 'rework', regla: 'rework', tipo: 'explotar', titulo: 'Inspección en origen para reducir retrabajo',
-      detalle: `Retrabajo ${retrabajoPct}% del trabajo en proceso, sobre el umbral configurado (${umbralRetrabajo}%). Detectar defectos antes evita consumir capacidad dos veces.`,
+      detalle: `Retrabajo ${retrabajoPct}% del trabajo en proceso, por encima del límite (${umbralRetrabajo}%). Detectar defectos antes evita consumir capacidad dos veces.`,
       impacto: `${retrabajosActivos} retrabajo(s) activo(s)${costoRetrabajoUP != null ? ` · ${fmt.mxn(retrabajosActivos * costoRetrabajoUP)} con el costo de referencia` : ''}`,
       preset: { retrabajo: umbralRetrabajo },
     });
@@ -199,7 +199,7 @@ export function recomendaciones({
 // Texto del escenario que precarga «Simular» (transparencia: qué valores se cargan).
 export function describirPreset(preset = {}, etiquetaEstacion = (id) => id) {
   const partes = [];
-  if (preset.extra) partes.push(`+${preset.extra} UP/día${preset.estacion ? ` en ${etiquetaEstacion(preset.estacion)}` : ''}`);
+  if (preset.extra) partes.push(`+${preset.extra} trabajo(s) al día${preset.estacion ? ` en ${etiquetaEstacion(preset.estacion)}` : ''}`);
   if (preset.espera) partes.push(`espera −${preset.espera} %`);
   if (preset.retrabajo != null) partes.push(`retrabajo ${preset.retrabajo} %`);
   if (preset.demanda) partes.push(`demanda ${preset.demanda > 0 ? '+' : ''}${preset.demanda} %`);

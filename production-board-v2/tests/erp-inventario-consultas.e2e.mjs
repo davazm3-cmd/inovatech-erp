@@ -10,7 +10,7 @@ import {readFile} from 'node:fs/promises';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaInventarios} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -60,7 +60,7 @@ test('Almacén exporta existencias, kardex, valor y saldo a una fecha; ve cobert
   await abrirModulo(page, 'Inventarios');
 
   // Existencias: el CSV trae una fila por posición vigente y, con permiso de costos, el valor.
-  await page.getByTestId('inv-tab-existencias').click();
+  await abrirVistaInventarios(page, 'por-ubicacion');
   await page.getByTestId('inv-existencia-fila').first().waitFor();
   let csv = await descargar(page, () => page.getByTestId('inv-existencias-csv').click());
   assert.match(csv.nombre, /^existencias-\d{4}-\d{2}-\d{2}\.csv$/);
@@ -69,7 +69,7 @@ test('Almacén exporta existencias, kardex, valor y saldo a una fecha; ve cobert
   assert.equal(csv.lineas.length - 1, pos.n);
 
   // Movimientos: el rango de días filtra la vista y la exportación.
-  await page.getByTestId('inv-tab-movimientos').click();
+  await abrirVistaInventarios(page, 'movimientos');
   const desde = await dia(-7);
   await page.getByTestId('inv-mov-desde').fill(desde);
   csv = await descargar(page, () => page.getByTestId('inv-kardex-csv').click());
@@ -80,13 +80,13 @@ test('Almacén exporta existencias, kardex, valor y saldo a una fecha; ve cobert
   assert.ok(csv.lineas.slice(1).every(l => l.slice(0, 10) >= desde), 'solo movimientos desde el día elegido');
 
   // Valor inventario: valor por artículo.
-  await page.getByTestId('inv-tab-valor').click();
+  await abrirVistaInventarios(page, 'valor');
   csv = await descargar(page, () => page.getByTestId('inv-valor-csv').click());
   assert.match(csv.nombre, /^valor-inventario-\d{4}-\d{2}-\d{2}\.csv$/);
   assert.equal(csv.lineas.length - 1, (await q('SELECT count(*)::int AS n FROM skus'))[0].n);
 
   // Reportes → saldo a una fecha (ayer): la tabla y el CSV coinciden con el libro al cierre del día.
-  await page.getByTestId('inv-tab-reportes').click();
+  await abrirVistaInventarios(page, 'solo-reportes');
   const ayer = await dia(-1);
   await page.getByTestId('inv-saldos-fecha-dia').fill(ayer);
   await page.getByTestId('inv-saldos-resumen').waitFor();
@@ -98,17 +98,19 @@ test('Almacén exporta existencias, kardex, valor y saldo a una fecha; ve cobert
   assert.equal(csv.lineas.length - 1, saldo.n);
 
   // Reorden: cobertura del artículo y tiempo de entrega del proveedor habitual (solo informan).
-  await page.getByTestId('inv-tab-reorden').click();
+  await abrirVistaInventarios(page, 'reorden');
   await page.getByTestId('inv-reorden-fila').first().waitFor();
   const [conEntrega] = await q(`SELECT count(*)::int AS n FROM inventory_reorder_points rp JOIN inventory_sku_profiles sp ON (sp.laboratory_id,sp.sku_id)=(rp.laboratory_id,rp.sku_id)
     JOIN inventory_suppliers s ON (s.laboratory_id,s.id)=(sp.laboratory_id,sp.default_supplier_id) WHERE rp.active AND s.lead_time_days IS NOT NULL`);
   assert.equal(await page.getByTestId('inv-reorden-cobertura').filter({hasText: 'Entrega:'}).count(), conEntrega.n);
 
   // Ficha del artículo: Almacén (inventario.configurar) adjunta un documento.
-  await page.getByTestId('inv-tab-existencias').click();
+  await abrirVistaInventarios(page, 'por-ubicacion');
   const fila = page.getByTestId('inv-existencia-fila').first();
   const codigo = await fila.locator('.font-mono').first().innerText();
   await fila.locator('button').first().click();
+  // La ficha abre en «Existencias»; los documentos adjuntos están en «Datos» (SPEC-INVENTARIOS RI-20).
+  await page.getByTestId('inv-art-apartado-datos').click();
   const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c4944415408d763f8cfc000000301010018dd8db40000000049454e44ae426082', 'hex');
   await page.getByTestId('inv-evidencia-articulo').setInputFiles({name: 'ficha-e2e.png', mimeType: 'image/png', buffer: png});
   await page.waitForSelector('text=Evidencia «ficha-e2e.png» adjuntada');

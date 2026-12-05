@@ -6,7 +6,7 @@ import { FLOW_HISTORY } from '@/data/flow';
 import { scoreTone } from '@/lib/flow';
 import { Sparkline, CHART, TONE } from '@/components/flow/shared';
 
-// Barra ejecutiva global (LABDEN 2.0): la única zona fija de indicadores.
+// Barra ejecutiva global: la única zona fija de indicadores.
 // Muestra solo Producción Diaria, Entregas a Tiempo, Tiempo de Ciclo, Trabajo
 // en Proceso, Riesgo de Entrega y el cuello de botella (SPEC-PRODUCCION D-P9), que
 // lleva a Capacidad. Desde el rediseño (D-P1) solo se muestra en Producción, con el

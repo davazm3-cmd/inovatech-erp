@@ -1,6 +1,6 @@
 // HR-1 · Material que deja el dentista (Playwright + login OIDC real + consultas a PostgreSQL).
 // AUTOPREPARADA: crea una UP lista y un envío empacado con comandos reales del API, deja dos piezas sintéticas en la orden y comprueba que
-// Despacho avisa «Falta registrar el material del dentista», que el API no deja cargar, que se marcan las dos piezas y que se habilita la carga.
+// Rutas avisa «Falta registrar el material del dentista», que el API no deja cargar, que se marcan las dos piezas y que se habilita la carga.
 // Solo contra una base de PRUEBA. NAVEGADOR=firefox para Firefox.
 //   ERP_COMPOSE_PROJECT=... ERP_DB_PORT=... ERP_OIDC_PORT=... \
 //   node dev/erp/entorno-prueba.mjs --caso hr1_ui_c --web 3028 --api 3128 -- node tests/logistica-material-browser.mjs [carpeta-capturas]
@@ -11,7 +11,7 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaLogistica} from './_modulos.mjs';
 import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
 
 const config = cargarConfig();
@@ -70,7 +70,7 @@ function clienteApi(context) {
 }
 const ok = (r, status = 200) => { assert.equal(r.status, status, JSON.stringify(r.body)); return r.body; };
 const modulo = (page, name) => abrirModulo(page, name);
-const tab = (page, id) => page.getByTestId(`tab-${id}`).click();
+const tab = (page, id) => abrirVistaLogistica(page, id);
 // Captura opcional (solo con carpeta): espera la animación de entrada de los avisos para que queden legibles.
 const foto = async (page, name) => {
   if (!shots) return;
@@ -149,10 +149,10 @@ try {
 
   const p = L.page;
   await modulo(p, 'Logística');
-  await tab(p, 'despacho');
+  await tab(p, 'rutas');
 
-  paso('1 · Despacho avisa que falta registrar el material y el API no deja cargar');
-  await p.getByPlaceholder('Buscar envío, destino, folio o ruta…').fill(E.code);
+  paso('1 · Rutas avisa que falta registrar el material y el API no deja cargar');
+  await p.getByPlaceholder('Buscar envío, clínica, folio o ruta…').fill(E.code);
   await p.getByTestId(`solicitud-${E.code}`).waitFor();
   await p.getByTestId(`material-aviso-${E.code}`).waitFor();
   assert.match(await p.getByTestId(`material-aviso-${E.code}`).innerText(), /Falta registrar el material del dentista/);
@@ -166,7 +166,7 @@ try {
   await p.getByTestId(`material-regresa-${E.code}-${E.folio}-1`).waitFor({state: 'detached'});
   await p.getByTestId(`material-va_en_trabajo-${E.code}-${E.folio}-2`).click();
   await p.getByTestId(`material-aviso-${E.code}`).waitFor({state: 'detached'});
-  paso('2b · Se corrige la primera pieza con motivo (HR-1b) y Despacho muestra «corregido»');
+  paso('2b · Se corrige la primera pieza con motivo (HR-1b) y Rutas muestra «corregido»');
   await p.getByTestId(`material-corregir-${E.code}-${E.folio}-1`).click();
   const enviar = p.getByRole('button', {name: 'Guardar corrección'});
   assert.equal(await enviar.isDisabled(), true, 'sin motivo no se guarda');

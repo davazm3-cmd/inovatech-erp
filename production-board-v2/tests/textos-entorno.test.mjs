@@ -30,21 +30,18 @@ const CASOS = [
     produccion: /fecha base de compra\. Método, residual y fecha base son decisión pendiente del laboratorio\. Vida útil del equipo o, si falta, la de Equipos \(10 años\)\. No es depreciación fiscal\./,
     desarrollo: /decisión pendiente del laboratorio: los valores de la semilla son de EJEMPLO\. Vida útil del equipo/,
   },
+  // «Flujo y Entregas» se quitó (SPEC-LOGISTICA D-L3); su nota de tránsito y riesgo ya no existe. Las pistas de la franja y de
+  // la capacidad ya no explican reglas del servidor (SPEC-LOGISTICA RL-40), pero siguen diciendo «ejemplo» solo en desarrollo.
   {
-    nombre: 'Logística › Flujo, nota de tránsito y riesgo', ruta: '/src/components/logistica/FlujoLogistico.jsx', componente: 'NotaFlujoLogistico', props: {},
-    produccion: /El tránsito y el umbral de riesgo son configuración del laboratorio \(logistica\.transito, logistica\.alertas\)\./,
-    desarrollo: /\(logistica\.transito, logistica\.alertas; valores de ejemplo en la semilla\)\./,
-  },
-  {
-    nombre: 'Logística › Consolidador, pista de la franja', ruta: '/src/components/logistica/Consolidador.jsx', componente: 'VentanaCampos',
+    nombre: 'Logística › Envíos, pista de la franja', ruta: '/src/components/logistica/EnvioDetalle.jsx', componente: 'VentanaCampos',
     props: { value: { date: '', start: '', end: '' }, onChange() {}, ventanas: [] },
-    produccion: /Franjas de la configuración del laboratorio; el servidor valida inicio < fin\./,
-    desarrollo: /Franjas de ejemplo de la configuración; el servidor valida inicio < fin\./,
+    produccion: /Franjas de la configuración del laboratorio\./,
+    desarrollo: /Franjas de ejemplo de la configuración\./,
   },
   {
-    nombre: 'Logística › Despacho, pista de la capacidad', ruta: '/src/components/logistica/Despacho.jsx', componente: 'CampoCapacidad', props: { value: '4', onChange() {} },
-    produccion: /Capacidad \(bultos\)Valor por defecto de la configuración logistica\.despacho\./,
-    desarrollo: /Valor por defecto de la configuración logistica\.despacho \(ejemplo\)\./,
+    nombre: 'Logística › Rutas, pista de la capacidad', ruta: '/src/components/logistica/Rutas.jsx', componente: 'CampoCapacidad', props: { value: '4', onChange() {} },
+    produccion: /Capacidad \(bultos\)Valor por defecto del laboratorio\./,
+    desarrollo: /Valor por defecto del laboratorio \(ejemplo\)\./,
   },
 ];
 

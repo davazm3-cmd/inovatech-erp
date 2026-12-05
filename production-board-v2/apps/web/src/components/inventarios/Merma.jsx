@@ -102,7 +102,7 @@ const Merma = ({ onSelectLot, onNavigate }) => {
             <SelectItem value="baja">Baja</SelectItem>
           </SelectContent>
         </Select>
-        {hasFilters && <button onClick={clear} className="text-[11px] font-medium text-primary hover:underline">Limpiar</button>}
+        {hasFilters && <button onClick={clear} className="text-[11px] font-medium text-primary hover:underline">Quitar filtros</button>}
         {permisos.ajustar && (
           <Button size="sm" className="ml-auto h-8 gap-1.5" onClick={() => setRegistrar(true)} data-testid="inv-merma-nueva"><Plus className="h-3.5 w-3.5" /> Registrar merma</Button>
         )}

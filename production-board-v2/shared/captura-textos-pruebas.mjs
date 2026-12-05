@@ -39,3 +39,10 @@ export const textoCanalRespuesta = ({dentista}) => `Elige por qué canal respond
 export const textoNoAutorizado = () => 'No tienes permiso para esta acción.';
 // V-013 · 409 ORDEN_CERRADA. `estado`: «entregada» o «cancelada».
 export const textoOrdenCerrada = ({estado}) => `La orden está ${estado}: ya no admite cambios ni mensajes.`;
+// CAP-01 (R-142): motivo del recorrido de la fecha compromiso por una prueba y aviso a la clínica.
+export const textoMotivoRecorridoPrueba=({prueba,intento,dias})=>`${prueba}, intento ${intento}: ${dias} ${dias===1?'día hábil':'días hábiles'} con el dentista.`;
+// R-125 (David, 2026-12-04): sin calendario laboral la fecha no se recorre y se avisa que falta configurarlo.
+export const TITULO_COMPROMISO_SIN_CALENDARIO='Falta el calendario laboral';
+export const textoCompromisoSinCalendario=({prueba})=>`Volvió «${prueba}», pero la fecha compromiso no se recorrió porque no hay calendario laboral. Configúralo en Configuración › Captura de órdenes › Calendario laboral.`;
+export const TITULO_COMPROMISO_RECORRIDO='Fecha compromiso recorrida por la prueba';
+export const textoCompromisoRecorrido=({n,antes,despues,motivo})=>`Trabajo ${n}: la fecha compromiso pasó del ${antes} al ${despues}. Motivo: ${motivo}`;

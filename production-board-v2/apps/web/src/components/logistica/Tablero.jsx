@@ -1,30 +1,13 @@
 import { useMemo, useState } from 'react';
-import {
-  ArrowRight,
-  Lock,
-  ShieldCheck,
-  AlertTriangle,
-  Package,
-  MapPin,
-  Clock,
-  Search,
-  RotateCcw,
-  CalendarClock,
-} from 'lucide-react';
+import { ArrowRight, Lock, ShieldCheck, AlertTriangle, Package, MapPin, Clock, Search, RotateCcw, CalendarClock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetFooter,
-} from '@/components/ui/sheet';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetFooter } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
 import { ETAPAS, ETAPA_ORDER } from './constantes';
-import { VistaApi, EtapaBadge, PrioridadBadge, ResguardoAviso, Field, ReglasAviso, useLogistica, useAccion, ventanaTexto } from './shared';
+import { VistaApi, EtapaBadge, PrioridadBadge, ResguardoAviso, Field, useLogistica, ventanaTexto } from './shared';
 
 const COL_TILE = {
   liberar: 'border-slate-200 bg-slate-50 text-slate-600',
@@ -36,13 +19,30 @@ const COL_TILE = {
   resolver: 'border-red-200 bg-red-50 text-red-700',
 };
 
-// Pestaña donde se resuelve la etapa (una incidencia en ruta se atiende desde el Mensajero).
-const destinoDe = (item) => (item.etapa === 'resolver' && item.status === 'en_ruta' ? 'mensajero' : ETAPAS[item.etapa]?.tab);
+const ESTADOS = [
+  { id: 'all', label: 'Todos' },
+  { id: 'atrasado', label: 'Atrasados' },
+  { id: 'bloqueado', label: 'Con problema' },
+];
+
+// Vista donde se hace cada paso (claves de la barra). Una incidencia en ruta se atiende en Entregas; el envío que
+// falta armar, empacar o resolver se abre directo en Envíos.
+function destinoDe(item) {
+  const etapa = item.etapa;
+  if (etapa === 'liberar') return null;
+  if (etapa === 'consolidar') return { vista: 'envios', texto: 'Envíos' };
+  if (etapa === 'ubicar') return { vista: 'almacen', texto: 'Almacén de salida' };
+  if (etapa === 'rutear') return { vista: 'rutas', texto: 'Rutas' };
+  if (etapa === 'entregar' || (etapa === 'resolver' && item.status === 'en_ruta')) return { vista: 'entregas', texto: 'Entregas' };
+  // empacar y resolver
+  return { vista: 'envios', texto: 'Envíos', envioId: item.kind === 'envio' ? item.shipment_id : null };
+}
 
 const Indicador = ({ ok }) => (ok ? <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" /> : <Lock className="h-3.5 w-3.5 text-amber-700" />);
 
-const WorkCard = ({ item, onClick }) => (
+const Tarjeta = ({ item, onClick }) => (
   <button
+    type="button"
     onClick={() => onClick(item)}
     data-testid={`centro-card-${item.folio}`}
     className="w-full rounded-lg border bg-card p-3 text-left transition-colors hover:border-primary/40"
@@ -57,13 +57,15 @@ const WorkCard = ({ item, onClick }) => (
     <p className="mt-1 truncate text-[11px] text-muted-foreground">{item.concepto}</p>
     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
       <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" /> {item.destino}</span>
-      <span className="inline-flex items-center gap-1"><Package className="h-3 w-3" /> {item.kind === 'envio' ? `${item.bultos} bulto${item.bultos === 1 ? '' : 's'}` : `${item.units.length} UP`}</span>
+      <span className="inline-flex items-center gap-1">
+        <Package className="h-3 w-3" /> {item.kind === 'envio' ? `${item.bultos} bulto${item.bultos === 1 ? '' : 's'}` : `${item.units.length} trabajo${item.units.length === 1 ? '' : 's'}`}
+      </span>
     </div>
     <div className="mt-2 flex items-center justify-between">
       <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
         <Clock className="h-3 w-3" /> {item.ventana ? `${item.ventana.start}–${item.ventana.end}` : 'Sin ventana'}
       </span>
-      <span className="inline-flex items-center gap-1" title="Liberación técnica · readiness logística">
+      <span className="inline-flex items-center gap-1" title="Liberado por Calidad · listo para salir">
         <Indicador ok={item.liberacion_tecnica} />
         <Indicador ok={item.readiness_logistica} />
       </span>
@@ -71,7 +73,7 @@ const WorkCard = ({ item, onClick }) => (
     <ResguardoAviso resguardo={item.resguardo} className="mt-2" />
     {item.atrasada && (
       <p className="mt-2 flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-[10px] text-red-700">
-        <CalendarClock className="h-3 w-3 shrink-0" /> Fecha compromiso {item.committed_due_date} vencido
+        <CalendarClock className="h-3 w-3 shrink-0" /> Fecha compromiso {item.committed_due_date} vencida
       </p>
     )}
     {item.bloqueo && (
@@ -91,25 +93,34 @@ const Requisito = ({ ok, label, detalle }) => (
         {detalle && <span className="block text-[10px] text-muted-foreground">{detalle}</span>}
       </span>
     </span>
-    <span className={cn('text-[10px] font-semibold', ok ? 'text-emerald-700' : 'text-amber-700')}>{ok ? 'Lista' : 'Pendiente'}</span>
+    <span className={cn('text-[10px] font-semibold', ok ? 'text-emerald-700' : 'text-amber-700')}>{ok ? 'Hecho' : 'Pendiente'}</span>
   </div>
 );
 
-// Centro de Logística: tablero por etapa DERIVADA en el servidor (no se avanza a mano). La liberación técnica la da
-// Calidad al liberar la UP; la preparación logística = bultos sellados + ubicados + ventana confirmada.
-const Centro = () => {
+// Tablero: cada trabajo o envío en la columna de su paso. El paso lo calcula el servidor con lo ya registrado; aquí no
+// se avanza nada ni se crean envíos: el panel solo lleva a la vista donde se hace el paso.
+const Tablero = () => {
   const query = useApiQuery('/logistica/centro');
-  const { permisos, navegar } = useLogistica();
-  const { ejecutar, busy } = useAccion(query.reload);
+  const { navegar } = useLogistica();
   const [search, setSearch] = useState('');
+  const [clinica, setClinica] = useState('all');
+  const [estado, setEstado] = useState('all');
   const [selectedId, setSelectedId] = useState(null);
   const cards = useMemo(() => query.data?.cards ?? [], [query.data]);
+  const clinicas = useMemo(() => [...new Set(cards.map((c) => c.destino).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es')), [cards]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return cards;
-    return cards.filter((t) => [t.folios.join(' '), t.shipment_code, t.concepto, t.destino, t.sede].join(' ').toLowerCase().includes(q));
-  }, [cards, search]);
+    return cards.filter((t) => {
+      if (clinica !== 'all' && t.destino !== clinica) return false;
+      if (estado === 'atrasado' && !t.atrasada) return false;
+      if (estado === 'bloqueado' && !t.bloqueo && !t.resguardo) return false;
+      if (!q) return true;
+      return [t.folios.join(' '), t.shipment_code, t.concepto, t.destino].join(' ').toLowerCase().includes(q);
+    });
+  }, [cards, search, clinica, estado]);
+  const hayFiltros = Boolean(search) || clinica !== 'all' || estado !== 'all';
+  const quitar = () => { setSearch(''); setClinica('all'); setEstado('all'); };
 
   const byEtapa = useMemo(() => {
     const map = Object.fromEntries(ETAPA_ORDER.map((e) => [e, []]));
@@ -118,32 +129,52 @@ const Centro = () => {
   }, [filtered]);
 
   const selected = cards.find((c) => c.id === selectedId) ?? null;
+  const destino = selected ? destinoDe(selected) : null;
 
-  const consolidar = async (item) => {
-    const r = await ejecutar('/logistica/envios', { unit_ids: item.units.map((u) => u.unit_id) }, {
-      success: (x) => `${x.shipment_code} creado · ${x.units.join(', ')}`,
-    });
-    if (r) setSelectedId(null);
+  const ir = () => {
+    if (!destino) return;
+    setSelectedId(null);
+    if (destino.envioId) navegar(destino.vista, { envioId: destino.envioId });
+    else navegar(destino.vista);
   };
 
   return (
-    <VistaApi query={query} label="Cargando el centro de logística…" restrictedTitle="Coordinación restringida">
+    <VistaApi query={query} label="Cargando el tablero…" restrictedTitle="Coordinación restringida">
       {() => (
         <>
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
+            <div className="flex shrink-0 items-center gap-3 border-b bg-card px-4 py-2.5 sm:px-5">
+              <h2 className="text-sm font-semibold">Tablero</h2>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b bg-card px-4 py-2.5 sm:px-5">
               <div className="relative min-w-[200px] flex-1">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar folio, envío, concepto, destino o sede…" className="h-8 pl-8 text-xs" />
+                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar folio, envío, trabajo o clínica…" aria-label="Buscar en el tablero" className="h-8 pl-8 text-xs" />
               </div>
-              {search && (
-                <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={() => setSearch('')}>
-                  <RotateCcw className="h-3 w-3" /> Limpiar
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                Clínica:
+                <Select value={clinica} onValueChange={setClinica}>
+                  <SelectTrigger className="h-8 w-[180px] text-xs" aria-label="Filtrar por clínica"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todas</SelectItem>
+                    {clinicas.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </label>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                Estado:
+                <Select value={estado} onValueChange={setEstado}>
+                  <SelectTrigger className="h-8 w-[150px] text-xs" aria-label="Filtrar por estado"><SelectValue /></SelectTrigger>
+                  <SelectContent>{ESTADOS.map((e) => <SelectItem key={e.id} value={e.id}>{e.label}</SelectItem>)}</SelectContent>
+                </Select>
+              </label>
+              {hayFiltros && (
+                <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={quitar}>
+                  <RotateCcw className="h-3 w-3" /> Quitar filtros
                 </Button>
               )}
+              <span className="ml-auto text-[11px] text-muted-foreground">Mostrando {filtered.length} de {cards.length}</span>
             </div>
-
-            <ReglasAviso reglas={['Nada sale sin liberación técnica (Calidad) y readiness logística', 'La etapa se deriva de los hechos registrados', 'Entregado no significa pagado']} />
 
             <div className="kanban-scroll min-h-0 flex-1 overflow-x-auto px-4 py-4 sm:px-6">
               <div className="flex h-full min-w-max gap-3">
@@ -161,19 +192,15 @@ const Centro = () => {
                       </div>
                       <div className="kanban-col-scroll flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
                         {items.length === 0 ? (
-                          <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed py-6 text-center text-[10px] text-muted-foreground">Sin trabajo en esta etapa</div>
+                          <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed py-6 text-center text-[10px] text-muted-foreground">Sin trabajo en este paso</div>
                         ) : (
-                          items.map((item) => <WorkCard key={item.id} item={item} onClick={(x) => setSelectedId(x.id)} />)
+                          items.map((item) => <Tarjeta key={item.id} item={item} onClick={(x) => setSelectedId(x.id)} />)
                         )}
                       </div>
                     </div>
                   );
                 })}
               </div>
-            </div>
-
-            <div className="shrink-0 border-t bg-card px-4 py-2 sm:px-5">
-              <p className="text-[11px] text-muted-foreground">{filtered.length} de {cards.length} unidades de trabajo logístico · fecha del laboratorio {query.data.today}</p>
             </div>
           </div>
 
@@ -191,59 +218,47 @@ const Centro = () => {
                       <PrioridadBadge prioridad={selected.prioridad} />
                     </div>
                     <dl className="grid grid-cols-2 gap-3 rounded-lg border bg-card p-3">
-                      <Field label="Destino" value={selected.destino} />
-                      <Field label="Sede" value={selected.sede || '—'} />
+                      <Field label="Clínica" value={selected.destino} />
                       <Field label="Ventana" value={ventanaTexto(selected.ventana)} />
                       <Field label="Bultos" value={`${selected.bultos}`} />
-                      <Field label="Custodio" value={selected.custodio || 'Sin asignar'} />
                       <Field label="Ubicación" value={selected.ubicacion || 'Sin ubicar'} />
                       <Field label="Fecha compromiso" value={selected.committed_due_date || '—'} />
                       <Field label="Ruta" value={selected.route ? `${selected.route.code} · ${selected.route.courier}` : '—'} />
                     </dl>
                     <div className="rounded-lg border p-3">
-                      <p className="text-[11px] font-semibold text-foreground">Readiness (derivada, no se marca a mano)</p>
+                      <p className="text-[11px] font-semibold text-foreground">Listo para salir</p>
                       <div className="mt-2 space-y-2">
-                        <Requisito ok={selected.liberacion_tecnica} label="Liberación técnica (Calidad)" detalle="La UP queda lista al liberarse en inspección" />
+                        <Requisito ok={selected.liberacion_tecnica} label="Liberado por Calidad" />
                         <Requisito ok={selected.readiness.empacado} label="Empaque sellado" />
                         <Requisito ok={selected.readiness.ubicado} label="Ubicado en almacén de salida" />
                         <Requisito ok={selected.readiness.ventana} label="Ventana de entrega confirmada" />
                         {selected.readiness.devolucion_bloqueada > 0 && (
-                          <Requisito ok={false} label={selected.readiness.devolucion_estado === 'retenido' ? 'Devolución retenida por Calidad' : 'Devolución en revisión de Calidad'}
-                            detalle="No se puede rutear ni cargar hasta que Calidad la libere" />
+                          <Requisito ok={false} label={selected.readiness.devolucion_estado === 'retenido' ? 'Devolución retenida por Calidad' : 'Devolución en revisión de Calidad'} />
                         )}
                       </div>
                     </div>
                     <div className="rounded-lg border p-3">
-                      <p className="text-[11px] font-semibold text-foreground">Unidades de producción</p>
+                      <p className="text-[11px] font-semibold text-foreground">Trabajos</p>
                       <ul className="mt-1.5 space-y-1 text-[11px]">
                         {selected.units.map((u) => (
                           <li key={u.unit_id} className="flex justify-between gap-2"><span className="font-mono">{u.unit_code}</span><span className="truncate text-muted-foreground">{u.work_name} · {u.station_label}</span></li>
                         ))}
                       </ul>
                     </div>
-                    <ResguardoAviso resguardo={selected.resguardo} className="text-[11px] px-2.5 py-2" />
+                    <ResguardoAviso resguardo={selected.resguardo} className="px-2.5 py-2 text-[11px]" />
                     {selected.bloqueo && (
                       <p className="flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2.5 py-2 text-[11px] text-red-700">
                         <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> {selected.bloqueo}
                       </p>
                     )}
-                    <div className="rounded-lg border bg-muted/30 px-3 py-2.5">
-                      <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Siguiente acción</p>
-                      <p className="mt-0.5 text-[12px] text-foreground">{selected.siguiente_accion}</p>
-                    </div>
                   </div>
                   <SheetFooter className="px-4 pb-6">
-                    {selected.etapa === 'consolidar' ? (
-                      <Button className="gap-1.5" onClick={() => consolidar(selected)} disabled={busy || !permisos.operar || !selected.customer_id}
-                        title={permisos.operar ? undefined : 'Requiere logistica.operar'} data-testid="centro-consolidar">
-                        Consolidar en envío <ArrowRight className="h-4 w-4" />
-                      </Button>
-                    ) : ETAPAS[selected.etapa]?.tab ? (
-                      <Button className="gap-1.5" onClick={() => { setSelectedId(null); navegar(destinoDe(selected)); }}>
-                        Ir a {ETAPAS[selected.etapa].label.toLowerCase()} <ArrowRight className="h-4 w-4" />
+                    {destino ? (
+                      <Button className="h-9 gap-1.5" onClick={ir} data-testid="centro-ir">
+                        Ir a {destino.texto} <ArrowRight className="h-4 w-4" />
                       </Button>
                     ) : (
-                      <Button disabled className="gap-1.5">Esperando liberación de Calidad</Button>
+                      <Button disabled className="h-9 gap-1.5">Esperando liberación de Calidad</Button>
                     )}
                   </SheetFooter>
                 </>
@@ -256,4 +271,4 @@ const Centro = () => {
   );
 };
 
-export default Centro;
+export default Tablero;

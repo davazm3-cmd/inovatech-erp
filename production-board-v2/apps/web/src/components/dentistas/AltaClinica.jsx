@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -129,7 +130,7 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
           {!perms.gestionar && (
             <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-700">
-              <Lock className="mt-0.5 h-4 w-4 shrink-0" /><p>Tu perfil es de solo lectura: el servidor rechazará el alta.</p>
+              <Lock className="mt-0.5 h-4 w-4 shrink-0" /><p>Tu perfil es de solo lectura: no puede dar de alta clínicas.</p>
             </div>
           )}
 
@@ -185,8 +186,10 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
               <StepTitle icon={StepIcon} title="Dirección comercial" desc="Domicilio de la clínica para entregas y referencia." />
               <FieldInput label="Dirección comercial" value={form.direccion} onChange={(v) => set('direccion', v)} placeholder="Calle, número, colonia, ciudad" maxLength={500} />
               <div className="grid gap-3 sm:grid-cols-2">
-                <Campo label="Sede que la atiende">
-                  <Selector value={form.sede} onChange={(v) => set('sede', v)} ninguno="Sin sede" options={(opciones?.sedes ?? []).map((s) => ({ value: s.id, label: s.name }))} /></Campo>
+                {SEDES_ACTIVAS && (
+                  <Campo label="Sede que la atiende">
+                    <Selector value={form.sede} onChange={(v) => set('sede', v)} ninguno="Sin sede" options={(opciones?.sedes ?? []).map((s) => ({ value: s.id, label: s.name }))} /></Campo>
+                )}
                 <Campo label="Zona de reparto">
                   <Selector value={form.zona} onChange={(v) => set('zona', v)} ninguno="Sin zona" options={(opciones?.zonas ?? []).map((z) => ({ value: z.code, label: z.label }))} /></Campo>
               </div>
@@ -226,7 +229,7 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
               </div>
               <p className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-700">
                 <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                La clínica nunca verá costos de producción, márgenes, compras, inventario, nómina, pagos internos, conciliaciones ni notas privadas del laboratorio. Los dentistas que actúan para la clínica no ven precios ni órdenes de otros dentistas (ACC-03).
+                La clínica nunca verá costos de producción, márgenes, compras, inventario, nómina, pagos internos, conciliaciones ni notas privadas del laboratorio. Los dentistas que trabajan para la clínica no ven precios ni órdenes de otros dentistas.
               </p>
             </div>
           )}
@@ -268,7 +271,7 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
               </div>
               <p className="flex items-start gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] text-blue-700">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                Hoy capturan órdenes los dentistas vinculados y Recepción; el laboratorio revisa y aprueba. «Dentistas ven precios» y «ven órdenes de otros» no existen: contradicen ACC-03.
+                Hoy capturan órdenes los dentistas vinculados y Recepción; el laboratorio revisa y aprueba. Los dentistas no ven precios ni órdenes de otros dentistas.
               </p>
             </div>
           )}
@@ -280,7 +283,7 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
                 ['Estado inicial', CLINICA_ESTADO[form.estado]?.label || '—'], ['Teléfono', form.telefono || '—'], ['Correo', form.email || '—'], ['Horarios', form.horarios || '—'],
                 ['Canales', form.canales.map((k) => CANALES[k].label).join(', ') || '—']]} />
               <ReviewBlock title="Contactos" rows={form.contactos.filter((c) => c.nombre.trim()).map((c) => [c.nombre, `${c.rol || '—'}${c.es_principal ? ' · principal' : ''}`])} empty="Sin contactos con nombre." />
-              <ReviewBlock title="Dirección" rows={[['Comercial', form.direccion || '—'], ['Sede', opciones?.sedes?.find((s) => s.id === form.sede)?.name || '—'],
+              <ReviewBlock title="Dirección" rows={[['Comercial', form.direccion || '—'], ...(SEDES_ACTIVAS ? [['Sede', opciones?.sedes?.find((s) => s.id === form.sede)?.name || '—']] : []),
                 ['Zona', opciones?.zonas?.find((z) => z.code === form.zona)?.label || '—']]} />
               <ReviewBlock title="Dentistas asociados" rows={form.dentistasAsociados.map((id) => { const d = dentistasVistos[id]; return [d?.nombre || id, ESPECIALIDADES[d?.especialidad] || '—']; })} empty="Sin dentistas asociados." />
               <ReviewBlock title="Permisos de visualización" rows={form.visualizacion.map((k) => [VIS_OPCIONES.find((o) => o.key === k)?.label || k, ''])} empty="Sin permisos de visualización." />

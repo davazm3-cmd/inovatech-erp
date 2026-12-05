@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { useApiQuery } from '@/lib/useApi';
 import { describeError, download } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { fechaHora, Badge } from './shared';
+import { fechaHora, Badge, Plegable } from './shared';
 import { useEnvio, NotaDialog, SubirArchivoDialog, RetirarArchivoDialog, ConfirmarDialog } from './Dialogos';
 
 const SEVERIDAD = { info: { label: 'Informativa', tone: 'blue', dot: 'bg-blue-500' }, advertencia: { label: 'Advertencia', tone: 'amber', dot: 'bg-amber-500' },
@@ -18,7 +18,7 @@ export function useResolverAlerta(onDone) {
   const [alerta, setAlerta] = useState(null);
   const dialog = (
     <ConfirmarDialog open={Boolean(alerta)} onClose={() => setAlerta(null)} title="Resolver alerta" confirmar="Marcar como resuelta" busy={envio.busy} error={envio.error}
-      description={alerta ? `«${alerta.texto.slice(0, 160)}» quedará resuelta con tu usuario y la hora del servidor. No se puede reabrir.` : ''}
+      description={alerta ? `«${alerta.texto.slice(0, 160)}» quedará resuelta a tu nombre, con la hora. No se puede reabrir.` : ''}
       onConfirm={async () => {
         const r = await envio.enviar(`/dentistas/notas/${alerta.id}/resolucion`, {});
         if (r) { toast.success('Alerta resuelta'); setAlerta(null); onDone?.(r); }
@@ -34,18 +34,13 @@ export function SeccionNotas({ entidad, entidadId, nombre, perms, opciones, vers
   const { resolver, dialog } = useResolverAlerta(() => { q.reload(); onChanged?.(); });
   useEffect(() => { if (version) q.reload(); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
   const items = q.data?.items ?? [];
+  const abiertas = items.filter((n) => n.tipo === 'alerta' && !n.resuelta).length;
+  const resumen = !q.data ? null : items.length === 0 ? 'Sin notas'
+    : `${items.length} ${items.length === 1 ? 'nota' : 'notas'}${abiertas ? ` · ${abiertas} ${abiertas === 1 ? 'alerta abierta' : 'alertas abiertas'}` : ''}`;
   return (
-    <section>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <StickyNote className="h-3.5 w-3.5 text-muted-foreground" />
-          <h4 className="text-sm font-semibold">Notas internas privadas</h4>
-          <Lock className="h-3 w-3 text-muted-foreground" />
-        </div>
-        {perms.notas && (
-          <button type="button" onClick={() => setNueva(true)} className="text-[11px] text-primary hover:underline">Agregar nota</button>
-        )}
-      </div>
+    <Plegable titulo="Notas internas" icono={StickyNote} resumen={resumen} testId="ficha-seccion-notas"
+      acciones={perms.notas && <button type="button" onClick={() => setNueva(true)} className="text-[11px] text-primary hover:underline">Agregar nota</button>}>
+      <p className="flex items-center gap-1 text-[11px] text-muted-foreground"><Lock className="h-3 w-3" /> Solo las ve el laboratorio.</p>
       {q.error && !q.data ? (
         <p className="mt-2 text-[11px] text-red-700">{describeError(q.error)}</p>
       ) : !q.data ? (
@@ -83,7 +78,7 @@ export function SeccionNotas({ entidad, entidadId, nombre, perms, opciones, vers
       <NotaDialog open={nueva} onClose={() => setNueva(false)} entidadFija={{ entidad, id: entidadId, nombre }} opciones={opciones}
         onSaved={() => { q.reload(); onChanged?.(); }} />
       {dialog}
-    </section>
+    </Plegable>
   );
 }
 
@@ -119,25 +114,20 @@ export function SeccionArchivos({ entidad, entidadId, nombre, perms, opciones, o
   const [subir, setSubir] = useState(false);
   const [retirar, setRetirar] = useState(null);
   const items = q.data?.items ?? [];
+  const resumen = !q.data ? null : items.length === 0 ? 'Sin archivos' : `${items.length} ${items.length === 1 ? 'archivo' : 'archivos'}`;
   return (
-    <section>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <FileText className="h-3.5 w-3.5 text-muted-foreground" />
-          <h4 className="text-sm font-semibold">Archivos relacionados</h4>
-        </div>
-        {perms.gestionar && (
-          <button type="button" onClick={() => setSubir(true)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"><Upload className="h-3 w-3" /> Subir archivo</button>
-        )}
-      </div>
+    <Plegable titulo="Archivos" icono={FileText} resumen={resumen} testId="ficha-seccion-archivos"
+      acciones={perms.gestionar && (
+        <button type="button" onClick={() => setSubir(true)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"><Upload className="h-3 w-3" /> Subir archivo</button>
+      )}>
       {q.error && !q.data ? (
-        <p className="mt-2 text-[11px] text-red-700">{describeError(q.error)}</p>
+        <p className="text-[11px] text-red-700">{describeError(q.error)}</p>
       ) : !q.data ? (
-        <p className="mt-2 text-[11px] text-muted-foreground">Cargando archivos…</p>
+        <p className="text-[11px] text-muted-foreground">Cargando archivos…</p>
       ) : items.length === 0 ? (
-        <p className="mt-2 text-[11px] text-muted-foreground">Sin archivos.</p>
+        <p className="text-[11px] text-muted-foreground">Sin archivos.</p>
       ) : (
-        <div className="mt-2 divide-y rounded-lg border">
+        <div className="divide-y rounded-lg border">
           {items.map((f) => (
             <div key={f.id} className="flex items-center justify-between gap-2 px-3 py-2">
               <div className="min-w-0">
@@ -152,7 +142,7 @@ export function SeccionArchivos({ entidad, entidadId, nombre, perms, opciones, o
       <SubirArchivoDialog open={subir} onClose={() => setSubir(false)} entidadFija={{ entidad, id: entidadId, nombre }} opciones={opciones} economia={perms.economia}
         onSaved={() => { q.reload(); onChanged?.(); }} />
       <RetirarArchivoDialog archivo={retirar} onClose={() => setRetirar(null)} onSaved={() => { q.reload(); onChanged?.(); }} />
-    </section>
+    </Plegable>
   );
 }
 

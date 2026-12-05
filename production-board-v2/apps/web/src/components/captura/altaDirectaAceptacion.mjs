@@ -1,9 +1,10 @@
+import {SEDES_ACTIVAS} from '../../lib/sedes.js';
 import {fechaCivilCaptura,validarCompromisoCaptura} from '../../../../../shared/captura-fechas.mjs';
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 
 export function validarAltaDirectaAceptacion({form,preview,priority,siteId,observations,commitments}){
  const errors=[];
- if(!preview?.laboratory_today||!Array.isArray(preview.date_reasons)||!Array.isArray(preview.sites))errors.push('Consulta las fechas, sedes y motivos vigentes antes de aceptar.');
+ if(!preview?.laboratory_today||!Array.isArray(preview.date_reasons)||!Array.isArray(preview.sites))errors.push(SEDES_ACTIVAS?'Consulta las fechas, sedes y motivos vigentes antes de aceptar.':'Consulta las fechas y motivos vigentes antes de aceptar.');
  if(!['normal','alta'].includes(priority))errors.push('Selecciona la prioridad.');
  if(siteId&&!preview?.sites?.some(site=>site.id===siteId&&site.active!==false))errors.push('La sede seleccionada no está disponible.');
  if(longitudTexto(observations)>4000)errors.push('Las observaciones admiten hasta 4,000 caracteres.');

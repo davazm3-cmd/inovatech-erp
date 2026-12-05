@@ -73,7 +73,7 @@ Códigos propios: 400 `DATOS_INVALIDOS`, 403 `NO_AUTORIZADO`, 404 `NO_ENCONTRADO
 
 ## 7. Web
 
-Carpeta `apps/web/src/components/inteligencia/`, 14 archivos, 3 500 líneas: `InteligenciaPage.jsx` 193, `Hoy.jsx` 379, `Operacional.jsx` 628, `Estrategias.jsx` 537, `ProductividadCalidad.jsx` 310, `Rentabilidad.jsx` 189, `InventarioCompras.jsx` 171, `LogisticaActivos.jsx` 158, `Finanzas.jsx` 133, `SaludDato.jsx` 121, `Calidad.jsx` 95, `Produccion.jsx` 86, `Clientes.jsx` 72, `shared.jsx` 428. Fuera de la carpeta: `apps/web/src/components/layout/summaries/InteligenciaSummary.jsx` (74). 12 pestañas fijas (`apps/web/src/components/inteligencia/InteligenciaPage.jsx:30-43`), inicial «Operacional» (`apps/web/src/components/inteligencia/InteligenciaPage.jsx:57`).
+Carpeta `apps/web/src/components/inteligencia/`: 7 vistas con subvistas (`InteligenciaPage.jsx`, constantes `TABS` y `SUBVISTAS`), inicial «Hoy»; estructura y archivos según `docs/specs/SPEC-INTELIGENCIA.md` (sustituye las 12 pestañas y `InteligenciaSummary.jsx`).
 
 ## 8. Pruebas
 

@@ -62,7 +62,7 @@ export default function OrdenesCapturaPage({ seguimiento = false }) {
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-6 gap-y-2 px-6 py-3">
         <div className="flex items-center gap-2.5">
           <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-700 text-white"><ClipboardList className="h-4 w-4" /></span>
-          <h1 className="text-base font-semibold tracking-tight">INOVATECH · Órdenes</h1>
+          <h1 className="text-base font-semibold tracking-tight">Mancilla InovvaTech · Órdenes</h1>
         </div>
         {/* H-47: el dentista (sin permisos del laboratorio) no ve un enlace al tablero que lo devuelve aquí; su camino es «Mi cuenta». */}
         <nav aria-label="Accesos" className="flex flex-wrap items-center gap-1">

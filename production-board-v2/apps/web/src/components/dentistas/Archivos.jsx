@@ -49,12 +49,12 @@ const Archivos = ({ perms, opciones, version, onChanged, onOpenClinica, onOpenDo
           <option value="all">Todos los tipos</option>
           {(opciones?.categorias_archivo ?? []).map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
         </select>
-        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Limpiar</Button>}
+        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>}
       </div>
 
       <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
         <FolderOpen className="h-3.5 w-3.5 text-muted-foreground" />
-        <p className="text-[11px] text-muted-foreground">{lista.meta ? `${lista.meta.filtrados} archivos` : 'Archivos'} relacionados con clínicas y doctores{lista.meta && !lista.meta.economia_visible ? ' · los comerciales requieren permiso de economía' : ''}.</p>
+        <p className="text-[11px] text-muted-foreground">{lista.meta ? `Mostrando ${lista.items?.length ?? 0} de ${lista.meta.filtrados} archivos` : 'Archivos'} de clínicas y doctores{lista.meta && !lista.meta.economia_visible ? ' · los comerciales no se muestran a tu sesión' : ''}.</p>
       </div>
 
       {lista.error && !lista.meta ? (
@@ -90,7 +90,7 @@ const Archivos = ({ perms, opciones, version, onChanged, onOpenClinica, onOpenDo
       )}
 
       <div className="flex shrink-0 items-center justify-between border-t bg-card px-4 py-2.5 sm:px-5">
-        <p className="text-[11px] text-muted-foreground">Contenido guardado en el servidor con huella SHA-256; retirar es irreversible y queda auditado.</p>
+        <p className="text-[11px] text-muted-foreground">Retirar un archivo no se puede deshacer y queda registrado.</p>
         {perms.gestionar && <Button size="sm" className="gap-1.5" onClick={() => setSubir(true)}><Upload className="h-3.5 w-3.5" /> Subir archivo</Button>}
       </div>
       <SubirArchivoDialog open={subir} onClose={() => setSubir(false)} opciones={opciones} economia={perms.economia} onSaved={() => onChanged?.()} />

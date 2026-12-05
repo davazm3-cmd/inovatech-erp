@@ -21,7 +21,7 @@ export default function UrgenciaClientes(){
  };
  const items=lista.data?.items??[];
  return <section aria-label="Urgencia por cliente" className="space-y-3 text-xs">
-  <p>Solo quien tiene <code>configuracion.gestionar</code> cambia este ajuste. La clínica cubre a todos sus dentistas. Apagarla no quita la urgencia de los trabajos que ya la tenían.</p>
+  <p>Solo quien administra la configuración cambia este ajuste. La clínica cubre a todos sus dentistas. Apagarla no quita la urgencia de los trabajos que ya la tenían.</p>
   {lista.error&&<p role="alert">{describeError(lista.error)}</p>}
   {!lista.error&&!items.length&&!lista.loading&&<p role="status">No hay clientes activos.</p>}
   {items.length>0&&<table className="w-full border-collapse"><thead><tr className="text-left"><th className="border-b p-2">Cliente</th><th className="border-b p-2">Tipo</th><th className="border-b p-2">Urgencia</th><th className="border-b p-2"><span className="sr-only">Acción</span></th></tr></thead>

@@ -1,6 +1,10 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Button } from '@/components/ui/button';
 import { useApiQuery } from '@/lib/useApi';
+import { useSession } from '@/lib/session';
+import { puedeAbrir } from '@/lib/orderConfig';
 import { CHART, ChartTip } from '@/components/flow/shared';
+import { RetrabajoAhora } from './Operacional.jsx';
 import { KpiGrid, Section, VistaConsulta, AvisoSinDatos, pct, periodoTexto, fechaCorta } from './shared.jsx';
 
 const AXIS = { fontSize: 11, fill: CHART.muted }; // H-109: ejes a 11 px
@@ -25,7 +29,8 @@ const MiniBarras = ({ titulo, data, dataKey, color, formato, dominio }) => (
   </div>
 );
 
-const Calidad = ({ periodo, onDrilldown }) => {
+const Calidad = ({ periodo, onDrilldown, onNavigateModule, flowModel, resumen }) => {
+  const { can } = useSession();
   const consulta = useApiQuery(`/inteligencia/calidad?periodo=${periodo}`);
   return (
     <VistaConsulta consulta={consulta}>
@@ -40,23 +45,23 @@ const Calidad = ({ periodo, onDrilldown }) => {
 
             <Section title="Tendencia semanal" description="Últimas 8 semanas (inicio de semana configurado) · * semana en curso · las semanas sin primeras inspecciones no tienen rendimiento">
               {data.tendencia_estado !== 'ok' ? (
-                <AvisoSinDatos>Configura el día de inicio de semana (laboratorio.operacion) para agrupar por semana.</AvisoSinDatos>
+                <AvisoSinDatos>Falta definir el día en que empieza la semana para agrupar por semana.</AvisoSinDatos>
               ) : (
                 <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                   <MiniBarras titulo="Rendimiento a primera pasada (%)" data={tendencia} dataKey="fpy" color={CHART.s1} formato={(v) => (v == null ? 'sin inspecciones' : `${v}%`)} dominio={[0, 100]} />
-                  <MiniBarras titulo="No conformidades registradas" data={tendencia} dataKey="nc" color={CHART.s2} formato={(v) => `${v} NC`} dominio={[0, 'dataMax + 1']} />
+                  <MiniBarras titulo="No conformidades registradas" data={tendencia} dataKey="nc" color={CHART.s2} formato={(v) => `${v} no conformidades`} dominio={[0, 'dataMax + 1']} />
                 </div>
               )}
             </Section>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <Section title="No conformidades por línea" description="UP inspeccionadas vs. NC registradas en el periodo (por línea de producción)">
+              <Section title="No conformidades por línea" description="Trabajos inspeccionados y no conformidades registradas en el periodo, por línea de producción">
                 <div className="space-y-3 rounded-xl border bg-card p-4">
                   {data.por_linea.map((l) => (
                     <div key={l.linea} data-linea={l.linea}>
                       <div className="flex items-center justify-between text-[12px]">
                         <span className="font-medium text-foreground">{l.label}</span>
-                        <span className="tabular-nums text-muted-foreground">{l.nc} NC / {l.inspeccionadas} insp. · tasa {pct(l.tasa_nc)}</span>
+                        <span className="tabular-nums text-muted-foreground">{l.nc} no conformidades de {l.inspeccionadas} inspeccionados · tasa {pct(l.tasa_nc)}</span>
                       </div>
                       <div className="mt-1 flex h-2 overflow-hidden rounded-full bg-muted">
                         <div className="h-full bg-primary/40" style={{ width: `${(l.inspeccionadas / maxInsp) * 100}%` }} />
@@ -66,7 +71,7 @@ const Calidad = ({ periodo, onDrilldown }) => {
                 </div>
               </Section>
 
-              <Section title="No conformidades por severidad" description="Registradas en el periodo · abiertas = sin cerrar con resolución">
+              <Section title="No conformidades por severidad" description="Registradas en el periodo · abiertas = sin cerrar">
                 {!data.por_severidad.length ? <AvisoSinDatos>Sin no conformidades en el periodo.</AvisoSinDatos> : (
                   <div className="overflow-hidden rounded-xl border bg-card">
                     <table className="w-full text-[12px]">
@@ -82,9 +87,16 @@ const Calidad = ({ periodo, onDrilldown }) => {
                     </table>
                   </div>
                 )}
-                <p className="text-[10px] text-muted-foreground">Corte: {fechaCorta(data.hoy)}. Las NC se gestionan en Producción → No conformidades.</p>
+                <p className="text-[10px] text-muted-foreground">Corte: {fechaCorta(data.hoy)}.</p>
+                {onNavigateModule && puedeAbrir('produccion', 'no-conformidades', can) && (
+                  <Button variant="outline" size="sm" className="h-7 w-fit gap-1.5 text-[11px]" onClick={() => onNavigateModule('produccion', 'no-conformidades')}>
+                    Gestionar en Producción › No conformidades
+                  </Button>
+                )}
               </Section>
             </div>
+
+            <RetrabajoAhora model={flowModel} resumen={resumen} />
           </div>
         );
       }}

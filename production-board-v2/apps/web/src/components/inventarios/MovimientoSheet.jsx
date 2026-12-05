@@ -17,16 +17,16 @@ import { HOLD_KINDS, isQty, fmtQty, enRevisionTecnica } from './meta';
 const TIPOS = [
   { id: 'transferencia', label: 'Transferencia entre almacenes', ver: (p) => p.transferir, ayuda: 'Mueve existencia de un lote a otro almacén (par de movimientos ligados).' },
   { id: 'merma', label: 'Merma', ver: (p) => p.ajustar, ayuda: 'Resta existencia por pérdida, con motivo del catálogo.' },
-  { id: 'baja', label: 'Baja (caducado / dañado)', ver: (p) => p.ajustar, ayuda: 'Resta existencia no apta (vencida, dañada o en recall).' },
-  { id: 'consumo', label: 'Consumo por UP', ver: (p) => p.consumir, ayuda: 'Abre el registro de consumo de una unidad de producción.' },
-  { id: 'devolucion', label: 'Devolución de UP a almacén', ver: (p) => p.surtir,
-    ayuda: 'Regresa material entregado a una UP y aún no consumido. Por excedente no genera necesidad; por sustitución el trabajo conserva la suya y se reserva otra vez. Por excedente sin consumo registrado de un material con requisito técnico o que no puede medirse, la diferencia pasa a revisión técnica antes de cerrar.' },
+  { id: 'baja', label: 'Baja (caducado / dañado)', ver: (p) => p.ajustar, ayuda: 'Resta existencia no apta (vencida, dañada o en retiro de lote).' },
+  { id: 'consumo', label: 'Consumo por trabajo', ver: (p) => p.consumir, ayuda: 'Abre el registro de consumo de un trabajo.' },
+  { id: 'devolucion', label: 'Devolución de trabajo a almacén', ver: (p) => p.surtir,
+    ayuda: 'Regresa material entregado a un trabajo y aún no consumido. Por excedente no genera necesidad; por sustitución el trabajo conserva la suya y se reserva otra vez. Por excedente sin consumo registrado de un material con requisito técnico o que no puede medirse, la diferencia pasa a revisión técnica antes de cerrar.' },
   { id: 'cuarentena', label: 'Cuarentena', ver: (p) => p.ajustar,
     ayuda: 'Retiene el lote completo donde está (no mueve existencia) hasta liberarlo. Para separar una cantidad y que Calidad la evalúe, traspásala al almacén de cuarentena.' },
   { id: 'bloqueo', label: 'Bloqueo', ver: (p) => p.ajustar, ayuda: 'Retiene el lote (no mueve existencia) hasta liberarlo.' },
   { id: 'danado', label: 'Marcar como dañado', ver: (p) => p.ajustar, ayuda: 'Retiene el lote como dañado hasta su baja o liberación.' },
   { id: 'liberacion', label: 'Liberación de retención', ver: (p) => p.ajustar, ayuda: 'Libera una retención activa.' },
-  { id: 'recepcion', label: 'Recepción → pestaña Recepción', ver: (p) => p.recibir, ir: 'recepcion' },
+  { id: 'recepcion', label: 'Recepción → ir a Recepción', ver: (p) => p.recibir, ir: 'recepcion' },
   { id: 'surtido', label: 'Surtido de reservas → Surtido y consumo', ver: (p) => p.surtir, ir: 'surtido' },
   { id: 'ajuste', label: 'Ajuste → Conteos cíclicos (con aprobación)', ver: (p) => p.ajustar, ir: 'conteos' },
 ];
@@ -119,7 +119,7 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
     const art = !meta?.ir && tipo !== 'consumo' && tipo !== 'liberacion' && !sku && 'el artículo';
     if (tipo === 'transferencia') return [art, sku && !lotId && 'el lote y almacén de origen', q, !destino && 'el almacén destino', destino && destino === whId && 'un almacén destino distinto del de origen'];
     if (tipo === 'merma' || tipo === 'baja') return [art, sku && !lotId && 'el lote y almacén', q, !motivo && 'el motivo'];
-    if (tipo === 'devolucion') return [art, !unitId && 'la unidad de producción', sku && unitId && !lote && 'el lote entregado sin consumir', q, !destino && 'el almacén que recibe'];
+    if (tipo === 'devolucion') return [art, !unitId && 'el trabajo', sku && unitId && !lote && 'el lote entregado sin consumir', q, !destino && 'el almacén que recibe'];
     if (['cuarentena', 'bloqueo', 'danado'].includes(tipo)) return [art, sku && !lote && 'el lote', !nota.trim() && 'el motivo'];
     if (tipo === 'liberacion') return [!hold && 'la retención activa', !nota.trim() && 'el motivo'];
     return [];
@@ -131,7 +131,7 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
         <SheetHeader>
           <SheetTitle className="text-base">Registrar movimiento</SheetTitle>
           <SheetDescription className="text-xs">
-            Cada registro se valida y persiste en el servidor: el saldo cambia solo por movimientos del libro mayor (append-only).
+            Elige qué movimiento registrar y llena sus datos.
           </SheetDescription>
         </SheetHeader>
         <div className="grid gap-3 px-4 py-4">
@@ -145,7 +145,7 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
             </Button>
           )}
           {tipo === 'consumo' && (
-            <Button variant="outline" className="gap-1.5" onClick={() => { cerrar(); onConsumo(); }}>Abrir registro de consumo por UP <ArrowRight className="h-3.5 w-3.5" /></Button>
+            <Button variant="outline" className="gap-1.5" onClick={() => { cerrar(); onConsumo(); }}>Abrir registro de consumo por trabajo <ArrowRight className="h-3.5 w-3.5" /></Button>
           )}
 
           {!meta?.ir && tipo !== 'consumo' && tipo !== 'liberacion' && (
@@ -162,12 +162,12 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
 
           {tipo === 'devolucion' && (
             <>
-              <CampoSelect label="Unidad de producción" required value={unitId} onChange={setUnitId} testId="inv-mov-up"
+              <CampoSelect label="Trabajo" required value={unitId} onChange={setUnitId} testId="inv-mov-up"
                 options={(ups.data?.items ?? []).map((u) => ({ value: u.id, label: `${u.code} · ${u.folio} · ${u.work_name}` }))} />
               <CampoSelect label="Lote entregado sin consumir" required value={lote} onChange={setLote} disabled={!sku || !unitId} testId="inv-mov-lote"
                 options={enCustodia.map((k) => ({ value: k.lot_id, label: `${k.lot_code} · ${fmtQty(k.assigned, k.unit)} sin consumir` }))} />
               {sku && unitId && custodiaUp.data && enCustodia.length === 0 && (
-                <p className="text-[11px] text-muted-foreground" data-testid="inv-mov-sin-custodia">Esta UP no tiene material de este artículo entregado y sin consumir: no hay nada que devolver.</p>
+                <p className="text-[11px] text-muted-foreground" data-testid="inv-mov-sin-custodia">Este trabajo no tiene material de este artículo entregado y sin consumir: no hay nada que devolver.</p>
               )}
             </>
           )}
@@ -200,9 +200,9 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
                 <CampoSelect label="Etapa (estación)" value={station} onChange={setStation} ninguno="Sin etapa" options={(cat?.estaciones ?? []).map((s) => ({ value: s.id, label: s.label }))} />
                 <CampoSelect label="Responsable" value={staff} onChange={setStaff} ninguno="Sin responsable" options={(cat?.personal ?? []).map((p) => ({ value: p.id, label: p.name }))} />
               </div>
-              <CampoSelect label="Unidad de producción (opcional)" value={unitId} onChange={setUnitId} ninguno="No ligada a una UP"
+              <CampoSelect label="Trabajo (opcional)" value={unitId} onChange={setUnitId} ninguno="No ligado a un trabajo"
                 options={(ups.data?.items ?? []).map((u) => ({ value: u.id, label: `${u.code} · ${u.folio} · ${u.work_name}` }))} />
-              <p className="text-[10px] text-muted-foreground">La evidencia (foto o PDF) se adjunta desde la pestaña Merma, una vez registrada.</p>
+              <p className="text-[10px] text-muted-foreground">La evidencia (foto o PDF) se adjunta desde Merma, una vez registrada.</p>
             </>
           )}
 
