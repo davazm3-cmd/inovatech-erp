@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { FichaRegistro } from '@/components/ui/ficha-registro';
 import { Separator } from '@/components/ui/separator';
 import { Button } from '@/components/ui/button';
 import {
@@ -8,7 +9,6 @@ import {
   Users,
   Coins,
   Layers,
-  ArrowLeft,
   AlertTriangle,
   Pencil,
   Power,
@@ -52,45 +52,34 @@ const ArticuloDetalle = ({ skuId, onVolver, onSelectLot }) => {
           const lotes = [...new Map(d.positions.map((p) => [p.lot.id, p.lot])).values()];
           return (
             <>
-                    <div className="shrink-0 border-b bg-card px-4 py-3 sm:px-5">
-                      <button type="button" onClick={onVolver} data-testid="inv-art-volver"
-                        className="mb-2 inline-flex items-center gap-1 text-[12px] font-medium text-muted-foreground hover:text-foreground">
-                        <ArrowLeft className="h-3.5 w-3.5" /> Existencias
-                      </button>
-                      <div className="flex flex-wrap items-start gap-3">
-                        <SkuPhoto photo={sku.photo_key} name={sku.name} size="lg" />
-                        <div className="min-w-0 flex-1">
-                          <div className="font-mono text-[11px] text-muted-foreground">{sku.code}</div>
-                          <h2 className="mt-0.5 text-base font-bold leading-snug tracking-tight text-foreground">{sku.name}</h2>
-                          <div className="mt-1 flex flex-wrap gap-1.5">
-                            <span className="inline-flex rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
-                              {sku.category_label || 'Sin categoría'}
-                            </span>
-                            {!sku.active && <Pill meta={{ label: 'Inactivo', tone: 'slate' }} />}
-                            {sku.in_recipe && <Pill meta={{ label: 'En receta vigente', tone: 'blue' }} />}
-                          </div>
-                        </div>
-                        {permisos.configurar && (
-                          <div className="flex gap-2">
-                            <Button variant="outline" size="sm" className="h-8 gap-1 text-[12px]" onClick={() => setEditar(true)} data-testid="inv-art-editar">
-                              <Pencil className="h-3 w-3" /> Editar datos
-                            </Button>
-                            <Button variant="outline" size="sm" className="h-8 gap-1 text-[12px]" onClick={() => setEstado(true)}>
-                              <Power className="h-3 w-3" /> {sku.active ? 'Desactivar' : 'Reactivar'}
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                      <div role="tablist" aria-label="Apartados del artículo" className="mt-3 flex gap-1">
-                        {APARTADOS.map(([id, label]) => (
-                          <button key={id} type="button" role="tab" aria-selected={apartado === id} onClick={() => setApartado(id)} data-testid={`inv-art-apartado-${id}`}
-                            className={cn('rounded-md px-3 py-1.5 text-[12px] font-medium', apartado === id ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:text-foreground')}>
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 sm:px-5">
+                    <FichaRegistro
+                      volver={{ etiqueta: 'Existencias', onClick: onVolver, testId: 'inv-art-volver' }}
+                      icono={<SkuPhoto photo={sku.photo_key} name={sku.name} size="lg" />}
+                      codigo={sku.code}
+                      insignias={<>
+                        <span className="inline-flex rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                          {sku.category_label || 'Sin categoría'}
+                        </span>
+                        {!sku.active && <Pill meta={{ label: 'Inactivo', tone: 'slate' }} />}
+                        {sku.in_recipe && <Pill meta={{ label: 'En receta vigente', tone: 'blue' }} />}
+                      </>}
+                      titulo={sku.name}
+                      acciones={permisos.configurar && <>
+                        <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => setEditar(true)} data-testid="inv-art-editar">
+                          <Pencil className="h-3.5 w-3.5" /> Editar datos
+                        </Button>
+                        <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => setEstado(true)}>
+                          <Power className="h-3.5 w-3.5" /> {sku.active ? 'Desactivar' : 'Reactivar'}
+                        </Button>
+                      </>}
+                      pestanas={APARTADOS.map(([id, label]) => ({ id, label }))}
+                      pestana={apartado}
+                      onPestana={setApartado}
+                      etiquetaPestanas="Apartados del artículo"
+                      idBase="inv-art"
+                      testIdPestana={(id) => `inv-art-apartado-${id}`}
+                      relleno={false}>
+                    <div className="px-4 pb-8 sm:px-5">
                       {apartado === 'datos' && (<>
                     {/* Ficha técnica */}
                     <SectionTitle icon={Layers} title="Ficha técnica" />
@@ -300,6 +289,7 @@ const ArticuloDetalle = ({ skuId, onVolver, onSelectLot }) => {
 
                       </>)}
                     </div>
+                    </FichaRegistro>
                     <ArticuloForm open={editar} onOpenChange={setEditar} articulo={sku} />
                     <MotivoDialog open={estado} onOpenChange={setEstado} busy={busy} destructive={sku.active}
                       title={sku.active ? `Desactivar ${sku.code}` : `Reactivar ${sku.code}`}
