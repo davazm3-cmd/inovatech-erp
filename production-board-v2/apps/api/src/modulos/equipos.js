@@ -256,7 +256,8 @@ export async function registrar({app, pool, config}) {
     for (const a of candidatas) {
       if (ya.has(a.key)) continue;
       const kind = a.origin === 'uso' ? 'equipos.uso_umbral' : a.kind === 'vencido' ? 'equipos.mantenimiento_vencido' : 'equipos.mantenimiento_proximo';
-      const notificationId = await notify(c, config, {kind, severity: a.level === 'alta' ? 'critica' : 'advertencia', module: 'equipos',
+      // B3 (David, 2026-12-05): la alerta alta de mantenimiento es advertencia (naranja); el rojo queda para el bloqueo.
+      const notificationId = await notify(c, config, {kind, severity: 'advertencia', module: 'equipos',
         title: `${a.equipment_code} · ${a.origin === 'uso' ? 'uso de mantenimiento' : a.kind === 'vencido' ? 'mantenimiento vencido' : 'mantenimiento próximo'}`,
         body: a.text, entity: 'equipo', entityId: a.equipment_id, audience: 'equipos.leer'});
       await c.query('INSERT INTO equipment_alert_notices(laboratory_id,alert_key,equipment_id,notification_id,actor_id,operation_id) VALUES($1,$2,$3,$4,$5,$6)',

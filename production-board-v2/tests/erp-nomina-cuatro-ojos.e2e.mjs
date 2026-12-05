@@ -459,6 +459,14 @@ test('AUD-29 a AUD-31 en pantalla: aviso a quien puede autorizar; con un ajuste 
     assert.deepEqual(avisosCoord.items.filter(n => n.kind === 'nomina.cancelacion_solicitada' && n.entity_id === curso.id
       && n.body?.startsWith(`${nombreCoord} pidió cancelar`)), [], 'el servidor no se lo da a quien la pidió');
     await coord.page.getByRole('dialog').getByText(new RegExp(`^${avisosCoord.counts.total} avisos · `)).waitFor({timeout: 15000});
+    // B3 (auditoría de UX, 2026-12-05): el pie dice «N avisos · M sin leer» y la campana cuenta los mismos M.
+    const {total, no_leidos: sinLeer, criticos} = avisosCoord.counts;
+    await coord.page.getByRole('dialog').getByText(`${total} avisos · ${sinLeer} sin leer`, {exact: false}).waitFor({timeout: 15000});
+    const campana = coord.page.getByRole('button', {name: 'Notificaciones'}).locator('[data-tono]');
+    if (Number(sinLeer) > 0) {
+      assert.equal((await campana.innerText()).trim(), Number(sinLeer) > 99 ? '99+' : String(sinLeer));
+      assert.equal(await campana.getAttribute('data-tono'), Number(criticos) > 0 ? 'bloqueo' : 'riesgo');
+    } else assert.equal(await campana.count(), 0);
     assert.equal(await delAviso(coord.page).count(), 0, 'quien la pidió no lo recibe');
     await coord.page.keyboard.press('Escape');
 

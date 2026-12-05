@@ -312,7 +312,8 @@ test('uso: registro manual, ajustes con motivo, aviso al cruzar el umbral y uso 
   const salidas = (await owner.query("SELECT count(*)::int AS n FROM production_unit_events WHERE laboratory_id=$1 AND from_station_id=$2 AND type='salida'", [lab, ids.st_produccion])).rows[0].n;
   assert.equal(fila.salidas_total, salidas, 'trabajos de la estación derivados de production_unit_events');
   const kinds = (await owner.query("SELECT kind,severity FROM notifications WHERE laboratory_id=$1 AND entity_id=$2 AND kind='equipos.uso_umbral' ORDER BY created_at", [lab, id])).rows;
-  assert.deepEqual(kinds.map(k => k.severity), ['advertencia', 'critica']);
+  // B3 (David, 2026-12-05): la alerta alta de equipo es advertencia (naranja); el rojo queda para el bloqueo.
+  assert.deepEqual(kinds.map(k => k.severity), ['advertencia', 'advertencia']);
   const planes = (await http.get(S.tecnico, `/api/v1/equipos/planes?equipo_id=${id}`)).body.items;
   assert.equal(planes[0].cycles_pct, 100);
   await assert.rejects(owner.query('DELETE FROM equipment_usage_records WHERE laboratory_id=$1 AND equipment_id=$2', [lab, id]), 'registro de uso append-only');
@@ -333,7 +334,7 @@ test('alertas: vencido y próximo derivados, avisos una sola vez con audiencia e
   assert.ok(Number(r.body.nuevas) >= 2);
   const n = (await owner.query("SELECT kind,severity,audience_permission FROM notifications WHERE laboratory_id=$1 AND entity_id=$2 ORDER BY kind", [lab, id])).rows;
   assert.deepEqual(n, [{kind: 'equipos.mantenimiento_proximo', severity: 'advertencia', audience_permission: 'equipos.leer'},
-    {kind: 'equipos.mantenimiento_vencido', severity: 'critica', audience_permission: 'equipos.leer'}]);
+    {kind: 'equipos.mantenimiento_vencido', severity: 'advertencia', audience_permission: 'equipos.leer'}]);
   const otra = await http.post(S.almacen, '/api/v1/equipos/alertas/avisos', {});
   assert.equal(otra.body.nuevas, '0', 'deduplicado por clave de alerta');
   const notificadas = (await http.get(S.tecnico, '/api/v1/equipos/alertas')).body.items.filter(a => a.equipment_id === id);

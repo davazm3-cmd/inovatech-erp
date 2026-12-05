@@ -310,7 +310,9 @@ export async function avisarReorden(c, config, claves, fecha) {
     const [p] = (await reordenSql(c, config, fecha, {skuId: k.sku_id, warehouseId: k.warehouse_id})).items;
     if (!p || !['reorden', 'critico'].includes(p.status)) continue;
     const critico = p.status === 'critico';
-    await notify(c, config, {kind: 'inventario.reorden', severity: critico ? 'critica' : 'advertencia', module: MODULO,
+    // B3 (David, 2026-12-05): el reorden crítico es advertencia (naranja); solo es crítico (rojo) si lo libre llegó a 0.
+    const sinExistencia = critico && Number(p.l) <= 0;
+    await notify(c, config, {kind: 'inventario.reorden', severity: sinExistencia ? 'critica' : 'advertencia', module: MODULO,
       title: `${p.sku_code} ${critico ? 'en nivel crítico' : 'bajo punto de reorden'} (${p.warehouse_code})`,
       body: `${p.sku_name}: libre ${p.l} · en pedido ${p.on_order} · faltantes ${p.shortages} · mínimo ${p.min}`, entity: 'articulo', entityId: k.sku_id,
       audience: 'inventario.leer'});
