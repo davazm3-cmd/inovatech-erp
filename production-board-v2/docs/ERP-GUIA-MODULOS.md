@@ -341,7 +341,11 @@ Auditoría de UX, decisiones de David del 2026-12-05. Toda pantalla nueva o que 
   estado, ni abierta, ni plegada, ni en un `title`, ni como «¿Cómo se calcula?» o «¿Cómo funciona?». Arriba de una
   pantalla va, como máximo, una línea de uso en lenguaje llano. El desglose de lo que se cobra (líneas, subtotal,
   urgencia y total) es un dato, no una nota. Lo que una regla del servidor impide se dice junto al control (arriba, «Si
-  una regla del servidor…»). Cada SPEC lo lleva como decisión.
+  una regla del servidor…»). Al confirmar una acción se puede decir en una línea qué pasa (por ejemplo, en Nómina
+  productiva «queda en pausa», «sus ajustes no se pagan», «sale de la pausa»: David, 2026-12-05, «sí, déjalas»). Cada
+  SPEC lo lleva como decisión. Comprobación: la prueba `tests/tono-estado-b3.test.mjs` solo detecta símbolos y
+  «¿Cómo se calcula?»; las fórmulas escritas con palabras se revisan pantalla por pantalla, con capturas, en la fase
+  B2 de cada módulo (David, 2026-12-05).
 - **B6. Tres niveles de navegación como máximo.** Barra principal (módulos) → pestañas subrayadas (secciones del módulo
   o del registro) → pastillas (solo filtros o subvistas). El «Más» va en la barra de pestañas, nunca dentro de las
   pastillas, y no hay un cuarto nivel.
