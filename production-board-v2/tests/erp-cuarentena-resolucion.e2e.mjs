@@ -681,7 +681,7 @@ test('R09 (B10, V07) · fallo de consulta, rol retirado (403) y sesión cerrada:
     assert.deepEqual((await refsOf(p, ev.id)).map(r => r.operation_id), [key], 'referencia conservada tras 403');
     assert.equal(await cerrarSesionLocal(p), 204);
     await p.reload();
-    await p.getByText('Sesión ausente o vencida. Identifícate con el proveedor OIDC local de ensayo.').waitFor();
+    await p.getByText('Tu sesión venció. Vuelve a iniciar sesión para ver la cuarentena.').waitFor();
     assert.deepEqual((await refsOf(p, ev.id)).map(r => r.operation_id), [key], 'referencia conservada tras cerrar la sesión');
     assert.equal(l.posts.length, 1, 'nunca se reenvió');
     assert.equal(await dbx.op(U.logistica, key), null);
