@@ -12,7 +12,7 @@
 //    CJ-… reabierta» con el motivo y quién la reabrió, sin montos; quien la reabrió no lo recibe.
 // Inicia sesión real en Keycloak. MODIFICA datos: registra efectivo y pagos SINTÉTICOS de CLN-004 con los comandos reales (app en
 // proceso sobre la misma base) y deja la regla encendida al terminar. Solo corre con el arnés aislado. Uso (desde production-board-v2):
-//   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
+//   env ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
 //     --web 3024 --api 3124 -- node --test --test-concurrency=1 tests/erp-caja-dinero.e2e.mjs
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David); con DINERO_CAPTURAS=<carpeta> guarda una captura de cada vista.
 import {test, before, after} from 'node:test';

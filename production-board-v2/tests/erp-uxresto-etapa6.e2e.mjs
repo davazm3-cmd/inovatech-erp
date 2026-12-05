@@ -12,7 +12,7 @@
 //  · Firefox: si entre apretar y soltar la pestaña bajo el puntero cambia, vale la que se apretó (BarraDesplazable).
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David).
 // MODIFICA datos (un almacén sintético): solo contra una base de PRUEBA, con el arnés aislado:
-//   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
+//   env ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
 //     --web 3026 --api 3126 -- node --test --test-concurrency=1 tests/erp-uxresto-etapa6.e2e.mjs
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';

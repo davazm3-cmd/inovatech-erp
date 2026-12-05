@@ -6,7 +6,7 @@
 // SINTÉTICAS, las aprueba (una sin cargo, con un precio retirado y restituido), entrega y pierde material, registra destajo y las
 // cancela con los comandos reales (app en proceso sobre la misma base), así que solo corre con el arnés aislado. Uso (desde
 // production-board-v2):
-//   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
+//   env ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
 //     --web 3026 --api 3126 -- node --test --test-concurrency=1 tests/erp-ingreso-neto.e2e.mjs
 // Con INGRESO_CAPTURAS=<carpeta> guarda una captura de cada vista revisada.
 import {test, before, after} from 'node:test';

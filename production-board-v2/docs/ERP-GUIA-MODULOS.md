@@ -273,11 +273,11 @@ volver a mostrarlas si un día abren otra sede: poner `true` en los dos interrup
 ## 5. Entorno de trabajo aislado
 
 Cada módulo trabaja en su **copia** del proyecto, con su base y sus puertos:
-- Pila de desarrollo compartida (ya en ejecución): PostgreSQL `127.0.0.1:55442` (proyecto `labden-erp-dev`),
+- Pila de desarrollo compartida (ya en ejecución): PostgreSQL `127.0.0.1:55442` (proyecto `inovatech-erp-dev`),
   Keycloak `127.0.0.1:58092`. No la detengas ni la recrees.
 - Base propia: `innovatech_erp_local_test_<modulo>` (créala/migra/siembra con el script indicado en tu encargo).
 - Variables: `APP_ENV=desarrollo ERP_DB_NAME=<tu base> ERP_DB_PORT=55442 ERP_OIDC_PORT=58092
-  ERP_API_PORT=<tu api> ERP_WEB_PORT=<tu web> ERP_COMPOSE_PROJECT=labden-erp-dev`.
+  ERP_API_PORT=<tu api> ERP_WEB_PORT=<tu web> ERP_COMPOSE_PROJECT=inovatech-erp-dev`.
 - Node 22: `PATH="$HOME/.nvm/versions/node/v22.23.3/bin:$PATH"`.
 - API: `node apps/api/src/server.js` con esas variables. Web: `npm run dev --prefix apps/web` con
   `ERP_WEB_PORT/ERP_API_PORT` (Vite hace de proxy de `/api` y `/auth`). Mejor aún: el arnés `dev/erp/entorno-prueba.mjs`
