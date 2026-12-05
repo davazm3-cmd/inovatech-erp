@@ -1,5 +1,6 @@
 import { SEDES_ACTIVAS } from '@/lib/sedes';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { useDireccion } from '@/lib/useRegistro';
 import { Search, RotateCcw, Layers, Boxes, Banknote, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,7 +18,7 @@ const textoVentana = (c) => (c.window_start ? `${c.window_date} ${c.window_start
 // (`envioAbierto` del contexto) se muestra su página, EnvioDetalle.
 const Envios = () => {
   const { envioAbierto, abrirEnvio } = useLogistica();
-  if (envioAbierto) return <EnvioDetalle envioId={envioAbierto} />;
+  if (envioAbierto) return <EnvioDetalle envioCodigo={envioAbierto} />;
   return <ListaEnvios abrirEnvio={abrirEnvio} />;
 };
 
@@ -25,7 +26,11 @@ const ListaEnvios = ({ abrirEnvio }) => {
   const { opciones, permisos, today } = useLogistica();
   const query = useApiQuery('/logistica/envios');
   const { ejecutar, busy } = useAccion(query.reload);
-  const [search, setSearch] = useState('');
+  const { parametros, escribir } = useDireccion();
+  const escribirRef = useRef(escribir);
+  escribirRef.current = escribir;
+  const [search, setSearchLocal] = useState(parametros.q ?? '');
+  const setSearch = useCallback((v) => { setSearchLocal(v); escribirRef.current({ q: v.trim() || null }); }, []);
   const [estado, setEstado] = useState('all');
   const [clinica, setClinica] = useState('all');
   const [dialog, setDialog] = useState(null); // {grupo}
@@ -142,7 +147,7 @@ const ListaEnvios = ({ abrirEnvio }) => {
                   const meta = ESTADO_ENVIO[estadoDe(c)];
                   const abiertos = c.packages.filter((p) => p.status === 'abierto').length;
                   return (
-                    <button key={c.id} type="button" onClick={() => abrirEnvio?.(c.id)} data-testid={`fila-envio-${c.code}`}
+                    <button key={c.id} type="button" onClick={() => abrirEnvio?.(c.code)} data-testid={`fila-envio-${c.code}`}
                       className="flex min-h-14 w-full flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border bg-card p-3.5 text-left transition-colors hover:border-primary/40">
                       <span className="font-mono text-[13px] font-semibold text-foreground">{c.code}</span>
                       <span className="min-w-[160px] flex-1 truncate text-[13px] text-foreground">{c.destination_name}</span>

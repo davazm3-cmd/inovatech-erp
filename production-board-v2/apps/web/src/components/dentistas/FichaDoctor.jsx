@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import {
   X, ExternalLink, Lock, Wallet, StickyNote, Stethoscope, AlertTriangle, SlidersHorizontal, Truck, MessageSquare, History, BarChart3, Building2, Plus, Unlink,
@@ -29,6 +29,8 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
   const [notasVersion, setNotasVersion] = useState(0);
   const envio = useEnvio();
   const refrescar = () => { q.reload(); onChanged?.(); };
+  // Un id de la dirección que no existe (enlace viejo o ajeno) cierra la ficha y quita el registro.
+  useEffect(() => { if ([400, 403, 404].includes(q.error?.status)) onClose(); }, [q.error, onClose]);
   const { resolver, dialog: resolverDialog } = useResolverAlerta(() => { refrescar(); setNotasVersion((v) => v + 1); });
 
   return (

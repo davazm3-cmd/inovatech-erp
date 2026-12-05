@@ -235,9 +235,11 @@ test('B · corregir y reenviar: Recepción corrige desde el tablero la orden dev
   await rec.context.close();
 
   // Vuelve a la bandeja de revisión: Coordinación la ve con «Revisar».
+  // El panel de la orden vive en la dirección (?registro=<folio>, fase 1 de paneles, David 2026-12-05): recargar lo vuelve a abrir.
   await coord.page.reload();
   await coord.page.waitForSelector('[data-testid="aviso-entorno"]');
-  await abrirOrden(coord.page, orden.folio);
+  assert.match(coord.page.url(), new RegExp(`registro=${orden.folio}`));
+  await coord.page.getByRole('dialog').filter({hasText: orden.folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
   await coord.page.getByRole('button', {name: 'Revisar'}).waitFor();
   // D1: al aprobarla se reserva la demanda corregida (2 coronas).
   const ap = await aprobarPorApi(coord.page, orden.id);

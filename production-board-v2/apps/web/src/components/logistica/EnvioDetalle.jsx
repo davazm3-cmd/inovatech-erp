@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Package,
   AlertTriangle,
@@ -90,9 +90,9 @@ const textoVentana = (c) => (c.window_start ? `${c.window_date} ${c.window_start
 // Página de un envío: datos, trabajos, bultos con su lista de empaque, sello, etiqueta e incidencias de armado.
 // Empaque: receta copiada de `logistica.empaque` al crear el bulto. Marcar pasos NO sella; sellar exige los pasos
 // obligatorios (y número de sello si la configuración lo exige). Reabrir un bulto sellado exige motivo.
-const EnvioDetalle = ({ envioId: envioIdProp }) => {
+const EnvioDetalle = ({ envioCodigo: codigoProp }) => {
   const { opciones, permisos, today, envioAbierto, abrirEnvio } = useLogistica();
-  const envioId = envioIdProp ?? envioAbierto;
+  const codigo = codigoProp ?? envioAbierto;
   const query = useApiQuery('/logistica/envios');
   const { ejecutar, busy } = useAccion(query.reload);
   // H-116: descartar un bulto vacío pide confirmación (no se deshace).
@@ -113,7 +113,9 @@ const EnvioDetalle = ({ envioId: envioIdProp }) => {
   const alternarUnidad = (id) => (v) => setForm((f) => ({ ...f, units: v ? [...(f.units ?? []), id] : (f.units ?? []).filter((x) => x !== id) }));
 
   const envios = useMemo(() => query.data?.items ?? [], [query.data]);
-  const c = envios.find((e) => e.id === envioId);
+  const c = envios.find((e) => e.code === codigo);
+  // Un código de la dirección que ya no existe (enlace viejo, otro laboratorio) se quita en vez de dejar la página vacía.
+  useEffect(() => { if (query.data && !c) abrirEnvio?.(null); }, [query.data, c, abrirEnvio]);
 
   return (
     <>

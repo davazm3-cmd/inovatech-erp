@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {toast} from 'sonner';
 import { Helmet } from 'react-helmet';
 import {
@@ -37,6 +37,7 @@ import { FLOW_COSTS } from '@/data/flow';
 import { useSession } from '@/lib/session';
 import { pestanaVisible } from '@/lib/orderConfig';
 import { salirConGuarda } from '@/lib/guardaSalida';
+import { useRegistro } from '@/lib/useRegistro';
 import Inspeccion from './Inspeccion';
 import NoConformidades from './NoConformidades';
 import Retrabajos from './Retrabajos';
@@ -106,7 +107,9 @@ const ProduccionPage = ({
   const tabsVisibles = useMemo(() => TABS.filter((t) => pestanaVisible('produccion', t.id, can)), [can]);
   const [tab, setTab] = useState('tablero');
   const [summaryKey, setSummaryKey] = useState(null); // navegación rápida desde el resumen
-  const [timelineUnit, setTimelineUnit] = useState(null); // UP abierta en la línea de tiempo
+  // UP abierta en la línea de tiempo: su código vive en la dirección (`registro`); el panel no agrega entrada de historial.
+  const { registro: upRegistro, abrir: abrirUp, cerrar: cerrarUp } = useRegistro({ pagina: false });
+  const ultimaUp = useRef(null);
   const [ordenAbierta, setOrdenAbierta] = useState(null); // orden abierta desde la unidad (D-P6)
   const [returnUnit, setReturnUnit] = useState(null); // UP a regresar de estación
   const [adelanto, setAdelanto] = useState(null); // { unit, node }
@@ -212,6 +215,15 @@ const ProduccionPage = ({
       sla: {...base.sla, atRisk: risk, ordersAtRisk, live: units.filter(u => !u.pendiente && !u.delivered)}};
   }, [globalModel, pagina.data]);
   const onReload = () => {pagina.refresh(); reloadGlobal?.();};
+  const setTimelineUnit = (u) => { if (u) { ultimaUp.current = u; abrirUp(u.id); } else cerrarUp(); };
+  const timelineUnit = useMemo(
+    () => (upRegistro ? flowModel.units.find((u) => u.id === upRegistro) ?? (ultimaUp.current?.id === upRegistro ? ultimaUp.current : null) : null),
+    [upRegistro, flowModel.units],
+  );
+  // Un código de la dirección que no existe entre las unidades cargadas se quita.
+  useEffect(() => {
+    if (upRegistro && !timelineUnit && !pagina.loading && pagina.data) cerrarUp();
+  }, [upRegistro, timelineUnit, pagina.loading, pagina.data, cerrarUp]);
   // LIS-30 (David, 2026-11-26): la respuesta de un comando de UP trae su estación, estado y revisión; la tarjeta se mueve con
   // ellos en la página que se ve mientras llega la lectura exacta del autor (que la reemplaza). Iniciar deja la UP empezada en
   // su estación; avanzar, adelantar o regresar la dejan en otra sin empezar.

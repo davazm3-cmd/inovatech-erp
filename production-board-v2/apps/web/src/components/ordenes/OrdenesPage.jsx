@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { toast } from 'sonner';
 import {
@@ -98,6 +98,7 @@ import { ordenDesdeApi } from '@/lib/operacion';
 import { AccionesOrden } from '@/components/ordenes/AccionesOrden';
 import { OrdenesSinAvance } from '@/components/ordenes/OrdenesSinAvance';
 import { useContextosCaptura } from '@/lib/contextosCaptura';
+import { useRegistro } from '@/lib/useRegistro';
 import { estadoVacioOrdenes } from '@/lib/estadosVacios';
 import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import { EntregaDialog } from '@/components/flow/DialogosFlujo';
@@ -170,9 +171,17 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
     for (const u of flowModel?.units || []) (map[u.orderId] ||= []).push(u);
     return map;
   }, [flowModel]);
-  const [tab, setTab] = useState('all');
+  // La pestaña de estado y el detalle abierto viven en la dirección (`estado`, `registro` = folio de la orden); la búsqueda no.
+  const { registro, abrir, cerrar, parametros, escribir } = useRegistro({ pagina: false });
+  const tab = ESTADO_GENERAL_TABS.some((t) => t.id === parametros.estado) ? parametros.estado : 'all';
+  const escribirRef = useRef(escribir);
+  escribirRef.current = escribir;
+  // Estable (los efectos que lo usan no deben repetirse cada vez que cambia la dirección).
+  const setTab = useCallback((id) => escribirRef.current({ estado: id === 'all' ? null : id }), []);
   const [category, setCategory] = useState('all');
-  const [search, setSearch] = useState('');
+  // Búsqueda: solo una palabra viaja en la dirección como `q` (lib/navegacion.js quita `q` si trae espacios).
+  const [search, setSearchLocal] = useState(parametros.q ?? '');
+  const setSearch = useCallback((v) => { setSearchLocal(v); escribirRef.current({ q: v.trim() || null }); }, []);
   const [priority, setPriority] = useState('all');
   const [doctor, setDoctor] = useState('all');
   const [admin, setAdmin] = useState('all');
@@ -198,8 +207,20 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
   });
 
   // Detalle de orden abierto (drawer) — móvil y escritorio; y detalle completo (hoja ancha).
-  const [selectedId, setSelectedId] = useState(null);
   const selectedRecord = useRef(null);
+  const selectedId = useMemo(
+    () => lista.find((o) => o.code === registro)?.id ?? (selectedRecord.current?.code === registro ? selectedRecord.current.id : null),
+    [lista, registro],
+  );
+  const setSelectedId = (id) => {
+    if (id == null) { cerrar(); return; }
+    const o = lista.find((x) => x.id === id);
+    if (o) abrir(o.code);
+  };
+  // Un folio de la dirección que ya no está en la lista cargada se quita.
+  useEffect(() => {
+    if (registro && !pagina.loading && pagina.data && !lista.some((o) => o.code === registro)) cerrar();
+  }, [registro, pagina.loading, pagina.data, lista, cerrar]);
   const selectedUnits = useApiQuery(selectedId ? `/produccion/ordenes/${selectedId}/unidades` : null, {keepPrevious:false});
   const [sinAvance, setSinAvance] = useState(false);
   const [completoId, setCompletoId] = useState(null);
@@ -211,11 +232,15 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
 
   // Navegación rápida desde el sidebar contextual: sincroniza el tab de
   // estado general con la métrica seleccionada.
+  // El «Todas» con el que arranca el tablero no pisa el estado que trae la dirección (recargar lo conserva, fase 1 de paneles).
+  const primerFiltro = useRef(true);
   useEffect(() => {
-    if (!summaryFilter) return;
+    const primero = primerFiltro.current;
+    primerFiltro.current = false;
+    if (!summaryFilter || (primero && summaryFilter === 'all')) return;
     const valid = ESTADO_GENERAL_TABS.some((t) => t.id === summaryFilter);
     if (valid) setTab(summaryFilter);
-  }, [summaryFilter]);
+  }, [summaryFilter, setTab]);
 
   // Filtro cruzado desde Dentistas (dentista o clínica, por UUID).
   useEffect(() => {
@@ -227,7 +252,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
       setSearch('');
       setFiltersOpen(true);
     }
-  }, [orderFilter]);
+  }, [orderFilter, setTab, setSearch]);
 
   // Borradores propios: consulta aparte, siempre cargada para el contador de su pestaña.
   const borradores = useApiQuery('/captura/borradores');

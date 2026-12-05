@@ -1,5 +1,5 @@
 import { SEDES_ACTIVAS } from '@/lib/sedes';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import {
   X, MapPin, Phone, Mail, Clock, ExternalLink, Lock, Wallet, StickyNote, Building2, LayoutDashboard, Plus, Pencil, RefreshCw, Unlink, ShieldCheck, Stethoscope,
@@ -27,6 +27,8 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
   const [notasVersion, setNotasVersion] = useState(0);
   const envio = useEnvio();
   const refrescar = () => { q.reload(); onChanged?.(); };
+  // Un id de la dirección que no existe (enlace viejo o ajeno) cierra la ficha y quita el registro.
+  useEffect(() => { if ([400, 403, 404].includes(q.error?.status)) onClose(); }, [q.error, onClose]);
 
   return (
     // H-52: cajón con Escape, foco dentro y regreso al cerrar (components/ui/cajon.jsx).

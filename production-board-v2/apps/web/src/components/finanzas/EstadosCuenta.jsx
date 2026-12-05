@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollText, Search, RotateCcw, Calendar, AlertTriangle, CheckCircle2, Printer, ArrowDownToLine } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
+import { useDireccion } from '@/lib/useRegistro';
 import { money, ApiEstado, MovTipoBadge, MOV_TIPOS, EmptyState, useAlCambiarFinanzas } from './shared';
 import { aCentavos, deCentavos } from './dinero';
 
@@ -19,6 +20,15 @@ function rango(periodo, hoy, libre) {
   if (periodo === '90') return { desde: fmt(new Date(h.getTime() - 89 * 86400000)), hasta: hoy };
   if (periodo === 'libre') return { desde: libre.desde || null, hasta: libre.hasta || hoy };
   return { desde: null, hasta: hoy };
+}
+// Fecha AAAA-MM-DD real (el calendario la reconoce): lo que llega de la dirección no se acepta de otro modo.
+export const fechaValida = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T12:00:00Z`).toISOString().slice(0, 10) === v;
+// Periodo de la dirección → {desde, hasta} válidos, o vacío si alguno no es fecha o si el orden está invertido.
+export function periodoDeDireccion({ desde, hasta } = {}) {
+  const d = fechaValida(desde) ? desde : '';
+  const h = fechaValida(hasta) ? hasta : '';
+  if (d && h && d > h) return { desde: '', hasta: '' };
+  return { desde: d, hasta: h };
 }
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -59,16 +69,37 @@ const SummaryCell = ({ label, value, tone, strong }) => (
 // doctor con la clínica elegida) y deja ese cliente seleccionado.
 const EstadosCuenta = ({ foco }) => {
   const cuentas = useApiQuery('/finanzas/cuentas');
+  // Cliente y periodo viven en la dirección (`cliente` = id interno, `desde` y `hasta`): recargar o abrir un enlace copiado los conserva.
+  const { parametros, escribir: escribirDir } = useDireccion();
+  // `escribir` cambia con cada dirección: se lee por referencia para que los efectos solo corran cuando cambian cliente o periodo.
+  const escribirRef = useRef(escribirDir);
+  escribirRef.current = escribirDir;
+  const escribir = (c) => escribirRef.current(c);
   const [selected, setSelected] = useState('');
-  const [periodo, setPeriodo] = useState('todo');
-  const [libre, setLibre] = useState({ desde: '', hasta: '' });
+  const [inicial] = useState(() => periodoDeDireccion(parametros));
+  const [periodo, setPeriodo] = useState(() => (inicial.desde || inicial.hasta ? 'libre' : 'todo'));
+  const [libre, setLibre] = useState({ desde: inicial.desde, hasta: inicial.hasta });
   const [search, setSearch] = useState('');
   useAlCambiarFinanzas(cuentas.reload);
   const lista = useMemo(() => cuentas.data?.items || [], [cuentas.data]);
   useEffect(() => { if (foco?.customerId) setSelected(foco.customerId); }, [foco]);
-  useEffect(() => { if (!selected && lista.length) setSelected(lista[0].customer_id); }, [lista, selected]);
+  // El cliente de la dirección solo vale si está en la lista que la sesión puede ver; si no, se ignora y se quita.
+  const clienteUrl = parametros.cliente;
+  useEffect(() => {
+    if (!cuentas.data) return;
+    const enLista = clienteUrl && lista.some((x) => x.customer_id === clienteUrl);
+    if (clienteUrl && !enLista) escribir({ cliente: null });
+    if (!selected && lista.length) setSelected(enLista ? clienteUrl : lista[0].customer_id);
+  }, [cuentas.data, lista, selected, clienteUrl]);
   const hoy = cuentas.data?.hoy;
   const { desde, hasta } = rango(periodo, hoy, libre);
+  const clienteEnLista = lista.some((x) => x.customer_id === selected);
+  const desdeUrl = periodo === 'todo' ? null : desde;
+  const hastaUrl = periodo === 'todo' ? null : hasta;
+  useEffect(() => {
+    if (!hoy || !selected) return;
+    escribir({ cliente: clienteEnLista ? selected : null, desde: desdeUrl, hasta: hastaUrl });
+  }, [hoy, selected, clienteEnLista, desdeUrl, hastaUrl]);
   const qs = new URLSearchParams();
   if (desde) qs.set('desde', desde);
   if (hasta) qs.set('hasta', hasta);

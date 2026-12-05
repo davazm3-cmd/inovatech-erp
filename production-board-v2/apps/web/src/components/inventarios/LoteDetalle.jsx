@@ -94,7 +94,7 @@ const LoteDetalle = ({ lotId, open, onOpenChange, onSelectSku }) => {
                 const posicionesConStock = d.positions;
                 return (
                   <>
-                    <button onClick={() => onSelectSku && onSelectSku(d.lot.sku_id)} className="mt-2 flex w-full gap-3 rounded-xl border bg-card p-3.5 text-left transition-colors hover:border-primary/40">
+                    <button onClick={() => onSelectSku && onSelectSku(d.lot.sku_id, d.lot.sku_code)} className="mt-2 flex w-full gap-3 rounded-xl border bg-card p-3.5 text-left transition-colors hover:border-primary/40">
                       <SkuPhoto photo={d.lot.photo_key} name={d.lot.sku_name} size="lg" />
                       <div className="min-w-0 flex-1">
                         <div className="font-mono text-[11px] text-muted-foreground">{d.lot.sku_code}</div>

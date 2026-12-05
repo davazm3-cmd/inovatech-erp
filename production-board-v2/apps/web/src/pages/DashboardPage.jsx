@@ -28,7 +28,7 @@ import { useOperacion } from '@/lib/operacion';
 import { describeError } from '@/lib/api';
 import { useCommand } from '@/lib/useApi';
 import { stationLabel } from '@/lib/flow';
-import { anotarPestana, destinoDe, destinoSinModulos, direccionDe, leerDireccion, pantallaPedida, pestanaRestaurable } from '@/lib/navegacion';
+import { anotarPestana, destinoDe, destinoSinModulos, escribirDireccion, leerDireccion, pantallaPedida, pestanaRestaurable } from '@/lib/navegacion';
 import { useContextosCaptura } from '@/lib/contextosCaptura';
 import ForzarBloqueoDialog from '@/components/produccion/ForzarBloqueoDialog';
 // Hoja de ruta, fila 28: cada módulo se descarga la primera vez que se abre.
@@ -156,7 +156,7 @@ const DashboardPage = () => {
     if (mismo && !pestanaRestaurable(destino, tab, can)) { alIr?.(); return; }
     const ir = () => {
       if (!mismo) setModuloPedido(destino);
-      navigate({ pathname: location.pathname, search: direccionDe(destino, tab, can) }, { replace: mismo });
+      escribirDireccion(navigate, location, { modulo: destino, pestana: pestanaRestaurable(destino, tab, can) ? tab : null }, { nueva: !mismo, reiniciar: !mismo });
       alIr?.();
     };
     if (mismo) ir();
@@ -205,9 +205,10 @@ const DashboardPage = () => {
   // captura (H-47) y no se queda en «Mi cuenta» como si la hubiera pedido.
   useEffect(() => {
     if (!pedida && new URLSearchParams(location.search).has('modulo')) {
-      navigate({ pathname: location.pathname, search: modules.length ? direccionDe(inicio.module, inicio.tab, can) : '' }, { replace: true });
+      escribirDireccion(navigate, location, modules.length
+        ? { modulo: inicio.module, pestana: pestanaRestaurable(inicio.module, inicio.tab, can) ? inicio.tab : null } : {}, { reiniciar: true });
     }
-  }, [pedida, location.search, location.pathname, navigate, inicio, can, modules.length]);
+  }, [pedida, location, navigate, inicio, can, modules.length]);
 
   // H-47: quien no ve ningún módulo del laboratorio y tiene un contexto de captura (dentista o cuenta de cliente) va a su captura
   // de órdenes, no a un tablero interno vacío; sin contexto, su inicio es «Mi cuenta».
