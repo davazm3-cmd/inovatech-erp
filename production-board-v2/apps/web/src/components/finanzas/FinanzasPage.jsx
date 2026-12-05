@@ -184,7 +184,10 @@ const FinanzasPage = ({ volver, onNavigateModule, quickNav, flowModel }) => {
               { id: 'por-orden', label: 'Por orden', testId: 'fin-sub-por-orden' },
               { id: 'trabajo', label: 'Por trabajo en proceso', testId: 'fin-tab-flow-economics' },
             ]} />
-            {subDe('rentabilidad') === 'por-orden' && <Rentabilidad hoy={c?.hoy} />}
+            {subDe('rentabilidad') === 'por-orden' && (
+              <Rentabilidad hoy={c?.hoy}
+                onConfigurarCosteo={canNavigate('configuracion', 'inventarios') ? () => onNavigateModule?.('configuracion', 'inventarios') : undefined} />
+            )}
             {subDe('rentabilidad') === 'trabajo' && <FlowEconomics model={flowModel} onConfigurar={aConfig} />}
           </>
         )}

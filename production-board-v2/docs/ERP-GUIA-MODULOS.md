@@ -227,6 +227,14 @@ revisión». El tablero no la usa.
   `configuracionPendiente()` (`@/lib/operacion`), con los nombres de Configuración y enlace solo para quien puede
   guardar. Un ajuste nuevo del tablero lleva en `escribir` los mismos permisos que su ámbito en `AMBITOS` del servidor;
   `tests/navegacion-etapa6.test.mjs` lo compara.
+- **Falta configurar y Requiere acceso** (auditoría de UX, David, 2026-12-05, A1/B4): un indicador que depende de un
+  ajuste que falta **no muestra el número calculado** (ni 0, ni negativos, ni porcentajes sobre un divisor de relleno, ni
+  «—» suelto). Muestra `FaltaConfigurar` (`@/components/ui/falta-configurar`): qué falta, en una línea, con el nombre del
+  ajuste como lo dice Configuración, y el botón «Configurar» que abre su categoría (solo si quien mira puede abrir
+  Configuración; si no, «pídelo a la administración»). Si lo que falta es un **permiso**, va `SinAcceso`: «Requiere
+  acceso a … · pídelo a la administración», sin botón. Las dos tienen variante `franja` (ancho de la sección) y
+  `tarjeta` (`TarjetaFaltaConfigurar`, `TarjetaSinAcceso`) en lugar de la cifra. El cálculo no cambia: la guarda va en
+  la pantalla.
 - **Formularios** (H-50 y H-51): el nombre de cada campo se conecta con su control mediante `Campo` (Inventarios,
   Logística, Equipos) o `useControlAsociado` (`@/components/ui/campo`), con `required` y `error` bajo el campo. Un botón
   apagado dice qué falta con `<Faltan lista={…} />` junto a él. Un filtro sin etiqueta visible lleva `aria-label`.

@@ -59,6 +59,42 @@ test('Almacén exporta existencias, kardex, valor y saldo a una fecha; ve cobert
   const {context, page, errores} = await login('almacen');
   await abrirModulo(page, 'Inventarios');
 
+  // Existencias › Por artículo (auditoría de UX, A2): columna «Disponible», desglose al enfocar y filtro «Bajo mínimo».
+  await abrirVistaInventarios(page, 'catalogo');
+  await page.getByTestId('inv-art-tarjeta').first().waitFor();
+  await page.getByRole('columnheader', {name: 'Disponible'}).waitFor();
+  // SKU-COLORANTE trae un lote vencido con existencia (semilla): su cifra lleva desglose con lo caducado.
+  const filaColorante = page.getByRole('row').filter({has: page.locator('.font-mono', {hasText: /^SKU-COLORANTE$/})});
+  const cifra = filaColorante.getByTestId('inv-art-disponible');
+  await cifra.waitFor();
+  assert.equal(await page.getByTestId('inv-art-desglose').count(), 0, 'el desglose no está abierto de entrada');
+  await cifra.focus();
+  const desglose = page.getByTestId('inv-art-desglose');
+  await desglose.waitFor();
+  assert.equal(await desglose.getAttribute('role'), 'tooltip');
+  assert.match(await desglose.innerText(), /Caducado/);
+  await page.keyboard.press('Escape');
+  await desglose.waitFor({state: 'detached'});
+  // Filtro «Bajo mínimo»: deja solo filas con la marca (o el vacío) y se quita al volver a pulsarlo.
+  const filtro = page.getByTestId('inv-art-filtro-bajo-minimo');
+  const totalFilas = await page.getByTestId('inv-art-tarjeta').count();
+  const n = Number((await filtro.innerText()).match(/Bajo mínimo · (\d+)/)?.[1]);
+  assert.ok(Number.isInteger(n), 'el filtro muestra su conteo');
+  assert.equal(await page.getByTestId('inv-art-bajo-minimo').count(), n);
+  assert.equal(await filtro.getAttribute('aria-pressed'), 'false');
+  await filtro.click();
+  assert.equal(await filtro.getAttribute('aria-pressed'), 'true');
+  if (n > 0) {
+    assert.equal(await page.getByTestId('inv-art-tarjeta').count(), n, 'solo quedan los artículos bajo mínimo');
+    assert.equal(await page.getByTestId('inv-art-bajo-minimo').count(), n);
+    for (const tono of await page.getByTestId('inv-art-bajo-minimo').evaluateAll(els => els.map(e => e.getAttribute('data-tono')))) assert.ok(['naranja', 'rojo'].includes(tono), tono);
+  } else {
+    await page.getByText('Ningún artículo coincide con los filtros').waitFor();
+  }
+  await filtro.click();
+  assert.equal(await filtro.getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.getByTestId('inv-art-tarjeta').count(), totalFilas, 'quitar el filtro devuelve todos los artículos');
+
   // Existencias: el CSV trae una fila por posición vigente y, con permiso de costos, el valor.
   await abrirVistaInventarios(page, 'por-ubicacion');
   await page.getByTestId('inv-existencia-fila').first().waitFor();

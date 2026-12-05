@@ -533,6 +533,11 @@ test('D6 (c) conteo ciego real: mientras el conteo está abierto, quien cuenta n
   const visible = {existencias: true, lotes: true, kardex: true, saldos: true, lote: 200, articulo: 200, catalogo: '7.0000', csv: true, kardexCsv: true, recepcion: '7.0000'};
   const oculto = {existencias: false, lotes: false, kardex: false, saldos: false, lote: 409, articulo: 409, catalogo: null, csv: false, kardexCsv: false, recepcion: null};
   assert.deepEqual(await loVe(S.almacen), visible, 'sin conteo, Almacén lo ve');
+  const filaLista = async s => (await http.get(s, `/api/v1/inventario/articulos?q=${a.code}`)).body.items.find(i => i.id === a.sku_id);
+  const antes = await filaLista(S.almacen);
+  assert.equal(antes.stock_hidden, undefined);
+  assert.equal(antes.available, '7.0000');
+  assert.ok(antes.by_state && antes.by_state.disponible === '7.0000', 'sin conteo, la lista trae el desglose');
 
   // Conteo ciego abierto por Almacén (el ajuste se fija al crear el conteo).
   const previo = await ajuste('inventario.conteos', {conteo_ciego: true});
@@ -542,6 +547,8 @@ test('D6 (c) conteo ciego real: mientras el conteo está abierto, quien cuenta n
     assert.equal(k.status, 201, JSON.stringify(k.body));
   } finally {await ajuste('inventario.conteos', previo);}
   assert.deepEqual(await loVe(S.almacen), oculto, 'quien abrió el conteo ciego no ve la existencia');
+  const ciega = await filaLista(S.almacen);
+  assert.deepEqual([ciega.available, ciega.by_state, ciega.reorder_status, ciega.stock_hidden], [null, null, null, true], 'conteo ciego: disponible, desglose y reorden van en null');
   const aviso = (await http.get(S.almacen, listas.existencias)).body.blind_count;
   assert.deepEqual([aviso.hidden_skus, aviso.counts], [1, [k.body.folio]]);
   const detalle = await http.get(S.almacen, `/api/v1/inventario/lotes/${lot}`);
@@ -560,6 +567,22 @@ test('D6 (c) conteo ciego real: mientras el conteo está abierto, quien cuenta n
   assert.equal(envio.status, 200, JSON.stringify(envio.body));
   assert.deepEqual(await loVe(S.almacen), visible, 'enviado, Almacén lo vuelve a ver');
   assert.deepEqual(await loVe(S.admin), visible);
+});
+
+test('lista de artículos: available, by_state y reorder_status coinciden con la ficha del artículo', async () => {
+  const a = await nuevoArticulo();
+  await recibir(a.code, '12');
+  await loteVencido(a.code, '3');
+  const fila = (await http.get(S.almacen, `/api/v1/inventario/articulos?q=${a.code}`)).body.items.find(i => i.id === a.sku_id);
+  const ficha = (await http.get(S.almacen, `/api/v1/inventario/articulos/${a.sku_id}`)).body;
+  assert.ok(fila.by_state && Array.isArray(ficha.by_state), 'lista y ficha traen by_state');
+  // La ficha lo entrega como lista [{state, qty, valor}]; la lista de artículos, como objeto estado → cantidad.
+  assert.deepEqual(fila.by_state, Object.fromEntries(ficha.by_state.map(e => [e.state, e.qty])), 'el desglose de la lista es el de la ficha');
+  assert.deepEqual(Object.keys(fila.by_state).sort(), ['bloqueado', 'caducado', 'cuarentena', 'danado', 'disponible', 'reservado']);
+  assert.equal(fila.available, fila.by_state.disponible);
+  assert.equal(fila.available, '12.0000');
+  assert.equal(fila.by_state.caducado, '3.0000');
+  assert.ok(['critico', 'reorden', 'ok', null].includes(fila.reorder_status), `reorder_status inesperado: ${fila.reorder_status}`);
 });
 
 test('reorden: punto configurable, clasificación crítica y sugerencia que crea la solicitud de compra', async () => {
