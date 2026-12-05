@@ -55,7 +55,7 @@ const Reportes = () => {
           return (
             <>
               <p className="mt-0.5 text-[11px] text-muted-foreground">
-                Periodo {fmtDate(d.periodo.desde)} – {fmtDate(d.periodo.hasta)} ({d.periodo.timezone}). No se suman unidades incompatibles. No sustituye a Inteligencia de Negocios.
+                Periodo {fmtDate(d.periodo.desde)} – {fmtDate(d.periodo.hasta)} ({d.periodo.timezone}).
                 {!costos && (d.costs.visible ? ' Sin método de costeo configurado: se muestran cantidades.' : ' Los valores en pesos requieren «Pagos y costos».')}
               </p>
 
@@ -112,7 +112,6 @@ const Reportes = () => {
                 </div>
                 <div className="rounded-xl border bg-card p-4">
                   <h3 className="text-sm font-semibold">{costos ? 'Top consumo por valor' : 'Consumo neto por artículo'}</h3>
-                  <p className="text-[11px] text-muted-foreground">Material cargado a órdenes: consumo (directo o de lo entregado), pérdidas y bajas de lo entregado; lo entregado sin consumir queda en custodia{costos ? ', valorizado' : ', en la unidad de cada artículo'}.</p>
                   <div className="mt-4 space-y-2.5">
                     {d.consumo_por_articulo.length === 0 && <p className="text-[11px] text-muted-foreground">Sin consumo en el periodo.</p>}
                     {d.consumo_por_articulo.slice(0, 12).map((r) => (costos ? (
@@ -166,7 +165,7 @@ const Reportes = () => {
                   </div>
                   {(d.diferencias.cobertura_duplicada ?? []).length > 0 && (
                     <div className="mt-3 rounded-md border border-orange-200 bg-orange-50 p-2 text-[11px] text-orange-900" data-testid="inv-rep-cobertura-duplicada">
-                      <p className="font-medium">Cobertura duplicada vigente (la decide D25): lo aceptado como no consumido que un consumo posterior sí usó</p>
+                      <p className="font-medium">Cobertura duplicada vigente</p>
                       {d.diferencias.cobertura_duplicada.map((r) => (
                         <div key={`${r.folio}|${r.position}|${r.sku_code}`} className="flex items-center justify-between gap-2">
                           <span>{r.folio} · trabajo {r.position} · {r.sku_code}</span>
@@ -184,9 +183,7 @@ const Reportes = () => {
                     <Coins className="h-4 w-4 text-primary" />
                     <h3 className="text-sm font-semibold">Costo material{d.economy_visible ? ' y margen' : ''} por orden</h3>
                   </div>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    {d.economy_visible ? 'Margen ilustrativo = importe congelado de la orden − costo material del periodo. No incluye mano de obra, destajo ni indirectos.' : 'El margen requiere permiso de economía de órdenes.'}
-                  </p>
+                  {!d.economy_visible && <p className="mt-0.5 text-[11px] text-muted-foreground">El margen requiere permiso de economía de órdenes.</p>}
                   <div className="mt-3 overflow-x-auto rounded-lg border">
                     <table className="w-full text-xs">
                       <thead className="bg-muted/40 text-muted-foreground">

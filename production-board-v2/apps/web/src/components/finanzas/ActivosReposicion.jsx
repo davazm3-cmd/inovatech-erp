@@ -88,7 +88,7 @@ function Contenido({ a, vida, financiero, onConfigurar, onNavigateModule, canNav
         {[
           ['Costo histórico (parque activo)', money(t.costo), `${t.calculados} de ${t.equipos} equipo(s) con cálculo`, ''],
           ['Depreciación acumulada', money(t.depreciacion_acumulada), `${t.depreciados} totalmente depreciado(s)`, 'text-orange-700'],
-          ['Valor en libros', money(t.valor_libros), t.sin_datos ? `${t.sin_datos} equipo(s) sin datos suficientes` : 'Costo − depreciación acumulada', 'text-blue-700'],
+          ['Valor en libros', money(t.valor_libros), t.sin_datos ? `${t.sin_datos} equipo(s) sin datos suficientes` : '', 'text-blue-700'],
           ['Depreciación del mes', money(t.depreciacion_mes), `Ejercicio: ${money(t.depreciacion_ejercicio)}`, ''],
           ['Reposición sugerida (Equipos)', `${reponer} · ${evaluar}`, 'reponer · evaluar', reponer ? 'text-red-700' : ''],
         ].map(([label, value, sub, tone]) => (
@@ -104,7 +104,7 @@ function Contenido({ a, vida, financiero, onConfigurar, onNavigateModule, canNav
         <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-4 py-2.5">
           <CalendarClock className="h-4 w-4 text-primary" />
           <h2 className="text-sm font-semibold">Plan de reposición</h2>
-          <span className="text-[11px] text-muted-foreground">Recomendación de Equipos (umbrales de vida útil y desgaste) y fin de vida en los próximos 24 meses</span>
+          <span className="text-[11px] text-muted-foreground">Reposición recomendada por Equipos y fin de vida próximo</span>
           {canNavigate?.('equipos', 'vidautil') && (
             <Button variant="outline" size="sm" className="ms-auto h-7 gap-1.5 bg-card text-[11px]" onClick={() => onNavigateModule?.('equipos', 'vidautil')}>
               Vida útil en Equipos <ArrowRight className="h-3.5 w-3.5" />

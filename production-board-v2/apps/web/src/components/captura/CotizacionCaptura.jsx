@@ -1,6 +1,5 @@
 import {useState} from 'react';
 import {trabajoDeLineaCaptura,dineroCaptura,accesoComercialCaptura,puedeGuardarCotizacionCaptura,objetivosCotizacion,cuerpoAjusteCaptura,nombreLineaCaptura,dientesLineaCaptura,unidadCobroCaptura,cantidadPrecioCaptura,origenLineaCaptura,importeLineaCaptura,netoLineaCaptura,incluidosCaptura,lineaUrgenciaCaptura,textoFaltanPreciosCaptura,pedidoSinCotizarCaptura,avisosDescuentoRetiradoCaptura,comparacionCotizacionCaptura,textoVersionConceptoCaptura,etiquetaRepeticionCaptura,montoRepeticionLineaCaptura,textoEstadoComparacionCaptura} from './cotizacion-ui.mjs';
-import PanelComoSeCalcula from './PanelComoSeCalcula.jsx';
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 
 const motivoExcedido=texto=>longitudTexto(texto)>500;
@@ -24,7 +23,7 @@ function Desglose({title,record,verImportes=true,works=[]}){
  if(!verImportes)return <section data-capture-id="captura.cotizacion-captura.pantalla-05" data-capture-instance={title} data-help-id="captura.cotizacion"><h3>{title}</h3>
   {faltan&&<p data-capture-id="captura.cotizacion-captura.mensaje-08" data-capture-kind="mensaje">{faltan}</p>}</section>;
  return <section data-capture-id="captura.cotizacion-captura.pantalla-02" data-capture-instance={title} data-help-id="captura.cotizacion"><h3>{title}</h3>
-  <table><caption>Desglose de {title.toLowerCase()}</caption><thead><tr><th>Trabajo</th><th>Concepto</th><th>Dientes</th><th>Unidad</th><th>Cantidad × precio = importe</th><th>Origen</th><th>Importe</th>{etiqueta&&<th>Repetición</th>}<th>Descuento</th><th>Ajuste</th><th>Neto</th></tr></thead><tbody>
+  <table><caption>Desglose de {title.toLowerCase()}</caption><thead><tr><th>Trabajo</th><th>Concepto</th><th>Dientes</th><th>Unidad</th><th>Cantidad y precio</th><th>Origen</th><th>Importe</th>{etiqueta&&<th>Repetición</th>}<th>Descuento</th><th>Ajuste</th><th>Neto</th></tr></thead><tbody>
    {lines.map((l,i)=><tr key={`${l.quote_revision??''}:${l.line_no??i}`}><td>{trabajoDeLineaCaptura(l,works)}</td><td>{nombreLineaCaptura(l)}{l.line_kind==='material'?' · Material':''}{textoVersionConceptoCaptura(l)?` · ${textoVersionConceptoCaptura(l)}`:''}{l.concept_inactive?' · concepto desactivado':''}{l.carried_from_quote_revision?' · Precio conservado':''}</td><td>{dientesLineaCaptura(l)}</td><td>{unidadCobroCaptura(l.charge_unit)}</td><td>{cantidadPrecioCaptura(l)}</td><td>{origenLineaCaptura(l)}</td><td>{importeLineaCaptura(l)}</td>{etiqueta&&<td>{etiqueta} · {montoRepeticionLineaCaptura(l)}</td>}<td>{l.line_discount_amount==null?'—':dineroCaptura(l.line_discount_amount)}{l.line_discount_reason&&<small data-capture-id="captura.cotizacion-captura.mensaje-01" data-capture-kind="mensaje"> · {l.line_discount_reason}</small>}</td><td>{l.adjustment_amount==null?'—':dineroCaptura(l.adjustment_amount)}</td><td>{netoLineaCaptura(l)}</td></tr>)}
   </tbody></table>
   {(record.works??[]).map(w=><div key={w.work_id}>
@@ -32,7 +31,6 @@ function Desglose({title,record,verImportes=true,works=[]}){
    <p>Subtotal: {w.subtotal==null?'Sin cotizar':dineroCaptura(w.subtotal)}</p>
    {lineaUrgenciaCaptura(w)&&<p>{lineaUrgenciaCaptura(w)}</p>}</div>)}
   <p><strong>Total: {sinCotizar?'Sin cotizar':dineroCaptura(record.quote?.total)}</strong></p>
-  <PanelComoSeCalcula works={record.works} instance={title}/>
  </section>;
 }
 export default function CotizacionCaptura({verImportes=true,commercialAccess,current,initial,preview=null,adminRevision,contextId,works=[],busy=false,error='',

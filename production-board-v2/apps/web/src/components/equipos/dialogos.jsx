@@ -376,7 +376,7 @@ export const OrdenDialog = ({ open, onOpenChange, equipoId, planId, kind = 'prev
             <Campo label="Equipo" required className="col-span-2" error={errores.equipo}><EquipoSelect value={f.equipo} onChange={(v) => setF((p) => ({ ...p, equipo: v, plan: null, title: '' }))} disabled={Boolean(equipoId)} /></Campo>
             <Campo label="Tipo" required><Selector value={f.kind} onChange={set('kind')} options={Object.entries(ORDEN_KIND).map(([v, l]) => ({ value: v, label: l }))} ariaLabel="Tipo de orden" /></Campo>
             {f.kind === 'preventivo' && (
-              <Campo label="Plan preventivo" hint={planes.loading ? 'Cargando planes…' : activos.length ? 'Sin plan = preventivo manual.' : 'El equipo no tiene planes activos.'}>
+              <Campo label="Plan preventivo" hint={planes.loading ? 'Cargando planes…' : activos.length ? 'Sin plan, el preventivo es manual.' : 'El equipo no tiene planes activos.'}>
                 <Selector value={f.plan} onChange={set('plan')} ninguno="Sin plan" options={activos.map((p) => ({ value: p.id, label: `${p.name} · próximo ${p.next_due_on}${p.open_work_order ? ` (ya tiene ${p.open_work_order.code})` : ''}` }))} ariaLabel="Plan" />
               </Campo>
             )}

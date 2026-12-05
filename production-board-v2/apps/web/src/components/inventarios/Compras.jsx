@@ -10,7 +10,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import {
-  Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle,
+  Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle,
 } from '@/components/ui/sheet';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -26,10 +26,6 @@ import CostosReferencia from './CostoReferencia';
 import Reorden from './Reorden';
 import Proveedores from './Proveedores';
 
-// AUD-33: con «aprobador distinto», no aprueba quien pidió la solicitud ni quien eligió la cotización.
-const reglas = (s) => (s
-  ? `${s.requiere_aprobacion ? 'La selección de cotización requiere aprobación' : 'Seleccionar una cotización aprueba la solicitud'}${s.aprobador_distinto ? ' (aprueba alguien distinto de quien solicitó y de quien eligió la cotización)' : ''} · tolerancia de recepción ${s.tolerancia_recepcion_pct} %.`
-  : 'Configuración pendiente: sin ella no se puede seleccionar cotización ni aprobar.');
 // AUD-33: por qué quien consulta no aprueba esta solicitud (lo calcula el servidor: approval_blocked).
 const BLOQUEO_APROBACION = {
   eligio_cotizacion: 'Elegiste la cotización: con «aprobador distinto», la aprueba otra persona con «Aprobar compras», así el precio que se compromete lo ven dos personas.',
@@ -60,7 +56,6 @@ function NuevaSolicitud({ open, onOpenChange, onCreada }) {
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
         <SheetHeader>
           <SheetTitle className="text-base">Nueva solicitud de compra</SheetTitle>
-          <SheetDescription className="text-xs">Después, quien tiene el permiso de costos registra las cotizaciones de proveedores (con su precio); quien ve los precios (costos o aprobar compras) elige una y, según la configuración, se aprueba antes de generar la OC.</SheetDescription>
         </SheetHeader>
         <div className="grid gap-3 px-4 py-4">
           <CampoSelect label="Artículo" value={sku} onChange={setSku} testId="inv-sol-sku"
@@ -197,10 +192,9 @@ const SolicitudDetalle = ({ s, settings, preciosVisibles, onVerOC }) => {
             <Button size="sm" variant="outline" className="ml-auto h-7 gap-1.5 text-[11px]" onClick={() => setCotizar(true)} data-testid="inv-cot-nueva"><Plus className="h-3 w-3" /> Cotización</Button>
           )}
         </div>
-        <p className="mt-0.5 text-[11px] text-muted-foreground" data-testid="inv-cot-precios-nota">
-          {preciosVisibles ? 'Ordenadas por costo unitario. El total es costo × cantidad solicitada.'
-            : 'Los precios de compra solo los ve quien tiene el permiso de costos («Pagos y costos») o el de aprobar compras, y es quien elige la cotización; las cotizaciones las registra quien tiene el permiso de costos.'}
-        </p>
+        {!preciosVisibles && <p className="mt-0.5 text-[11px] text-muted-foreground" data-testid="inv-cot-precios-nota">
+          {'Los precios de compra solo los ve quien tiene el permiso de costos («Pagos y costos») o el de aprobar compras, y es quien elige la cotización; las cotizaciones las registra quien tiene el permiso de costos.'}
+        </p>}
         <div className="mt-3 overflow-x-auto rounded-lg border">
           <table className="w-full text-xs">
             <thead className="bg-muted/40 text-[10px] uppercase tracking-wide text-muted-foreground">
@@ -234,10 +228,6 @@ const SolicitudDetalle = ({ s, settings, preciosVisibles, onVerOC }) => {
               ))}
             </tbody>
           </table>
-        </div>
-        <div className="mt-4 rounded-lg border bg-muted/30 p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Reglas vigentes</p>
-          <p className="mt-1 text-xs text-foreground/80">{reglas(settings)}</p>
         </div>
       </div>
 
@@ -321,10 +311,6 @@ function Solicitudes({ onVerOC }) {
         </Select>
         {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>}
         {permisos.comprar && <Button size="sm" className="h-8 gap-1.5" onClick={() => setNueva(true)} data-testid="inv-sol-nueva"><Plus className="h-3.5 w-3.5" /> Nueva solicitud</Button>}
-      </div>
-      <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
-        <Scale className="h-3.5 w-3.5 text-muted-foreground" />
-        <p className="text-[11px] text-muted-foreground">Flujo: solicitud → cotización → comparación → aprobación → orden de compra → recepción. {query.data ? reglas(query.data.settings) : ''}</p>
       </div>
       <QueryState query={query} restrictedTitle="Acceso restringido a compras" restrictedText="Los costos y proveedores no se muestran a perfiles sin permiso de compras o «Pagos y costos».">
         {() => (items.length === 0 ? (

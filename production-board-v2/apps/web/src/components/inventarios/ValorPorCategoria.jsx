@@ -87,7 +87,7 @@ const ValorPorCategoria = () => {
         {v.movimientos.items.length === 0 ? <p className="px-4 py-4 text-[11px] text-muted-foreground">Sin movimientos de inventario en el periodo.</p> : (
           <table className="w-full text-[12px]" data-testid="val-movimientos">
             <thead className="bg-muted/20 text-[10px] uppercase tracking-wide text-muted-foreground">
-              <tr><th className="px-3 py-2 text-left font-medium">Tipo</th><th className="px-3 py-2 text-right font-medium">Movimientos</th><th className="px-3 py-2 text-right font-medium">Valor (+ entra · − sale)</th></tr>
+              <tr><th className="px-3 py-2 text-left font-medium">Tipo</th><th className="px-3 py-2 text-right font-medium">Movimientos</th><th className="px-3 py-2 text-right font-medium">Valor</th></tr>
             </thead>
             <tbody className="divide-y">
               {v.movimientos.items.map((m) => (

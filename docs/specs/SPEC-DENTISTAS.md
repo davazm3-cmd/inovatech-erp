@@ -25,6 +25,7 @@ fundamento. Solo lo que David decidió lleva fecha.
 | D-D5 | 2026-12-03 | La vista previa del portal de la clínica se rediseña completa: tres vistas (Inicio, Órdenes, Estado de cuenta) y el botón «Qué ve la clínica», que sustituye la pestaña «Permisos». |
 | D-D7 | 2026-12-04 | DD-1: Estadísticas vuelve a Dentistas, en «Más» (Notas internas, Estadísticas y Archivos), con textos llanos y sin «Cómo se calcula». Estado de cuenta sigue fuera (Finanzas). |
 | D-D6 | 2026-12-04 | Maquetas aprobadas («adelante»). Rigen las reglas de texto de los módulos anteriores (D-F7, D-I7, D-B5, D-B6): sin siglas ni nombres de permisos, «Quitar filtros» y «Mostrando N de M». |
+| D-D8 | 2026-12-05 | «NINGUNA nota con fórmulas» (David, 2026-12-05, regla B5 del ERP): es ley para todo el ERP, sin excepciones. Ninguna pantalla explica con notas cómo se calcula un importe, una cifra, una fecha o un estado: ni abierta, ni plegable, ni en un `title`, ni como «¿Cómo se calcula?» o «¿Cómo funciona?». Como máximo, una línea de uso en lenguaje llano. Prevalece sobre cualquier otra parte de esta SPEC. |
 
 **No cambian:** los permisos (`dentistas.leer` para ver, `dentistas.gestionar` para altas y ediciones, `dentistas.notas`
 para notas y alertas, importes con `ordenes.economia` o `finanzas.leer`), la vista previa del portal como herramienta

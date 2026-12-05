@@ -176,7 +176,7 @@ const ArticuloDetalle = ({ skuId, onVolver, onSelectLot }) => {
                         <p className="text-[11px] text-muted-foreground">{conCostos ? `Método ${d.costs.method.replace(/_/g, ' ')}` : d.costs.visible ? 'Método de costeo sin configurar' : 'Requiere «Pagos y costos»'}</p>
                         {conCostos && d.totals.sin_costo > 0 && (
                           <p className="mt-1 text-[11px] text-amber-700" data-testid="inv-art-sin-costo">
-                            {d.totals.sin_costo === 1 ? 'Una posición sin costo no suma' : `${d.totals.sin_costo} posiciones sin costo no suman`}: el artículo no tiene costo de referencia (o lo tiene en cero) y nunca se toma como cero.
+                            {d.totals.sin_costo === 1 ? 'Una posición sin costo' : `${d.totals.sin_costo} posiciones sin costo`}.
                           </p>
                         )}
                       </div>

@@ -142,7 +142,6 @@ export default function ResumenFinanzas({ onElegir }) {
                     </div>
                   ))}
                 </div>
-                <p className="text-[11px] text-muted-foreground">Cargos emitidos frente a pagos recibidos menos reversos, y saldo al cierre de cada mes.</p>
               </section>
             )}
           </>

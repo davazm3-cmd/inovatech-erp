@@ -28,6 +28,7 @@ esta SPEC deduce va marcado **[I]**, con su fundamento. Solo lo que David decidi
 | D-E9 | 2026-12-03 | Inventarios › «Equipos y mantenimiento» se reduce a refacciones, «Solicitar repuesto» y un enlace a la ficha del equipo. Se hace al rediseñar Inventarios; hasta entonces **queda como pendiente anotado** (§7) y la pestaña sigue como está. |
 | D-E10 | 2026-12-03 | Equipos tiene SPEC propia (este documento) y se ajustan las SPECs de Finanzas e Inventarios (§7). |
 | D-E11 | 2026-12-03 | Equipos no tiene renglón de título. Un solo renglón: la barra de vistas y, a la derecha, el acceso, «Resumen» y «Actualizar». |
+| D-E12 | 2026-12-05 | «NINGUNA nota con fórmulas» (David, 2026-12-05, regla B5 del ERP): es ley para todo el ERP, sin excepciones. Ninguna pantalla explica con notas cómo se calcula un importe, una cifra, una fecha o un estado: ni abierta, ni plegable, ni en un `title`, ni como «¿Cómo se calcula?» o «¿Cómo funciona?». Como máximo, una línea de uso en lenguaje llano. Prevalece sobre cualquier otra parte de esta SPEC. |
 
 **DEC-4 no cambia** (David, 2026-11-30, DV-1130-08): un equipo bloqueado impide que entren piezas a su estación
 cuando la estación está configurada como «Detiene», y un supervisor (`produccion.supervisar`) puede forzar el paso con un

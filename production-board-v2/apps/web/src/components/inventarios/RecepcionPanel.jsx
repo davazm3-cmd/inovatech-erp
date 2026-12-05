@@ -338,7 +338,6 @@ function Reception({ session }) {
 
   return <section aria-label="Recepción de materiales" className="rounded-md border p-4 space-y-4">
     <h2 className="text-xl font-semibold">Recepción de materiales</h2>
-    <p className="text-sm">Entrada general al inventario: no se asigna a una orden ni cambia reservas. Solo se reciben lotes vigentes con vencimiento conocido; el servidor valida todo al confirmar.</p>
     {notice && <div role={calm ? 'status' : 'alert'} data-kind={notice.kind} data-code={notice.code || ''} className={`rounded-md border p-3 ${tone}`}>
       <p>{notice.text}</p>
       {notice.detail && <p className="text-sm break-words">Detalle del servidor: {notice.detail}</p>}
@@ -411,7 +410,6 @@ function Reception({ session }) {
         <p className="text-sm">Almacén {warehouse?.code} · referencia {reference.trim()}</p>
         <ul className="text-sm space-y-1">{lines.map((l) => <li key={l.key}>{l.sku.code} · lote {l.lot_code}{l.isNew ? ' (nuevo)' : ''} · {l.expires_at === NO_CADUCA ? 'no caduca' : `vence ${l.expires_at}`}: {l.quantity} {l.sku.unit}</li>)}</ul>
         <ul className="text-sm space-y-1">{skuTotals.map((t) => <li key={t.id} data-total="sku">Total {t.code}: {t.total} {t.unit}</li>)}</ul>
-        <p className="text-sm">Los totales son por material; no se suman materiales ni unidades distintas.</p>
         <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={confirm}>Confirmar recepción</Button><Button variant="outline" disabled={busy} onClick={() => setStage('edit')}>Volver a editar</Button></div>
       </section>}
     </section>}
@@ -449,7 +447,6 @@ function Reception({ session }) {
         <label>Hasta<Input type="date" aria-label="Historial hasta" value={range.hasta} onChange={(e) => setRange({ ...range, hasta: e.target.value })} /></label>
         <Button variant="outline" disabled={!sku} onClick={() => loadHistory(false)}>Consultar historial</Button>
       </div>
-      <p className="text-xs">Los días se interpretan en la zona del laboratorio (America/Mexico_City) e incluyen el día completo de Hasta.</p>
       {history && history.key === histKey && <>
         <p className="text-sm" data-field="history-filters">Mostrando: {history.label.code} · {history.label.warehouse}{history.label.desde || history.label.hasta ? ` · días ${history.label.desde || 'inicio'} a ${history.label.hasta || 'hoy'}` : ''}</p>
         {!history.items.length ? <p>Sin movimientos en este filtro.</p> : <table className="w-full text-sm" aria-label="Movimientos"><thead><tr className="text-left"><th>Fecha</th><th>Tipo</th><th>Sentido</th><th>Lote</th><th>Almacén</th><th>Cantidad</th><th>Referencia u orden</th></tr></thead>

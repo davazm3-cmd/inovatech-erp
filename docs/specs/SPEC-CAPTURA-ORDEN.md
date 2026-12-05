@@ -12,6 +12,10 @@ siguen abiertas se nombran como dependencias (§15.3 y §15.4).
 SPEC, en el código, en las semillas o en las pruebas las contradiga se modifica para ajustarse a ellas; solo los choques
 que ese documento marca «Decide David» (§3 de ese documento) esperan su respuesta. Tocan esta SPEC:
 
+- **Ninguna nota con fórmulas (David, 2026-12-05, regla B5 del ERP):** «NINGUNA nota con fórmulas». Ninguna pantalla de
+  la Captura explica en notas cómo se calcula un importe, una fecha o un estado, ni abierta ni plegable. Se retira el panel
+  «¿Cómo se calcula?» (R-90, textos fijos de §10.8 a §10.13, §10.15 y CA-090). El desglose sigue mostrando lo que cobra el
+  servidor (líneas, subtotal, urgencia y total). Esta regla prevalece sobre cualquier otra parte de esta SPEC.
 - **Descuentos (C1, C2, C5, I-3 y C10, David 2026-11-09 y 2026-11-10):** la única rebaja es el 10 % por pago anticipado
   (R-251, nueva): pago de la orden completa, ligado a ella, antes de pasar a producción, solo si el cliente no debe nada
   (ningún saldo, vencido o no; C10 y COB-04). Lo aplica la recepcionista y lo valida Caja; el % es un dato de
@@ -331,7 +335,7 @@ como lo pide esta SPEC.
 | **Material** | En fija se cobra una vez por pieza junto con la mano de obra; en otros conceptos va incluido. | Texto por posición en `work_versions.details`: cambia | C1; C8 |
 | **Incluido** | Lo que el precio de un concepto ya trae. Se declara «incluido»; nunca se captura como $0. | — | C2; DP23 |
 | **Sin precio** | Concepto sin precio vigente. No es $0: la orden no se acepta mientras falte. | 409 `PRECIOS_PENDIENTES` | C2 |
-| **Arcada** | Superior o inferior. «Ambas» crea dos trabajos, uno por arcada (dos guardas o dos prótesis), cada uno con su línea principal; nunca un multiplicador (R-71, R-81). | `details` de `dental-v1` | C5; C6 |
+| **Arcada** | Superior o inferior. «Ambas» solo en los conceptos que se cobran por arcada y no son removibles (Barras): un trabajo que se cobra una vez por arcada, con el aviso V-175 en Barras (R-81). Las prótesis removibles de las dos arcadas son dos trabajos (R-71). | `details` de `dental-v1` | C5; C6 |
 | **Extensión** | Unilateral o bilateral. En removible se deduce de dientes y ganchos. | No existe | C5 |
 | **Diseño bilateral** | Opción visible que lleva la prótesis a la columna bilateral aunque la deducción dé unilateral. | No existe | C5; DP23 |
 | **Celda** | En removible: tipo y variante de base × extensión × rango de piezas, con precio, días hábiles, unidad, piezas y ganchos incluidos. | No existe | DP9; DP23 |
@@ -1835,9 +1839,8 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
   van con papel `diente_repuesto`. Cada gancho es una línea extra (`charge_unit = 'gancho'`) con papel
   `pilar_removible`. Un diente que se extraerá es Normal con papel `diente_repuesto` y marca `se_extraera`.
 - **Total y sobredentadura:** concepto (que es el subtipo) y arcada; sin dientes (DP8).
-- **Guarda:** arcada obligatoria; dientes opcionales, solo de excepción y de su arcada (C6). «Ambas» crea dos trabajos,
-  uno por arcada, cada uno con una línea principal (R-81). El concepto de doble arcada es un solo trabajo y guarda
-  `arch = 'ambas'`.
+- **Guarda (retirada: el laboratorio no maneja guardas, PRO-33; migración 218):** arcada obligatoria; dientes
+  opcionales, solo de excepción y de su arcada (C6). «Ambas» ya no aplica a guardas (R-81).
 - **Ortodoncia:** concepto (el aparato) y cantidad entera.
 - **Servicios:** concepto y cantidad o arcadas; opcionalmente, el trabajo existente sobre el que se hace.
 
@@ -3394,9 +3397,8 @@ campo visible en la edición llega al servidor (prueba de ida y vuelta).
   van con papel `diente_repuesto`. Cada gancho es una línea extra (`charge_unit = 'gancho'`) con papel
   `pilar_removible`. Un diente que se extraerá es Normal con papel `diente_repuesto` y marca `se_extraera`.
 - **Total y sobredentadura:** concepto (que es el subtipo) y arcada; sin dientes (DP8).
-- **Guarda:** arcada obligatoria; dientes opcionales, solo de excepción y de su arcada (C6). «Ambas» crea dos trabajos,
-  uno por arcada, cada uno con una línea principal (R-81). El concepto de doble arcada es un solo trabajo y guarda
-  `arch = 'ambas'`.
+- **Guarda (retirada: el laboratorio no maneja guardas, PRO-33; migración 218):** arcada obligatoria; dientes
+  opcionales, solo de excepción y de su arcada (C6). «Ambas» ya no aplica a guardas (R-81).
 - **Ortodoncia:** concepto (el aparato) y cantidad entera.
 - **Servicios:** concepto y cantidad o arcadas; opcionalmente, el trabajo existente sobre el que se hace.
 
@@ -3603,6 +3605,10 @@ valor). Si un mínimo clínico debe bloquear queda pendiente (ORD-01).
 
 #### 6.4.5 Guardas
 
+Retirada: el laboratorio no maneja guardas (PRO-33, 2026-10-31); la migración 218 retiró el tipo y «Guarda acetato»
+salió del catálogo (David, 2026-11-10). R-80 y R-82 a R-85 quedan como historia. «Ambas arcadas» vive hoy en Barras
+(R-81, David 2026-12-05).
+
 ##### R-80 · Cada guarda es un aparato por arcada
 
 Cada guarda es un trabajo de una arcada, con una línea principal: concepto, arcada obligatoria (superior o inferior;
@@ -3614,19 +3620,15 @@ admite (R-82).
 
 - **Origen:** Decisión de David y C6.1 ().
 
-##### R-81 · «Ambas arcadas» es un atajo
+##### R-81 · «Ambas arcadas» en Barras
 
-«Ambas arcadas» crea dos guardas: dos trabajos, uno superior y uno inferior, cada uno con una línea principal. La
-segunda copia el concepto y la cantidad de la primera, y todo se puede cambiar; cada una lleva su propio material. «Ambas» no se guarda en un concepto de una sola
-arcada, no multiplica nada y desaparece el campo «material inferior». La pantalla avisa que son dos guardas y que cada
-una se cobra. Un aparato que cubre las dos arcadas con precio propio es un concepto de doble arcada y se cobra una vez.
+«Ambas» solo se ofrece en los conceptos que se cobran por arcada y no son removibles. Elegirla deja un trabajo con las
+dos arcadas, que se cobra una vez por arcada. En Barras, al elegirla, la pantalla avisa: «Ambas arcadas son dos barras,
+una superior y una inferior. Cada una se cobra.» (V-175).
 
-- **Origen:** Decisión de David.
-- **Decisión de David (2026-10-05, DEC-CAP-111):** confirma la lectura de DP12: «Ambas» crea dos trabajos, uno por
-  arcada. DP12 dice «crea dos líneas, una por arcada» y David aceptó que «Ambas» «se guarda como dos guardas»: «línea» se
-  lee como «guarda», y cada guarda es un trabajo con su línea principal. El motivo es DP14: la urgencia, el % de recargo,
-  la fecha compromiso, el plan de pruebas y la UP son de cada trabajo, y cada aparato avanza aparte en el taller (R-29).
-  El importe no cambia: dos aparatos al mismo precio por arcada.
+- **Origen:** Decisión de David (2026-12-05, PR de `feat/ux-auditoria-f3`): el aviso de «Ambas arcadas» deja de hablar
+  de guardas, que el laboratorio no maneja (PRO-33), y se muestra en Barras («a) OK, b) OK»).
+- **Historia:** antes (DEC-CAP-111, 2026-10-05) «Ambas» creaba dos guardas, dos trabajos con una línea cada uno.
 
 ##### R-82 · Arcadas admitidas y coherencia con los dientes
 
@@ -3735,7 +3737,7 @@ el diente (confirmado por David el 2026-10-21).
 
 #### 6.5.1 Modelo y unidad de cobro
 
-##### R-90 · Un solo modelo de precio, explicado en pantalla
+##### R-90 · Un solo modelo de precio
 
 - La orden **debe** cotizarse siempre con el mismo modelo, en todos los tipos de trabajo y para todos los actores: cada
   trabajo tiene líneas; cada línea es un concepto por una cantidad en su unidad de cobro, a un precio unitario con origen
@@ -3751,8 +3753,8 @@ el diente (confirmado por David el 2026-10-21).
   precio especial; en cotizaciones anteriores a C1, también segmento con su regla o su excepción), importe bruto, trato de repetición, descuento, ajuste con su
   motivo y neto (§10.15). Abajo:
   subtotal; descuento del dentista, si el laboratorio lo activó; recargo de urgencia de cada trabajo urgente, como
-  «Urgencia {x} % sobre ${base}»; y total. Un panel «¿Cómo se calcula?» explica el modelo del tipo en frases cortas
-  (§10.15).
+  «Urgencia {x} % sobre ${base}»; y total. **Retirado (David, 2026-12-05):** no hay panel «¿Cómo se calcula?» ni otra
+  nota con fórmulas en pantalla.
 - **No debe** existir otra forma de cobrar: ni conceptos combinados «trabajo — material», ni un material a $0 para el
   «todo incluido», ni el tamaño escrito en el nombre, ni un total libre.
 
@@ -6434,8 +6436,7 @@ Concepto de doble arcada:          un trabajo con arcada «ambas» y su propio p
 Extras:                            por su unidad (por aparato, por arcada, por pieza, por cantidad)
 ```
 
-- «Ambas» es un atajo que crea dos guardas, dos trabajos con una línea cada uno; no hay multiplicador ni «material
-  inferior» (DP12, R-81).
+- «Ambas» ya no aplica a guardas, retiradas (PRO-33); hoy vive en Barras (R-81).
 - La arcada **debe** ser una que el concepto admite; si no, se bloquea.
 
 | Caso | Líneas | Total |
@@ -7082,7 +7083,7 @@ V-157 avisa si los trae (Decisión de David, 2026-10-05, DEC-CAP-106).
 | V-172 | Concepto de guarda sin arcadas declaradas | S | Bloqueo | 409 · CONFIGURACION_PENDIENTE | [L] «{concepto} no tiene arcadas admitidas en el catálogo; no se puede capturar.» [C] V-007 | R-05 y R-82 |
 | V-173 | Diente de la otra arcada | P, S | Bloqueo | 422 › DIENTE_DE_OTRA_ARCADA | «El diente {n} es {superior o inferior} y esta guarda es {la otra}. Quítelo o páselo a una guarda de esa arcada.» | R-82 (decisión 14 de cierre) |
 | V-174 | Dientes marcados antes de elegir la arcada | P | Sugerencia | — | Una arcada: «Por los dientes marcados, esta guarda es {superior o inferior}.» Dos arcadas: «Marcó dientes de las dos arcadas: se proponen dos guardas, una superior y una inferior.» | R-83 |
-| V-175 | Atajo «Ambas arcadas» | P | Aviso | — | «Ambas arcadas son dos guardas, una superior y una inferior. Cada una se cobra.» | R-81 |
+| V-175 | «Ambas» en un concepto de Barras | P | Aviso | — | «Ambas arcadas son dos barras, una superior y una inferior. Cada una se cobra.» | R-81 |
 | V-176 | Cantidad | P, S | Bloqueo | 422 › CANTIDAD_INVALIDA | «Cantidad de «<concepto>»: escriba un número entero mayor que cero (1, 2, 3…).» (David, 2026-10-28: el mensaje nombra la línea) | R-80 y R-222 |
 | V-177 | Cobertura, cuando el concepto admite varias | P, S | Bloqueo | 422 › CAMPO_OBLIGATORIO | «Elija la cobertura de la guarda: {lista}.» | R-84 |
 | V-178 | Extra por pieza en un diente que no es de la guarda | P, S | Bloqueo | 422 › EXTRA_FUERA_DE_LINEA | «El extra «{extra}» va en dientes de esta guarda; el {n} no está en ella.» | R-83 y R-85 |
@@ -7301,7 +7302,7 @@ como ejemplo y la configuración que cada prueba necesita, también marcada «(e
 | A-04 | P2: CASO-007 sin % de urgencia | Aceptar da 409 ACEPTACION_INCOMPLETA › URGENCIA_SIN_PORCENTAJE; con 30 %, se acepta | V-087 |
 | A-05 | P3: CASO-063 sin la variante de la prótesis inferior | 422 › CAMPO_OBLIGATORIO (no se copia la superior) | V-151 |
 | A-06 | P4: CASO-010 con el 14 ausente y una corona | 422 › ESTADO_PAPEL_IMPOSIBLE (antes la calculadora lo dejaba sin cobrar: cambia, ver DEC-CAP-24) | V-104 |
-| A-07 | P5: CASO-046 con «Ambas arcadas» | Dos guardas, una por arcada; cada una se cobra | V-175 |
+| A-07 | P5: una barra con «Ambas» | Un trabajo con las dos arcadas, cobrado una vez por arcada, con el aviso de dos barras | V-175 |
 | A-08 | P7: CASO-069 con un descuento de 1,500 sobre su línea | 422 › DESCUENTO_MAYOR_QUE_LINEA | V-083 |
 | A-09 | P10: guía quirúrgica en un trabajo de ortodoncia | 422 › CONCEPTO_DE_OTRO_TIPO | V-073 |
 | A-10 | CASO-024 (guía quirúrgica sin dientes) capturado como Fija | 422 › TRABAJO_SIN_DIENTES con la indicación de usar Servicios; en Servicios se guarda | V-140 |
@@ -7653,7 +7654,7 @@ Cada prueba corre contra el servidor y la base; donde aplica, también desde la 
 
 **Regla:** R-226 · El cierre del envío dice qué se creó.
 
-**Regla:** R-90 · Un solo modelo de precio, explicado en pantalla.
+**Regla:** R-90 · Un solo modelo de precio.
 
 **Regla:** R-103 · Sin precio, sin cargo e incluido son cosas distintas y se ven distintas.
 
@@ -7826,10 +7827,7 @@ Captura: odontograma (§10.14). Cada línea es un concepto puesto en uno o vario
 | Color por diente | Según el concepto (ORD-01) | Guías de color del laboratorio (guía y tono) | — | V-132 |
 | Motivo de un aviso | Si hay aviso con motivo | Teclado | — | V-107 a V-109 |
 
-«¿Cómo se calcula?» (texto fijo): «Cada pieza se cobra con su mano de obra más su material. Los provisionales y los
-pilares ya incluyen su material. En un puente, cada unidad se cobra con su precio por unidad más el material; si el
-laboratorio definió un precio por papel, el pilar y el póntico tienen precio propio. Un diente ausente solo se cobra como
-póntico.» Origen: C1, DP4, DP24 (precio por unidad o por papel).
+**Retirado (David, 2026-12-05):** ya no hay texto «¿Cómo se calcula?» para este tipo. Origen: C1, DP4, DP24 (precio por unidad o por papel).
 
 Ayuda conservada con corrección: «Material para la selección» llena el material solo en las líneas seleccionadas que lo
 piden y nunca cambia líneas ya capturadas ni órdenes viejas.
@@ -7851,9 +7849,7 @@ Tipo propio (DP29). Mismo odontograma que Fija; el estado Implante y sus datos s
 | Arcada | En conceptos por arcada (barra, prótesis híbrida) | Elección; si hay dientes, se deduce del primer dígito | — | V-147, V-148 |
 | Tipo de póntico, tipo de pilar, conectores, color | Como en Fija | Como en Fija | — | V-128 a V-132 |
 
-«¿Cómo se calcula?» (texto fijo): «Cada concepto de Implantes declara su unidad: por pieza, por unidad de puente, por
-arcada o por unidad. Si el laboratorio cobra aparte el pilar del implante, va en su propia línea. El estado Implante del
-diente no se cobra.» Origen: C1, DP24 §2.1 D y §2.2.
+**Retirado (David, 2026-12-05):** ya no hay texto «¿Cómo se calcula?» para este tipo. Origen: C1, DP24 §2.1 D y §2.2.
 
 ### 10.10 Removible
 
@@ -7878,10 +7874,7 @@ odontograma del removible tiene dos modos, «Reponer» y «Gancho», y la casill
 Arriba del odontograma se muestra siempre la deducción, por ejemplo: «Superior · unilateral · 2 piezas (16, 17) →
 Parcial acrílica termocurable, unilateral, 1 a 3 piezas» (CASO-019, nombres de Vértice como ejemplo).
 
-«¿Cómo se calcula?» (texto fijo): «Se cobra la base según el tipo, la variante y el tamaño de la prótesis: extensión y
-número de piezas, que el sistema deduce de los dientes y los ganchos que marque. La total y la sobredentadura se cobran
-por arcada, sin tamaño. Lo incluido no se cobra aparte; los extras se cobran según su unidad. «Ambas arcadas» son dos
-prótesis.» Origen: C1, C5, DP8, DP23.
+**Retirado (David, 2026-12-05):** ya no hay texto «¿Cómo se calcula?» para este tipo. Origen: C1, C5, DP8, DP23.
 
 ### 10.11 Guarda
 
@@ -7891,15 +7884,14 @@ la línea y se usa para las excepciones.
 | Campo de la línea | ¿Obligatorio? | De dónde sale | Qué se deduce o calcula | Validaciones |
 |---|---|---|---|---|
 | Concepto (tipo de guarda con su material) | Sí | Conceptos activos de Guarda del laboratorio | Arcadas que admite, coberturas, datos clínicos que pide, días hábiles, pruebas | V-072 a V-079, V-172 |
-| Arcada | Sí | Superior · Inferior; «Ambas arcadas» crea dos guardas, dos trabajos con una línea cada uno (R-81); solo un concepto de doble arcada guarda «ambas» | Si se marcan dientes antes: se propone por el primer dígito | V-170, V-171, V-174, V-175 |
+| Arcada | Sí | Superior · Inferior («Ambas» ya no aplica a guardas, R-81) | Si se marcan dientes antes: se propone por el primer dígito | V-170, V-171, V-174 |
 | Cantidad | Sí | Teclado (entero mayor que cero) | — | V-176, V-353 |
 | Cobertura | Si el concepto admite más de una | Completa · Parcial anterior · Parcial posterior | — | V-177 |
 | Dientes (excepciones) | No | Odontograma de la arcada: ausente, implante, en erupción o con brackets, gancho, reservorio, diente puesto en la guarda | — | V-173 |
 | Datos clínicos | No; nunca bloquean | Los que pide el concepto: grosor, esquema oclusal, borde, ganchos, color, nivel de protección, espacio estrecho | — | — |
 | Extras | No | Extras de Guarda con su unidad: por aparato, por pieza o por cantidad (los «por arcada» van en Servicios) | Por pieza: dientes marcados de la línea | V-178 |
 
-«¿Cómo se calcula?» (texto fijo): «Cada guarda es un aparato para una arcada. «Ambas arcadas» son dos guardas y se
-cobran las dos. Un aparato de doble arcada se cobra una vez. Los extras se cobran según su unidad.» Origen: C1, C6 y
+**Retirado (David, 2026-12-05):** ya no hay texto «¿Cómo se calcula?» para este tipo. Origen: C1, C6 y
 DP12.
 
 ### 10.12 Ortodoncia
@@ -7910,7 +7902,7 @@ DP12.
 | Cantidad | Sí | Teclado (entero mayor que cero) | — | V-181, V-353 |
 | Dientes | No | Odontograma con la dentición de la orden | — | V-100 |
 
-«¿Cómo se calcula?» (texto fijo): «Cada aparato se cobra por unidad.» Origen: C1.
+**Retirado (David, 2026-12-05):** ya no hay texto «¿Cómo se calcula?» para este tipo. Origen: C1.
 
 ### 10.13 Servicios
 
@@ -7926,8 +7918,7 @@ orden puede ser solo un servicio.
 | Trabajo existente | Si es un servicio sobre un trabajo existente | La orden y el trabajo originales, si los hizo el laboratorio; si no, una descripción (DEC-CAP-105) | — | V-184 |
 | Sitios de implante planeados (guía quirúrgica) | Aparece solo si el concepto declara el papel «sitio planeado» (R-250) | Odontograma: dientes Ausentes con papel «sitio planeado» | — | V-106; V-356 |
 
-«¿Cómo se calcula?» (texto fijo): «Cada servicio se cobra según su unidad: por arcada, por pieza o por cantidad. Solo
-pide dientes si se cobra por pieza.» Origen: C1, C9, DP12 y DP29.
+**Retirado (David, 2026-12-05):** ya no hay texto «¿Cómo se calcula?» para este tipo. Origen: C1, C9, DP12 y DP29.
 
 ### 10.14 Odontograma estilo exocad
 
@@ -7989,11 +7980,8 @@ cada trabajo urgente · Total. Sin impuestos (sin reglas fiscales). El importe m
 lugar en este desglose: R-106 retira el importe manual de toda la orden, y no hay precio manual por línea (DEC-CAP-86):
 lo que falte se resuelve en el catálogo.
 
-**Panel «¿Cómo se calcula?»:** el texto fijo del tipo de cada trabajo (§10.8 a §10.13) y este párrafo común: «Cada línea
-toma su precio de la lista o de un precio especial, y la columna "Origen" dice cuál. Después se restan
-los descuentos: el de la línea y, si el laboratorio lo activó, el del dentista. Al final, después de todos los
-descuentos, se suma el recargo de urgencia de cada trabajo urgente. Cada línea se redondea al centavo, mitad hacia
-arriba; el recargo, al mostrar la cotización.»
+**Panel «¿Cómo se calcula?»: retirado (David, 2026-12-05, «NINGUNA nota con fórmulas»).** El modelo de precio que sigue lo
+aplica el servidor y no se explica en pantalla.
 Origen: C1, C3, DP1 («al centavo por línea, mitad hacia arriba; el recargo se redondea al mostrar la cotización»), DP2
 («el recargo va al final, después de todos los descuentos»), DP3 y DP14. La aritmética exacta (en qué orden se aplican
 el descuento de la línea y el del dentista, y la base del recargo de cada trabajo cuando hay descuento del dentista) la
@@ -8394,7 +8382,7 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-078 | R-78 | Una sobredentadura inferior (6,500 en Vértice) con 33 y 43 en Implante | Se captura Implante + diente repuesto y sus aditamentos | Va por arcada, sin tamaño, en Removible o en Implantes; los dientes sobre implante no avisan; cada aditamento cobrado es una línea de anclaje o componente cobrada por cantidad; en Removible, un concepto que no es sobredentadura ni aditamento por cantidad no admite Implante | §7.5 |
 | CA-079 | R-79 | CASO-050 sin conector mayor; una parcial unilateral con conector mayor; un diente con gancho y marcado para reponer; el aviso clínico desactivado y luego activado; una parcial inferior con un conector mayor declarado superior | Se capturan | Avisos sin bloquear: dato mínimo faltante, «¿diseño bilateral?», diente con gancho, conector de la otra arcada; el aviso clínico de la unilateral solo sale cuando el laboratorio lo activa; mientras el ajuste no tenga valor, un aviso muy visible dice que el laboratorio no lo ha llenado y la captura sigue (decisión 13 de cierre, David 2026-10-21); V-160 y V-358 se calculan con el conector del catálogo (decisión 10) | T-CLI-08; A-16; V-160 a V-162; V-358 |
 | CA-080 | R-80 | CASO-020 | Se captura la guarda tipo Michigan; se intenta cantidad 0 | Una guarda superior, cantidad 1, 1,170 (Convenio), con la fórmula en su línea; cantidad 0 se rechaza | T-CLI-17; V-176 |
-| CA-081 | R-81 | CASO-046 | Se usa «Ambas arcadas»; se intenta «ambas» en un concepto de una sola arcada | Dos guardas, dos trabajos (superior e inferior), cada uno con una línea, su material, su urgencia, su fecha compromiso y su UP; 1,800 cada una, total 3,600; no hay multiplicador ni «material inferior». En el concepto de una arcada no se guarda | S-18; A-07; V-175 |
+| CA-081 | R-81 | Una barra sobre implantes por arcada | Se elige «Ambas»; después «Superior» | Con «Ambas»: un trabajo con las dos arcadas, cobrado una vez por arcada, y el aviso «Ambas arcadas son dos barras, una superior y una inferior. Cada una se cobra.»; con «Superior» el aviso desaparece | A-07; V-175 |
 | CA-082 | R-82 | Una férula configurada solo superior; una guarda superior | Se pide la férula inferior; se marca el 36 en la guarda superior; se marcan 16 antes de elegir arcada; se marcan 16 y 36 | Arcada no admitida: `ARCADA_NO_ADMITIDA`; el 36: `DIENTE_DE_OTRA_ARCADA`; con el 16 propone superior; con 16 y 36 propone dos guardas | S-19; A-17; V-171; V-173; V-174 |
 | CA-083 | R-83 | CASO-020 | Se anota el 16 Ausente como excepción; se agrega un extra «diente en la guarda» en el 16 | El precio no cambia por la excepción (1,170); el extra por pieza suma su precio × 1. El odontograma solo muestra la arcada superior | — |
 | CA-084 | R-84 | Un concepto de guarda que admite cobertura completa y parcial anterior | Se elige parcial anterior; se deja vacío el grosor; se elige «Otro» en esquema oclusal con su texto | Se guarda; los datos vacíos no bloquean; el «Otro» guarda su texto | V-177 |
@@ -8409,7 +8397,7 @@ dice «la pantalla», también se prueba en la interfaz.
 
 | CA | Regla | Dado | Cuando | Entonces | Base |
 |---|---|---|---|---|---|
-| CA-090 | R-90 | CASO-007 con 30 % de urgencia | Quien ve importes abre el desglose y el panel «¿Cómo se calcula?» | La línea dice «Provisional PMMA fresado (incluye material)», dientes 37 y 45, «por pieza», 2 × 450, origen «lista», 900; abajo: subtotal 900, «Urgencia 30 % sobre $900» 270 y total 1,170. El panel explica el modelo de Fija en frases cortas. La pantalla no calcula: muestra lo que devuelve el servidor | §7.0; T-CLI-22 |
+| CA-090 | R-90 | CASO-007 con 30 % de urgencia | Quien ve importes abre el desglose | La línea dice «Provisional PMMA fresado (incluye material)», dientes 37 y 45, «por pieza», 2 × 450, origen «lista», 900; abajo: subtotal 900, «Urgencia 30 % sobre $900» 270 y total 1,170. No hay panel «¿Cómo se calcula?» ni otra nota con fórmulas (David, 2026-12-05). La pantalla no calcula: muestra lo que devuelve el servidor | §7.0; T-CLI-22 |
 | CA-091 | R-91 | El catálogo de Vértice | Se activa un concepto sin unidad de cobro; se cambia la unidad de «Modelo impreso 3D» | Sin unidad no se activa. Cambiar la unidad crea una versión nueva y deja su precio por revisar. Catálogo, selector y desglose muestran la unidad; colores y pruebas no tienen unidad ni precio posible | V-077 |
 | CA-092 | R-92 | CASO-043 y un aparato de ortodoncia | Se captura la corona en 13 a 17 enviando además una cantidad; se pide el aparato con cantidad 0 y con 1.5 | La cantidad cobrable de la corona es 5, contada en el odontograma; la cantidad enviada para una línea por pieza se rechaza. El aparato con 0 o 1.5 se rechaza con el nombre del campo, sin redondear | S-36; V-163; V-181 |
 | CA-093 | R-93 | «Material de provisional (incluido en el tratamiento)» con unidad «incluido» | Se carga un precio para él en la lista; se le aplica un descuento; se cotiza CASO-007 | La lista rechaza el precio y un disparador lo repite; el descuento se rechaza; el desglose dice «incluido en Provisional PMMA fresado», sin importe | §7.10 |
@@ -9276,6 +9264,7 @@ Las correcciones C1 a C19 son obligatorias y anteriores a esta SPEC. No llevan f
   por arcada, cada uno con su línea principal (R-29, R-80, R-81). La decisión dice «dos líneas», y David aceptó que
   «Ambas» «se guarda como dos guardas»; por DP14, la urgencia, el % de recargo, la fecha compromiso, el plan de pruebas y
   la UP son de cada trabajo, y cada aparato avanza aparte. El importe no cambia.
+- **Superada (David, 2026-12-05):** el laboratorio no maneja guardas (PRO-33); «Ambas» vive en Barras (R-81, V-175).
 - **Pregunta:** DP12.
 - **Fuente:** DP12.
 - **Cambio:** Código + migración.

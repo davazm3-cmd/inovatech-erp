@@ -1156,3 +1156,40 @@ test('DEF-INV-08: la compuerta de Calidad reconoce la reserva atendida por una u
   assert.equal((await owner.query("SELECT count(*)::int AS n FROM inventory_reservation_actions WHERE laboratory_id=$1 AND reservation_id=$2 AND action='cancelada'",
     [lab, tras.id])).rows[0].n, 1);
 });
+
+test('B3: el aviso de reorden crítico es advertencia con existencia y crítico sin existencia', async () => {
+  const a = await nuevoArticulo();
+  const r = await http.post(S.almacen, '/api/v1/inventario/reorden', {sku_id: a.sku_id, warehouse_id: W.principal, min_qty: '10', max_qty: '45', expected_revision: '0'});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const pct = Number((await http.get(S.admin, '/api/v1/configuracion/ajustes/inventario.reorden')).body.payload.critico_pct_minimo);
+  const critico = 10 * pct / 100;   // «crítico» si libre <= mínimo × pct/100
+  assert.ok(critico >= 2, `el umbral crítico (${critico}) debe dejar margen para dos mermas`);
+  const avisos = async () => (await owner.query("SELECT severity FROM notifications WHERE laboratory_id=$1 AND kind='inventario.reorden' AND entity='articulo' AND entity_id=$2 ORDER BY created_at,id",
+    [lab, a.sku_id])).rows.map(x => x.severity);
+  const estado = async () => (await http.get(S.tecnico, '/api/v1/inventario/reorden')).body.items.find(i => i.sku_id === a.sku_id);
+  // Existencia = umbral crítico + 1: por encima del umbral, en reorden (libre 10 no, 'reorden' es libre <= mínimo) → advertencia.
+  const inicial = critico + 1;
+  const lot = await recibir(a.code, String(inicial));
+  let p = await estado();
+  assert.deepEqual([p.status, Number(p.l)], ['reorden', inicial]);
+  const mermar = async q => {
+    const m = await http.post(S.almacen, '/api/v1/inventario/mermas', {kind: 'merma', lot_id: lot, warehouse_id: W.principal, quantity: String(q), reason_code: 'manipulacion'});
+    assert.equal(m.status, 201, JSON.stringify(m.body));
+  };
+  // Crítico con libre > 0: advertencia (naranja).
+  await mermar(1);
+  p = await estado();
+  assert.deepEqual([p.status, Number(p.l)], ['critico', critico]);
+  assert.ok(Number(p.l) > 0);
+  let sev = await avisos();
+  assert.deepEqual(sev.slice(-1), ['advertencia'], `avisos: ${sev}`);
+  // Crítico sin existencia (libre 0): crítica (roja), aviso nuevo.
+  const antes = sev.length;
+  await mermar(critico);
+  p = await estado();
+  assert.deepEqual([p.status, Number(p.l)], ['critico', 0]);
+  sev = await avisos();
+  assert.equal(sev.length, antes + 1, 'el aviso no se deduplica: cada comando emite el suyo');
+  assert.deepEqual(sev.slice(-1), ['critica'], `avisos: ${sev}`);
+  assert.ok(sev.slice(0, antes).every(s => s === 'advertencia'), `solo el último es crítico: ${sev}`);
+});

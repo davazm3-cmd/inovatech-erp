@@ -27,6 +27,7 @@ esta SPEC deduce va marcado **[I]**, con su fundamento. Solo lo que David decidi
 | D-L8 | 2026-12-03 | Filtros con nombre visible («Estado: Todos»), «Quitar filtros» cuando hay alguno puesto y el contador «Mostrando N de M». No se muestra un filtro con una sola opción (no hay filtro de sede). |
 | D-L9 | 2026-12-03 | Nombres llanos: «trabajo» (no «UP»), «Listo para salir» (no «readiness»), «Armar envío» (no «Consolidar»), «Asignar a ruta» (no «Rutear»). |
 | D-L10 | 2026-12-03 | La vista propia del mensajero («Mi ruta», LOG-03) no cambia. |
+| D-L11 | 2026-12-05 | «NINGUNA nota con fórmulas» (David, 2026-12-05, regla B5 del ERP): es ley para todo el ERP, sin excepciones. Ninguna pantalla explica con notas cómo se calcula un importe, una cifra, una fecha o un estado: ni abierta, ni plegable, ni en un `title`, ni como «¿Cómo se calcula?» o «¿Cómo funciona?». Como máximo, una línea de uso en lenguaje llano. Prevalece sobre cualquier otra parte de esta SPEC. |
 
 **No cambian:** las reglas de salida (LOG-FR-031, LOG-FR-050), el candado del material del dentista (HR-1, LOG-FR-040 a
 LOG-FR-044), la foto por marca (DV-1202-01), la segregación de la caja (quien entrega el efectivo no confirma su

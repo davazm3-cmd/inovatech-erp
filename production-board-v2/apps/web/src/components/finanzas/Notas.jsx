@@ -118,7 +118,7 @@ export function NotaCargoDialog({ open, onClose }) {
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Nota de cargo</DialogTitle>
-          <DialogDescription className="text-xs">Cargo interno sin orden (no es una factura ni un CFDI). No aplica anticipos automáticamente: se aplican desde Pagos.</DialogDescription>
+          <DialogDescription className="text-xs">Cargo interno sin orden. Los anticipos se aplican desde Pagos.</DialogDescription>
         </DialogHeader>
         <div className="grid min-w-0 grid-cols-1 gap-3">
           <div className="grid gap-1.5">
@@ -192,7 +192,7 @@ const Notas = ({ puede }) => {
       </div>
       <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
         <Lock className="h-3.5 w-3.5 text-muted-foreground" />
-        <p className="text-[11px] text-muted-foreground">Documentos internos del laboratorio, inmutables (una corrección es otra nota). Sin efecto fiscal: el sistema no emite CFDI ni timbra. Las notas de crédito llevan el folio NCR- (las anteriores conservan su NC-) y las de cargo NCA-; como los cargos (CAR-) y los pagos (PAG-), sus folios pueden saltarse números cuando una operación se rechaza o se reintenta: son internos, no fiscales.</p>
+        <p className="text-[11px] text-muted-foreground">Documentos internos del laboratorio.</p>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         <ApiEstado query={notas} loadingLabel="Cargando notas…">

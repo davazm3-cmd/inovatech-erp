@@ -346,7 +346,7 @@ test('AUD-33 · con «aprobador distinto», quien eligió la cotización ve «Ap
     await adm.page.getByTestId('inv-sol-aprobar-bloqueado').filter({hasText: 'Elegiste la cotización'}).waitFor();
     assert.equal(await adm.page.getByTestId('inv-sol-aprobar').isDisabled(), true);
     await adm.page.getByText('Cotización elegida por').waitFor();
-    await adm.page.getByText(/aprueba alguien distinto de quien solicitó y de quien eligió la cotización/).first().waitFor();
+    assert.equal(await adm.page.getByText(/aprueba alguien distinto de quien solicitó y de quien eligió la cotización/).count(), 0);
     const [s1] = await q('SELECT status,selected_by FROM inventory_purchase_requests WHERE id=$1', [propia.request_id]);
     assert.deepEqual([s1.status, s1.selected_by], ['en_aprobacion', 'a0000000-0000-4000-8000-000000000001']);
     // La que eligió «Pagos y costos»: Administración la aprueba desde el diálogo.

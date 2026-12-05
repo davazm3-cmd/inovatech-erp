@@ -4,14 +4,12 @@ import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {createServer} from 'vite';
 import {origenLineaCaptura,unidadCobroCaptura,cantidadPrecioCaptura,importeLineaCaptura,netoLineaCaptura,dineroCaptura,trabajoDeLineaCaptura,textoUrgenciaCaptura,textoFaltanPreciosCaptura,avisosDescuentoRetiradoCaptura,nombreLineaCaptura,dientesLineaCaptura} from '../apps/web/src/components/captura/cotizacion-ui.mjs';
-import {PARRAFO_COMUN_COMO_SE_CALCULA,TEXTO_COMO_SE_CALCULA_POR_TIPO} from '../apps/web/src/components/captura/textos-como-se-calcula.mjs';
 import {importeEnPesos,textoAjusteSinMotivo,textoRotuloVersionConcepto,textoCotizacionInicial,textoCotizacionActual,textoAvisoUrgenciaFijadaTitulo,textoAvisoUrgenciaFijadaCuerpo,textoDescuentoLineaRetirado,textoPreciosFaltantes} from '../shared/captura-textos-cotizacion.mjs';
 
-let vite,CotizacionCaptura,PanelComoSeCalcula,AvisosDescuentoRetirado;
+let vite,CotizacionCaptura,AvisosDescuentoRetirado;
 before(async()=>{
  vite=await createServer({root:'apps/web',server:{middlewareMode:true,hmr:false,ws:false},appType:'custom'});
  ({default:CotizacionCaptura,AvisosDescuentoRetirado}=await vite.ssrLoadModule('/src/components/captura/CotizacionCaptura.jsx'));
- ({default:PanelComoSeCalcula}=await vite.ssrLoadModule('/src/components/captura/PanelComoSeCalcula.jsx'));
 });
 after(async()=>vite?.close());
 
@@ -34,14 +32,12 @@ test('CA-090: la línea dice concepto (incluye material), dientes, unidad, canti
  assert.doesNotMatch(out,/Descuento del dentista/);
 });
 
-test('CA-090: el panel «¿Cómo se calcula?» lleva el texto fijo del tipo y el párrafo común de la SPEC',()=>{
- const out=renderToStaticMarkup(React.createElement(PanelComoSeCalcula,{works:[{work_type:'fija'},{work_type:'fija'}]}));
- assert.match(out,/¿Cómo se calcula\?/);
- assert.ok(out.includes('Cada pieza se cobra con su mano de obra más su material.'));
- assert.ok(out.includes('Un diente ausente solo se cobra como póntico.'));
- assert.ok(out.includes(PARRAFO_COMUN_COMO_SE_CALCULA.replaceAll('"','&quot;')));
- assert.equal((out.match(/Cada pieza se cobra/g)??[]).length,1,'el texto del tipo no se repite');
- assert.equal(Object.keys(TEXTO_COMO_SE_CALCULA_POR_TIPO).length,4);
+test('CA-090 y B5 (David, 2026-12-05): la cotización no lleva el panel «¿Cómo se calcula?» ni notas con fórmulas',()=>{
+ const current={quote:{total:'1170.00'},lines:[linea()],works:[{work_id:'w1',work_type:'fija',subtotal:'900.00',urgency_pct:'30.00',urgency_base:'900.00',urgency_amount:'270.00'}]};
+ const out=html(current);
+ assert.doesNotMatch(out,/¿Cómo se calcula\?/);
+ assert.doesNotMatch(out,/<details/);
+ assert.doesNotMatch(out,/mano de obra más su material|mitad hacia arriba/);
 });
 
 test('CA-099: cada línea dice su origen literal',()=>{

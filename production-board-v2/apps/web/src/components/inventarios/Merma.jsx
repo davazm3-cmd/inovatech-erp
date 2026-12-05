@@ -125,7 +125,7 @@ const Merma = ({ onSelectLot, onNavigate }) => {
             </div>
             <div className="min-h-0 flex-1 overflow-auto">
               {lista.items.length === 0 ? (
-                <Vacio icon={TrendingDown} title="Sin mermas registradas con estos filtros" description="Cada merma resta existencia con un motivo del catálogo técnico y queda ligada a su lote, etapa y responsable." />
+                <Vacio icon={TrendingDown} title="Sin mermas registradas con estos filtros" />
               ) : (
                 <Table>
                   <TableHeader className="sticky top-0 bg-card">

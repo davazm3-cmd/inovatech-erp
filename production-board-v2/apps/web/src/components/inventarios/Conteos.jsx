@@ -27,10 +27,6 @@ import { QueryState, Vacio, CampoSelect, CampoNota, MotivoDialog } from './ui';
 import { useDebounced, useInvCommand, useInvQuery, usePermisos } from './useInventario';
 import Evidencias from './Evidencias';
 
-const reglas = (s) => (s
-  ? `${s.requiere_aprobacion ? `Aprobación requerida si alguna diferencia supera ${s.tolerancia_pct} % del saldo` : 'Sin aprobación: las diferencias se ajustan al enviar'}${s.aprobador_distinto ? ' · aprueba una persona distinta de quien contó' : ''}${s.conteo_ciego ? ' · conteo ciego' : ''}.`
-  : null);
-
 function NuevoConteo({ open, onOpenChange, onCreado }) {
   const catalogos = useInvQuery(open ? '/inventario/catalogos' : null);
   const cat = catalogos.data;
@@ -56,7 +52,6 @@ function NuevoConteo({ open, onOpenChange, onCreado }) {
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
         <SheetHeader>
           <SheetTitle className="text-base">Iniciar conteo cíclico</SheetTitle>
-          <SheetDescription className="text-xs">El servidor genera las líneas con las posiciones del alcance. La cantidad del sistema no se captura: se toma del saldo al contar cada línea.</SheetDescription>
         </SheetHeader>
         <div className="grid gap-3 px-4 py-4">
           <CampoSelect label="Almacén" value={warehouse} onChange={(v) => { setWarehouse(v); setPos(''); }} testId="inv-conteo-almacen"
@@ -129,7 +124,6 @@ function ConteoDetalle({ id, onOpenChange }) {
                 </SheetDescription>
               </SheetHeader>
               <div className="grid gap-3 px-4 py-3">
-                {reglas(k.settings) && <p className="rounded-md border bg-muted/30 px-2.5 py-1.5 text-[11px] text-muted-foreground">{reglas(k.settings)}</p>}
                 {k.decision_note && <p className="text-[11px] text-foreground/80">Resolución: {k.decision_note}</p>}
                 {k.blind_hidden && <p className="text-[11px] text-amber-700">Conteo ciego: el saldo del sistema se muestra cuando el conteo se envía.</p>}
                 <div className="overflow-x-auto rounded-lg border">
@@ -209,7 +203,7 @@ function ConteoDetalle({ id, onOpenChange }) {
                 title={dialogo === 'cancelar' ? `Cancelar ${k.folio}` : dialogo === 'aprobar' ? `Aprobar ${k.folio}` : `Rechazar ${k.folio}`}
                 label={dialogo === 'cancelar' ? 'Motivo' : 'Nota de la decisión'}
                 confirmLabel={dialogo === 'cancelar' ? 'Cancelar conteo' : dialogo === 'aprobar' ? 'Aprobar y aplicar ajustes' : 'Rechazar'}
-                description={dialogo === 'aprobar' ? 'Se registra un movimiento «ajuste» por cada línea con diferencia (conteo − saldo al contar).' : dialogo === 'rechazar' ? 'No se aplica ningún ajuste; el conteo queda rechazado.' : 'El conteo se descarta sin ajustes.'}
+                description={dialogo === 'aprobar' ? 'Se registra un movimiento «ajuste» por cada línea con diferencia.' : dialogo === 'rechazar' ? 'No se aplica ningún ajuste; el conteo queda rechazado.' : 'El conteo se descarta sin ajustes.'}
                 onConfirm={decidir} />
             </>
           )}
@@ -266,13 +260,12 @@ const Conteos = () => {
         </Button>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
-        <ClipboardList className="h-3.5 w-3.5 text-muted-foreground" />
-        <p className="text-[11px] text-muted-foreground">
-          {d && !d.configured ? 'Configuración pendiente: define aprobación, tolerancia y conteo ciego en Configuración antes de iniciar conteos.'
-            : reglas(d?.settings) ?? ''}
-        </p>
-      </div>
+      {d && !d.configured && (
+        <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
+          <ClipboardList className="h-3.5 w-3.5 text-muted-foreground" />
+          <p className="text-[11px] text-muted-foreground">Configuración pendiente: define aprobación, tolerancia y conteo ciego en Configuración antes de iniciar conteos.</p>
+        </div>
+      )}
 
       {!permisos.ajustar && (
         <div className="flex shrink-0 items-center gap-2 border-b bg-amber-50 px-4 py-2 sm:px-5">

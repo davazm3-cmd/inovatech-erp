@@ -85,9 +85,6 @@ const Reservas = ({ onSelectSku }) => {
 
       <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-b bg-muted/20 px-4 py-2 sm:px-5">
         <BookmarkCheck className="h-3.5 w-3.5 text-muted-foreground" />
-        <span className="text-[11px] text-muted-foreground">
-          Reservas ligadas a orden y trabajo (nacen al aprobar la orden). Una reserva vigente compromete existencia sin consumirla; el surtido la cumple entregando el material a la custodia de producción del trabajo (todavía no es consumo).
-        </span>
         {Object.entries(RESERVATION_STATUS).map(([k, v]) => (
           <span key={k} className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(v.tone))}>{v.label}: {d?.counts?.[k] ?? 0}</span>
         ))}

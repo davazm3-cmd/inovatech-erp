@@ -62,8 +62,8 @@ test('Bloque 1 en pantalla: nota del costeo, recuadros de datos del laboratorio,
   await nota.waitFor();
   const texto = await nota.innerText();
   assert.match(texto, /Elige el método antes de empezar a capturar/);
-  assert.match(texto, /Promedio ponderado: cada artículo tiene un solo costo promedio/);
-  assert.match(texto, /Identificado por lote/);
+  // B5 (David, 2026-12-05): ninguna nota explica cómo se calcula cada método; solo queda la línea de uso.
+  assert.doesNotMatch(texto, /cada artículo tiene un solo costo promedio|existencia ×|Ejemplo:/);
   for (const id of ['caducidad', 'reutilizacion', 'motivos-merma', 'almacenes']) await s.page.getByTestId(`aviso-datos-${id}`).waitFor();
   await s.page.getByRole('region', {name: 'Caducidad de lotes'}).getByText('Categorías que no caducan').waitFor();
   await categoria(s.page, 'Calidad y checklist');

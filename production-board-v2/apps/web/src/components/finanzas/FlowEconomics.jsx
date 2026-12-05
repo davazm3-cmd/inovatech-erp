@@ -209,7 +209,6 @@ const FlowEconomics = ({ model, onConfigurar }) => {
         <div className="rounded-xl border bg-card xl:col-span-3">
           <div className="border-b px-4 py-3">
             <p className="text-[12px] font-semibold">Rentabilidad por Dentista</p>
-            <p className="text-[11px] text-muted-foreground">Suma de los trabajos en proceso de cada dentista</p>
           </div>
           <div className="grid gap-3 p-4 lg:grid-cols-5">
             <div className="lg:col-span-3">

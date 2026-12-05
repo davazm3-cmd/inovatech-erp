@@ -292,7 +292,7 @@ revisión». El tablero no la usa.
 - **Conflictos de revisión** (H-111): un formulario de edición que recibe 409 `REVISION_CAMBIO` usa `useVersionVigente`
   y `AvisoVersionVigente`: relee el registro, adopta su revisión, conserva lo escrito y dice qué cambió. No pide «Cierra
   y vuelve a abrir».
-- **Contraste y tamaño** (H-109): el texto secundario usa `text-muted-foreground` sin opacidad, sin `text-[8px]` ni
+- **Contraste y tamaño** (H-109; el mínimo sube a 12 px con B2, abajo): el texto secundario usa `text-muted-foreground` sin opacidad, sin `text-[8px]` ni
   `text-[9px]` (mínimo 10 px) y sin los tonos 400–600 de bajo contraste; `tests/ux-resto-etapa6.test.mjs` lo impide.
 - **Teléfono** (AUD-128, H-114): por debajo de 768 px la barra ejecutiva va compacta y fija (`usePantallaTelefono`,
   `components/layout/ExecutiveBar.jsx`); por debajo de 640 px, la barra plegable no se muestra fuera de Producción y
@@ -309,6 +309,46 @@ revisión». El tablero no la usa.
   - `unit.id` = código visible de la UP (`UP-12`); `unit.uuid` = UUID para el API; `unit.orderId` = UUID de la orden.
   No modifiques `DashboardPage.jsx`, `lib/flow.js`, `data/flow.js`, `App.jsx` ni `components/layout/*`
   (los integra el responsable del núcleo). Si tu módulo necesita otra prop, repórtalo.
+
+### Reglas base de interfaz (B1–B6)
+Auditoría de UX, decisiones de David del 2026-12-05. Toda pantalla nueva o que se toque las cumple.
+
+- **B1. Fechas.** Un solo formato, en 24 h y en la zona del laboratorio (la sesión trae `laboratory_timezone`):
+  `fecha` «12 nov 2026», `fechaHora` «12 nov 2026, 18:33» y `hora` «18:33», de `@/lib/fechas`. En tablas, con
+  `{ tabla: true }`, se omite el año si es el año en curso. Una fecha de calendario («2026-11-12») se muestra tal cual,
+  sin pasar por la zona. «Hoy» es `hoyLaboratorio()`, nunca `toISOString().slice(0, 10)` (da el día UTC: a partir de
+  las 18:00 de México ya es mañana). No se escribe otro formateador ni se llama a `toLocaleDateString` en un módulo; los que ya existen pasan a
+  `@/lib/fechas` en la Fase 4 de la auditoría.
+- **B2. Letra.** Texto normal de 14 px y secundario de 12 px como mínimo; nada por debajo de 12 px. Se aplica en una fase
+  aparte, módulo por módulo y con capturas (Producción y Órdenes primero). Mientras un módulo no pasa por esa fase, sigue
+  el mínimo de 10 px de H-109; uno que ya pasó no vuelve a bajar.
+- **B3. Colores de estado y alarmas** (`TONO_ESTADO` y `tonoDeSeveridad`, `@/components/ui/tono-estado`):
+  - **Rojo (`bloqueo`)**: solo lo que impide producir o entregar hoy: bloqueo de equipo, cuarentena, retiro de lote e
+    incidencia de entrega. También el reorden crítico cuando lo disponible es 0 y la no conformidad que bloquea la unidad
+    (todo rechazo en inspección la bloquea, así que su aviso siempre es crítico).
+  - **Naranja (`riesgo`)**: atención próxima: el reorden crítico con existencia, la no conformidad que no bloquea, la
+    alerta alta de mantenimiento o de uso de un equipo y la falla de equipo, aunque sea de severidad alta (su bloqueo sí
+    es rojo).
+  - **Gris (`neutro`)**: informativo. **Verde (`bien`)**: terminado o en regla.
+  - La severidad de un aviso la pone el servidor (`critica`, `advertencia`, `info`) y la pantalla solo la traduce. La
+    campana va en rojo solo si hay un aviso crítico sin leer; si no, en naranja.
+  - Un mismo conteo dice lo mismo en todos lados: la campana cuenta los no leídos y el pie de Notificaciones dice
+    «27 avisos · 25 sin leer».
+- **B4. Falta configurar.** Un solo componente para todo el ERP: `FaltaConfigurar` (y `SinAcceso` si falta un permiso),
+  descrito arriba en «Falta configurar y Requiere acceso».
+- **B5. Sin notas con fórmulas** («NINGUNA nota con fórmulas», David, 2026-12-05; antes D-P7, 2026-11-28). Es ley para
+  todo el ERP, sin excepciones: ninguna pantalla explica con notas cómo se calcula un importe, una cifra, una fecha o un
+  estado, ni abierta, ni plegada, ni en un `title`, ni como «¿Cómo se calcula?» o «¿Cómo funciona?». Arriba de una
+  pantalla va, como máximo, una línea de uso en lenguaje llano. El desglose de lo que se cobra (líneas, subtotal,
+  urgencia y total) es un dato, no una nota. Lo que una regla del servidor impide se dice junto al control (arriba, «Si
+  una regla del servidor…»). Al confirmar una acción se puede decir en una línea qué pasa (por ejemplo, en Nómina
+  productiva «queda en pausa», «sus ajustes no se pagan», «sale de la pausa»: David, 2026-12-05, «sí, déjalas»). Cada
+  SPEC lo lleva como decisión. Comprobación: la prueba `tests/tono-estado-b3.test.mjs` solo detecta símbolos y
+  «¿Cómo se calcula?»; las fórmulas escritas con palabras se revisan pantalla por pantalla, con capturas, en la fase
+  B2 de cada módulo (David, 2026-12-05).
+- **B6. Tres niveles de navegación como máximo.** Barra principal (módulos) → pestañas subrayadas (secciones del módulo
+  o del registro) → pastillas (solo filtros o subvistas). El «Más» va en la barra de pestañas, nunca dentro de las
+  pastillas, y no hay un cuarto nivel.
 
 ### Sedes apagadas
 Regla (INV-26, el laboratorio trabaja en un solo local): las sedes no se muestran en ningún módulo; se conservan el

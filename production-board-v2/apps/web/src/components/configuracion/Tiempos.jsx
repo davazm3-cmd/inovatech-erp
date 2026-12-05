@@ -156,9 +156,7 @@ function Contenido({ data, lineId, setLineId, routeId, setRouteId, itemId, setIt
   const producto = ruta?.products.find((p) => p.catalog_item_id === itemId) ?? null;
   return (
     <div className="space-y-3 pt-2">
-      {data.jornada_horas
-        ? <Aviso>«1 día» equivale a una jornada de {data.jornada_horas} h (se configura en «Plazos sugeridos de compromiso»). Para calcular se usa el máximo de cada rango.</Aviso>
-        : <Aviso tono="ambar">Sin jornada configurada en «Plazos sugeridos de compromiso»: los tiempos en días quedan sin calcular hasta que se configure.</Aviso>}
+      {!data.jornada_horas && <Aviso tono="ambar">Falta configurar la jornada en «Plazos sugeridos de compromiso» para ver los tiempos en días.</Aviso>}
       <div className="grid gap-2 sm:grid-cols-3">
         <Campo label="Línea" htmlFor="tiempos-linea">
           <NativeSelect id="tiempos-linea" value={linea?.id ?? ''} onChange={(e) => { setLineId(e.target.value); setRouteId(''); setItemId(''); }}>

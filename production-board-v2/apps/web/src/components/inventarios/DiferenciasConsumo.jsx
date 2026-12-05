@@ -72,13 +72,6 @@ export default function DiferenciasConsumo() {
           <ActualizadoHace iso={lista.data?.calculado_en} segundos className="text-xs text-muted-foreground" />
           <ExportarCsv path="/inventario/diferencias.csv" nombre="diferencias-consumo.csv" label="Registro de diferencias (CSV)" testId="dif-csv" />
         </div>
-        <p className="mt-2 text-[11px] text-muted-foreground">
-          Estimado = receta × cantidad del trabajo (planifica y reserva); real = lo consumido en la versión vigente menos lo inutilizado (se carga a la orden);
-          aceptado = diferencias que cierran el pendiente de planificación; vigente = lo aceptado que el consumo real aún no cubre; cobertura duplicada = lo aceptado
-          que un consumo posterior sí usó (qué hacer es la decisión D25). Aceptar cierra todo el pendiente de la línea (la sustitución, solo lo sustituido); no crea
-          consumo, merma, movimientos ni cargos, no libera material retenido ni sustituye la aprobación técnica del producto. La receta no es un mínimo obligatorio
-          salvo un requisito técnico registrado. Las líneas atendidas por una unidad abierta quedan fuera de D20 mientras D7 siga sin decidir.
-        </p>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         <QueryState query={lista}>
@@ -338,16 +331,10 @@ function AceptarDialog({ d, previa, onClose }) {
                   )}
                   <CampoTexto label={`Cantidad de ${l.sku.code} que sustituye (${l.sku.unit})`} value={v.quantity} onChange={(x) => set('quantity', x)} data-testid="dif-sustituto-cantidad" />
                   <CampoTexto label="Requisito sustituido (opcional)" value={v.note} onChange={(x) => set('note', x)} data-testid="dif-requisito-sustituido" />
-                  <p className="text-[10px] text-muted-foreground">El sistema no calcula equivalencias ni supone compatibilidades: la autoriza Calidad o el responsable técnico. Una sustitución parcial no cierra toda la línea.</p>
                 </>
               )}
             </div>
           )}
-          <p className="rounded-md border bg-muted/30 p-2 text-[11px] text-muted-foreground" data-testid="dif-limites">
-            Alcance: {sustitucion ? `la sustitución cierra solo la cantidad sustituida; el resto de la línea sigue pendiente (hoy ${fmtQty(l.pending, l.sku.unit)}).`
-              : `la aceptación cierra todo el pendiente de la línea (${fmtQty(l.pending, l.sku.unit)}); no admite una cantidad parcial.`} Si después se registra consumo de
-            lo aceptado, la línea queda con cobertura duplicada (D25). Las líneas atendidas por una unidad abierta quedan fuera de D20 mientras D7 siga sin decidir.
-          </p>
           {revision.length > 0 && (
             <p className="rounded-md border border-violet-200 bg-violet-50 p-2 text-[11px] text-violet-800" data-testid="dif-requiere-revision">
               Requiere revisión técnica ({revision.join(', ')}): la línea sigue pendiente hasta que Calidad o el responsable técnico la confirme.
@@ -410,9 +397,6 @@ function RevisarDialog({ d, x, onClose }) {
             <>
               <CampoSelect label="Motivo por el que no se confirma" value={v.reason} onChange={(y) => set('reason', y)} testId="dif-revision-motivo"
                 options={Object.entries(d.no_confirmation_reasons).map(([value, label]) => ({ value, label }))} />
-              <p className="text-[10px] text-muted-foreground" data-testid="dif-revision-aviso">
-                No confirmar no es una devolución de material: no mueve existencias ni custodia y no cierra la línea. Si sobra material, se devuelve al almacén por separado.
-              </p>
             </>
           )}
           {!noConfirmar && x.requirements.length > 0 && (

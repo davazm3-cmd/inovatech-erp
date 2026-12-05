@@ -242,7 +242,8 @@ export async function registrar({app, pool, config}) {
         await c.query(`UPDATE production_units SET quality_status='rechazada',revision=revision+1 WHERE laboratory_id=$1 AND id=$2`, [config.labId, unit.id]);
         await eventoUnidad(c, config, unit, {type: 'calidad_rechazada', fromNode: unit.node_ordinal, fromStation: unit.station_id, actor: auth.user_id, operation: key,
           data: {attempt: String(attempt), nc: ncCode, severity: body.nc.severity}});
-        await notify(c, config, {kind: 'calidad.rechazo', severity: body.nc.severity === 'critica' ? 'critica' : 'advertencia', module: 'calidad',
+        // B3 (David, 2026-12-05): el rechazo deja la unidad bloqueada (quality_status 'rechazada'), así que su aviso es crítico (rojo).
+        await notify(c, config, {kind: 'calidad.rechazo', severity: 'critica', module: 'calidad',
           title: `${unit.code} rechazada en inspección (${ncCode})`, body: body.nc.description.slice(0, 200), entity: 'unidad', entityId: unit.id, audience: 'calidad.leer'});
       } else {
         await c.query(`UPDATE production_units SET quality_status='aprobada',revision=revision+1 WHERE laboratory_id=$1 AND id=$2`, [config.labId, unit.id]);

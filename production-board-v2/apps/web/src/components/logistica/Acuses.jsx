@@ -97,8 +97,7 @@ const Acuses = () => {
 
           <div className="min-h-0 flex-1 overflow-y-auto">
             {filtered.length === 0 ? (
-              <EmptyState icon={ClipboardCheck} title={hasFilters ? 'Ningún acuse coincide con los filtros' : 'Sin acuses abiertos'}
-                description="Cada salida a ruta (Cargar en Entregas) genera un acuse que se cierra al entregar o devolver todos sus bultos." />
+              <EmptyState icon={ClipboardCheck} title={hasFilters ? 'Ningún acuse coincide con los filtros' : 'Sin acuses abiertos'} />
             ) : (
               <Table>
                 <TableHeader className="sticky top-0 bg-card">

@@ -9,7 +9,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import {
-  Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle,
+  Sheet, SheetContent, SheetHeader, SheetTitle,
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/lib/session';
@@ -90,13 +90,6 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
         {permisos.surtir && <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={() => setDevolucion(true)}><Undo2 className="h-3.5 w-3.5" /> Devolución</Button>}
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
-        <HandPlatter className="h-3.5 w-3.5 text-muted-foreground" />
-        <p className="text-[11px] text-muted-foreground">
-          Surtir entrega material reservado a la orden (sale del almacén); consumir registra material adicional usado por un trabajo (primero cubre su reserva); devolver regresa solo lo entregado. Todo con lote y responsable.
-        </p>
-      </div>
-
       <div className="min-h-0 flex-1 overflow-auto">
         <QueryState query={lista}>
           {() => (lista.items.length === 0 ? (
@@ -127,8 +120,8 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
                       <TableCell className="whitespace-nowrap text-[11px] text-foreground/80">{fmtDateTime(r.at)}</TableCell>
                       <TableCell>
                         <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(r.rework_code ? 'red' : meta.tone))}>{r.rework_code ? 'Consumo por retrabajo' : meta.label}</span>
-                        {r.kind === 'surtido' && <div className="mt-0.5 text-[10px] font-semibold uppercase text-violet-700" title="Entregado a la custodia de producción del trabajo: sigue siendo inventario hasta consumirse">a custodia</div>}
-                        {r.source === 'custodia' && <div className="mt-0.5 text-[10px] font-semibold uppercase text-violet-700" title="Consumido de lo entregado al trabajo: no mueve el almacén">de lo entregado</div>}
+                        {r.kind === 'surtido' && <div className="mt-0.5 text-[10px] font-semibold uppercase text-violet-700">a custodia</div>}
+                        {r.source === 'custodia' && <div className="mt-0.5 text-[10px] font-semibold uppercase text-violet-700">de lo entregado</div>}
                         {r.open_unit_folio && <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">{r.open_unit_folio}{r.pieces ? ` · ${fmtQty(r.pieces)} pza` : ''}</div>}
                         {r.kind === 'correccion' && <div className="mt-0.5 font-mono text-[10px] text-muted-foreground" title={r.correction_reason ?? ''}>{r.correction_folio} · de {r.folio}</div>}
                       </TableCell>
@@ -183,7 +176,6 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-2xl">
           <SheetHeader>
             <SheetTitle className="text-base">Surtir reservas de una orden</SheetTitle>
-            <SheetDescription className="text-xs">Las reservas nacen al aprobar la orden, con la demanda que se congeló al enviarla (D1). Elige la orden y surte por lote; el servidor valida existencia, vencimiento, retenciones y cobertura.</SheetDescription>
           </SheetHeader>
           <div className="grid gap-3 px-4 py-4">
             <QueryState query={ordenes}>

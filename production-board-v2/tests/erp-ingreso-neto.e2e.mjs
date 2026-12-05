@@ -217,7 +217,7 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
   await page.getByRole('group', {name: 'Periodo'}).getByRole('button', {name: '30 días'}).click();
   await page.getByTestId('dent-canceladas').waitFor({timeout: 20000});
   await page.getByText(`Periodo: ${dent.desde} a ${dent.hasta}`).waitFor({timeout: 20000});
-  const facturado = await page.getByText('Facturado (cargos − notas de crédito)').locator('xpath=preceding-sibling::p[1]').innerText();
+  const facturado = await page.getByText('Facturado', { exact: true }).locator('xpath=preceding-sibling::p[1]').innerText();
   assert.equal(facturado.trim(), dinero(kpi), 'Dentistas muestra el mismo ingreso neto');
   assert.ok((await texto(page.getByTestId('dent-canceladas')))
     .includes(`Canceladas antes de producción en el periodo: ${dent.economia.canceladas.ordenes} orden(es) · ${dinero(dent.economia.canceladas.importe)}`));

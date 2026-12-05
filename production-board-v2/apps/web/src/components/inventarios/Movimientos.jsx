@@ -93,13 +93,6 @@ const Movimientos = ({ onSelectLot, registerSignal = 0, onNavigate }) => {
         </Button>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
-        <Lock className="h-3.5 w-3.5 text-muted-foreground" />
-        <p className="text-[11px] text-muted-foreground">
-          Historial: los movimientos no se editan ni eliminan. Cada uno muestra su documento de origen (recepción, OC, transferencia, consumo de trabajo, merma o conteo).
-        </p>
-      </div>
-
       <div className="min-h-0 flex-1 overflow-auto">
         <AvisoConteoCiego aviso={lista.data?.blind_count} />
         <QueryState query={lista}>

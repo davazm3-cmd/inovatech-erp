@@ -54,7 +54,7 @@ const SaludDato = ({ onDrilldown }) => {
             </div>
           </Section>
 
-          <Section title="Qué tan completos están los registros" description="Registros completos entre el total, por regla · el semáforo usa el mínimo esperado">
+          <Section title="Qué tan completos están los registros">
             <div className="overflow-hidden rounded-xl border bg-card">
               <div className="divide-y">
                 {data.coberturas.map((c) => {
