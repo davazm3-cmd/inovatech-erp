@@ -95,7 +95,7 @@ const ProduccionPage = ({
   calculadoEn,
   onConfigurar,
 }) => {
-  const { can } = useSession();
+  const { can, session } = useSession();
   // Permisos reales de la sesión (presentación); el servidor vuelve a autorizar cada comando.
   const canInspect = can('calidad.inspeccionar');
   const canOperate = can('produccion.operar');
@@ -394,6 +394,7 @@ const ProduccionPage = ({
               ) : (
                 <DesplazamientoTablero>
                   <FlowBoard
+                    usuario={session?.user_id}
                     units={boardUnits}
                     stations={flowModel.stations}
                     constraintId={flowModel.constraint?.id}
