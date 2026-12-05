@@ -215,6 +215,25 @@ revisión». El tablero no la usa.
   valida con `canSeeModule`, `puedeAbrir` y esa lista; lo que no pasa cae en la pantalla de inicio. Para pruebas de
   navegador: desde H-45, `page.reload()` conserva el módulo y la pestaña; para volver al inicio se usa
   ``page.goto(`${BASE}/`)``.
+  **Enmienda acotada de H-45** (David, 2026-12-05; H-45 es una regla de experiencia de uso, no de seguridad: la
+  dirección sigue siendo una petición que se valida con los permisos, y el servidor autoriza cada lectura). La
+  dirección lleva también el registro abierto (`registro`), la subvista (`vista`) y algunos filtros (`estado` y la búsqueda `q`; en
+  Estado de cuenta, `cliente`, `desde` y `hasta`). Solo `lib/navegacion.js` la arma (`consultaCon`) y la escribe
+  (`escribirDireccion` y `anotarPestana`). Los componentes usan `useRegistro`/`useDireccion` (`@/lib/useRegistro`) y
+  nunca tocan `history`, `useSearchParams` ni `navigate({search})`. `tests/navegacion-direccion-escritura.test.mjs`
+  lo vigila; la captura de órdenes (`/ordenes`) queda fuera. Reglas:
+  - **Qué valor va.** El código visible si es único, inmutable y no se reutiliza: folio de la orden, UP, envío y
+    artículo. Si no, el identificador interno: clínica, doctor, equipo y cliente. Nunca nombres de pacientes ni datos
+    clínicos: cada valor pasa por `VALOR_DIRECCION` (sin espacios ni texto libre).
+  - **Búsqueda (`q`)** (David, 2026-12-05, opción 2): viaja solo si es una palabra (`VALOR_BUSQUEDA`): un folio, un
+    código o un apellido entero («no importa si van apellidos enteros»). Con un espacio, como un nombre completo, no
+    viaja y se quita de la dirección; el cuadro conserva lo escrito.
+  - **Historial.** Abrir una página completa agrega una entrada: «Atrás» regresa a la lista, y «← lista» también
+    regresa con «Atrás» si la entrada la agregó el tablero. Abrir o cerrar un panel reemplaza la entrada: recargar lo
+    conserva, «Atrás» no lo cierra, y se cierra con Esc o con la X.
+  - **Al cambiar de módulo o de pestaña** se descartan el registro, la subvista y los filtros, salvo que el cambio
+    los traiga.
+  - **Registro que no existe** o que la sesión no puede leer: se quita de la dirección y se muestra la lista.
 - **Barras que no caben** (H-44, AUD-101): una barra horizontal de pestañas o indicadores se envuelve en
   `BarraDesplazable` (`@/components/ui/barra-desplazable`), sin cambiar sus pestañas. Pone flechas con «+N» y degradado
   solo cuando hay más, convierte la rueda vertical (también la de Firefox, en líneas) y trae a la vista la pestaña activa

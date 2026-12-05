@@ -118,7 +118,7 @@ function MaterialPorFaltar({ q, warehouse, onSelectSku }) {
               <TableBody>
                 {d.items.map((r) => (
                   <TableRow key={`${r.sku_id}|${r.warehouse_id}`} data-testid="inv-mpf-fila">
-                    <TableCell className="cursor-pointer" onClick={() => onSelectSku && onSelectSku(r.sku_id)}>
+                    <TableCell className="cursor-pointer" onClick={() => onSelectSku && onSelectSku(r.sku_id, r.sku_code)}>
                       <div className="font-mono text-[11px] text-muted-foreground">{r.sku_code}</div>
                       <div className="truncate text-[12px] font-medium text-foreground">{r.sku_name}</div>
                     </TableCell>
@@ -243,7 +243,7 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
                       const puedeSugerir = permisos.comprar && ['critico', 'reorden'].includes(r.status) && Number(r.suggestion) > 0 && r.open_requests === 0;
                       return (
                         <TableRow key={`${r.sku_id}|${r.warehouse_id}`} data-testid="inv-reorden-fila">
-                          <TableCell className="cursor-pointer" onClick={() => onSelectSku && onSelectSku(r.sku_id)}>
+                          <TableCell className="cursor-pointer" onClick={() => onSelectSku && onSelectSku(r.sku_id, r.sku_code)}>
                             <div className="font-mono text-[11px] text-muted-foreground">{r.sku_code}</div>
                             <div className="truncate text-[12px] font-medium text-foreground">{r.sku_name}</div>
                             {r.default_supplier && <div className="text-[10px] text-muted-foreground">Proveedor: {r.default_supplier}</div>}

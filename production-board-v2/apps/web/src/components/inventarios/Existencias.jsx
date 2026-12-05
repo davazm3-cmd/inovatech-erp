@@ -115,7 +115,7 @@ const Existencias = ({ onSelectLot, onSelectSku }) => {
                     onClick={() => onSelectLot && onSelectLot(e.lot.id)}
                   >
                     <TableCell>
-                      <button onClick={(ev) => { ev.stopPropagation(); onSelectSku && onSelectSku(e.sku.id); }} className="text-left">
+                      <button onClick={(ev) => { ev.stopPropagation(); onSelectSku && onSelectSku(e.sku.id, e.sku.code); }} className="text-left">
                         <div className="font-mono text-[11px] text-primary hover:underline">{e.sku.code}</div>
                         <div className="truncate text-[12px] font-medium text-foreground hover:text-primary">{e.sku.name}</div>
                       </button>

@@ -1,5 +1,6 @@
 import { SEDES_ACTIVAS } from '@/lib/sedes';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { useDireccion } from '@/lib/useRegistro';
 import { Search, RotateCcw, Cog, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,7 +28,11 @@ const FiltroNombrado = ({ nombre, value, onChange, todos, children }) => (
 
 const Catalogo = ({ onOpenFicha }) => {
   const { lista, tipos, sedes, puedeGestionar } = useEquipos();
-  const [search, setSearch] = useState('');
+  const { parametros, escribir } = useDireccion();
+  const escribirRef = useRef(escribir);
+  escribirRef.current = escribir;
+  const [search, setSearchLocal] = useState(parametros.q ?? '');
+  const setSearch = useCallback((v) => { setSearchLocal(v); escribirRef.current({ q: v.trim() || null }); }, []);
   const [tipo, setTipo] = useState('all');
   const [status, setStatus] = useState('all');
   const [sede, setSede] = useState('all');

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useRegistro } from '@/lib/useRegistro';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
@@ -52,7 +53,10 @@ const LogisticaCompleta = ({ volver, quickNav }) => {
   const { can } = useSession();
   const [tab, setTab] = useState('tablero');
   // Envío abierto dentro de Envíos (página con «← Envíos»).
-  const [envioAbierto, setEnvioAbierto] = useState(null);
+  // El envío abierto vive en la dirección (`registro` = código del envío, panel: Fase 1 del registro en la URL) y solo vale en Envíos.
+  const { registro, abrir: abrirRegistro, cerrar: cerrarRegistro } = useRegistro({ pagina: false });
+  const envioAbierto = tab === 'envios' ? registro : null;
+  const setEnvioAbierto = useCallback((codigo) => (codigo ? abrirRegistro(codigo) : cerrarRegistro()), [abrirRegistro, cerrarRegistro]);
   const opciones = useApiQuery('/logistica/opciones');
   const resumen = useApiQuery('/logistica/resumen');
   const reloadResumen = resumen.reload;
@@ -61,7 +65,7 @@ const LogisticaCompleta = ({ volver, quickNav }) => {
   useEffect(() => {
     if (quickNav && quickNav.module === 'logistica') {
       const vista = vistaLogistica(quickNav.key);
-      if (vista && pestanaVisible('logistica', vista, can)) { setTab(vista); setEnvioAbierto(null); }
+      if (vista && pestanaVisible('logistica', vista, can)) { setTab(vista); cerrarRegistro(); }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quickNav?.nonce]);
@@ -83,8 +87,8 @@ const LogisticaCompleta = ({ volver, quickNav }) => {
   const navegar = useCallback((id, extra) => {
     const vista = vistaLogistica(id) ?? 'tablero';
     setTab(vista);
-    setEnvioAbierto(vista === 'envios' && extra?.envioId ? extra.envioId : null);
-  }, []);
+    if (vista === 'envios' && extra?.envioCodigo) abrirRegistro(extra.envioCodigo); else cerrarRegistro();
+  }, [abrirRegistro, cerrarRegistro]);
 
   const ctx = useMemo(() => ({
     opciones: opciones.data,
@@ -95,7 +99,10 @@ const LogisticaCompleta = ({ volver, quickNav }) => {
     recargarOpciones: opciones.reload,
     envioAbierto,
     abrirEnvio: setEnvioAbierto,
-  }), [opciones.data, opciones.reload, navegar, cambio, envioAbierto]);
+    registro,
+    cerrarRegistro,
+    abrirRegistro,
+  }), [opciones.data, opciones.reload, navegar, cambio, envioAbierto, registro, cerrarRegistro, abrirRegistro, setEnvioAbierto]);
 
   const r = resumen.data;
   const counts = r ? {
@@ -103,7 +110,7 @@ const LogisticaCompleta = ({ volver, quickNav }) => {
     acuses: r.acuses_abiertos, almacen: r.almacen, caja: r.caja ?? undefined, alertas: r.alertas,
   } : {};
   const vistas = TABS.filter((t) => pestanaVisible('logistica', t.id, can));
-  const elegir = (id) => { setTab(id); setEnvioAbierto(null); };
+  const elegir = (id) => { setTab(id); cerrarRegistro(); };
   const actualizar = () => { reloadResumen(); opciones.reload?.(); avisarCambio(); };
   // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
   const regreso = volver?.(tab);

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Lock, ShieldCheck, AlertTriangle, Package, MapPin, Clock, Search, RotateCcw, CalendarClock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -35,7 +35,7 @@ function destinoDe(item) {
   if (etapa === 'rutear') return { vista: 'rutas', texto: 'Rutas' };
   if (etapa === 'entregar' || (etapa === 'resolver' && item.status === 'en_ruta')) return { vista: 'entregas', texto: 'Entregas' };
   // empacar y resolver
-  return { vista: 'envios', texto: 'Envíos', envioId: item.kind === 'envio' ? item.shipment_id : null };
+  return { vista: 'envios', texto: 'Envíos', envioCodigo: item.kind === 'envio' ? item.shipment_code : null };
 }
 
 const Indicador = ({ ok }) => (ok ? <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" /> : <Lock className="h-3.5 w-3.5 text-amber-700" />);
@@ -101,7 +101,7 @@ const Requisito = ({ ok, label, detalle }) => (
 // se avanza nada ni se crean envíos: el panel solo lleva a la vista donde se hace el paso.
 const Tablero = () => {
   const query = useApiQuery('/logistica/centro');
-  const { navegar } = useLogistica();
+  const { navegar, registro, abrirRegistro, cerrarRegistro } = useLogistica();
   const [search, setSearch] = useState('');
   const [clinica, setClinica] = useState('all');
   const [estado, setEstado] = useState('all');
@@ -128,13 +128,19 @@ const Tablero = () => {
     return map;
   }, [filtered]);
 
-  const selected = cards.find((c) => c.id === selectedId) ?? null;
+  // Panel del envío: su código va en la dirección (`registro`); las tarjetas sin envío (trabajos sueltos) no tienen código y se abren
+  // con estado local. Un código que ya no está en el tablero se quita de la dirección.
+  const deEnvio = (c) => c.kind === 'envio' && Boolean(c.shipment_code);
+  const selected = (registro && cards.find((c) => deEnvio(c) && c.shipment_code === registro)) || cards.find((c) => c.id === selectedId) || null;
+  useEffect(() => { if (registro && query.data && !cards.some((c) => deEnvio(c) && c.shipment_code === registro)) cerrarRegistro?.(); }, [registro, query.data, cards, cerrarRegistro]);
+  const abrirTarjeta = (x) => { if (deEnvio(x)) abrirRegistro?.(x.shipment_code); else setSelectedId(x.id); };
+  const cerrarPanel = () => { setSelectedId(null); cerrarRegistro?.(); };
   const destino = selected ? destinoDe(selected) : null;
 
   const ir = () => {
     if (!destino) return;
     setSelectedId(null);
-    if (destino.envioId) navegar(destino.vista, { envioId: destino.envioId });
+    if (destino.envioCodigo) navegar(destino.vista, { envioCodigo: destino.envioCodigo });
     else navegar(destino.vista);
   };
 
@@ -194,7 +200,7 @@ const Tablero = () => {
                         {items.length === 0 ? (
                           <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed py-6 text-center text-[10px] text-muted-foreground">Sin trabajo en este paso</div>
                         ) : (
-                          items.map((item) => <Tarjeta key={item.id} item={item} onClick={(x) => setSelectedId(x.id)} />)
+                          items.map((item) => <Tarjeta key={item.id} item={item} onClick={abrirTarjeta} />)
                         )}
                       </div>
                     </div>
@@ -204,7 +210,7 @@ const Tablero = () => {
             </div>
           </div>
 
-          <Sheet open={!!selected} onOpenChange={(o) => !o && setSelectedId(null)}>
+          <Sheet open={!!selected} onOpenChange={(o) => !o && cerrarPanel()}>
             <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
               {selected && (
                 <>

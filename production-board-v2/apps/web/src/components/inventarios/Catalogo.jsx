@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDireccion } from '@/lib/useRegistro';
 import { Search, RotateCcw, PackageSearch } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -51,11 +52,19 @@ function Disponible({ s }) {
 }
 
 const Catalogo = ({ onSelectSku }) => {
-  const [search, setSearch] = useState('');
+  const { parametros, escribir } = useDireccion();
+  const direccionRef = useRef({ parametros, escribir });
+  direccionRef.current = { parametros, escribir };
+  const [search, setSearch] = useState(parametros.q ?? '');
   const [category, setCategory] = useState('all');
   const [estado, setEstado] = useState('activos');
   const [soloBajoMinimo, setSoloBajoMinimo] = useState(false);
   const q = useDebounced(search.trim());
+  // La búsqueda ya retrasada pasa a la dirección (una sola palabra; con espacios, lib/navegacion.js la quita).
+  useEffect(() => {
+    const { parametros: p, escribir: e } = direccionRef.current;
+    if ((p.q ?? '') !== q) e({ q: q || null });
+  }, [q]);
   const params = new URLSearchParams({ estado });
   if (q) params.set('q', q);
   if (category !== 'all') params.set('categoria', category);
@@ -140,7 +149,7 @@ const Catalogo = ({ onSelectSku }) => {
                   {d.items.map((s) => (
                     <TableRow key={s.id} className="hover:bg-muted/40">
                       <TableCell>
-                        <button type="button" onClick={() => onSelectSku && onSelectSku(s.id)} data-testid="inv-art-tarjeta" className="text-left">
+                        <button type="button" onClick={() => onSelectSku && onSelectSku(s.id, s.code)} data-testid="inv-art-tarjeta" className="text-left">
                           <span className="block font-mono text-[11px] text-primary">{s.code}</span>
                           <span className="block text-[13px] font-medium text-foreground hover:text-primary">{s.name}</span>
                         </button>

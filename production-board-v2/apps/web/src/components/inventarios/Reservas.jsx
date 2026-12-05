@@ -119,7 +119,7 @@ const Reservas = ({ onSelectSku }) => {
                 {lista.items.map((r) => {
                   const meta = RESERVATION_STATUS[r.status] ?? { label: r.status, tone: 'slate' };
                   return (
-                    <TableRow key={r.id} data-testid="inv-reserva-fila" className="cursor-pointer hover:bg-muted/40" onClick={() => onSelectSku && onSelectSku(r.sku_id)}>
+                    <TableRow key={r.id} data-testid="inv-reserva-fila" className="cursor-pointer hover:bg-muted/40" onClick={() => onSelectSku && onSelectSku(r.sku_id, r.sku_code)}>
                       <TableCell>
                         <div className="truncate text-[12px] font-medium text-foreground">{r.sku_name}</div>
                         <div className="font-mono text-[10px] text-muted-foreground">{r.sku_code}</div>
