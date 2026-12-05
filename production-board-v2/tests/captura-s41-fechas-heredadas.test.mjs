@@ -26,7 +26,8 @@ test('CA-121: ninguna pantalla heredada usa un nombre viejo de la fecha deseada,
 test('CA-121: Órdenes, detalle e impresión exigen los términos literales', () => {
   const o = leer('components/ordenes/OrdenesPage.jsx');
   assert.match(o, />Fecha compromiso<\/TableHead>/);
-  assert.match(o, /label="Fecha deseada" value=\{order\.requestedDueDate \|\| 'Sin fecha'\}/);
+  // B1 (2026-12-05): la fecha deseada pasa por el formato único; sin fecha sigue diciendo «Sin fecha».
+  assert.match(o, /label="Fecha deseada" value=\{order\.requestedDueDate \? fecha\(order\.requestedDueDate\) : 'Sin fecha'\}/);
   assert.match(o, /label="Fecha de recepción"/);
   assert.match(o, /label="Fecha compromiso"/);
   assert.match(leer('components/ordenes/columnas.js'), /id: 'compromiso', label: 'Fecha compromiso'/);
@@ -48,7 +49,7 @@ test('CA-121: tablero, logística y cambio de fechas usan «Fecha compromiso» y
   // detalle de la tarjeta y en el aviso de vencida.
   const tablero = leer('components/logistica/Tablero.jsx');
   assert.match(tablero, /label="Fecha compromiso"/);
-  assert.match(tablero, /Fecha compromiso \{item\.committed_due_date\} vencida/);
+  assert.match(tablero, /Fecha compromiso \{fechaLab\(item\.committed_due_date\)\} vencida/);
   const f = leer('components/flow/ContenidoProductivoUnidad.jsx');
   assert.match(f, /Fecha de recepción: /);
   assert.match(f, /Fecha deseada de la orden: /);

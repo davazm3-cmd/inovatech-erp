@@ -31,12 +31,13 @@ import { cn } from '@/lib/utils';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
 import { Section, VistaConsulta, AvisoSinDatos, LoadingState, ErrorState, valorConUnidad, fechaCorta, instante, periodoTexto } from './shared.jsx';
+import { hoyLaboratorio } from '@/lib/fechas';
 
 const ESTADO = {
   en_curso: { label: 'En curso', tone: 'border-sky-200 bg-sky-50 text-sky-700' },
   pausada: { label: 'Pausada', tone: 'border-slate-200 bg-slate-50 text-slate-700' },
   completada: { label: 'Completada', tone: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
-  cancelada: { label: 'Cancelada', tone: 'border-red-200 bg-red-50 text-red-700' },
+  cancelada: { label: 'Cancelada', tone: 'border-orange-200 bg-orange-50 text-orange-700' },
 };
 // Transiciones declaradas (el servidor y la base las repiten).
 const ACCIONES = {
@@ -46,7 +47,7 @@ const ACCIONES = {
 const DECIMAL = /^-?(0|[1-9][0-9]{0,13})(\.[0-9]{1,4})?$/;
 const AVANCE = /^(100(\.0{1,2})?|[1-9]?[0-9](\.[0-9]{1,2})?)$/;
 const normal = (v) => String(v ?? '').trim().replace(',', '.');
-const hoyLocal = () => new Date().toLocaleDateString('sv-SE');
+const hoyLocal = () => hoyLaboratorio();
 
 // ── Formulario de alta / edición ───────────────────────────────────────────────────────────────────────
 const vacia = () => ({ titulo: '', descripcion: '', kpi_id: '', modo_avance: 'manual', linea_base: '', meta: '', responsable_id: '', fecha_inicio: hoyLocal(), fecha_limite: '' });
@@ -436,7 +437,7 @@ const Estrategias = ({ gestionar }) => {
                           <p className="mt-0.5 text-[13px] font-semibold leading-tight text-foreground">{e.titulo}</p>
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
-                          {e.vencida && <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[10px] font-medium text-red-700">Plazo vencido</span>}
+                          {e.vencida && <span className="rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-[10px] font-medium text-orange-700">Plazo vencido</span>}
                           <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-medium', ESTADO[e.estado]?.tone)} data-estado-estrategia={e.estado}>{ESTADO[e.estado]?.label}</span>
                           {gestionar && (
                             <DropdownMenu>

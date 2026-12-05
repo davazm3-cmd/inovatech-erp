@@ -1,3 +1,5 @@
+import { fecha } from './fechas.js';
+
 // Un dato faltante se muestra como «—»: nunca como $0.00, que se confundiría con un saldo o importe en cero.
 export const formatCurrency = (amount, { currency = 'MXN', locale = 'es-MX', ...options } = {}) =>
 	amount === null || amount === undefined || amount === '' ? '—' : Number(amount).toLocaleString(locale, { style: 'currency', currency, ...options });
@@ -5,14 +7,10 @@ export const formatCurrency = (amount, { currency = 'MXN', locale = 'es-MX', ...
 export const formatNumber = (value, { locale, ...options } = {}) =>
 	Number(value || 0).toLocaleString(locale, options);
 
-export const formatDate = (date, { locale, ...options } = {}) => {
-	if (!date) return '';
-
-	const parsed = new Date(date);
-
-	if (Number.isNaN(parsed.getTime())) return '';
-
-	return parsed.toLocaleDateString(locale, { year: 'numeric', month: 'long', day: 'numeric', ...options });
+// B1: un solo formato de fecha en todo el ERP (lib/fechas.js); aquí solo queda el vacío como texto en blanco.
+export const formatDate = (date) => {
+	const texto = fecha(date);
+	return texto === '—' ? '' : texto;
 };
 
 export const truncate = (text, max = 120) => {

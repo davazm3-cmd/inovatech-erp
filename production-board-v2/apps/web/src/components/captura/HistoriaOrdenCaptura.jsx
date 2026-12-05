@@ -1,8 +1,9 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {api,describeError} from '@/lib/api';
+import { fechaHora } from '@/lib/fechas';
 
 const valor=value=>value==null?'—':typeof value==='object'?JSON.stringify(value):String(value);
-const fecha=(at,zone)=>new Intl.DateTimeFormat('es-MX',{dateStyle:'medium',timeStyle:'short',timeZone:zone||'America/Mexico_City'}).format(new Date(at));
+const fecha=(at)=>fechaHora(at);
 const importe=value=>value==null?'Sin precio':new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(Number(value));
 
 export default function HistoriaOrdenCaptura({orderId,contextId,refreshToken=null}){

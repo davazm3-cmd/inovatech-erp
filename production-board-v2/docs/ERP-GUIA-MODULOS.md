@@ -323,12 +323,13 @@ Auditoría de UX, decisiones de David del 2026-12-05. Toda pantalla nueva o que 
   aparte, módulo por módulo y con capturas (Producción y Órdenes primero). Mientras un módulo no pasa por esa fase, sigue
   el mínimo de 10 px de H-109; uno que ya pasó no vuelve a bajar.
 - **B3. Colores de estado y alarmas** (`TONO_ESTADO` y `tonoDeSeveridad`, `@/components/ui/tono-estado`):
-  - **Rojo (`bloqueo`)**: solo lo que impide producir o entregar hoy: bloqueo de equipo, cuarentena, retiro de lote e
-    incidencia de entrega. También el reorden crítico cuando lo disponible es 0 y la no conformidad que bloquea la unidad
+  - **Rojo (`bloqueo`)**: solo lo que impide producir o entregar hoy: bloqueo de equipo, cuarentena, retiro de lote,
+    incidencia de entrega y entrega atrasada de Logística («ponla en rojo», David, 2026-12-05). También el reorden crítico cuando lo disponible es 0 y la no conformidad que bloquea la unidad
     (todo rechazo en inspección la bloquea, así que su aviso siempre es crítico).
   - **Naranja (`riesgo`)**: atención próxima: el reorden crítico con existencia, la no conformidad que no bloquea, la
     alerta alta de mantenimiento o de uso de un equipo y la falla de equipo, aunque sea de severidad alta (su bloqueo sí
-    es rojo).
+    es rojo). También los vencidos (cobranza, cuentas por pagar, mantenimiento, lotes), los atrasos y el riesgo de
+    entrega en Producción, la capacidad excedida, las diferencias, las mermas, el crédito excedido y la prioridad «Alta».
   - **Gris (`neutro`)**: informativo. **Verde (`bien`)**: terminado o en regla.
   - La severidad de un aviso la pone el servidor (`critica`, `advertencia`, `info`) y la pantalla solo la traduce. La
     campana va en rojo solo si hay un aviso crítico sin leer; si no, en naranja.
@@ -349,6 +350,17 @@ Auditoría de UX, decisiones de David del 2026-12-05. Toda pantalla nueva o que 
 - **B6. Tres niveles de navegación como máximo.** Barra principal (módulos) → pestañas subrayadas (secciones del módulo
   o del registro) → pastillas (solo filtros o subvistas). El «Más» va en la barra de pestañas, nunca dentro de las
   pastillas, y no hay un cuarto nivel.
+- **B7. Un solo estilo en Captura y Recepción** (David, 2026-12-05, «Barra del ERP solo al lab»). En la Captura de orden
+  (`/ordenes`), el personal del laboratorio ve la barra común del ERP (`TopBar`, con Órdenes activo); el dentista conserva
+  su cabecera sencilla («Mancilla InovvaTech · Órdenes», Mi cuenta, Cerrar sesión). Para elegir un registro de un catálogo
+  largo (por ejemplo el material en Recepción) se usa el buscador con sugerencias `SelectorBusqueda`, no una lista de
+  botones «Elegir».
+- **B8. Detalles de consistencia** (David, 2026-12-05):
+  - Una columna o filtro de algo que no se usa no se muestra: sin categorías, no hay columna ni filtro de «Categoría».
+  - El contador describe lo que se ve: «19 cargos de 4 clientes», no «Mostrando 19 cargo(s)» sobre 4 filas de clientes.
+  - La paginación va abajo de la lista, en todas las pantallas.
+  - Si una pantalla tiene dos cajas vacías seguidas, se muestra un solo mensaje.
+  - Un botón va solo en la pestaña donde actúa: «Nuevo plan» solo en Planes.
 
 ### Sedes apagadas
 Regla (INV-26, el laboratorio trabaja en un solo local): las sedes no se muestran en ningún módulo; se conservan el

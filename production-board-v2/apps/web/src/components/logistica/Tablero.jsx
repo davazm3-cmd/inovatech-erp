@@ -9,6 +9,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { ETAPAS, ETAPA_ORDER } from './constantes';
 import { VistaApi, EtapaBadge, PrioridadBadge, ResguardoAviso, Field, useLogistica, ventanaTexto } from './shared';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 const COL_TILE = {
   liberar: 'border-slate-200 bg-slate-50 text-slate-600',
   consolidar: 'border-blue-200 bg-blue-50 text-blue-600',
@@ -73,7 +74,7 @@ const Tarjeta = ({ item, onClick }) => (
     <ResguardoAviso resguardo={item.resguardo} className="mt-2" />
     {item.atrasada && (
       <p className="mt-2 flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-[10px] text-red-700">
-        <CalendarClock className="h-3 w-3 shrink-0" /> Fecha compromiso {item.committed_due_date} vencida
+        <CalendarClock className="h-3 w-3 shrink-0" /> Fecha compromiso {fechaLab(item.committed_due_date)} vencida
       </p>
     )}
     {item.bloqueo && (

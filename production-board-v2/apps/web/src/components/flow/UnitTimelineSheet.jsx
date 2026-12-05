@@ -19,6 +19,7 @@ import { describeError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { SlaChip, Metric, TONE } from './shared';
 import ContenidoProductivoUnidad from './ContenidoProductivoUnidad';
+import { fechaHora as fechaHoraLab } from '@/lib/fechas';
 
 const EVENT_TONE = (type) => {
   if (type === 'Delivered' || type === 'QualityReleased') return 'emerald';
@@ -32,8 +33,7 @@ const EVENT_TONE = (type) => {
   return 'slate';
 };
 
-const fmtDue = (ts) =>
-  ts == null ? '—' : new Date(ts).toLocaleString('es-MX', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+const fmtDue = (ts) => (ts == null ? '—' : fechaHoraLab(ts, { tabla: true }));
 
 const ESTADO_RETRABAJO = { pendiente: 'Pendiente', en_proceso: 'En proceso', completado: 'Completado', cancelado: 'Cancelado con su orden' };
 const Seccion = ({ titulo, extra, children, className }) => (

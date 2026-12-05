@@ -33,18 +33,18 @@ export const TONE_BAR = TONE_DOT;
 
 export const ESTADO_CARGO = {
   corriente: { label: 'Corriente', tone: 'emerald' },
-  vencido: { label: 'Vencido', tone: 'red' },
+  vencido: { label: 'Vencido', tone: 'orange' },
   pagado: { label: 'Pagado', tone: 'slate' },
 };
 export const ESTADO_PAGO = {
   aplicado: { label: 'Aplicado', tone: 'emerald' },
   parcial: { label: 'Aplicación parcial', tone: 'sky' },
   sin_aplicar: { label: 'Remanente sin aplicar', tone: 'amber' },
-  reversado: { label: 'Reversado', tone: 'red' },
+  reversado: { label: 'Reversado', tone: 'orange' },
 };
 export const METODO_PAGO = { efectivo: 'Efectivo', transferencia: 'Transferencia' };
 export const PRIORIDAD = {
-  alta: { label: 'Alta', tone: 'red' },
+  alta: { label: 'Alta', tone: 'orange' },
   media: { label: 'Media', tone: 'amber' },
   baja: { label: 'Baja', tone: 'slate' },
 };
@@ -53,18 +53,18 @@ export const ESTADO_COBRANZA = {
   pendiente: { label: 'Pendiente', tone: 'amber' },
   promesa: { label: 'Promesa de pago', tone: 'sky' },
   pagado: { label: 'Pagado (saldo cero)', tone: 'emerald' },
-  incobrable: { label: 'Marcada incobrable', tone: 'red' },
+  incobrable: { label: 'Marcada incobrable', tone: 'orange' },
 };
 // Resultado que se captura en una gestión. «Pagado» no se captura: resulta de los pagos aplicados.
 export const RESULTADO_GESTION = {
   pendiente: { label: 'Pendiente (sin compromiso)', tone: 'amber' },
   promesa: { label: 'Promesa de pago', tone: 'sky' },
-  incobrable: { label: 'Marcar incobrable (solo gestión, sin efecto contable)', tone: 'red' },
+  incobrable: { label: 'Marcar incobrable (solo gestión, sin efecto contable)', tone: 'orange' },
 };
 export const ESTADO_PROMESA = {
   vigente: { label: 'Compromiso vigente', tone: 'sky' },
   cumplida: { label: 'Compromiso cumplido', tone: 'emerald' },
-  incumplida: { label: 'Compromiso incumplido', tone: 'red' },
+  incumplida: { label: 'Compromiso incumplido', tone: 'orange' },
 };
 export const MOV_TIPOS = {
   cargo: { label: 'Cargo', sign: '+', tone: 'blue' },
@@ -76,7 +76,7 @@ export const MOV_TIPOS = {
 // Tono por tramo de antigüedad (posición): corriente verde, el último rojo.
 export const toneTramo = (indice, total) => {
   if (indice === 0) return 'emerald';
-  if (indice === total - 1) return 'red';
+  if (indice === total - 1) return 'orange';
   return ['sky', 'amber', 'orange'][Math.min(indice - 1, 2)];
 };
 
@@ -117,7 +117,7 @@ export const MovTipoBadge = ({ tipo }) => {
 export const VencimientoSemaforo = ({ dias }) => {
   const d = Number(dias) || 0;
   let tone = 'emerald';
-  if (d > 90) tone = 'red';
+  if (d > 90) tone = 'orange';
   else if (d > 60) tone = 'orange';
   else if (d > 30) tone = 'amber';
   else if (d > 0) tone = 'sky';

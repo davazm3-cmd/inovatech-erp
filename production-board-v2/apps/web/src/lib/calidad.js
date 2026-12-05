@@ -1,3 +1,4 @@
+import { fecha as fechaLab, fechaHora as fechaHoraLab } from './fechas.js';
 // Vocabulario de Calidad alineado con los valores del API (estados y severidades tal como se guardan).
 export const PRODUCTION_STATUS = {
   'en-produccion': { label: 'En producción', tone: 'blue' },
@@ -63,6 +64,5 @@ export const ORIGEN_RETRABAJO = {
   'regreso-tablero': 'Regreso desde el tablero',
 };
 
-export const fmtFechaHora = (iso) =>
-  iso ? new Date(iso).toLocaleString('es-MX', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
-export const fmtFecha = (iso) => (iso ? new Date(iso).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
+export const fmtFechaHora = (iso) => fechaHoraLab(iso);
+export const fmtFecha = (iso) => fechaLab(iso);

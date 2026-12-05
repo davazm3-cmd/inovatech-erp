@@ -20,6 +20,7 @@ import { useSession } from '@/lib/session';
 import { TONE_BADGE, fmtFecha, fmtFechaHora } from '@/lib/calidad';
 import { LoadingState, ErrorState, EmptyState } from '../StateViews';
 import { longitudTexto } from '../../../../../../shared/captura-textos.mjs';
+import { hoyLaboratorio } from '@/lib/fechas';
 
 const CATEGORIAS = { operativa: 'Operativa', calidad: 'Calidad', logistica: 'Logística', inventarios: 'Inventarios', coordinacion: 'Coordinación' };
 const TIPOS = { aviso: 'Aviso', tarea: 'Tarea', recordatorio: 'Recordatorio', incidencia: 'Incidencia' };
@@ -103,7 +104,7 @@ const NotasInternas = ({ ordenId, onChanged, cerrada = false }) => {
   const [busy, setBusy] = useState(false);
   const lista = useMemo(() => (notas.data?.items || []).filter((n) => filtro === 'todas' || n.status === filtro), [notas.data, filtro]);
   const nombres = Object.fromEntries((usuarios.data?.items || []).map((u) => [u.id, u.display_name]));
-  const hoy = new Date().toLocaleDateString('sv-SE');
+  const hoy = hoyLaboratorio();
   const ejecutar = async (fn, ok) => {
     setBusy(true);
     try {
@@ -165,7 +166,7 @@ const NotasInternas = ({ ordenId, onChanged, cerrada = false }) => {
                     <span data-capture-id="captura.notas-internas.estado-nota" data-capture-kind="estado" className={cn('rounded-full border px-2 py-0.5 text-[10px] font-medium', tone(ESTADOS[n.status]?.tone))}>{ESTADOS[n.status]?.label}</span>
                     <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-medium', tone(PRIORIDADES[n.priority]?.tone))}>{PRIORIDADES[n.priority]?.label}</span>
                     <span className="text-[10px] text-muted-foreground">{TIPOS[n.type]} · {CATEGORIAS[n.category]}</span>
-                    {n.due_date && <span className={cn('inline-flex items-center gap-1 text-[10px]', n.status === 'abierta' && n.due_date < hoy ? 'font-semibold text-red-700' : 'text-muted-foreground')}><CalendarClock className="h-3 w-3" /> {fmtFecha(`${n.due_date}T12:00:00`)}</span>}
+                    {n.due_date && <span className={cn('inline-flex items-center gap-1 text-[10px]', n.status === 'abierta' && n.due_date < hoy ? 'font-semibold text-orange-700' : 'text-muted-foreground')}><CalendarClock className="h-3 w-3" /> {fmtFecha(n.due_date)}</span>}
                     {puedeEscribir && n.status !== 'archivada' && (
                       <div className="ml-auto flex items-center gap-1">
                         {n.status === 'abierta' && <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" onClick={() => setEditando(n.id)}><Pencil className="h-3 w-3" /></Button>}

@@ -88,6 +88,7 @@ import { useConsultaLista } from '@/lib/useConsultaLista';
 import { enrichOrden as enrichOrdenConClinica } from '@/lib/clientesOrden';
 import { SpecialtyBadge } from '@/components/shared/SpecialtyBadge';
 import { MaterialStatusChip } from '@/components/shared/MaterialStatusChip';
+import { fecha, fechaHora, hora } from '@/lib/fechas';
 import { fmtHours, fmtDays, stationLabel as flowStationLabel } from '@/lib/flow';
 import { SlaChip } from '@/components/flow/shared';
 import { useSession } from '@/lib/session';
@@ -592,7 +593,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
               <ResumenOrdenes summary={ordersSummary} calculadoEn={calculadoEn} estadoActivo={tab}
                 onElegir={(key) => { setTab(key); if (onClearSummaryFilter) onClearSummaryFilter(); }} />
               <Button variant="ghost" size="sm" className="h-9 shrink-0 gap-1.5 px-2.5 text-[13px] text-muted-foreground" onClick={retry}
-                title={horaFoto ? `Corte ${new Date(horaFoto).toLocaleTimeString('es-MX')}` : 'Actualizar'} aria-label="Actualizar">
+                title={horaFoto ? `Corte ${hora(horaFoto)}` : 'Actualizar'} aria-label="Actualizar">
                 <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
                 {pagina.cut?.calculado_en && <ActualizadoHace iso={pagina.cut.calculado_en} className="hidden md:inline" />}
               </Button>
@@ -753,7 +754,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
         ) : (
         <div className="flex flex-wrap items-center justify-between gap-2 border bg-card px-4 py-2 text-xs" aria-label="Paginación de órdenes">
           <span className="flex flex-wrap items-center gap-x-2">
-            <span>{pagina.data ? `Página ${pagina.index + 1} · ${lista.length} de ${pagina.data.total} · Corte ${new Date(horaFoto).toLocaleTimeString('es-MX')}` : 'Consultando órdenes…'}</span>
+            <span>{pagina.data ? `Página ${pagina.index + 1} · ${lista.length} de ${pagina.data.total} · Corte ${hora(horaFoto)}` : 'Consultando órdenes…'}</span>
             {pagina.data && <ActualizadoHace iso={pagina.cut?.calculado_en} segundos className="text-muted-foreground" />}
           </span>
           <div className="flex gap-2">
@@ -928,7 +929,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
                               </span>
                             </TableCell>
                             <TableCell className={col('compromiso', 'whitespace-nowrap font-mono text-muted-foreground')} data-testid="orden-compromiso">
-                              {o.committedDueDate || '—'}
+                              {o.committedDueDate ? fecha(o.committedDueDate, { tabla: true }) : '—'}
                               <MarcaPlazo order={o} umbral={umbralPorAceptar} className="mt-1 flex" />
                             </TableCell>
                             {economia && (
@@ -1274,9 +1275,9 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
           <Fila icon={Building2} label="Cliente responsable" value={order.customerName || '—'} />
           <Fila icon={FileText} label="Trabajo" value={order.work} />
           <Fila icon={CalendarDays} label="Ingreso" value={order.entered} />
-          <Fila icon={CalendarDays} label="Fecha deseada" value={order.requestedDueDate || 'Sin fecha'} />
-          {order.receivedAt && <Fila icon={CalendarDays} label="Fecha de recepción" value={new Date(order.receivedAt).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })} />}
-          <Fila icon={CalendarDays} label="Fecha compromiso" value={order.committedDueDate || 'Se confirma al aprobar'} />
+          <Fila icon={CalendarDays} label="Fecha deseada" value={order.requestedDueDate ? fecha(order.requestedDueDate) : 'Sin fecha'} />
+          {order.receivedAt && <Fila icon={CalendarDays} label="Fecha de recepción" value={fechaHora(order.receivedAt)} />}
+          <Fila icon={CalendarDays} label="Fecha compromiso" value={order.committedDueDate ? fecha(order.committedDueDate) : 'Se confirma al aprobar'} />
           {marcaPlazo(order, umbralPorAceptar) && (
             <Fila icon={marcaPlazo(order).tipo === 'atraso' ? AlertTriangle : Hourglass} label="Plazo"
               value={<MarcaPlazo order={order} umbral={umbralPorAceptar} />} />

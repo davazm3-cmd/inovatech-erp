@@ -24,6 +24,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { fechaHora as fechaHoraLab } from '@/lib/fechas';
 
 export const toneBadge = (tone) => TONE_BADGE[tone] || TONE_BADGE.slate;
 export const toneDot = (tone) => TONE_DOT[tone] || TONE_DOT.slate;
@@ -32,14 +33,7 @@ export const toneDot = (tone) => TONE_DOT[tone] || TONE_DOT.slate;
 export const money = (n) => (n === null || n === undefined || n === '' ? '—' : formatCurrency(n, { currency: 'MXN', locale: 'es-MX' }));
 
 // Instante ISO (UTC) mostrado en la zona del laboratorio que informa la sesión.
-export const fechaHora = (iso, zona) => {
-  if (!iso) return '—';
-  try {
-    return new Date(iso).toLocaleString('es-MX', { timeZone: zona || undefined, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-  } catch {
-    return iso.slice(0, 16).replace('T', ' ');
-  }
-};
+export const fechaHora = (iso) => fechaHoraLab(iso);
 
 export const Badge = ({ tone = 'slate', children, className }) => (
   <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', toneBadge(tone), className)}>

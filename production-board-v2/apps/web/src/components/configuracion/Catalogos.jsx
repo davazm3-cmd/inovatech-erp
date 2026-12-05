@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { Aviso, Campo, CompactTable, Confirmar, Consulta, EstadoPill, RowMenu, mensajeError } from './shared';
 import { COLORES_REPARTO, DIAS_REPARTO } from '../../../../../shared/reparto-colores.mjs';
+import { fechaHora as fechaHoraLab } from '@/lib/fechas';
 
 // ESC-C4: color de reparto y días de salida de una zona de entrega (la etiqueta del bulto los imprime).
 const muestraColor = (clave) => COLORES_REPARTO[clave] ?? null;
@@ -156,7 +157,7 @@ export function CatalogoView({ clave }) {
             ]}
           />
           {dialogo && <ElementoDialog clave={clave} titulo={data.titulo} item={dialogo.item} onClose={() => setDialogo(null)} onDone={() => { setDialogo(null); query.reload(); }} />}
-          {historial&&<Dialog open onOpenChange={v=>{if(!v)setHistorial(null);}}><DialogContent><DialogHeader><DialogTitle>Versiones de {historial.label}</DialogTitle><DialogDescription>Historia de nombres, atributos y bajas. No se modifica.</DialogDescription></DialogHeader><Consulta query={history} label="Cargando versiones…">{result=><ol>{result.items.map(v=><li key={v.revision}><strong>Versión {v.revision} · {v.label}</strong><p>{v.active?'Activo':'Inactivo'} · {v.recorded_at}</p><AtributosCatalogoCaptura clave={clave} value={v.attributes} disabled onChange={()=>{}}/><p>{v.actor_id?'Autor registrado en la auditoría.':'Autor no registrado.'}</p></li>)}</ol>}</Consulta></DialogContent></Dialog>}
+          {historial&&<Dialog open onOpenChange={v=>{if(!v)setHistorial(null);}}><DialogContent><DialogHeader><DialogTitle>Versiones de {historial.label}</DialogTitle><DialogDescription>Historia de nombres, atributos y bajas. No se modifica.</DialogDescription></DialogHeader><Consulta query={history} label="Cargando versiones…">{result=><ol>{result.items.map(v=><li key={v.revision}><strong>Versión {v.revision} · {v.label}</strong><p>{v.active?'Activo':'Inactivo'} · {fechaHoraLab(v.recorded_at)}</p><AtributosCatalogoCaptura clave={clave} value={v.attributes} disabled onChange={()=>{}}/><p>{v.actor_id?'Autor registrado en la auditoría.':'Autor no registrado.'}</p></li>)}</ol>}</Consulta></DialogContent></Dialog>}
           <Confirmar abierto={Boolean(estado)} titulo={estado?.active ? 'Desactivar elemento' : 'Reactivar elemento'} accion={estado?.active ? 'Desactivar' : 'Reactivar'}
             destructiva={estado?.active} ocupado={ocupado} onConfirmar={cambiarEstado} onCancelar={() => setEstado(null)}
             descripcion={estado?.active

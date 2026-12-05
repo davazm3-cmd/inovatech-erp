@@ -406,7 +406,8 @@ const ProduccionPage = ({
           {['tablero','riesgo-sla','inspeccion'].includes(tab) && <>
             {pagina.loading && !pagina.data && <LoadingState label="Cargando página…" />}
             {pagina.error && <ErrorState description={describeError(pagina.error)} onRetry={pagina.refresh} />}
-            <Paginacion pagina={pagina} />
+            {/* B8 (David, 2026-12-05): la paginación va abajo de la lista; en Riesgo de entrega e Inspección, después de su contenido. */}
+            {tab === 'tablero' && <Paginacion pagina={pagina} />}
           </>}
           {tab === 'capacidad' && <Capacidad model={flowModel} onOpenTimeline={setTimelineUnit} onConfigurar={onConfigurar} />}
           {tab === 'riesgo-sla' && <SlaEngine model={flowModel} onOpenTimeline={setTimelineUnit} onConfigurar={onConfigurar} />}
@@ -424,6 +425,7 @@ const ProduccionPage = ({
               focusUnitId={focusInspeccion}
             />
           )}
+          {['riesgo-sla', 'inspeccion'].includes(tab) && <Paginacion pagina={pagina} />}
           {tab === 'no-conformidades' && can('calidad.leer', 'produccion.leer') && <DevolucionesPorRevisar canManage={can('calidad.gestionar')} />}
           {tab === 'no-conformidades' && (
             <NoConformidades

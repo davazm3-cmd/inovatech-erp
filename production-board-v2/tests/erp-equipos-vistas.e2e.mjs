@@ -285,6 +285,8 @@ test('CA-E09: Mantenimiento trae segmentos y filtros; «Quitar filtros» solo co
   await page.getByRole('button', {name: 'Quitar filtros'}).click();
   assert.equal(await page.getByRole('button', {name: 'Quitar filtros'}).count(), 0);
   assert.equal(await filas(), antes);
+  // B8 (David, 2026-12-05): «Nuevo plan» solo en la pestaña Planes.
+  assert.equal(await page.getByRole('button', {name: 'Nuevo plan', exact: true}).count(), 0, 'sin «Nuevo plan» fuera de Planes');
   // Planes: «Nuevo plan» pide primero el equipo.
   await segmentos.getByRole('tab', {name: /^Planes/}).click();
   await page.getByRole('button', {name: 'Nuevo plan'}).first().click();

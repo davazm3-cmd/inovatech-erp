@@ -89,10 +89,12 @@ async function abrirPestana(page) {
   await region(page).waitFor();
   return region(page);
 }
+// B7 (2026-12-05): el material se elige con el buscador con sugerencias (SelectorBusqueda), no con botones «Elegir».
 async function buscar(page, code) {
-  await page.getByLabel('Buscar material', {exact: true}).fill(code);
-  await page.getByRole('button', {name: 'Buscar', exact: true}).click();
-  await page.getByRole('button', {name: `Elegir ${code}`, exact: true}).click();
+  const campo = page.getByRole('combobox', {name: 'Buscar material', exact: true});
+  await campo.click();
+  await campo.fill(code);
+  await page.getByRole('listbox', {name: 'Buscar material'}).getByRole('option').filter({hasText: `${code} · `}).first().click();
 }
 async function elegirMaterial(page, warehouseId, code) {
   await page.getByLabel('Almacén de recepción', {exact: true}).selectOption(warehouseId);
@@ -208,7 +210,7 @@ test('R01 (N01) Inventarios › Recepción: lote nuevo y existente, comprobante,
   await loteExistente(page, viejo.code, '7');
   await revisar(page, 'REMISIÓN N01 ERP');
   const resumen = await page.getByRole('region', {name: 'Resumen de la recepción'}).innerText();
-  assert.match(resumen, new RegExp(`lote ${code} \\(nuevo\\) · vence 2099-12-31: 12\\.5 g`));
+  assert.match(resumen, new RegExp(`lote ${code} \\(nuevo\\) · vence 31 dic 2099: 12\\.5 g`));
   assert.match(resumen, new RegExp(`Total ${sku.code}: 19\\.5000 g`));
 
   // Peticiones del resumen del inventario posteriores a la confirmación del servidor.
@@ -489,7 +491,7 @@ test('R05 (N06) reglas de lote y vencimiento en pantalla y en el servidor; D18: 
   assert.equal(await page.getByLabel('El lote no caduca').count(), 0);
   // Mismo código con otro vencimiento: la pantalla lo detiene sin corregir.
   await loteNuevo(page, bueno.code, '2098-01-01', '1');
-  await region(page).locator('[data-kind="lote"]').getByText(/ya existe con vencimiento 2099-03-03/).waitFor();
+  await region(page).locator('[data-kind="lote"]').getByText(/ya existe con vencimiento 3 mar 2099/).waitFor();
   // Lote nuevo vencido: lo rechaza el servidor y se conservan las líneas.
   const pasado = `N06-${randomUUID().slice(0, 8)}`;
   await loteNuevo(page, pasado, '2021-01-01', '1');
@@ -619,43 +621,26 @@ test('R07 (D1-J) catálogo de recepción paginado más allá de un código largo
   const alm = await login('almacen');
   const {page} = alm;
   const reg = await abrirPagina(page);
-  await page.getByLabel('Buscar material', {exact: true}).fill(tag);
+  // B7: el buscador pide la primera página al servidor; la paginación por cursor del servidor se sigue comprobando aquí.
   const busqueda = page.waitForResponse(r => {const u = new URL(r.url()); return u.pathname === '/api/v1/inventario/recepcion/catalogo' && u.searchParams.get('q') === tag;});
-  await page.getByRole('button', {name: 'Buscar', exact: true}).click();
+  const campo = page.getByRole('combobox', {name: 'Buscar material', exact: true});
+  await campo.click();
+  await campo.fill(tag);
   const primera = await busqueda;
   assert.equal(primera.status(), 200);
-  assert.deepEqual((await primera.json()).skus.map(s => s.sku_id), esperado.slice(0, 20), 'la primera página del servidor');
-  const lista = page.getByRole('list', {name: 'Materiales'});
-  const filas = () => lista.locator('li[data-sku-id]').evaluateAll(r => r.map(x => x.getAttribute('data-sku-id')));
-  await lista.locator(`li[data-sku-id="${codes[19].id}"]`).waitFor();
-  assert.deepEqual(await filas(), esperado.slice(0, 20));
-  const held = [], requests = [];
-  const handler = async route => {
-    const u = new URL(route.request().url());
-    if (!u.searchParams.has('cursor')) return route.fallback();
-    requests.push(u.searchParams.get('cursor'));
-    const r = await route.fetch();
-    await new Promise(o => held.push(o));
-    await route.fulfill({response: r});
-  };
-  await page.route('**/api/v1/inventario/recepcion/catalogo*', handler);
-  let estado = null;
-  page.on('response', r => {if (r.url().includes('/recepcion/catalogo') && new URL(r.url()).searchParams.has('cursor')) estado = r.status();});
-  try {
-    const mas = reg.locator('[data-paginator="materiales"]');
-    await dobleActivacion(mas);
-    await until(() => held.length > 0, 'página siguiente retenida', 20000);
-    assert.equal(await mas.getAttribute('aria-busy'), 'true');
-    held.forEach(o => o());
-    await lista.locator(`li[data-sku-id="${codes[25].id}"]`).waitFor();
-  } finally {held.forEach(o => o()); await page.unroute('**/api/v1/inventario/recepcion/catalogo*', handler);}
-  assert.equal(requests.length, 1, 'una sola petición de la página siguiente');
-  assert.equal(estado, 200, 'el cursor emitido fue aceptado');
-  const todas = await filas();
+  const p1 = await primera.json();
+  assert.deepEqual(p1.skus.map(s => s.sku_id), esperado.slice(0, 20), 'la primera página del servidor');
+  const opciones = page.getByRole('listbox', {name: 'Buscar material'}).getByRole('option');
+  await opciones.filter({hasText: codes[19].code.slice(0, 20)}).first().waitFor();
+  assert.equal(await opciones.count(), 20, 'el buscador muestra la primera página');
+  assert.ok(p1.next_cursor, 'hay página siguiente');
+  const p2 = await lectura(page, `/inventario/recepcion/catalogo?limit=20&q=${encodeURIComponent(tag)}&cursor=${encodeURIComponent(p1.next_cursor)}`);
+  assert.equal(p2.status, 200, 'el cursor emitido fue aceptado');
+  const todas = [...p1.skus, ...p2.body.skus].map(s => s.sku_id);
   assert.deepEqual(todas, esperado);
   assert.equal(new Set(todas).size, 26, 'sin filas duplicadas');
-  assert.equal(await reg.locator('[data-paginator="materiales"]').count(), 0, 'fin del catálogo');
-  await page.getByRole('button', {name: `Elegir ${codes[22].code}`, exact: true}).click();
+  assert.equal(p2.body.next_cursor ?? null, null, 'fin del catálogo');
+  await buscar(page, codes[22].code);
   assert.match(await reg.locator('[data-field="material"]').innerText(), new RegExp(codes[22].code));
   assert.deepEqual(alm.errores, []);
   await alm.context.close();

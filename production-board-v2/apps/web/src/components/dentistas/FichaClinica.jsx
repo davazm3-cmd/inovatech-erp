@@ -13,6 +13,7 @@ import { ClinicaEstadoBadge, CanalBadge, ClinicaIcon, Field, money, QueryState, 
 import { SeccionNotas, SeccionArchivos } from './Secciones';
 import { ClienteFormDialog, CambiarEstadoDialog, ContactoDialog, PortalConfigDialog, VincularDialog, ConfirmarDialog, NotaDialog, useEnvio } from './Dialogos';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 // Ficha de clínica (o de la cuenta de un doctor independiente). Todo se lee del servidor; los importes solo llegan con
 // permiso de economía.
 const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpenOrdenes, onOpenProduccion, onNavigateModule, onOpenDoctor, onChanged }) => {
@@ -64,7 +65,7 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                 {/* Cuerpo */}
                 <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
                   {(['suspendido', 'inactivo'].includes(c.estado) || vencido) && (
-                    <div className={cn('mb-4 flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs', vencido ? 'border-red-200 bg-red-50 text-red-700' : 'border-amber-200 bg-amber-50 text-amber-700')}>
+                    <div className={cn('mb-4 flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs', vencido ? 'border-orange-200 bg-orange-50 text-orange-700' : 'border-amber-200 bg-amber-50 text-amber-700')}>
                       <Wallet className="mt-0.5 h-4 w-4 shrink-0" />
                       <div>
                         <p className="font-semibold">{['suspendido', 'inactivo'].includes(c.estado) ? (c.estado === 'inactivo' ? 'Cuenta dada de baja' : 'Cuenta suspendida') : 'Saldo vencido'}</p>
@@ -204,7 +205,7 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                         )}>
                         <div className="flex items-center justify-between">
                           <span className="text-[11px] text-muted-foreground">Saldo por cobrar</span>
-                          <span className={cn('font-mono text-[13px] font-semibold tabular-nums', vencido ? 'text-red-700' : 'text-foreground')}>{money(c.economia.saldo)}</span>
+                          <span className={cn('font-mono text-[13px] font-semibold tabular-nums', vencido ? 'text-orange-700' : 'text-foreground')}>{money(c.economia.saldo)}</span>
                         </div>
                         <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2">
                           <Field label="Vencido" value={money(c.economia.vencido)} />
@@ -219,7 +220,7 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                           <Field label="Días de crédito" value={c.condiciones.dias_credito ?? 'Valor por defecto'} />
                         </dl>
                         <div className="mt-2 flex items-center gap-2"><EstadoCobroBadge estado={c.economia.estado_cobro} />
-                          {c.economia.ultimo_pago && <span className="text-[11px] text-muted-foreground">Último pago {c.economia.ultimo_pago.fecha} · {money(c.economia.ultimo_pago.monto)}</span>}</div>
+                          {c.economia.ultimo_pago && <span className="text-[11px] text-muted-foreground">Último pago {fechaLab(c.economia.ultimo_pago.fecha)} · {money(c.economia.ultimo_pago.monto)}</span>}</div>
                       </Plegable>
                     )}
 

@@ -130,7 +130,7 @@ const Existencias = ({ onSelectLot, onSelectSku }) => {
                     {conCostos && (e.value === null
                       ? <TableCell className="text-right text-[11px] font-medium text-amber-700">Sin costo</TableCell>
                       : <TableCell className="text-right font-mono text-[12px] tabular-nums text-foreground">{fmtMoney(e.value)}</TableCell>)}
-                    <TableCell className={cn('text-[11px]', e.lot.days_to_expiry !== null && e.lot.days_to_expiry < 0 ? 'text-red-700' : 'text-muted-foreground')}>{fmtCaducidad(e.lot.expires_at)}</TableCell>
+                    <TableCell className={cn('text-[11px]', e.lot.days_to_expiry !== null && e.lot.days_to_expiry < 0 ? 'text-orange-700' : 'text-muted-foreground')}>{fmtCaducidad(e.lot.expires_at)}</TableCell>
                     <TableCell className="text-muted-foreground"><ChevronRight className="h-4 w-4" /></TableCell>
                   </TableRow>
                 ))}

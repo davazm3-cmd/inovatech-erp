@@ -6,9 +6,10 @@ import { mensajeVisible } from '@/lib/mensajesError';
 import { urlInicioSesion } from '@/lib/session';
 import { exceeds, isQuantity, sumText } from '@/lib/decimal4';
 import { forgetIntent, recalledIntent, rememberIntent } from '@/lib/operations';
+import { fecha, fechaHora } from '@/lib/fechas';
 
 // D18: «no caduca» llega como 'infinity'; sin dato, como null.
-const caducidad = (x) => (x === 'infinity' ? 'No caduca' : x || 'Sin fecha');
+const caducidad = (x) => (x === 'infinity' ? 'No caduca' : x ? fecha(x) : 'Sin fecha');
 
 // Flujo de surtido del almacenista dentro de la orden: reservas → lotes → cantidades → resumen →
 // confirmación → comprobante. La pantalla orienta; el servidor decide. No calcula E, C ni L: los
@@ -41,7 +42,7 @@ const STATES = { reservada: 'Reservada', faltante: 'Faltante', surtida: 'Surtida
 const closed = (status) => status === 'surtida' || status === 'cancelada';
 const keyOf = (reservation) => `${reservation.warehouse_id}|${reservation.sku_id}`;
 const cellOf = (reservationId, lotId) => `${reservationId}|${lotId}`;
-const when = (value) => (value ? new Date(value).toLocaleString('es-MX', { timeZone: 'America/Mexico_City' }) : '');
+const when = (value) => (value ? fechaHora(value) : '');
 
 function explain(failure) {
   if (failure?.status === 401) return { kind: 'sesion', text: 'Sesión vencida o ausente. Inicia sesión de nuevo; lo capturado se conserva en esta pantalla.' };
@@ -348,7 +349,7 @@ export default function SurtidoPanel({ orderId, session }) {
     </section>}
 
     {loading ? <p>Cargando reservas…</p> : !data ? null : !reservations.length ? <p>Esta orden no tiene reservas de material.</p> : <>
-      <p className="text-sm">Consulta del {when(data.evaluated_at)} · fecha del laboratorio {data.lab_date} ({data.timezone}).</p>
+      <p className="text-sm">Consulta del {when(data.evaluated_at)} · fecha del laboratorio {fecha(data.lab_date)}.</p>
       <div className="overflow-x-auto"><table className="w-full text-sm" aria-label="Reservas de la orden">
         <thead><tr className="text-left"><th>Surtir</th><th>Trabajo</th><th>Material</th><th>Almacén</th><th>Requerido</th><th>Surtido</th><th>Pendiente</th><th>Estado</th></tr></thead>
         <tbody>{reservations.map((r) => <tr key={r.reservation_id} className="border-t">
@@ -368,7 +369,7 @@ export default function SurtidoPanel({ orderId, session }) {
             <div><dt>Existencia utilizable (E)</dt><dd data-field="usable">{block.key.usable} {block.key.unit}</dd></div>
             <div><dt>Compromiso protegido (C)</dt><dd data-field="committed">{block.key.committed} {block.key.unit}</dd></div>
             <div><dt>Existencia libre (L)</dt><dd data-field="free">{block.key.free} {block.key.unit}</dd></div>
-            <div><dt>Fecha de evaluación</dt><dd>{block.lab_date}</dd></div>
+            <div><dt>Fecha de evaluación</dt><dd>{fecha(block.lab_date)}</dd></div>
           </dl>
           {!block.lots.length ? <p>No hay lotes de este material.</p> : <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead><tr className="text-left"><th>Lote</th><th>Vencimiento</th><th>Existencia física</th><th>Elegibilidad</th>{mine.map((r) => <th key={r.reservation_id}>Cantidad · trabajo {r.work_position}</th>)}</tr></thead>
@@ -403,7 +404,7 @@ export default function SurtidoPanel({ orderId, session }) {
         <div><dt>Operación</dt><dd className="break-all" data-field="operation">{receipt.operation_id}</dd></div>
         <div><dt>Orden</dt><dd className="break-all">{receipt.order_id}</dd></div>
         <div><dt>Surtió</dt><dd>{receipt.actor.display_name}</dd></div>
-        <div><dt>Fecha e instante</dt><dd>{when(receipt.issued_at)} · fecha del laboratorio {receipt.lab_date}</dd></div>
+        <div><dt>Fecha e instante</dt><dd>{when(receipt.issued_at)} · fecha del laboratorio {fecha(receipt.lab_date)}</dd></div>
         <div><dt>Almacén</dt><dd>{receipt.warehouse ? `${receipt.warehouse.code} · ${receipt.warehouse.display_name}` : 'Sin registro'}</dd></div>
       </dl>
       <div className="overflow-x-auto"><table className="w-full text-sm" aria-label="Líneas del comprobante">

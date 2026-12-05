@@ -1,5 +1,6 @@
 // Lógica pura de la pantalla de la tablet de estación (sin React), para probarla aparte.
 import { leerCodigoEscaneo } from '../../../../../shared/produccion-codigo.mjs';
+import { hora } from '../../lib/fechas.js';
 
 // Lecturas que se muestran: la duplicada (< 1 s) se ignora.
 export const lecturasVisibles = (scans = []) => scans.filter((s) => s.result !== 'duplicada').slice(0, 5);
@@ -28,8 +29,8 @@ export function textoLectura({ result, reason, unit_code: unidad, technician }) 
 export function horaLectura(at) {
   if (!at) return '';
   const iso = String(at).replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00');
-  const fecha = new Date(iso);
-  return Number.isNaN(fecha.getTime()) ? '' : fecha.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const texto = hora(iso);
+  return texto === '—' ? '' : texto;
 }
 
 // Captura manual: código corto de la UP («123-4») o gafete («GAF-…», que pide PIN). Devuelve qué se va a registrar o

@@ -26,7 +26,7 @@ const RetrabajosResumen = ({ resumen, repeticiones, model }) => {
           icon={Target}
           className="[&>p:nth-child(2)]:text-base"
         />
-        <FlowKpi label="Costo del retrabajo" value={fmtMXN(m.costo)} sub={m.costo == null ? 'sin permiso o sin costos configurados' : `abiertos · ${fmtMXN(m.costoTotal)} acumulado`} tone={m.costo > 0 ? 'red' : undefined} icon={Coins} />
+        <FlowKpi label="Costo del retrabajo" value={fmtMXN(m.costo)} sub={m.costo == null ? 'sin permiso o sin costos configurados' : `abiertos · ${fmtMXN(m.costoTotal)} acumulado`} tone={m.costo > 0 ? 'orange' : undefined} icon={Coins} />
         <FlowKpi label="Repeticiones" value={repeticiones?.total ?? 0} sub={repeticiones?.porMotivo?.length ? repeticiones.porMotivo.map((r) => `${r.reason_label} ${r.total}`).join(' · ') : 'órdenes de repetición; no suman a retrabajos'} icon={Repeat} />
         <FlowKpi label="Tiempo en retrabajo" value={fmtHours(m.horas)} sub="acumulado de los abiertos (real)" icon={Hourglass} />
       </div>

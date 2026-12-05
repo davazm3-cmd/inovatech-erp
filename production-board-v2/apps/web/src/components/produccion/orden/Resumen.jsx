@@ -27,7 +27,7 @@ const toneDot = (tone) => TONE_DOT[tone] || TONE_DOT.slate;
 
 const REVISION = {
   en_revision: { label: 'En revisión del laboratorio', tone: 'amber' },
-  requiere_correccion: { label: 'Requiere corrección', tone: 'red' },
+  requiere_correccion: { label: 'Requiere corrección', tone: 'orange' },
   revisada_conforme: { label: 'Revisada y aprobada', tone: 'emerald' },
 };
 
@@ -106,8 +106,8 @@ const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
         <Field label="Dentista" value={d.dentist_name} />
         <Field label="Cliente responsable" value={d.customer_name} />
         <Field label="Ingreso" value={fmtFechaHora(d.submitted_at)} />
-        <Field label="Fecha deseada" value={d.requested_due_date ? fmtFecha(`${d.requested_due_date}T12:00:00`) : 'Sin fecha'} />
-        <Field label="Fecha compromiso" value={d.committed_due_date ? fmtFecha(`${d.committed_due_date}T12:00:00`) : 'Se confirma al aprobar'} />
+        <Field label="Fecha deseada" value={d.requested_due_date ? fmtFecha(d.requested_due_date) : 'Sin fecha'} />
+        <Field label="Fecha compromiso" value={d.committed_due_date ? fmtFecha(d.committed_due_date) : 'Se confirma al aprobar'} />
         {SEDES_ACTIVAS && <Field label="Sede" value={d.site_name} />}
         <Field label="Materiales" value={{ 'sin-demanda': 'Sin demanda de material', 'por-reservar': 'Se reserva al aprobar',
           'demanda-pendiente': 'Demanda en proceso o en cuarentena (Inventarios aún no la reserva)', reservado: 'Reservado', incompleto: 'Faltante',

@@ -21,6 +21,7 @@ import {
 import { useApiQuery } from '@/lib/useApi';
 import { VistaApi, DotBadge, EmptyState, FormDialog, Campo, useLogistica, useAccion } from './shared';
 import { RECOLECCION_ESTADOS } from './constantes';
+import { fecha as fechaLab } from '@/lib/fechas';
 
 // Recolecciones (SPEC-LOGISTICA RL-30): entrada física de impresiones y modelos. Nunca crea órdenes: vincula órdenes
 // existentes del mismo cliente o queda pendiente de vincular. Iniciar y marcar recolectada se hacen en Entregas (RL-43).
@@ -124,7 +125,7 @@ const Recolecciones = () => {
                           </p>
                         ))}
                       </TableCell>
-                      <TableCell className="font-mono text-[11px]">{rc.pickup_date}{rc.window_start ? ` · ${rc.window_start}–${rc.window_end}` : ''}</TableCell>
+                      <TableCell className="font-mono text-[11px]">{fechaLab(rc.pickup_date, { tabla: true })}{rc.window_start ? ` · ${rc.window_start}–${rc.window_end}` : ''}</TableCell>
                       <TableCell className="text-[11px]">{rc.courier ?? <span className="text-amber-700">Por confirmar</span>}</TableCell>
                       <TableCell className="text-center font-mono text-[11px]">
                         {rc.received_cases ?? '—'} / {rc.collected_cases ?? '—'} / {rc.expected_cases ?? '—'}

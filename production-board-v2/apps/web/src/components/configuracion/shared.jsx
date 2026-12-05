@@ -38,6 +38,7 @@ import { puedeAbrir } from '@/lib/orderConfig';
 import { MODULO_LABELS } from './estructura';
 import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import { CLASE_OBLIGATORIO, useControlAsociado } from '@/components/ui/campo';
+import { fecha as fechaLab, fechaHora as fechaHoraLab } from '@/lib/fechas';
 
 // ── Estados visuales ────────────────────────────────────────────────────────────────────────────────────────────────
 export const EmptyState = ({ icon: Icon = SearchX, title, description, action, compact }) => (
@@ -519,11 +520,8 @@ export function useRecargaAlCambiar(recargar) {
 }
 
 // ── Formatos ────────────────────────────────────────────────────────────────────────────────────────────────────────
-export function fechaHora(iso, timeZone) {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('es-MX', { timeZone: timeZone || undefined, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+export function fechaHora(iso) {
+  return fechaHoraLab(iso);
 }
 export function relativo(iso) {
   if (!iso) return 'Sin accesos';
@@ -534,7 +532,7 @@ export function relativo(iso) {
   if (h < 24) return `Hace ${h} h`;
   const d = Math.round(h / 24);
   if (d < 30) return d === 1 ? 'Ayer' : `Hace ${d} días`;
-  return new Date(iso).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
+  return fechaLab(iso);
 }
 // Importe de texto (numeric del servidor) a pesos legibles, sin aritmética en flotante.
 export function pesos(texto) {

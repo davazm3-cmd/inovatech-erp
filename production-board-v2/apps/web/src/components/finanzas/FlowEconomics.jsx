@@ -130,8 +130,8 @@ const FlowEconomics = ({ model, onConfigurar }) => {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <FlowKpi label="Margen en proceso (real + est.)" value={v(totals.margen)} sub={totals.margen !== null ? `${totals.conMargen} trabajo(s) · ${totals.margenPct ?? '—'}% del ingreso` : `${rows.length} trabajo(s) · sin estimación`} icon={TrendingUp} tone="emerald" />
         <FlowKpi label="Costo del retrabajo" value={v(totals.retrabajo)} sub={costos ? `${fmtMXN(costos.costoRetrabajoPU)} por retrabajo` : 'Sin costos de referencia'} icon={RotateCcw} tone={totals.retrabajo > 0 ? 'amber' : undefined} />
-        <FlowKpi label="Costo de retraso" value={v(totals.demora)} sub="Trabajos con atraso" icon={Hourglass} tone={totals.demora > 0 ? 'red' : undefined} />
-        <FlowKpi label="Costo del cuello de botella" value={v(totals.restriccion)} sub={c ? `${c.label} · ${c.impactoUnidadesDia} trabajo(s) por día` : '—'} icon={AlertTriangle} tone="red" />
+        <FlowKpi label="Costo de retraso" value={v(totals.demora)} sub="Trabajos con atraso" icon={Hourglass} tone={totals.demora > 0 ? 'orange' : undefined} />
+        <FlowKpi label="Costo del cuello de botella" value={v(totals.restriccion)} sub={c ? `${c.label} · ${c.impactoUnidadesDia} trabajo(s) por día` : '—'} icon={AlertTriangle} tone="orange" />
         <FlowKpi label="Costo de Retraso total" value={v(totals.cod)} sub="por día" icon={Coins} />
       </div>
 
@@ -184,7 +184,7 @@ const FlowEconomics = ({ model, onConfigurar }) => {
                       {v(r.mano)}{r.mano !== null && <Origen real={r.manoReal} />}
                     </TableCell>
                     <TableCell className={cn('py-2 text-right font-mono text-[11px] tabular-nums', r.retrabajo > 0 ? 'text-amber-700' : 'text-muted-foreground')}>{v(r.retrabajo)}</TableCell>
-                    <TableCell className={cn('py-2 text-right font-mono text-[11px] tabular-nums', r.demora > 0 ? 'text-red-700' : 'text-muted-foreground')}>{v(r.demora)}</TableCell>
+                    <TableCell className={cn('py-2 text-right font-mono text-[11px] tabular-nums', r.demora > 0 ? 'text-orange-700' : 'text-muted-foreground')}>{v(r.demora)}</TableCell>
                     <TableCell className={cn('py-2 text-right font-mono text-[12px] font-semibold tabular-nums', r.margen === null ? 'text-muted-foreground' : r.margen < 0 ? 'text-red-700' : 'text-emerald-700')}>{v(r.margen)}</TableCell>
                     <TableCell className="py-2 text-right">
                       {r.margenPct === null ? <span className="font-mono text-[11px] text-muted-foreground">—</span> : (
@@ -233,7 +233,7 @@ const FlowEconomics = ({ model, onConfigurar }) => {
                       <TableCell className={cn('py-1.5 text-right font-mono text-[11px] font-semibold tabular-nums', d.margen === null ? 'text-muted-foreground' : d.margen < 0 ? 'text-red-700' : 'text-emerald-700')}>{v(d.margen)}</TableCell>
                       <TableCell className="py-1.5 text-right font-mono text-[11px] tabular-nums">{d.margenPct === null ? '—' : `${d.margenPct}%`}</TableCell>
                       <TableCell className={cn('py-1.5 text-right font-mono text-[11px] tabular-nums', d.retrabajos > 0 && 'text-amber-700')}>{d.retrabajos}</TableCell>
-                      <TableCell className={cn('py-1.5 text-right font-mono text-[11px] tabular-nums', d.riesgo > 0 && 'text-red-700')}>{d.riesgo}</TableCell>
+                      <TableCell className={cn('py-1.5 text-right font-mono text-[11px] tabular-nums', d.riesgo > 0 && 'text-orange-700')}>{d.riesgo}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -256,7 +256,7 @@ const FlowEconomics = ({ model, onConfigurar }) => {
           </div>
         </div>
 
-        <div className="rounded-xl border border-red-200 bg-card xl:col-span-2">
+        <div className="rounded-xl border border-orange-200 bg-card xl:col-span-2">
           <div className="border-b px-4 py-3">
             <p className="text-[12px] font-semibold">Costo del cuello de botella</p>
           </div>
@@ -269,7 +269,7 @@ const FlowEconomics = ({ model, onConfigurar }) => {
               <div className="grid grid-cols-2 gap-2">
                 <div className="rounded-lg border bg-muted/30 p-2.5">
                   <p className="text-[10px] uppercase tracking-[0.06em] text-muted-foreground">Producción perdida</p>
-                  <p className="font-mono text-base font-semibold text-red-700">{c.impactoUnidadesDia} trabajo(s) por día</p>
+                  <p className="font-mono text-base font-semibold text-orange-700">{c.impactoUnidadesDia} trabajo(s) por día</p>
                 </div>
                 <div className="rounded-lg border bg-muted/30 p-2.5">
                   <p className="text-[10px] uppercase tracking-[0.06em] text-muted-foreground">Margen promedio por trabajo</p>
@@ -277,11 +277,11 @@ const FlowEconomics = ({ model, onConfigurar }) => {
                 </div>
                 <div className="rounded-lg border bg-muted/30 p-2.5">
                   <p className="text-[10px] uppercase tracking-[0.06em] text-muted-foreground">Margen perdido / día</p>
-                  <p className="font-mono text-base font-semibold text-red-700">{v(perdidaDia)}</p>
+                  <p className="font-mono text-base font-semibold text-orange-700">{v(perdidaDia)}</p>
                 </div>
                 <div className="rounded-lg border bg-muted/30 p-2.5">
                   <p className="text-[10px] uppercase tracking-[0.06em] text-muted-foreground">Costo total estimado / día</p>
-                  <p className="font-mono text-base font-semibold text-red-700">{v(c.costoEstimado)}</p>
+                  <p className="font-mono text-base font-semibold text-orange-700">{v(c.costoEstimado)}</p>
                 </div>
               </div>
               {c.costoEstimado != null && (

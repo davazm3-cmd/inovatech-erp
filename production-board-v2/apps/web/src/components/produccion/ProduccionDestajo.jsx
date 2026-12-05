@@ -529,7 +529,7 @@ const ProduccionDestajo = ({ canInspect, model, onOpenTimeline }) => {
             <AlertCircle className="h-3 w-3" /> Sin evidencia
           </p>
           <p className="font-mono text-[15px] font-semibold text-amber-700">
-            {agg.no_pagables}{agg.incidencias > 0 && <span className="text-[11px] font-normal text-red-700"> · {agg.incidencias} incidencia(s)</span>}
+            {agg.no_pagables}{agg.incidencias > 0 && <span className="text-[11px] font-normal text-orange-700"> · {agg.incidencias} incidencia(s)</span>}
           </p>
         </div>
         <div className="rounded-md border bg-card px-3 py-2">

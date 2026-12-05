@@ -6,6 +6,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { useEntorno } from '@/lib/session';
 import { money, ApiEstado, EmptyState, DotBadge, ConfigPendienteState, useAlCambiarFinanzas } from './shared';
 import { aCentavos, deCentavos, sumaCentavos } from './dinero';
+import { fecha as fechaLab } from '@/lib/fechas';
 
 // Activos y reposición (fase 2). Los equipos, su costo, fechas, vida útil y baja son de Equipos (no se copian). Finanzas
 // calcula la depreciación con su configuración (finanzas.depreciacion: método, valor residual y fecha base; decisión
@@ -14,7 +15,7 @@ import { aCentavos, deCentavos, sumaCentavos } from './dinero';
 // supone: sin dato, «—».
 const METODO = { linea_recta: 'Línea recta', saldos_decrecientes: 'Saldos decrecientes' };
 const RECOMENDACION = {
-  reponer: { label: 'Reponer', tone: 'red' },
+  reponer: { label: 'Reponer', tone: 'orange' },
   evaluar: { label: 'Evaluar reposición', tone: 'amber' },
   continuar: { label: 'Continuar', tone: 'emerald' },
 };
@@ -90,7 +91,7 @@ function Contenido({ a, vida, financiero, onConfigurar, onNavigateModule, canNav
           ['Depreciación acumulada', money(t.depreciacion_acumulada), `${t.depreciados} totalmente depreciado(s)`, 'text-orange-700'],
           ['Valor en libros', money(t.valor_libros), t.sin_datos ? `${t.sin_datos} equipo(s) sin datos suficientes` : '', 'text-blue-700'],
           ['Depreciación del mes', money(t.depreciacion_mes), `Ejercicio: ${money(t.depreciacion_ejercicio)}`, ''],
-          ['Reposición sugerida (Equipos)', `${reponer} · ${evaluar}`, 'reponer · evaluar', reponer ? 'text-red-700' : ''],
+          ['Reposición sugerida (Equipos)', `${reponer} · ${evaluar}`, 'reponer · evaluar', reponer ? 'text-orange-700' : ''],
         ].map(([label, value, sub, tone]) => (
           <div key={label} className="rounded-xl border bg-card p-4">
             <p className="text-[11px] text-muted-foreground">{label}</p>
@@ -176,7 +177,7 @@ function Contenido({ a, vida, financiero, onConfigurar, onNavigateModule, canNav
                 <tr key={i.id} className={cn(i.retirado && 'bg-muted/20 text-muted-foreground')} data-testid={`activo-${i.code}`}>
                   <td className="px-3 py-2 font-medium">{i.name}<span className="block font-mono text-[10px] font-normal text-muted-foreground">{i.code}{i.type_code ? ` · ${i.type_code}` : ''}</span></td>
                   <td className="px-3 py-2 text-right font-mono tabular-nums">{money(i.acquisition_cost)}<span className="block text-[10px] text-muted-foreground">residual {money(i.valor_residual)}</span></td>
-                  <td className="px-3 py-2 text-[11px]">{i.fecha_base || '—'}{i.fecha_base_origen && <span className="text-muted-foreground"> ({i.fecha_base_origen})</span>}<span className="block text-[10px] text-muted-foreground">{i.vida_anios ? `${i.vida_anios} años (${i.vida_origen === 'equipo' ? 'del equipo' : 'configuración de Equipos'})` : 'sin vida útil'}</span></td>
+                  <td className="px-3 py-2 text-[11px]">{i.fecha_base ? fechaLab(i.fecha_base) : '—'}{i.fecha_base_origen && <span className="text-muted-foreground"> ({i.fecha_base_origen})</span>}<span className="block text-[10px] text-muted-foreground">{i.vida_anios ? `${i.vida_anios} años (${i.vida_origen === 'equipo' ? 'del equipo' : 'configuración de Equipos'})` : 'sin vida útil'}</span></td>
                   <td className="px-3 py-2 text-right text-[11px] tabular-nums">{mesesTexto(i.meses_transcurridos)}</td>
                   <td className="px-3 py-2 text-right font-mono tabular-nums">{money(i.depreciacion_mes)}</td>
                   <td className="px-3 py-2 text-right font-mono tabular-nums">{money(i.depreciacion_acumulada)}
@@ -192,8 +193,7 @@ function Contenido({ a, vida, financiero, onConfigurar, onNavigateModule, canNav
           </table>
         </div>
         <p className="border-t px-4 py-2 text-[10px] text-muted-foreground">
-          Meses completos desde la fecha base hasta hoy ({a.hoy}) o hasta la baja. Equipos dados de baja: su cálculo se congela en la fecha de baja y no suman al parque activo
-          (valor en libros al darse de baja: {money(t.valor_libros_retirados)}). Sin costo, fecha o vida útil el equipo se muestra sin cálculo.
+          Al {fechaLab(a.hoy)}. Valor en libros de los equipos dados de baja: {money(t.valor_libros_retirados)}.
           {aCentavos(t.depreciacion_ejercicio) > 0 ? ` Depreciación del ejercicio ${a.hoy.slice(0, 4)}: ${money(t.depreciacion_ejercicio)}.` : ''}
         </p>
       </div>

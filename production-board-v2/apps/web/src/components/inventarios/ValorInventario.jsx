@@ -8,6 +8,7 @@ import { SkuPhoto, toneDot } from './shared';
 import { AvisoConteoCiego, QueryState, MotivoDialog, CampoSelect, ExportarCsv } from './ui';
 import ValorPorCategoria from './ValorPorCategoria';
 import { useInvCommand, useInvQuery, usePermisos } from './useInventario';
+import { fecha as fechaLab } from '@/lib/fechas';
 
 const METODOS = {
   estandar: 'Costo estándar (costo de referencia vigente del artículo)',
@@ -77,7 +78,7 @@ const ValorInventario = ({ onSelectSku }) => {
                 <div className="rounded-xl border bg-card p-4">
                   <div className="flex items-center gap-2 text-blue-700"><Coins className="h-4 w-4" /><span className="text-[11px] font-medium">Valor total</span></div>
                   <p className="mt-2 text-xl font-bold tabular-nums text-foreground" data-testid="inv-valor-total">{fmtMoney(d.totals.total)}</p>
-                  <p className="text-[11px] text-muted-foreground">Apto + pérdida potencial · fecha {d.lab_date}</p>
+                  <p className="text-[11px] text-muted-foreground">Al {fechaLab(d.lab_date)}</p>
                 </div>
                 <div className="rounded-xl border bg-card p-4" data-testid="inv-valor-custodia">
                   <div className="flex items-center gap-2 text-violet-700"><Coins className="h-4 w-4" /><span className="text-[11px] font-medium">En custodia de producción</span></div>
@@ -205,7 +206,7 @@ const CLASE_COSTO = {
   referencia: { label: 'Referencia congelada', tone: 'text-sky-700' },
   derivado: { label: 'Promedio al registrar', tone: 'text-slate-700' },
   heredado: { label: 'Heredado de la entrega', tone: 'text-violet-700' },
-  desconocido: { label: 'Desconocido', tone: 'text-red-700' },
+  desconocido: { label: 'Desconocido', tone: 'text-orange-700' },
 };
 const FUENTE_EXISTENCIA = { compra: 'Compra del lote', carga_inicial: 'Carga inicial', referencia: 'Referencia', promedio: 'Promedio vigente', estandar: 'Estándar', sin_costo: 'Sin costo' };
 function ProcedenciaCostos() {
@@ -247,9 +248,9 @@ function ProcedenciaCostos() {
       </div>
       {d.unknown.length > 0 && (
         <details className="mt-3 text-[11px]">
-          <summary className="cursor-pointer text-red-700">{d.unknown.length} movimiento(s) recientes sin costo conocido</summary>
+          <summary className="cursor-pointer text-orange-700">{d.unknown.length} movimiento(s) recientes sin costo conocido</summary>
           <ul className="mt-1 space-y-0.5 font-mono text-[10px] text-muted-foreground">
-            {d.unknown.map((m) => <li key={m.movement_id}>{m.at?.slice(0, 10)} · {m.movement_type} · {m.sku_code} · {m.lot_code} · {m.quantity}</li>)}
+            {d.unknown.map((m) => <li key={m.movement_id}>{fechaLab(m.at)} · {m.movement_type} · {m.sku_code} · {m.lot_code} · {m.quantity}</li>)}
           </ul>
         </details>
       )}

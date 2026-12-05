@@ -11,8 +11,9 @@ import { useApiQuery } from '@/lib/useApi';
 import { DotBadge, Badge, VistaApi, EmptyState, FormDialog, Campo, PrioridadBadge, useLogistica, useAccion } from './shared';
 import { PREFERIDA, franjaSugerida } from '@/lib/ventanas';
 import EnvioDetalle, { ESTADO_ENVIO, estadoDe, VentanaCampos, ventanaBody } from './EnvioDetalle';
+import { fecha } from '@/lib/fechas';
 
-const textoVentana = (c) => (c.window_start ? `${c.window_date} ${c.window_start}–${c.window_end}` : 'Sin ventana');
+const textoVentana = (c) => (c.window_start ? `${fecha(c.window_date, { tabla: true })} ${c.window_start}–${c.window_end}` : 'Sin ventana');
 
 // Envíos: lista de envíos y trabajos listos para armar envío («Armar envío» vive solo aquí). Al abrir un envío
 // (`envioAbierto` del contexto) se muestra su página, EnvioDetalle.
@@ -102,6 +103,10 @@ const ListaEnvios = ({ abrirEnvio }) => {
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+            {/* B8 (David, 2026-12-05): sin trabajos listos y sin envíos, un solo mensaje en vez de dos cajas vacías. */}
+            {d.candidatos.length === 0 && items.length === 0 ? (
+              <EmptyState icon={Boxes} title="Sin envíos" description="No hay trabajos listos para armar un envío." />
+            ) : <>
             {/* Trabajos liberados por Calidad y en Entrega, sin envío */}
             <div className="mb-4 rounded-xl border bg-card" data-testid="candidatos">
               <div className="flex items-center gap-2 border-b px-4 py-2.5">
@@ -164,6 +169,7 @@ const ListaEnvios = ({ abrirEnvio }) => {
                 })}
               </div>
             )}
+            </>}
           </div>
 
           <FormDialog open={Boolean(dialog)} onOpenChange={(o) => !o && cerrar()} title="Crear envío" busy={busy} submitLabel="Armar envío" onSubmit={crearEnvio}

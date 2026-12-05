@@ -10,6 +10,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { ApiEstado, Badge } from './shared';
 import { useComando } from './useComando';
 import { useEntorno } from '@/lib/session';
+import { fecha } from '@/lib/fechas';
 
 // Configuración financiera: ámbitos versionados del laboratorio (settings_versions). Cada guardado es una versión
 // inmutable con motivo; el servidor valida el esquema y la revisión (409 si otro la cambió). Escritura: finanzas.configurar
@@ -218,7 +219,7 @@ function AmbitoCard({ item }) {
             {!editando && (
               <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t pt-2">
                 <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
-                  <History className="h-3 w-3" /> {d.versiones[0] ? `${d.versiones[0].actor} · ${new Date(d.versiones[0].created_at).toLocaleDateString('es-MX')} · ${d.versiones[0].reason || 'sin motivo'}` : 'Sin versiones'}
+                  <History className="h-3 w-3" /> {d.versiones[0] ? `${d.versiones[0].actor} · ${fecha(d.versiones[0].created_at)} · ${d.versiones[0].reason || 'sin motivo'}` : 'Sin versiones'}
                 </span>
                 {editableAqui ? (
                   <Button size="sm" variant="outline" className="h-7 bg-card text-[11px]" onClick={() => setEditando(true)}>Editar</Button>

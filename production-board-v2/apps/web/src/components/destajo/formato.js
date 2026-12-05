@@ -2,6 +2,7 @@
 // PostgreSQL). Aquí no se calcula nada de negocio: solo se redondea para mostrar (medio hacia arriba) sin pasar por
 // flotantes, se agrupan miles y se traducen códigos a etiquetas.
 import { TONE_BADGE, TONE_DOT, ESTADO_CORTE as ESTADO_CORTE_PROTOTIPO } from '@/data/nomina';
+import { fecha as fechaLab, fechaHora as fechaHoraLab } from '../../lib/fechas.js';
 
 const partes = (texto) => {
   const s = String(texto ?? '0').trim();
@@ -51,16 +52,11 @@ export function cambioDeCompletitud(form, completitud) {
   if (completitud === form.completitud) return {};
   return { completitud, unidades: '', avisoUnidades: form.completitud === 'parcial' && form.unidades !== '' };
 }
-export function fechaHora(iso, zona = 'America/Mexico_City') {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return new Intl.DateTimeFormat('es-MX', { timeZone: zona, day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d);
+export function fechaHora(iso) {
+  return fechaHoraLab(iso);
 }
 export function fecha(texto) {
-  if (!texto) return '—';
-  const [y, m, d] = String(texto).slice(0, 10).split('-');
-  return `${d}/${m}/${y}`;
+  return fechaLab(texto);
 }
 
 export const toneBadge = (t) => TONE_BADGE[t] || TONE_BADGE.slate;
@@ -69,7 +65,7 @@ export const toneDot = (t) => TONE_DOT[t] || TONE_DOT.slate;
 export const RESULTADO_LABEL = {
   pagable: { label: 'Pagable', tone: 'emerald' },
   excluida: { label: 'No pagable', tone: 'amber' },
-  incidencia: { label: 'Incidencia', tone: 'red' },
+  incidencia: { label: 'Incidencia', tone: 'orange' },
 };
 export const MOTIVO_LABEL = {
   ANULADA: 'Participación anulada',

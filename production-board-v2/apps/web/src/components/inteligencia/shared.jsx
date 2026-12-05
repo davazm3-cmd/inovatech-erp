@@ -20,6 +20,7 @@ import { Cajon } from '@/components/ui/cajon';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
+import { fecha as fechaLab, fechaHora as fechaHoraLab } from '@/lib/fechas';
 
 // Presentación de los indicadores que calcula el servidor (Inteligencia de Negocios). Los valores llegan como texto
 // calculado en PostgreSQL; aquí solo se formatean para leerlos. Ninguna cifra se calcula ni se completa en el navegador.
@@ -40,8 +41,8 @@ export const valorConUnidad = (valor, unidad) => {
 };
 
 // 'infinity' es la caducidad de un lote «no caduca» (D18).
-export const fechaCorta = (d) => (d === 'infinity' ? 'No caduca' : d ? new Date(`${d}T12:00:00`).toLocaleDateString(LOCALE, { day: '2-digit', month: 'short', year: 'numeric' }).replace('.', '') : '—');
-export const instante = (iso) => (iso ? new Date(iso).toLocaleString(LOCALE, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).replace('.', '') : '—');
+export const fechaCorta = (d) => (d === 'infinity' ? 'No caduca' : d ? fechaLab(d) : '—');
+export const instante = (iso) => (iso ? fechaHoraLab(iso) : '—');
 export const tiempoRelativo = (iso, ahora = Date.now()) => {
   if (!iso) return null;
   const min = Math.max(0, Math.round((ahora - new Date(iso).getTime()) / 60000));
@@ -89,7 +90,7 @@ const ESTADO_KPI = {
 
 const MetaBadge = ({ meta, unidad }) => {
   if (!meta) return null;
-  const tone = meta.cumple == null ? 'border-slate-200 bg-slate-50 text-slate-600' : meta.cumple ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-red-200 bg-red-50 text-red-700';
+  const tone = meta.cumple == null ? 'border-slate-200 bg-slate-50 text-slate-600' : meta.cumple ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-orange-200 bg-orange-50 text-orange-700';
   return (
     <span className={cn('inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium', tone)} title={meta.etiqueta}>
       <Target className="h-2.5 w-2.5" /> Meta {valorConUnidad(meta.valor, unidad)}{meta.cumple == null ? '' : meta.cumple ? ' · cumple' : ' · no cumple'}
@@ -197,7 +198,7 @@ const SEV = {
   crítica: 'border-red-200 bg-red-50 text-red-700',
   advertencia: 'border-amber-200 bg-amber-50 text-amber-700',
   info: 'border-sky-200 bg-sky-50 text-sky-700',
-  alta: 'border-red-200 bg-red-50 text-red-700',
+  alta: 'border-orange-200 bg-orange-50 text-orange-700',
   media: 'border-amber-200 bg-amber-50 text-amber-700',
   baja: 'border-emerald-200 bg-emerald-50 text-emerald-700',
 };

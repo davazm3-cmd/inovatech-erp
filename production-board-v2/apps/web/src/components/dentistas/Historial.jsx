@@ -8,6 +8,7 @@ import { ESTADO_GENERAL, ESTADO_GENERAL_ORDER } from './catalogos';
 import { EmptyState, ErrorState, LoadingState, RestrictedState, Avatar, EstadoGeneralBadge, useDebounced, useListaPaginada, CargarMas } from './shared';
 import SelectorDentista from './SelectorDentista';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 const ESTADO_FILTERS = [{ id: 'all', label: 'Todos' }, ...ESTADO_GENERAL_ORDER.map((id) => ({ id, label: ESTADO_GENERAL[id].label }))];
 
 // Historial de órdenes por cliente y doctor (proyección operativa, sin importes ni paciente). El detalle operativo vive
@@ -90,7 +91,7 @@ const Historial = ({ perms, opciones, version, filtroInicial, onOpenOrdenes }) =
                     <td className="px-3 py-2.5 text-foreground">{h.dentista}</td>
                     <td className="px-3 py-2.5 text-muted-foreground">{h.cliente ?? 'Sin cliente (contrato anterior)'}</td>
                     <td className="max-w-[260px] truncate px-3 py-2.5 text-foreground" title={h.trabajo}>{h.trabajo || '—'}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5 font-mono text-muted-foreground">{h.fecha}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 font-mono text-muted-foreground">{fechaLab(h.fecha, { tabla: true })}</td>
                     <td className="whitespace-nowrap px-3 py-2.5"><EstadoGeneralBadge estado={h.estado_general} /></td>
                     <td className="px-3 py-2.5 text-right">
                       {perms.ordenes && <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px] text-primary" onClick={() => verEnOrdenes(h)}>Ver en Órdenes <ExternalLink className="h-3 w-3" /></Button>}
@@ -107,7 +108,7 @@ const Historial = ({ perms, opciones, version, filtroInicial, onOpenOrdenes }) =
                 <p className="mt-1.5 text-[13px] font-medium text-foreground">{h.trabajo || '—'}</p>
                 <div className="mt-2 flex items-center gap-2">
                   <Avatar nombre={h.dentista} size="sm" />
-                  <div className="min-w-0"><p className="truncate text-[12px] text-foreground">{h.dentista}</p><p className="truncate text-[11px] text-muted-foreground">{h.cliente ?? '—'} · {h.fecha}</p></div>
+                  <div className="min-w-0"><p className="truncate text-[12px] text-foreground">{h.dentista}</p><p className="truncate text-[11px] text-muted-foreground">{h.cliente ?? '—'} · {fechaLab(h.fecha)}</p></div>
                 </div>
                 {perms.ordenes && <Button variant="outline" size="sm" className="mt-3 w-full gap-1.5 text-[11px]" onClick={() => verEnOrdenes(h)}>Ver en Órdenes <ArrowRight className="h-3 w-3" /></Button>}
               </div>

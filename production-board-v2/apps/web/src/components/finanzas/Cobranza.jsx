@@ -15,6 +15,7 @@ import {
 import { esMonto } from './dinero';
 import { useComando } from './useComando';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 // Alta o cambio del caso de cobranza de un cliente (prioridad y responsable).
 function CasoSheet({ item, onClose, responsables }) {
   const open = Boolean(item);
@@ -160,13 +161,13 @@ function HistorialSheet({ item, onClose }) {
                 {d.items.map((g) => (
                   <li key={g.id} className="rounded-lg border p-2.5 text-[11px]">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-mono">{g.contact_on}</span><Badge>{g.kind_label || g.kind}</Badge>
+                      <span className="font-mono">{fechaLab(g.contact_on)}</span><Badge>{g.kind_label || g.kind}</Badge>
                       <Badge tone={RESULTADO_GESTION[g.outcome]?.tone}>{RESULTADO_GESTION[g.outcome]?.label || g.outcome}</Badge>
                       <span className="ms-auto text-muted-foreground">{g.created_by}</span>
                     </div>
                     <p className="mt-1 text-foreground">{g.note}</p>
-                    {g.promise_date && <p className="mt-1 text-sky-700">Compromiso: {money(g.promise_amount)} al {g.promise_date}</p>}
-                    {g.next_action && <p className="mt-0.5 text-muted-foreground">Siguiente acción: {g.next_action} · {g.next_action_date}</p>}
+                    {g.promise_date && <p className="mt-1 text-sky-700">Compromiso: {money(g.promise_amount)} al {fechaLab(g.promise_date)}</p>}
+                    {g.next_action && <p className="mt-0.5 text-muted-foreground">Siguiente acción: {g.next_action} · {fechaLab(g.next_action_date)}</p>}
                   </li>
                 ))}
               </ol>
@@ -263,20 +264,20 @@ const Cobranza = ({ puede }) => {
                     <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2.5">
                       <div><dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Responsable</dt><dd className="text-[12px] text-foreground">{c.responsible_name || '—'}</dd></div>
                       {/* AUD-68: el vencido no cuenta lo por decidir (orden cancelada antes de producción con saldo), que va aparte. */}
-                      <div><dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Saldo</dt><dd className="font-mono text-[12px] font-semibold tabular-nums text-foreground">{money(c.saldo)}{Number(c.vencido) > 0 && <span className="ms-1 text-[10px] text-red-700">vencido {money(c.vencido)}</span>}{Number(c.por_decidir) > 0 && <span className="ms-1 text-[10px] text-amber-700">por decidir {money(c.por_decidir)}</span>}</dd></div>
+                      <div><dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Saldo</dt><dd className="font-mono text-[12px] font-semibold tabular-nums text-foreground">{money(c.saldo)}{Number(c.vencido) > 0 && <span className="ms-1 text-[10px] text-orange-700">vencido {money(c.vencido)}</span>}{Number(c.por_decidir) > 0 && <span className="ms-1 text-[10px] text-amber-700">por decidir {money(c.por_decidir)}</span>}</dd></div>
                       <div>
                         <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Compromiso de pago</dt>
                         <dd className={cn('text-[12px]', c.promesa_fecha ? 'text-sky-700' : 'text-muted-foreground')}>
-                          {c.promesa_fecha ? <>{money(c.promesa_importe)} al {c.promesa_fecha} <span className="mt-0.5 block"><EstadoPromesaBadge estado={c.promesa_estado} /></span></> : 'Sin compromiso'}
+                          {c.promesa_fecha ? <>{money(c.promesa_importe)} al {fechaLab(c.promesa_fecha)} <span className="mt-0.5 block"><EstadoPromesaBadge estado={c.promesa_estado} /></span></> : 'Sin compromiso'}
                         </dd>
                       </div>
                       <div><dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Vencimiento</dt><dd><VencimientoSemaforo dias={c.max_dias_vencido} /></dd></div>
                     </dl>
-                    <div className={cn('mt-3 rounded-lg border px-3 py-2', accionVencida ? 'border-red-200 bg-red-50/60' : 'bg-muted/30')}>
+                    <div className={cn('mt-3 rounded-lg border px-3 py-2', accionVencida ? 'border-orange-200 bg-orange-50/60' : 'bg-muted/30')}>
                       <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Siguiente acción{accionVencida ? ' · para hoy o vencida' : ''}</p>
                       <div className="mt-0.5 flex items-center justify-between gap-2">
                         <span className="flex items-center gap-1.5 text-[12px] text-foreground"><CalendarClock className="h-3.5 w-3.5 text-primary" /> {c.proxima_accion || 'Sin acción programada'}</span>
-                        <span className={cn('shrink-0 font-mono text-[11px]', accionVencida ? 'text-red-700' : 'text-muted-foreground')}>{c.proxima_accion_fecha || ''}</span>
+                        <span className={cn('shrink-0 font-mono text-[11px]', accionVencida ? 'text-orange-700' : 'text-muted-foreground')}>{c.proxima_accion_fecha ? fechaLab(c.proxima_accion_fecha, { tabla: true }) : ''}</span>
                       </div>
                     </div>
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">

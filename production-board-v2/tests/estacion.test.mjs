@@ -34,7 +34,7 @@ test('texto de cada lectura', () => {
 });
 
 test('hora de la lectura desde el texto de PostgreSQL', () => {
-  const esperado = new Date('2026-10-21T10:05:07.123+00:00').toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const esperado = '04:05'; // B1: 24 h y zona del laboratorio (UTC-6 en octubre de 2026, sin horario de verano); los segundos ya no se muestran
   assert.equal(horaLectura('2026-10-21 10:05:07.123+00'), esperado);
   assert.equal(horaLectura('2026-10-21T10:05:07.123Z'), esperado);
   assert.equal(horaLectura(null), '');

@@ -5,6 +5,7 @@ import { SLA_META } from '@/lib/flow';
 // ── Tonos compartidos del lenguaje de flujo ─────────────────────────────────
 export const TONE = {
   red: { text: 'text-red-700', bg: 'bg-red-50', border: 'border-red-200', bar: 'bg-red-500', dot: 'bg-red-500' },
+  orange: { text: 'text-orange-700', bg: 'bg-orange-50', border: 'border-orange-200', bar: 'bg-orange-500', dot: 'bg-orange-500' },
   amber: { text: 'text-amber-800', bg: 'bg-amber-50', border: 'border-amber-200', bar: 'bg-amber-500', dot: 'bg-amber-500' },
   emerald: { text: 'text-emerald-700', bg: 'bg-emerald-50', border: 'border-emerald-200', bar: 'bg-emerald-500', dot: 'bg-emerald-500' },
   sky: { text: 'text-sky-700', bg: 'bg-sky-50', border: 'border-sky-200', bar: 'bg-sky-500', dot: 'bg-sky-500' },
@@ -74,7 +75,7 @@ export const UtilizationBar = ({ pct, tone = 'emerald', className }) => {
   return (
     <div className={cn('relative h-1.5 w-full overflow-hidden rounded-full bg-muted', className)}>
       <div className={cn('h-full rounded-full', t.bar)} style={{ width: `${Math.min(100, pct)}%` }} />
-      {over && <span className="absolute right-0 top-0 h-full w-1 bg-red-600" aria-hidden="true" />}
+      {over && <span className="absolute right-0 top-0 h-full w-1 bg-orange-600" aria-hidden="true" />}
     </div>
   );
 };
@@ -106,7 +107,7 @@ export const Delta = ({ delta, good = 'up', suffix = '' }) => {
 // Tarjeta de indicador de flujo (más densa que la KpiCard de BI; sin fórmula larga).
 // Insignia de la estación que frena la producción (SPEC-PRODUCCION D-P9): la usan el tablero y Capacidad.
 export const InsigniaCuello = () => (
-  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-red-200 bg-red-50 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-red-700">
+  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-orange-200 bg-orange-50 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-orange-700">
     <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" /> Cuello de botella
   </span>
 );

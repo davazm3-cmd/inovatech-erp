@@ -190,7 +190,7 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
               <div className="rounded-lg border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground" data-testid="aprobacion-cliente">
                 Cliente en estado <b className="text-foreground">{c.customer.status}</b> · {c.customer.credit_days ?? '—'} días de crédito
                 {c.customer.balance != null && <> · saldo {formatCurrency(Number(c.customer.balance))}</>}
-                {c.customer.overdue_charges > 0 && <span className="ml-1 font-semibold text-red-700">· {c.customer.overdue_charges} cargo(s) vencido(s)</span>}
+                {c.customer.overdue_charges > 0 && <span className="ml-1 font-semibold text-orange-700">· {c.customer.overdue_charges} cargo(s) vencido(s)</span>}
                 {/* AUD-88 (David, 2026-10-08): el saldo por decidir (orden cancelada antes de producción sin «se cobra») en gris; no
                     bloquea ni cambia la política de crédito. El servidor solo lo manda a quien ve importes. */}
                 {Number(c.customer.por_decidir) > 0 && (

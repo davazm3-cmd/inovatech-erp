@@ -5,9 +5,16 @@ import { api, csrfVigente } from '@/lib/api';
 import { mensajeVisible } from '@/lib/mensajesError';
 import { urlInicioSesion } from '@/lib/session';
 import Evidencias from './Evidencias';
+import SelectorBusqueda from '@/components/shared/SelectorBusqueda';
+
+// Funciones fijas (fuera del componente) para que el buscador no relance la consulta en cada render.
+const idMaterial = (x) => x.sku_id;
+const etiquetaMaterial = (x) => `${x.code} · ${x.name}`;
+const unidadMaterial = (x) => x.unit;
 import { useInventarios } from './InventariosContext';
 import { isQuantity, sumText } from '@/lib/decimal4';
 import { forgetReceptionIntent, recalledReceptionIntent, rememberReceptionIntent } from '@/lib/operations';
+import { fecha, fechaHora } from '@/lib/fechas';
 
 // Recepción de materiales persistente (Fase 3.3): consultar material → almacén → lote existente o
 // nuevo → cantidad y referencia → resumen → confirmación → comprobante → historial. La pantalla
@@ -26,7 +33,7 @@ const TERMINAL = [400, 403, 404, 409, 422];
 const LOT_CODE = /^[A-Za-z0-9][A-Za-z0-9._\-/]{0,59}$/;
 // D18: «no caduca» llega como 'infinity'; sin dato, como null.
 const NO_CADUCA = 'infinity';
-const caducidad = (x) => (x === NO_CADUCA ? 'no caduca' : x || 'sin fecha');
+const caducidad = (x) => (x === NO_CADUCA ? 'no caduca' : x ? fecha(x) : 'sin fecha');
 const REASONS = {
   LOTE_NO_ELEGIBLE: 'Solo se reciben lotes vigentes con fecha de vencimiento conocida.',
   LOTE_INCOMPATIBLE: 'Ese código de lote ya existe para el material con otro vencimiento. No se corrige automáticamente: revisa el código o la fecha.',
@@ -37,7 +44,7 @@ const REASONS = {
   OPERACION_CERRADA: 'La clave de esta operación fue cerrada sin recibir.',
   DATOS_INVALIDOS: 'El servidor no aceptó el formato de la solicitud.',
 };
-const when = (value) => (value ? new Date(value).toLocaleString('es-MX', { timeZone: 'America/Mexico_City' }) : '');
+const when = (value) => (value ? fechaHora(value) : '');
 
 function explain(failure) {
   if (failure?.status === 401) return { kind: 'sesion', text: 'Sesión vencida o ausente. Inicia sesión de nuevo; lo capturado se conserva en esta pantalla.' };
@@ -70,13 +77,7 @@ function Reception({ session }) {
   const canRead = Boolean(session.capabilities?.includes(READ));
   const [catalog, setCatalog] = useState(null);
   const [warehouseId, setWarehouseId] = useState('');
-  const [query, setQuery] = useState('');
   // D1: resultados del catálogo con su identidad de consulta (q) y el cursor emitido por el servidor.
-  const [matPage, setMatPage] = useState(null);
-  const results = matPage?.items ?? null;
-  const matGen = useRef(0);
-  const matPending = useRef(null);
-  const [matLoading, setMatLoading] = useState(false);
   const [sku, setSku] = useState(null);
   const [lotInfo, setLotInfo] = useState(null);
   const [choice, setChoice] = useState('');
@@ -146,7 +147,7 @@ function Reception({ session }) {
   useEffect(() => {
     if (!canReceive && !canRead) return undefined;
     let active = true;
-    api('/inventario/recepcion/catalogo?limit=20').then((value) => { if (active) { setCatalog(value); setMatPage({ key: '', items: value.skus, next: value.next_cursor }); } }).catch((failure) => { if (active) setNotice(explain(failure)); });
+    api('/inventario/recepcion/catalogo?limit=20').then((value) => { if (active) { setCatalog(value); } }).catch((failure) => { if (active) setNotice(explain(failure)); });
     loadReceptions().catch(() => {});
     const saved = canReceive ? recalledReceptionIntent(session.user_id) : null;
     if (saved) { setIntentRef(saved); setStage(saved.confirmed ? 'confirmed' : 'uncertain'); if (saved.confirmed) readReceipt(saved, 'Recepción confirmada. Se muestra el comprobante persistido.'); }
@@ -162,27 +163,9 @@ function Reception({ session }) {
   const editable = canReceive && stage === 'edit' && !busy;
   const warehouse = catalog?.warehouses.find((w) => w.warehouse_id === warehouseId);
 
-  async function search(event) {
-    event.preventDefault();
-    const key = query, gen = (matGen.current += 1);
-    matPending.current = null; setMatLoading(false);
-    try { const value = await api(`/inventario/recepcion/catalogo?limit=20&q=${encodeURIComponent(key)}`); if (gen === matGen.current) setMatPage({ key, items: value.skus, next: value.next_cursor }); }
-    catch (failure) { if (gen === matGen.current) setNotice(explain(failure)); }
-  }
-  // Página siguiente del catálogo: exclusión síncrona por consulta, token propio y aplicación única
-  // (misma consulta, generación y cursor vigente); una respuesta antigua no libera una exclusión nueva.
-  async function moreMaterials() {
-    if (!matPage?.next) return;
-    const { key, next: cursor } = matPage, gen = matGen.current;
-    if (matPending.current?.key === key) return;
-    const token = { key, cursor };
-    matPending.current = token; setMatLoading(true);
-    try {
-      const value = await api(`/inventario/recepcion/catalogo?limit=20&q=${encodeURIComponent(key)}&cursor=${encodeURIComponent(cursor)}`);
-      setMatPage((old) => (gen === matGen.current && old?.key === key && old.next === cursor ? { key, items: [...old.items, ...value.skus], next: value.next_cursor } : old));
-    } catch (failure) { if (gen === matGen.current) setNotice(explain(failure)); }
-    finally { if (matPending.current === token) { matPending.current = null; setMatLoading(false); } }
-  }
+  // B7 (auditoría de UX, 2026-12-05): el material se elige con el buscador con sugerencias del ERP (SelectorBusqueda), no con una
+  // lista de botones «Elegir». El servidor busca por código o nombre y devuelve la primera página; para acotar se escribe más.
+  const buscarMateriales = (texto) => api(`/inventario/recepcion/catalogo?limit=20&q=${encodeURIComponent(texto)}`).then((value) => value.skus);
   async function pick(item) {
     setSku(item); setChoice(''); setNewCode(''); setNewExpires(''); setNewNoExpiry(false); setQuantity(''); setNotice(null);
     current.current = { ...current.current, lotKey: warehouseId ? `${item.sku_id}|${warehouseId}` : null };
@@ -368,10 +351,9 @@ function Reception({ session }) {
     </section>}
 
     {!catalog ? <p>Cargando catálogo…</p> : <section aria-label="Consultar material" className="space-y-2">
-      <form onSubmit={search} className="flex gap-2"><Input aria-label="Buscar material" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Código o nombre" /><Button type="submit" variant="outline">Buscar</Button></form>
-      {results && !results.length && <p>No hay materiales que coincidan.</p>}
-      {results?.length > 0 && <ul className="text-sm space-y-1" aria-label="Materiales">{results.map((r) => <li key={r.sku_id} data-sku-id={r.sku_id}><Button variant="outline" aria-label={`Elegir ${r.code}`} onClick={() => pick(r)}>Elegir</Button> {r.code} · {r.name} ({r.unit})</li>)}</ul>}
-      {matPage?.next && <Button variant="outline" data-paginator="materiales" disabled={matLoading} aria-busy={matLoading} onClick={moreMaterials}>{matLoading ? 'Cargando materiales…' : 'Cargar más materiales'}</Button>}
+      <label className="block text-sm">Material<SelectorBusqueda ariaLabel="Buscar material" placeholder="Código o nombre" buscar={buscarMateriales}
+        idDe={idMaterial} etiqueta={etiquetaMaterial} detalle={unidadMaterial} value={sku?.sku_id ?? ''} elegido={sku}
+        onChange={(id, item) => { if (item) pick(item); }} /></label>
       {sku && <p className="text-sm" data-field="material">Material en consulta: {sku.code} · {sku.name} ({sku.unit})</p>}
     </section>}
 
@@ -384,7 +366,7 @@ function Reception({ session }) {
       {sku && <section aria-label={`Lotes de ${sku.code}`} className="rounded-md border p-3 space-y-2">
         <h3 className="font-semibold">{sku.code} · {sku.name} ({sku.unit})</h3>
         {!warehouseId ? <p>Elige el almacén para ver lotes y existencias.</p> : !lotInfo || lotInfo.key !== lotKey ? <p>Cargando lotes…</p> : <>
-          <p className="text-sm">Fecha del laboratorio {lotInfo.lab_date} ({lotInfo.timezone}). Existencia física en {warehouse?.code}. {lotInfo.lots.length} lote(s) mostrados{lotInfo.next_cursor ? '; hay más' : ''}.</p>
+          <p className="text-sm">Fecha del laboratorio {fecha(lotInfo.lab_date)}. Existencia física en {warehouse?.code}. {lotInfo.lots.length} lote(s) mostrados{lotInfo.next_cursor ? '; hay más' : ''}.</p>
           {!lotInfo.lots.length && <p>Este material no tiene lotes: captura uno nuevo.</p>}
           <table className="w-full text-sm"><thead><tr className="text-left"><th>Elegir</th><th>Lote</th><th>Vencimiento</th><th>Existencia</th><th>Recepción</th></tr></thead>
             <tbody>{lotInfo.lots.map((l) => <tr key={l.lot_id} className="border-t" data-lot-id={l.lot_id}><td><input type="radio" name="lote" aria-label={`Lote ${l.code}`} disabled={!editable || !l.receivable} checked={choice === l.lot_id} onChange={() => setChoice(l.lot_id)} /></td>
@@ -401,14 +383,14 @@ function Reception({ session }) {
         </>}
       </section>}
       {lines.length > 0 && <section aria-label="Líneas de la recepción" className="space-y-2">
-        <ul className="text-sm space-y-1">{lines.map((l) => <li key={l.key}>{l.sku.code} · lote {l.lot_code}{l.isNew ? ' (nuevo)' : ''} · {l.expires_at === NO_CADUCA ? 'no caduca' : `vence ${l.expires_at}`}: {l.quantity} {l.sku.unit} <Button variant="outline" disabled={!editable} aria-label={`Quitar ${l.lot_code}`} onClick={() => setLines(lines.filter((x) => x.key !== l.key))}>Quitar</Button></li>)}</ul>
+        <ul className="text-sm space-y-1">{lines.map((l) => <li key={l.key}>{l.sku.code} · lote {l.lot_code}{l.isNew ? ' (nuevo)' : ''} · {l.expires_at === NO_CADUCA ? 'no caduca' : `vence ${fecha(l.expires_at)}`}: {l.quantity} {l.sku.unit} <Button variant="outline" disabled={!editable} aria-label={`Quitar ${l.lot_code}`} onClick={() => setLines(lines.filter((x) => x.key !== l.key))}>Quitar</Button></li>)}</ul>
         <label className="block text-sm">Referencia del documento de entrada (obligatoria)<Input aria-label="Referencia de la recepción" value={reference} disabled={!editable} onChange={(e) => setReference(e.target.value)} /></label>
         {stage === 'edit' && <Button disabled={busy} onClick={review}>Revisar resumen</Button>}
       </section>}
       {stage === 'review' && <section aria-label="Resumen de la recepción" className="rounded-md border p-3 space-y-2">
         <h3 className="font-semibold">Resumen de la recepción</h3>
         <p className="text-sm">Almacén {warehouse?.code} · referencia {reference.trim()}</p>
-        <ul className="text-sm space-y-1">{lines.map((l) => <li key={l.key}>{l.sku.code} · lote {l.lot_code}{l.isNew ? ' (nuevo)' : ''} · {l.expires_at === NO_CADUCA ? 'no caduca' : `vence ${l.expires_at}`}: {l.quantity} {l.sku.unit}</li>)}</ul>
+        <ul className="text-sm space-y-1">{lines.map((l) => <li key={l.key}>{l.sku.code} · lote {l.lot_code}{l.isNew ? ' (nuevo)' : ''} · {l.expires_at === NO_CADUCA ? 'no caduca' : `vence ${fecha(l.expires_at)}`}: {l.quantity} {l.sku.unit}</li>)}</ul>
         <ul className="text-sm space-y-1">{skuTotals.map((t) => <li key={t.id} data-total="sku">Total {t.code}: {t.total} {t.unit}</li>)}</ul>
         <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={confirm}>Confirmar recepción</Button><Button variant="outline" disabled={busy} onClick={() => setStage('edit')}>Volver a editar</Button></div>
       </section>}
@@ -420,7 +402,7 @@ function Reception({ session }) {
         <div><dt>Recepción</dt><dd className="break-all" data-field="reception">{receipt.reception_id}</dd></div>
         <div><dt>Operación</dt><dd className="break-all">{receipt.operation_id}</dd></div>
         <div><dt>Recibió</dt><dd>{receipt.actor.display_name}</dd></div>
-        <div><dt>Fecha e instante</dt><dd>{when(receipt.received_at)} · fecha del laboratorio {receipt.lab_date}</dd></div>
+        <div><dt>Fecha e instante</dt><dd>{when(receipt.received_at)} · fecha del laboratorio {fecha(receipt.lab_date)}</dd></div>
         <div><dt>Almacén</dt><dd>{receipt.warehouse.code} · {receipt.warehouse.display_name}</dd></div>
         <div><dt>Referencia</dt><dd>{receipt.reference}</dd></div>
       </dl>

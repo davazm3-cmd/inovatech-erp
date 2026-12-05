@@ -37,6 +37,7 @@ import { describeError } from '@/lib/api';
 import { DotBadge, EntregaBadge, ResguardoAviso, VistaApi, EmptyState, FormDialog, Campo, useLogistica, useAccion, fijarZona } from './shared';
 import { RECOLECCION_ESTADOS, RUTA_ESTADOS } from './constantes';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 // Entregas (SPEC-LOGISTICA RL-23): ruta del día de un mensajero. Cargar = los bultos salen del almacén y quedan en
 // custodia del mensajero; entregar exige quién recibe y, si la configuración lo pide, foto adjunta; registra la entrega
 // de los trabajos (origen Logística) sin duplicarlos. «No entregado» es la devolución al laboratorio. Esta vista es
@@ -137,7 +138,7 @@ const Entregas = () => {
 
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
               {d.rutas.length === 0 && d.recolecciones.length === 0 && (
-                <EmptyState icon={Truck} title="Sin rutas ni recolecciones" description={`${d.courier?.name ?? 'El mensajero'} no tiene rutas publicadas ni recolecciones el ${d.fecha}.`} />
+                <EmptyState icon={Truck} title="Sin rutas ni recolecciones" description={`${d.courier?.name ?? 'El mensajero'} no tiene rutas publicadas ni recolecciones el ${fechaLab(d.fecha)}.`} />
               )}
               {d.rutas.map((ruta) => (
                 <div key={ruta.id} className="mx-auto mb-5 max-w-2xl">

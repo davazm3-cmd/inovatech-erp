@@ -161,7 +161,7 @@ function ConteoDetalle({ id, onOpenChange }) {
                               ) : <span className="font-mono tabular-nums">{fmtQty(l.counted_qty)}</span>}
                               <div className="text-[10px] text-muted-foreground">{l.unit}{l.counted_by ? ` · ${l.counted_by}` : ''}</div>
                             </td>
-                            <td className={cn('px-2 py-1.5 text-right font-mono tabular-nums', l.diff?.startsWith('-') ? 'text-red-700' : l.diff && Number(l.diff) > 0 ? 'text-emerald-700' : 'text-muted-foreground')}>
+                            <td className={cn('px-2 py-1.5 text-right font-mono tabular-nums', l.diff?.startsWith('-') ? 'text-orange-700' : l.diff && Number(l.diff) > 0 ? 'text-emerald-700' : 'text-muted-foreground')}>
                               {l.diff === null ? '—' : fmtSigned(l.diff)}
                               {l.adjustment_movement_id && <div className="text-[10px] text-muted-foreground">ajustado</div>}
                             </td>

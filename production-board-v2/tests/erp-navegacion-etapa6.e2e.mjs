@@ -144,14 +144,17 @@ test('H-47 · positivo: en su captura, el dentista tiene el enlace «Mi cuenta»
   await s.context.close();
 });
 
-test('H-47 · negativo: en la captura, una persona del laboratorio conserva «Tablero del laboratorio» y no ve «Mi cuenta» en su lugar', async () => {
+test('H-47 · negativo y B7: en la captura, una persona del laboratorio ve la barra común del ERP con Órdenes activo, no la cabecera del dentista', async () => {
+  // B7 (David, 2026-12-05, «Barra del ERP solo al lab»): sustituye al enlace «Tablero del laboratorio».
   const s = await login('coordinador');
   await s.page.goto(`${BASE}/ordenes`);
-  const encabezado = s.page.locator('header').filter({has: s.page.getByRole('heading', {name: 'Mancilla InovvaTech · Órdenes'})});
-  await encabezado.getByRole('button', {name: 'Cerrar sesión'}).waitFor({timeout: 30000});
-  await encabezado.getByRole('link', {name: 'Tablero del laboratorio', exact: true}).waitFor({timeout: 30000});
-  assert.equal(await encabezado.getByRole('link', {name: 'Mi cuenta', exact: true}).count(), 0);
-  await encabezado.getByRole('link', {name: 'Tablero del laboratorio', exact: true}).click();
+  const barra = s.page.getByRole('navigation', {name: 'Módulos principales'});
+  await barra.waitFor({timeout: 30000});
+  // Órdenes de trabajo queda marcado como activo (en la fila o, si no cabe, en «Más» con su nombre).
+  assert.match(await barra.locator('[aria-current="page"]').innerText(), /Órdenes de trabajo/);
+  assert.equal(await s.page.getByRole('heading', {name: 'Mancilla InovvaTech · Órdenes'}).count(), 0, 'sin la cabecera del dentista');
+  assert.equal(await s.page.getByRole('link', {name: 'Tablero del laboratorio', exact: true}).count(), 0);
+  await s.page.getByTestId('logo-inicio').click();
   await s.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   assert.equal(new URL(s.page.url()).pathname, '/');
   assert.deepEqual(s.errores, []);

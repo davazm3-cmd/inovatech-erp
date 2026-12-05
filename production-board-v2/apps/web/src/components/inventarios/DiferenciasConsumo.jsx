@@ -33,12 +33,12 @@ const FILTROS = [
   ['cobertura_duplicada', 'Cobertura duplicada'], ['reevaluar', 'Por reevaluar'], ['exceso', 'Consumo superior'], ['fuera_d20', 'Fuera de D20'], ['todas', 'Todas'],
 ];
 const ESTADO_LINEA = {
-  por_cerrar: { label: 'Por cerrar', tone: 'amber' }, no_confirmada: { label: 'No confirmada', tone: 'red' }, en_revision: { label: 'En revisión técnica', tone: 'violet' },
+  por_cerrar: { label: 'Por cerrar', tone: 'amber' }, no_confirmada: { label: 'No confirmada', tone: 'orange' }, en_revision: { label: 'En revisión técnica', tone: 'violet' },
   aceptada: { label: 'Diferencia aceptada', tone: 'emerald' }, completa: { label: 'Completa', tone: 'emerald' }, en_curso: { label: 'En curso', tone: 'slate' },
   reevaluar: { label: 'Por reevaluar', tone: 'orange' }, unidad_abierta: { label: 'Fuera de D20 · unidad abierta (D7)', tone: 'blue' },
   cobertura_duplicada: { label: 'Cobertura duplicada (D25)', tone: 'orange' },
 };
-const ESTADO_DIF = { en_revision: { label: 'En revisión', tone: 'violet' }, aceptada: { label: 'Aceptada', tone: 'emerald' }, no_confirmada: { label: 'No confirmada', tone: 'red' } };
+const ESTADO_DIF = { en_revision: { label: 'En revisión', tone: 'violet' }, aceptada: { label: 'Aceptada', tone: 'emerald' }, no_confirmada: { label: 'No confirmada', tone: 'orange' } };
 const RAZON = { consumo_cero: 'consumo cero', sustitucion: 'sustitución', requisito_tecnico: 'requisito técnico', no_medible: 'material no medible' };
 
 export default function DiferenciasConsumo() {
@@ -215,7 +215,7 @@ function LineaDetalle({ sel, onClose }) {
                             sustituye {fmtQty(x.substitution.quantity, x.unit)}{x.substitution.requirement_note ? ` · ${x.substitution.requirement_note}` : ''}</p>
                         )}
                         {x.review && (
-                          <p className={x.review.result === 'confirmada' ? 'text-emerald-700' : 'text-red-700'}>
+                          <p className={x.review.result === 'confirmada' ? 'text-emerald-700' : 'text-orange-700'}>
                             {x.review.result === 'confirmada' ? 'Confirmada' : `No confirmada (${x.review.reason_label})`} por {x.review.by}, {fmtDateTime(x.review.at)}: «{x.review.note}»
                           </p>
                         )}

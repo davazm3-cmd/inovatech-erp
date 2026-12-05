@@ -9,6 +9,9 @@ import { money, ApiEstado, EstadoCargoBadge, EmptyState, Badge, useAlCambiarFina
 import { aCentavos, deCentavos } from './dinero';
 import { ETIQUETA_SE_COBRA } from './Aging';
 import { useComando } from './useComando';
+import { fecha } from '@/lib/fechas';
+
+export const contarCargos = (cargos, clientes) => `${cargos} ${cargos === 1 ? 'cargo' : 'cargos'} de ${clientes} ${clientes === 1 ? 'cliente' : 'clientes'}`;
 
 // AUD-68: el cargo «por decidir» (orden cancelada antes de producción con saldo, AUD-59) no es vencido ni corriente: tiene su filtro.
 const ESTADOS = [
@@ -69,7 +72,7 @@ const CuentasPorCobrar = ({ puede, onNavigate, onVerAntiguedad }) => {
           </div>
           <div className="flex shrink-0 flex-col items-end">
             <span className="font-mono text-[12px] font-semibold tabular-nums text-foreground">{money(saldo)}</span>
-            {Number(vencido) > 0 && <span className="font-mono text-[10px] tabular-nums text-red-700">vencido {money(vencido)}</span>}
+            {Number(vencido) > 0 && <span className="font-mono text-[10px] tabular-nums text-orange-700">vencido {money(vencido)}</span>}
             {Number(porDecidir) > 0 && <span className="font-mono text-[10px] tabular-nums text-amber-700">por decidir {money(porDecidir)}</span>}
           </div>
         </button>
@@ -126,7 +129,7 @@ const CuentasPorCobrar = ({ puede, onNavigate, onVerAntiguedad }) => {
                     sub={[cli.code, cli.kind === 'clinic' ? 'Clínica' : cli.kind === 'laboratorio' ? 'Laboratorio' : 'Dentista independiente', `${cli.cargos.length} cargo(s)`, r?.credit_days != null ? `crédito ${r.credit_days} días` : null,
                       r && Number(r.anticipos) > 0 ? `anticipos ${money(r.anticipos)}` : null].filter(Boolean).join(' · ')}
                     saldo={saldoFiltro} vencido={vencFiltro} porDecidir={pdFiltro}
-                    badge={r?.excede_limite ? <Badge tone="red"><AlertTriangle className="h-3 w-3" /> Excede límite {money(r.credit_limit)}</Badge> : null}
+                    badge={r?.excede_limite ? <Badge tone="orange"><AlertTriangle className="h-3 w-3" /> Excede límite {money(r.credit_limit)}</Badge> : null}
                     actions={<>
                       <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px]" onClick={() => onNavigate('estados', { customerId: cli.id })}><ScrollText className="h-3.5 w-3.5" /> Estado de cuenta</Button>
                       <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px]" onClick={() => onNavigate('pagos', { customerId: cli.id })}><Wallet className="h-3.5 w-3.5" /> Pagos</Button>
@@ -145,11 +148,11 @@ const CuentasPorCobrar = ({ puede, onNavigate, onVerAntiguedad }) => {
                                   <span className="font-mono text-[12px] font-medium text-foreground">{o.folio}</span>
                                   {o.order_folio && <span className="font-mono text-[11px] text-muted-foreground">{o.order_folio}</span>}
                                   {o.estado === 'por_decidir'
-                                    ? <Badge tone="amber">Orden cancelada · por decidir{o.cancelada_el ? ` (cancelada el ${o.cancelada_el})` : ''}</Badge>
+                                    ? <Badge tone="amber">Orden cancelada · por decidir{o.cancelada_el ? ` (cancelada el ${fecha(o.cancelada_el)})` : ''}</Badge>
                                     : <EstadoCargoBadge estado={o.estado} />}
-                                  {o.estado !== 'por_decidir' && o.dias_vencido > 0 && <span className="text-[10px] text-red-700">{o.dias_vencido} días vencido</span>}
-                                  {o.decision_id && <Badge tone="sky">{ETIQUETA_SE_COBRA} · decidido el {o.cobro_decidido_el}</Badge>}
-                                  {o.revertida_el && <span className="text-[10px] text-amber-700">«se cobra» revertida el {o.revertida_el}</span>}
+                                  {o.estado !== 'por_decidir' && o.dias_vencido > 0 && <span className="text-[10px] text-orange-700">{o.dias_vencido} días vencido</span>}
+                                  {o.decision_id && <Badge tone="sky">{ETIQUETA_SE_COBRA} · decidido el {fecha(o.cobro_decidido_el)}</Badge>}
+                                  {o.revertida_el && <span className="text-[10px] text-amber-700">«se cobra» revertida el {fecha(o.revertida_el)}</span>}
                                 </div>
                                 <p className="truncate text-[11px] text-muted-foreground">
                                   {o.concept}{o.patient_reference ? ` · paciente (referencia): ${o.patient_reference}` : ''} · importe {money(o.amount)}
@@ -158,7 +161,7 @@ const CuentasPorCobrar = ({ puede, onNavigate, onVerAntiguedad }) => {
                               </div>
                               <div className="flex shrink-0 flex-col items-end">
                                 <span className="font-mono text-[12px] font-semibold tabular-nums text-foreground">{money(o.balance)}</span>
-                                <span className="text-[10px] text-muted-foreground">Vence {o.due_date}</span>
+                                <span className="text-[10px] text-muted-foreground">Vence {fecha(o.due_date, { tabla: true })}</span>
                               </div>
                               {/* RF-50: la decisión se toma y se revierte solo en Antigüedad. */}
                               {o.estado === 'por_decidir' && puede?.cobranza && onVerAntiguedad && (
@@ -179,7 +182,8 @@ const CuentasPorCobrar = ({ puede, onNavigate, onVerAntiguedad }) => {
 
       <div className="shrink-0 border-t bg-card px-4 py-2 sm:px-5">
         <p className="text-[11px] text-muted-foreground">
-          Mostrando {(cargos.data?.items || []).length} cargo(s){cargos.data?.truncated ? ' (los primeros 500)' : ''}
+          {/* B8 (David, 2026-12-05): el contador describe lo que se ve: «19 cargos de 4 clientes». */}
+          {contarCargos((cargos.data?.items || []).length, arbol.length)}{cargos.data?.truncated ? ' (los primeros 500)' : ''}
         </p>
       </div>
     </div>

@@ -316,12 +316,12 @@ const UnidadesRendimiento = ({ onSelectLot }) => {
                           : 'sin estimar'}
                       </TableCell>
                       <TableCell className="text-right font-mono text-[12px] tabular-nums">
-                        {Number(r.waste) > 0 ? <span className="text-red-700">{fmtQty(r.waste, r.unit)}</span> : <span className="text-muted-foreground">—</span>}
+                        {Number(r.waste) > 0 ? <span className="text-orange-700">{fmtQty(r.waste, r.unit)}</span> : <span className="text-muted-foreground">—</span>}
                       </TableCell>
                       {d.costs.method && (
                         <TableCell className="text-right font-mono text-[12px] tabular-nums text-foreground">
                           {fmtMoney(r.used_value ?? '0')}
-                          {r.waste_value && <div className="text-[10px] text-red-700">merma {fmtMoney(r.waste_value)}</div>}
+                          {r.waste_value && <div className="text-[10px] text-orange-700">merma {fmtMoney(r.waste_value)}</div>}
                         </TableCell>
                       )}
                       <TableCell><span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(meta.tone))}>{meta.label}</span></TableCell>

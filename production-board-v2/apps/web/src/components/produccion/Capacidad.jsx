@@ -62,11 +62,11 @@ const Hoy = ({ model, onOpenTimeline, onConfigurar }) => {
         <FlowKpi label="Utilizada" value={`${capacity.used} UP`} sub="consumidas o comprometidas" tone="sky" />
         {!sinCap && (
           <>
-            <FlowKpi label="Disponible" value={`${signed(capacity.available)} UP`} sub={`${signed(capacity.free)} libres · ${capacity.reserved} reservadas`} tone={capacity.available < 0 ? 'red' : undefined} />
+            <FlowKpi label="Disponible" value={`${signed(capacity.available)} UP`} sub={`${signed(capacity.free)} libres · ${capacity.reserved} reservadas`} tone={capacity.available < 0 ? 'orange' : undefined} />
             <FlowKpi label="Utilización" value={textoUtilizacion(capacity.utilization, capacity.total)} sub={capacity.saturacion.label} tone={capacity.saturacion.tone} />
           </>
         )}
-        <FlowKpi label="Cuello de botella" value={constraint?.label ?? '—'} sub={constraint ? 'limita la producción de hoy' : 'ninguna estación frena hoy'} tone={constraint ? 'red' : undefined} />
+        <FlowKpi label="Cuello de botella" value={constraint?.label ?? '—'} sub={constraint ? 'limita la producción de hoy' : 'ninguna estación frena hoy'} tone={constraint ? 'orange' : undefined} />
       </div>
 
       {(constraint || sobreEstandar.length > 0) && (
@@ -120,7 +120,7 @@ const Hoy = ({ model, onOpenTimeline, onConfigurar }) => {
                 const sinCapEstacion = sinCapacidad(s.capacityTotal);
                 return (
                   <Fragment key={s.id}>
-                    <tr className={cn('cursor-pointer border-b hover:bg-muted/40', cuello && 'bg-red-50/40')} onClick={() => setAbierta(abiertaEsta ? null : s.id)}
+                    <tr className={cn('cursor-pointer border-b hover:bg-muted/40', cuello && 'bg-orange-50/40')} onClick={() => setAbierta(abiertaEsta ? null : s.id)}
                       aria-expanded={abiertaEsta}>
                       <td className="px-3 py-2 text-muted-foreground">{abiertaEsta ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}</td>
                       <td className="px-2 py-2">
@@ -136,8 +136,8 @@ const Hoy = ({ model, onOpenTimeline, onConfigurar }) => {
                         </>
                       ) : (
                         <>
-                          <td className={cn('px-2 py-2 text-right font-mono tabular-nums', s.sobrecapacidad > 0 && 'text-red-700')}>{s.capacityUsed} / {s.capacityTotal}</td>
-                          <td className={cn('px-2 py-2 text-right font-mono tabular-nums', s.capacityAvailable < 0 && 'text-red-700')}>{signed(s.capacityAvailable)}</td>
+                          <td className={cn('px-2 py-2 text-right font-mono tabular-nums', s.sobrecapacidad > 0 && 'text-orange-700')}>{s.capacityUsed} / {s.capacityTotal}</td>
+                          <td className={cn('px-2 py-2 text-right font-mono tabular-nums', s.capacityAvailable < 0 && 'text-orange-700')}>{signed(s.capacityAvailable)}</td>
                           <td className="px-2 py-2">
                             <div className="flex items-center gap-2">
                               <UtilizationBar pct={s.utilization} tone={tone} className="flex-1" />
@@ -146,7 +146,7 @@ const Hoy = ({ model, onOpenTimeline, onConfigurar }) => {
                           </td>
                         </>
                       )}
-                      <td className={cn('px-2 py-2 text-right font-mono tabular-nums', s.waitH >= 3 && 'text-red-700', s.waitH >= 1.5 && s.waitH < 3 && 'text-amber-700')}>
+                      <td className={cn('px-2 py-2 text-right font-mono tabular-nums', s.waitH >= 3 && 'text-orange-700', s.waitH >= 1.5 && s.waitH < 3 && 'text-amber-700')}>
                         {s.wip ? fmtHours(s.waitH) : '—'}
                       </td>
                       <td className="px-3 py-2">{s.accion?.accion ?? ''}</td>
@@ -243,7 +243,7 @@ const ProximaSemana = ({ pron, sinCap, onConfigurar }) => {
             </ul>
             <p className="mt-3 text-[11.5px] text-muted-foreground">
               Carga prevista en {pron.limitante.label}: <span className="font-mono text-foreground">{pron.cargaLimitante} UP</span> · capacidad efectiva: <span className="font-mono text-foreground">{pron.capacidadEfectiva} UP</span>
-              {pron.demandaNoAtendida > 0 && <> · <span className="font-semibold text-red-700">{pron.demandaNoAtendida} UP no alcanzan capacidad esta semana</span></>}
+              {pron.demandaNoAtendida > 0 && <> · <span className="font-semibold text-orange-700">{pron.demandaNoAtendida} UP no alcanzan capacidad esta semana</span></>}
             </p>
           </div>
           <div>

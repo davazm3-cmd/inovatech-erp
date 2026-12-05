@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
 import { mensajeServidor } from '@/components/finanzas/shared';
 import { fmtMoney } from './meta';
+import { fecha as fechaLab } from '@/lib/fechas';
 
 // Valor del inventario · por categoría y almacén, y movimientos valorados del periodo. Son los dos apartados de la antigua
 // valuación de Finanzas que no existían aquí (D-F5). Los totales, la custodia y el valor por almacén ya los muestra
@@ -101,7 +102,7 @@ const ValorPorCategoria = () => {
           </table>
         )}
         {q.error && <p className="border-t px-4 py-2 text-[11px] text-red-700" role="alert">No se pudo consultar el periodo elegido ({mensajeServidor(q.error)}); se muestran los datos anteriores.</p>}
-        <p className="border-t px-4 py-2 text-[10px] text-muted-foreground">Periodo del {v.movimientos.desde} al {v.movimientos.hasta}.</p>
+        <p className="border-t px-4 py-2 text-[10px] text-muted-foreground">Periodo del {fechaLab(v.movimientos.desde)} al {fechaLab(v.movimientos.hasta)}.</p>
       </div>
     </div>
   );

@@ -9,6 +9,7 @@ import { useEquipos, useComandoEquipos, useConsultaEquipos } from './datos';
 import { MotivoDialog, OrdenDialog } from './dialogos';
 import { EmptyState, EquipoIcon, EstadoConsulta, IncompleteState, StatusBadge } from './shared';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 // Urgencia: «ahora» = vencido, de hoy, fallas, bloqueos y umbral de uso alcanzado; «semana» = en los próximos 7 días
 // o uso cerca del límite; «proximo» = lo demás.
 const GRUPOS = [
@@ -18,7 +19,9 @@ const GRUPOS = [
 ];
 const QUE = { falla: 'Fallas', bloqueo: 'Bloqueos', calendario: 'Mantenimiento', uso: 'Uso' };
 const PASTILLA = {
+  // B3 (David, 2026-12-05): rojo solo para el bloqueo; falla, vencido y hoy van en naranja.
   rojo: 'bg-red-50 text-red-800 border-red-200',
+  naranja: 'bg-orange-50 text-orange-800 border-orange-200',
   ambar: 'bg-amber-50 text-amber-800 border-amber-200',
   gris: 'bg-slate-100 text-slate-700 border-slate-200',
 };
@@ -30,14 +33,14 @@ const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 function clasifica(a, hoy) {
   const dias = a.date ? diasHasta(a.date, hoy) : 0;
   if (a.origin === 'bloqueo') return { grupo: 'ahora', pastilla: dias === 0 ? 'Hoy' : 'Vigente', tono: 'rojo', dias };
-  if (a.origin === 'falla') return { grupo: 'ahora', pastilla: dias === 0 ? 'Hoy' : 'Abierta', tono: 'rojo', dias };
+  if (a.origin === 'falla') return { grupo: 'ahora', pastilla: dias === 0 ? 'Hoy' : 'Abierta', tono: 'naranja', dias };
   if (a.origin === 'uso') {
     return a.kind === 'umbral'
-      ? { grupo: 'ahora', pastilla: 'Límite', tono: 'rojo', dias }
+      ? { grupo: 'ahora', pastilla: 'Límite', tono: 'naranja', dias }
       : { grupo: 'semana', pastilla: 'Esta semana', tono: 'ambar', dias };
   }
-  if (dias < 0) return { grupo: 'ahora', pastilla: 'Vencido', tono: 'rojo', dias };
-  if (dias === 0) return { grupo: 'ahora', pastilla: 'Hoy', tono: 'rojo', dias };
+  if (dias < 0) return { grupo: 'ahora', pastilla: 'Vencido', tono: 'naranja', dias };
+  if (dias === 0) return { grupo: 'ahora', pastilla: 'Hoy', tono: 'naranja', dias };
   if (dias <= 7) return { grupo: 'semana', pastilla: 'Esta semana', tono: 'ambar', dias };
   return { grupo: 'proximo', pastilla: 'Próximo', tono: 'gris', dias };
 }
@@ -125,7 +128,7 @@ const PorAtender = ({ onOpenFicha }) => {
           piezas ? `${plural(piezas, 'pieza esperando', 'piezas esperando')}` : null].filter(Boolean).join(' · '),
       };
     }
-    if (a.origin === 'falla') return { frase: a.text, clave: dias === 0 ? 'Abierta hoy' : dias === -1 ? 'Abierta ayer' : `Abierta desde ${a.date}` };
+    if (a.origin === 'falla') return { frase: a.text, clave: dias === 0 ? 'Abierta hoy' : dias === -1 ? 'Abierta ayer' : `Abierta desde ${fechaLab(a.date)}` };
     if (a.origin === 'uso') return { frase: a.text, clave: a.uso_pct != null ? `${Math.round(Number(a.uso_pct))} % del límite de uso` : '' };
     if (dias < 0) return { frase: a.text, clave: `Vencido hace ${plural(-dias, 'día', 'días')}` };
     return { frase: a.text, clave: dias === 0 ? 'Hoy' : fechaLarga(a.date) };

@@ -13,6 +13,7 @@ import { aCentavos, esMonto } from './dinero';
 import { useComando } from './useComando';
 import { Faltan } from '@/components/ui/campo';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 // Notas de crédito (reducen el saldo de un cargo) y notas de cargo (cargo sin orden). Documentos INTERNOS: no son
 // CFDI ni tienen efecto fiscal (sin facturación fiscal en este sistema). Permiso: finanzas.facturar.
 // AUD-15 (David, 2026-10-06): las notas de crédito llevan el prefijo propio NCR- (073), distinto del NC- de Calidad, y se
@@ -108,7 +109,7 @@ export function NotaCargoDialog({ open, onClose }) {
   const valido = customerId && concept.trim() && esMonto(amount) && cuenta.data;
   const enviar = async () => {
     const res = await run('/finanzas/notas-cargo', { customer_id: customerId, concept: concept.trim(), amount: amount.trim(), expected_account_revision: cuenta.data.revision }, {
-      exito: (r) => `${r.folio} registrada · vence ${r.due_date}`,
+      exito: (r) => `${r.folio} registrada · vence ${fechaLab(r.due_date)}`,
       onError: (e) => { if (e.code === 'SALDO_CAMBIO') cuenta.reload(); },
     });
     if (res.ok) onClose();
@@ -217,7 +218,7 @@ const Notas = ({ puede }) => {
                 {items.map((n) => (
                   <TableRow key={n.id} data-testid={`fin-nota-${n.folio}`}>
                     <TableCell className="whitespace-nowrap font-mono text-[11px]">{n.folio}</TableCell>
-                    <TableCell className="whitespace-nowrap text-[11px]">{n.fecha}</TableCell>
+                    <TableCell className="whitespace-nowrap text-[11px]">{fechaLab(n.fecha, { tabla: true })}</TableCell>
                     <TableCell className="whitespace-nowrap">{n.tipo === 'credito' ? <Badge tone="violet">− Nota de crédito</Badge> : <Badge tone="blue">+ Nota de cargo</Badge>}</TableCell>
                     <TableCell className="text-[12px] font-medium">{n.customer_name}</TableCell>
                     <TableCell className="whitespace-nowrap font-mono text-[11px] text-muted-foreground">{n.cargo_folio || '—'}</TableCell>

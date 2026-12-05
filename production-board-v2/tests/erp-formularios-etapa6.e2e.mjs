@@ -331,9 +331,11 @@ test('H-112 en Recepción: tras volver a entrar en otra pestaña, el reintento u
     const region = page.getByRole('region', {name: 'Recepción de materiales', exact: true});
     await irAPestana(() => abrirVistaInventarios(page, 'recepcion'), region);
     await page.getByLabel('Almacén de recepción', {exact: true}).selectOption(W);
-    await page.getByLabel('Buscar material', {exact: true}).fill(code);
-    await page.getByRole('button', {name: 'Buscar', exact: true}).click();
-    await page.getByRole('button', {name: `Elegir ${code}`, exact: true}).click();
+    // B7 (2026-12-05): buscador con sugerencias.
+    const campo = page.getByRole('combobox', {name: 'Buscar material', exact: true});
+    await campo.click();
+    await campo.fill(code);
+    await page.getByRole('listbox', {name: 'Buscar material'}).getByRole('option').filter({hasText: `${code} · `}).first().click();
     await page.getByRole('radio', {name: 'Lote nuevo', exact: true}).check();
     await page.getByLabel('Código del lote nuevo', {exact: true}).fill(lote);
     await page.getByLabel('Vencimiento del lote nuevo', {exact: true}).fill('2099-12-31');

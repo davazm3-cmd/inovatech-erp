@@ -19,6 +19,7 @@ import { UsoEquipo } from './UsoReal';
 import Bloqueos from './Bloqueos';
 import Historial from './Historial';
 import { useSession } from '@/lib/session';
+import { fecha as fechaLab } from '@/lib/fechas';
 import {
   EmptyState, LoadingState, StatusBadge, TipoBadge, EquipoIcon, Field, SoloLectura,
 } from './shared';
@@ -125,11 +126,11 @@ const FichaDetalle = ({ equipo, seccion, onSeccion, volver, onIrVista }) => {
       )}
 
       {!equipo.active_block && equipo.status === 'fallando' && (
-        <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800 sm:px-5" role="status" data-testid="ficha-aviso-falla">
+        <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-orange-200 bg-orange-50 px-4 py-2.5 text-xs text-orange-800 sm:px-5" role="status" data-testid="ficha-aviso-falla">
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <p className="min-w-0 flex-1 font-semibold">Con falla · tiene una orden correctiva abierta</p>
           {seccion !== 'mantenimiento' && (
-            <Button variant="outline" size="sm" className="h-9 border-red-300 bg-white text-red-800 hover:bg-red-100" onClick={() => onSeccion?.('mantenimiento')}>
+            <Button variant="outline" size="sm" className="h-9 border-orange-300 bg-white text-orange-800 hover:bg-orange-100" onClick={() => onSeccion?.('mantenimiento')}>
               Ver la orden
             </Button>
           )}
@@ -259,7 +260,7 @@ const DatosEquipo = ({ equipo, onIrVista, puedeGestionar, verEconomia }) => {
                   <div key={r.id} className="flex items-center justify-between px-3 py-2 text-[12px]">
                     <span className="min-w-0 truncate">{r.description}{r.quantity && <span className="text-muted-foreground"> × {Number(r.quantity)}</span>}</span>
                     <span className="flex shrink-0 items-center gap-2 text-[11px] text-muted-foreground">
-                      <span className="font-mono">{r.ot}</span>{r.fecha}
+                      <span className="font-mono">{r.ot}</span>{fechaLab(r.fecha)}
                       {verEconomia && <span className="font-mono text-foreground">{r.amount === null ? 'sin costo' : money(r.amount)}</span>}
                     </span>
                   </div>

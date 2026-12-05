@@ -17,7 +17,7 @@ import { mensajeError, usePermisos } from './useInventario';
 const Cifra = ({ valor, etiqueta, onClick, alerta, testId }) => (
   <button type="button" onClick={onClick} data-testid={testId}
     className="rounded-xl border p-3 text-left hover:border-primary/50 hover:bg-primary/5">
-    <span className={cn('block font-mono text-xl font-semibold', alerta && 'text-red-700')}>{valor}</span>
+    <span className={cn('block font-mono text-xl font-semibold', alerta && (alerta === 'rojo' ? 'text-red-700' : 'text-orange-700'))}>{valor}</span>
     <span className="text-xs text-muted-foreground">{etiqueta}</span>
   </button>
 );
@@ -82,7 +82,7 @@ export default function ResumenInventarios({ resumen, onElegir }) {
                 <Cifra valor={a.ordenes_por_recibir} etiqueta="Órdenes de compra por recibir" onClick={() => elegir('compras', 'ordenes')} />
               )}
               <Cifra valor={a.unidades_abiertas ?? 0} etiqueta="Unidades abiertas" onClick={() => elegir('unidades')} />
-              {a.recalls_abiertos > 0 && <Cifra valor={a.recalls_abiertos} etiqueta="Retiros de lote abiertos" alerta onClick={() => elegir('recall')} />}
+              {a.recalls_abiertos > 0 && <Cifra valor={a.recalls_abiertos} etiqueta="Retiros de lote abiertos" alerta="rojo" onClick={() => elegir('recall')} />}
               {puede('equipos') && <Cifra valor={equiposNoOp} etiqueta="Equipos no operativos" onClick={() => elegir('equipos')} />}
               <Cifra valor={r.merma.registros} etiqueta={`Merma (${r.periodo?.dias ?? 30} días)${r.merma.valor ? ` · ${fmtMoney(r.merma.valor)}` : ''}`} onClick={() => elegir('merma')} />
             </div>

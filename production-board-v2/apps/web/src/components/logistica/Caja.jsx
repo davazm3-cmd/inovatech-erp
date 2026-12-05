@@ -35,6 +35,7 @@ import { VistaApi, CobroBadge, EmptyState, FormDialog, Campo, money, fechaHora, 
 import { COBRO_ESTADOS } from './constantes';
 import AnticiposCaja from './AnticiposCaja';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 // Caja = CUSTODIA DE EFECTIVO recibido por mensajeros y su entrega a Finanzas. No es un pago: Finanzas confirma lo
 // contado (finanzas.cobranza) y, cuando registre el pago en su módulo, lo vincula aquí (conciliación). Quien entrega el
 // efectivo no puede confirmar su recepción. Importes como texto; el servidor calcula diferencias en numeric.
@@ -83,8 +84,8 @@ const Caja = () => {
               <p className="text-[10px] text-muted-foreground">Entregado a Finanzas, sin conteo</p>
             </div>
             <div className="rounded-lg border bg-card p-3">
-              <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"><AlertTriangle className="h-3.5 w-3.5 text-red-700" /> Diferencias</p>
-              <p className={cn('mt-1 font-mono text-xl font-bold tabular-nums', Number(d.totales.diferencias) < 0 ? 'text-red-700' : 'text-foreground')}>{money(d.totales.diferencias)}</p>
+              <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"><AlertTriangle className="h-3.5 w-3.5 text-orange-700" /> Diferencias</p>
+              <p className={cn('mt-1 font-mono text-xl font-bold tabular-nums', Number(d.totales.diferencias) < 0 ? 'text-orange-700' : 'text-foreground')}>{money(d.totales.diferencias)}</p>
               <p className="text-[10px] text-muted-foreground">Contado menos declarado</p>
             </div>
             <div className="rounded-lg border bg-muted/30 p-3">
@@ -146,7 +147,7 @@ const Caja = () => {
                             {m.saldo_esperado == null ? 'Sin saldo' : `Saldo esperado ${money(m.saldo_esperado)} · Diferencia ${money(m.diferencia_saldo)}`}
                           </p>
                         )}
-                        {m.counted_amount && <p className={cn('text-[10px]', Number(m.difference) !== 0 ? 'text-red-700' : 'text-emerald-700')}>contado {money(m.counted_amount)}</p>}
+                        {m.counted_amount && <p className={cn('text-[10px]', Number(m.difference) !== 0 ? 'text-orange-700' : 'text-emerald-700')}>contado {money(m.counted_amount)}</p>}
                       </TableCell>
                       <TableCell>
                         <CobroBadge estado={m.status} />{m.payment_folio && <p className="mt-0.5 font-mono text-[10px] text-emerald-700">{m.payment_folio}</p>}
@@ -160,7 +161,7 @@ const Caja = () => {
                       <TableCell className="text-[11px] text-muted-foreground">
                         {m.handed_over_at ? `${fechaHora(m.handed_over_at)} · ${m.handed_over_by}` : '—'}
                         {m.received_at && <p>Recibió {m.received_by} · {fechaHora(m.received_at)}</p>}
-                        {m.difference_reason && <p className="text-red-700">{m.difference_reason}</p>}
+                        {m.difference_reason && <p className="text-orange-700">{m.difference_reason}</p>}
                       </TableCell>
                       <TableCell className="text-right">
                         {m.status === 'en_custodia' && d.permisos.entregar ? (
@@ -184,7 +185,7 @@ const Caja = () => {
                             <Unlink className="h-3 w-3" /> Reabrir conciliación
                           </Button>
                         ) : m.status === 'diferencia' ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-red-700"><AlertTriangle className="h-3 w-3" /> {money(m.difference)}</span>
+                          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-orange-700"><AlertTriangle className="h-3 w-3" /> {money(m.difference)}</span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground"><ShieldCheck className="h-3 w-3" /> {m.status === 'conciliado' ? 'Conciliado' : 'Sin acción'}</span>
                         )}
@@ -249,7 +250,7 @@ const Caja = () => {
               <Campo label="Pago registrado por Finanzas" required>
                 <Select value={form.pago} onValueChange={(pago) => setForm((f) => ({ ...f, pago }))}>
                   <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Selecciona" /></SelectTrigger>
-                  <SelectContent>{pagos.data.items.map((p) => <SelectItem key={p.id} value={p.id}>{p.folio} · {money(p.amount)} · {p.received_on}</SelectItem>)}</SelectContent>
+                  <SelectContent>{pagos.data.items.map((p) => <SelectItem key={p.id} value={p.id}>{p.folio} · {money(p.amount)} · {fechaLab(p.received_on)}</SelectItem>)}</SelectContent>
                 </Select>
               </Campo>
             )}

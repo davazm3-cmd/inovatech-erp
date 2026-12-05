@@ -38,8 +38,8 @@ const SectionTitle = ({ icon: Icon, title, action }) => (
 );
 
 const ALERTA = {
-  caducado: { tone: 'red', icon: CalendarClock },
-  cuarentena: { tone: 'amber', icon: ShieldAlert },
+  caducado: { tone: 'orange', icon: CalendarClock },
+  cuarentena: { tone: 'red', icon: ShieldAlert },
   bloqueado: { tone: 'slate', icon: Lock },
   danado: { tone: 'orange', icon: AlertTriangle },
   sin_cuantificar: { tone: 'orange', icon: AlertTriangle },
