@@ -160,7 +160,7 @@ const ValorInventario = ({ onSelectSku }) => {
                         const pct = Math.round((v / maxSku) * 100);
                         const pctTotal = total > 0 ? Math.round((v / total) * 1000) / 10 : 0;
                         return (
-                          <tr key={r.id} className="cursor-pointer hover:bg-muted/30" onClick={() => onSelectSku && onSelectSku(r.id)}>
+                          <tr key={r.id} className="cursor-pointer hover:bg-muted/30" onClick={() => onSelectSku && onSelectSku(r.id, r.code)}>
                             <td className="px-3 py-2">
                               <div className="flex items-center gap-2">
                                 <SkuPhoto photo={r.photo_key} name={r.name} size="sm" />

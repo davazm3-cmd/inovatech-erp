@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDireccion } from '@/lib/useRegistro';
 import { Search, RotateCcw, Stethoscope, ArrowRight, AlertTriangle, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,12 +14,20 @@ import {
 import { DoctorFormDialog } from './Dialogos';
 
 const DirectorioDoctores = ({ perms, opciones, version, onChanged, onOpenDoctor }) => {
-  const [search, setSearch] = useState('');
+  const { parametros, escribir } = useDireccion();
+  const direccionRef = useRef({ parametros, escribir });
+  direccionRef.current = { parametros, escribir };
+  const [search, setSearch] = useState(parametros.q ?? '');
   const [especialidad, setEspecialidad] = useState('all');
   const [segmento, setSegmento] = useState('all');
   const [vinculo, setVinculo] = useState('all');
   const [nuevo, setNuevo] = useState(false);
   const q = useDebounced(search.trim());
+  // La búsqueda ya retrasada pasa a la dirección (una sola palabra; con espacios, lib/navegacion.js la quita).
+  useEffect(() => {
+    const { parametros: p, escribir: e } = direccionRef.current;
+    if ((p.q ?? '') !== q) e({ q: q || null });
+  }, [q]);
   const path = useMemo(() => {
     const p = new URLSearchParams({ limit: '60' });
     if (q) p.set('q', q);

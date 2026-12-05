@@ -16,6 +16,7 @@ import Historial from './Historial';
 import Estadisticas from './Estadisticas';
 import Notas from './Notas';
 import Archivos from './Archivos';
+import { useRegistro } from '@/lib/useRegistro';
 import FichaClinica from './FichaClinica';
 import FichaDoctor from './FichaDoctor';
 import PortalClinica from './PortalClinica';
@@ -47,8 +48,24 @@ const DentistasPage = ({ volver, onNavigateModule, quickNav, onOpenOrdenes, onOp
   const { can, session } = useSession();
   const [tab, setTab] = useState('clinicas');
   const [subDoctores, setSubDoctores] = useState('directorio');
-  const [clinicaId, setClinicaId] = useState(null);
-  const [doctorId, setDoctorId] = useState(null);
+  // Fichas de clínica y doctor (panel, Fase 1 del registro en la URL): el registro es el ID INTERNO (CLN y DOC son editables) y va con
+  // su pestaña, la vigente: clínica en «clinicas», doctor en «doctores». Una ficha que se abre desde otra pestaña (Resumen, Historial,
+  // la ficha de otra entidad) no cabe en la dirección y usa estado local; cambiar de pestaña quita el registro.
+  const { registro, abrir: abrirRegistro, cerrar: cerrarRegistro } = useRegistro({ pagina: false });
+  const [clinicaLocal, setClinicaLocal] = useState(null);
+  const [doctorLocal, setDoctorLocal] = useState(null);
+  const clinicaId = (tab === 'clinicas' && registro) || clinicaLocal;
+  const doctorId = (tab === 'doctores' && registro) || doctorLocal;
+  const setClinicaId = useCallback((id) => {
+    setClinicaLocal(null);
+    if (id && tab === 'clinicas') abrirRegistro(id);
+    else { if (!id && tab === 'clinicas') cerrarRegistro(); setClinicaLocal(id || null); }
+  }, [tab, abrirRegistro, cerrarRegistro]);
+  const setDoctorId = useCallback((id) => {
+    setDoctorLocal(null);
+    if (id && tab === 'doctores') abrirRegistro(id);
+    else { if (!id && tab === 'doctores') cerrarRegistro(); setDoctorLocal(id || null); }
+  }, [tab, abrirRegistro, cerrarRegistro]);
   const [portalId, setPortalId] = useState(null);
   const [filtroHistorial, setFiltroHistorial] = useState(null);
   const resumen = useApiQuery('/dentistas/resumen');
@@ -72,6 +89,7 @@ const DentistasPage = ({ volver, onNavigateModule, quickNav, onOpenOrdenes, onOp
     const v = vistaDentistas(quickNav.key);
     if (!v) return;
     setTab(v.tab);
+    cerrarRegistro();
     if (v.tab === 'doctores') setSubDoctores(v.sub ?? 'directorio');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quickNav?.nonce]);
@@ -88,8 +106,9 @@ const DentistasPage = ({ volver, onNavigateModule, quickNav, onOpenOrdenes, onOp
     if (!v) return;
     if (v.tab === 'historial') setFiltroHistorial(filtro ?? null);
     if (v.tab === 'doctores') setSubDoctores(v.sub ?? 'directorio');
+    if (v.tab !== tab) cerrarRegistro();
     setTab(v.tab);
-  }, []);
+  }, [tab, cerrarRegistro]);
   const conteos = resumen.data?.conteos ?? {};
   // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
   const regreso = volver?.(tab);
