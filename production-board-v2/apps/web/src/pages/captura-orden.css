@@ -624,3 +624,55 @@
 #captura-maqueta section[data-capture-id$="-panel.pantalla-01"] button:not([class])[type=submit]{background:var(--m-azul);border-color:var(--m-azul);color:#fff}
 #captura-maqueta section[data-capture-id$="-panel.pantalla-01"] button:not([class]):disabled{opacity:.5;cursor:not-allowed}
 #captura-maqueta section[data-capture-id$="-panel.pantalla-01"] :is(ul,ol){margin:0;padding-left:1.1rem;display:flex;flex-direction:column;gap:4px}
+/* Bandeja «Por aceptar» (David, 2026-12-05): mismo encabezado, tarjetas y campos que la Captura. */
+.captura-bandeja .captura-bandeja-filtros{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px 16px;padding:20px 24px;margin:0 0 20px}
+.captura-bandeja .captura-bandeja-filtros label{display:flex;flex-direction:column;gap:6px;margin:0;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--cap-suave)}
+.captura-bandeja .captura-bandeja-filtros label>:is(input,select){width:100%;box-sizing:border-box;text-transform:none;letter-spacing:0;font-weight:400}
+.captura-bandeja .captura-bandeja-filtros-acciones{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px}
+.captura-bandeja button{height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--cap-campo);background:#fff;color:var(--cap-texto);font-size:14px;font-weight:600;cursor:pointer}
+.captura-bandeja button.captura-boton-principal{border-color:var(--cap-primario);background:var(--cap-primario);color:#fff}
+.captura-bandeja button.captura-boton-principal:hover:not(:disabled){background:#084b9c;border-color:#084b9c}
+.captura-bandeja .captura-bandeja-aviso{margin:0 0 16px;padding:12px 16px;border-radius:12px;background:var(--cap-tinte);color:var(--cap-primario-osc)}
+.captura-bandeja .captura-bandeja-aviso[data-tono=error]{background:#fdecec;color:#9b1c1c;border:1px solid #f5c2c2}
+.captura-bandeja .captura-bandeja-vacia{text-align:center;color:var(--cap-suave);padding:40px 24px}
+.captura-bandeja .captura-bandeja-tabla{padding:0;overflow-x:auto}
+.captura-bandeja .captura-bandeja-tabla table{width:100%;border-collapse:collapse;font-size:14px}
+.captura-bandeja .captura-bandeja-tabla th{position:sticky;top:0;background:#f6f8fb;text-align:left;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--cap-suave);padding:12px 14px;border-bottom:1px solid var(--cap-borde);white-space:nowrap}
+.captura-bandeja .captura-bandeja-tabla td{padding:12px 14px;border-bottom:1px solid var(--cap-borde);vertical-align:middle}
+.captura-bandeja .captura-bandeja-tabla tbody tr:last-child td{border-bottom:0}
+.captura-bandeja .captura-bandeja-tabla tbody tr:hover{background:var(--cap-tinte)}
+.captura-bandeja .captura-bandeja-folio{font-weight:700;color:var(--cap-primario);text-decoration:none}
+.captura-bandeja .captura-bandeja-folio:hover{text-decoration:underline}
+.captura-bandeja .captura-bandeja-urgente{color:#b42318;font-weight:600}
+.captura-bandeja .captura-bandeja-estado{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.captura-bandeja .captura-bandeja-estado[data-estado=lista]{background:#e7f6ec;color:#16653a}
+.captura-bandeja .captura-bandeja-estado[data-estado=pendiente]{background:#fff4e0;color:#8a4b00}
+.captura-bandeja .captura-bandeja-mas{display:block;margin:16px auto 0}
+/* Cuarentena de inventario (David, 2026-12-05): mismo encabezado y tarjetas que la Captura. */
+.cuarentena-page .cuarentena-sesion{font-size:13px;color:var(--cap-suave)}
+.cuarentena-page .cuarentena-cuerpo{display:flex;flex-direction:column;gap:20px}
+.cuarentena-page .cuarentena-bloque{display:flex;flex-direction:column;gap:12px}
+.cuarentena-page .cuarentena-bloque-cabecera{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.cuarentena-page h2{font-size:17px;font-weight:700;margin:0}
+.cuarentena-page h3{font-size:15px;font-weight:700;margin:0 0 4px}
+.cuarentena-page :is(section[aria-label],.cuarentena-seccion){background:#fff;border:1px solid var(--cap-borde);border-radius:16px;box-shadow:0 1px 3px rgba(20,32,51,.05);padding:20px 24px;display:flex;flex-direction:column;gap:10px}
+.cuarentena-page section[aria-label] p.text-xs.uppercase{font-size:12px;letter-spacing:.04em;color:var(--cap-suave)}
+.cuarentena-page .cuarentena-nota,.cuarentena-page .cuarentena-suave{font-size:12px;color:var(--cap-suave)}
+.cuarentena-page .cuarentena-vacio{margin:0;padding:24px;text-align:center;color:var(--cap-suave);background:#fff;border:1px dashed var(--cap-borde);border-radius:16px}
+.cuarentena-page section[aria-label] .cuarentena-vacio{border:0;padding:12px}
+.cuarentena-page .cuarentena-aviso{margin:0;padding:12px 16px;border-radius:12px;background:var(--cap-tinte);color:var(--cap-primario-osc)}
+.cuarentena-page .cuarentena-aviso[data-tono=ok]{background:#e7f6ec;color:#16653a}
+.cuarentena-page .cuarentena-aviso[data-tono=error]{background:#fdecec;color:#9b1c1c}
+.cuarentena-page :is(.cuarentena-tabla,.overflow-x-auto){overflow-x:auto;border:1px solid var(--cap-borde);border-radius:12px}
+.cuarentena-page table{width:100%;border-collapse:collapse;font-size:14px}
+.cuarentena-page th{background:#f6f8fb;text-align:left;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--cap-suave);padding:10px 12px;border-bottom:1px solid var(--cap-borde);white-space:nowrap}
+.cuarentena-page td{padding:10px 12px;border-bottom:1px solid var(--cap-borde);vertical-align:top}
+.cuarentena-page tbody tr:last-child td{border-bottom:0}
+.cuarentena-page tbody tr:hover,.cuarentena-page tbody tr[aria-current=true]{background:var(--cap-tinte)}
+.cuarentena-page .cuarentena-enlace{font-weight:700;color:var(--cap-primario);text-decoration:none}
+.cuarentena-page .cuarentena-enlace:hover{text-decoration:underline}
+.cuarentena-page dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 16px;margin:0}
+.cuarentena-page dt{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--cap-suave)}
+.cuarentena-page dd{margin:2px 0 0}
+.cuarentena-page [role=alert]{border-radius:12px}
+.cuarentena-page textarea{width:100%;border:1px solid var(--cap-campo);border-radius:10px;padding:10px 12px}

@@ -48,8 +48,8 @@ export default function DetalleEvento({ eventId, onAuth, session }) {
   const ooc = h.out_of_contract_fields;
   const common = { headerToken };
   return <div className="space-y-4">{flow}<article aria-label={`Evento ${eventId}`} data-state-token={headerToken} className="space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-xl font-semibold">Evento {h.event.event_id}</h2>
+    <div className="cuarentena-bloque-cabecera">
+      <h2 title={h.event.event_id}>Evento #{h.event.sequence ?? h.event.event_id}</h2>
       <Button variant="outline" onClick={header.load}>Actualizar evento</Button>
     </div>
     <p className="text-sm">Evaluado: <Instante value={h.evaluated_at} /></p>
