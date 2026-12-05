@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {arcadasCaptura,modoToqueCaptura,tocarDienteCaptura,fijarRetencionCaptura,pideRetencionCaptura,fijarArcadaCaptura,estadosBocaCaptura,choquesBocaCaptura,fijarNumeroPruebasCaptura,numeroPruebasCaptura,elegirPruebaCaptura,erroresPruebasSimplesCaptura,marcarEnviadoCaptura,repartirEnviadosCaptura,pruebasDelTrabajoCaptura,ajustarPruebasAlMaterialCaptura,cobrarPruebasCaptura,pideCantidadCaptura,fijarCantidadCaptura} from '../apps/web/src/components/captura/capturaSimple.mjs';
+import {arcadasCaptura,modoToqueCaptura,tocarDienteCaptura,fijarRetencionCaptura,pideRetencionCaptura,fijarArcadaCaptura,estadosBocaCaptura,choquesBocaCaptura,fijarNumeroPruebasCaptura,numeroPruebasCaptura,elegirPruebaCaptura,erroresPruebasSimplesCaptura,marcarEnviadoCaptura,repartirEnviadosCaptura,pruebasDelTrabajoCaptura,ajustarPruebasAlMaterialCaptura,cobrarPruebasCaptura,pideCantidadCaptura,fijarCantidadCaptura,avisoAmbasCaptura} from '../apps/web/src/components/captura/capturaSimple.mjs';
 import {validarCapturaOdontograma} from '../shared/captura-odontograma.mjs';
 
 const rol=(role,n,a,i)=>({role,admits_normal:n,admits_ausente:a,admits_implante:i});
@@ -147,4 +147,10 @@ test('Odontograma en arcada: «Ambas» solo en conceptos por arcada que no son r
  let f=fijarArcadaCaptura(form(trabajo('w',barras)),'w','ambas');f=tocarDienteCaptura(f,'w',14,barras).form;f=tocarDienteCaptura(f,'w',36,barras).form;
  assert.deepEqual(f.works[0].lines[0].teeth.map(t=>t.tooth),[14,36]);
  f=fijarArcadaCaptura(f,'w','superior');assert.deepEqual(f.works[0].lines[0].teeth.map(t=>t.tooth),[14]);
+});
+test('V-175 (R-81, David 2026-12-05): «Ambas» en Barras avisa que son dos barras y que cada una se cobra; sin «Ambas» o fuera de Barras no hay aviso',()=>{
+ const f=fijarArcadaCaptura(form(trabajo('w',barras)),'w','ambas');
+ assert.equal(avisoAmbasCaptura(barras,f.works[0].lines[0]),'Ambas arcadas son dos barras, una superior y una inferior. Cada una se cobra.');
+ assert.equal(avisoAmbasCaptura(barras,fijarArcadaCaptura(f,'w','superior').works[0].lines[0]),null);
+ assert.equal(avisoAmbasCaptura({...barras,category:'implante'},{arch:'ambas'}),null);
 });

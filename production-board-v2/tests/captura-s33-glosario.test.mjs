@@ -42,8 +42,8 @@ test('CA-009: ningún texto de captura usa un término de la columna «No usar»
  assert.deepEqual(hallazgos,[],hallazgos.join('\n'));
 });
 // Términos obligatorios: el nombre de pantalla existe, tal cual, en los textos de captura (un nombre por cosa).
-const OBLIGATORIOS=['Elementos enviados','Fecha deseada','Fecha compromiso','Archivar','Restaurar','Sin precio','Sin cotizar','No se cobra','Repetición'];
-// «Ambas arcadas» solo aparecía en el panel «¿Cómo se calcula?», retirado por B5 (David, 2026-12-05); el aviso V-175 de la SPEC no aparece hoy en la pantalla: pendiente de decisión de David.
+const OBLIGATORIOS=['Elementos enviados','Fecha deseada','Fecha compromiso','Archivar','Restaurar','Sin precio','Sin cotizar','No se cobra','Repetición','Ambas arcadas'];
+// «Ambas arcadas» vive en el aviso V-175 de Barras (R-81, David 2026-12-05).
 // Notas de alcance (no automatizable / no presente en captura): «Archivadas» solo vive en pages/AltaLocalPage.jsx (fuera de components/captura);
 // «Retrabajo» y «Reparación» viven en Calidad/Equipos; «Ajuste de prueba» no existe como etiqueta en ningún lado (la prueba usa «Pedir ajuste»/«Requiere ajuste»).
 // La regla de «Extras» solo prohíbe usarlo como nombre de una etiqueta.

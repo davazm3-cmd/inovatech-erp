@@ -48,6 +48,9 @@ export const pideArcadaCaptura=modo=>['barra','removible','arcada'].includes(mod
 // (la removible lleva una sola arcada; shared/captura-odontograma.mjs, ARCADA_INVALIDA).
 export const arcadasCaptura=item=>{const d=item?.definition??item;return d?.charge_unit==='arcada'&&(item?.category??d?.category)!=='removible'?[...ARCADAS_SIMPLES,['ambas','Ambas']]:ARCADAS_SIMPLES;};
 export const TEXTO_SIN_ARCADA='Primero elige la arcada; después toca las posiciones.';
+// V-175 (R-81, David 2026-12-05): «Ambas» en Barras se cobra una vez por arcada y la pantalla lo avisa. No habla de guardas: el laboratorio no las maneja (PRO-33).
+export const AVISO_AMBAS_ARCADAS='Ambas arcadas son dos barras, una superior y una inferior. Cada una se cobra.';
+export const avisoAmbasCaptura=(item,line)=>line?.arch==='ambas'&&(item?.category??item?.definition?.category)==='barras'?AVISO_AMBAS_ARCADAS:null;
 export const enArcadaCaptura=(arch,tooth)=>arch==='ambas'||arcadaFDI(tooth)===arch;
 export const TEXTO_TOQUE_CAPTURA={
  unidad:'Toca los dientes de este trabajo.',
