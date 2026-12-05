@@ -25,6 +25,7 @@ esta SPEC deduce va marcado **[I]**, con su fundamento. Solo lo que David decidi
 | D-I6 | 2026-12-03 | Nombres llanos: «trabajo» (no «UP» ni «Unidad de Producción»), «Movimientos» (no «Kardex»), «Retiro de lote» (no «Recall»), «Clave» (no «SKU»). |
 | D-I7 | 2026-12-03 | Ninguna pantalla muestra fórmulas, definiciones ni reglas internas («append-only», «FEFO», «Disponible + reservado + cuarentena», «el stock no se edita directamente», nombres de ajustes como `inventario.costeo`), ni la insignia de perfil («Operación de almacén», «Solo lectura»…). Se conservan los recuadros de datos que solo da el laboratorio y «Restricción vigente» de los lotes (D-P10, decisión del 2026-11-28). Misma regla que D-P7, D-E7 y D-L7. |
 | D-I8 | 2026-12-03 | Filtros con nombre visible («Estado: Todos»), «Quitar filtros» cuando hay alguno puesto y «Mostrando N de M» en las listas. |
+| D-I9 | 2026-12-05 | Auditoría de UX (A2), David: en «Por artículo» la columna principal es **Disponible**; lo reservado, en cuarentena, caducado, dañado o bloqueado y el total se ven al pasar el cursor. Los artículos bajo su mínimo llevan la marca «Bajo mínimo» y el filtro del mismo nombre, con la regla de reorden existente (estado crítico o por reordenar de «Por reordenar»); naranja, y rojo si no queda nada disponible. Se acepta el cambio de API; no cambian las reglas. |
 
 **No cambian:** el conteo ciego (INV-FR-120), la caducidad tal como está en el código (INV-12 (a): sin aviso; la columna
 «Caducidad» y «No caduca» siguen), AUD-03 (Almacén no ve costos), AUD-21 y AUD-76 (sin `inventario.leer` solo Compras),
@@ -74,12 +75,12 @@ el ajuste. Quien solo ve Compras no tiene botón «Resumen» (AUD-21). Se recarg
 ## 4. Vistas de la barra
 
 **RI-20 · Existencias** (D-I3). Selector «Por artículo | Por ubicación».
-- **Por artículo** (lo que era Catálogo, ahora en tabla): Clave y artículo, Categoría, Existencia, Mín. / Máx. (o «Sin
-  punto de reorden»), Ubicaciones con existencia, Costo de referencia con su lápiz (solo con costos, AUD-35) y estado
+- **Por artículo** (lo que era Catálogo, ahora en tabla): Clave y artículo, Categoría, Disponible (D-I9: desglose por
+  estado y total al pasar el cursor), Mín. / Máx. (o «Sin punto de reorden») con la marca «Bajo mínimo», Ubicaciones con existencia, Costo de referencia con su lápiz (solo con costos, AUD-35) y estado
   Inactivo cuando aplica. Filtros Categoría y Estado (Activos, Inactivos, Todos), buscador, «Quitar filtros», «Mostrando
-  N de M». «Nuevo artículo» solo con permiso de configurar. Con el catálogo vacío se conserva el recuadro de datos del
-  laboratorio (INV-FR-137). Reservado y cuarentena **por artículo** no se muestran: la lista de artículos no los trae
-  y esta SPEC no cambia la API; se ven en la ficha y en «Por ubicación» (discrepancia con la maqueta, §9).
+  N de M», y la pastilla de filtro «Bajo mínimo» con su conteo (D-I9). «Nuevo artículo» solo con permiso de configurar.
+  Con el catálogo vacío se conserva el recuadro de datos del laboratorio (INV-FR-137). `GET /inventario/articulos` trae
+  por artículo `available`, `by_state` (misma definición que la ficha) y `reorder_status` (el peor de sus almacenes).
 - **Por ubicación** (lo que era Existencias): artículo, almacén, ubicación, lote, estado, cantidad, reservado, valor (con
   costos), caducidad. Filtros Almacén y Estado, buscador, CSV. El clic en la fila abre el detalle del lote (panel); el
   clic en el artículo abre su ficha.
@@ -163,9 +164,6 @@ era pestaña conserva el suyo (`inv-tab-catalogo`, `inv-tab-surtido`, `inv-tab-c
 
 ## 9. Discrepancias SPEC–código y con la maqueta
 
-- **Por artículo sin reservado ni cuarentena.** La maqueta muestra Disponible, Reservado y En cuarentena por artículo;
-  `GET /inventario/articulos` solo trae la existencia total. Sin cambiar la API se muestra la existencia y las
-  ubicaciones; lo demás en la ficha y en «Por ubicación».
 - **Consumo sin conteo en la barra** (RI-04).
 - **Botones de ejemplo de la maqueta que no existen** («Recibir sin orden de compra», «Crear órdenes de compra con lo
   seleccionado», «Pedir que se vuelva a contar», el punto de reorden propio en la ficha): no se agregan.

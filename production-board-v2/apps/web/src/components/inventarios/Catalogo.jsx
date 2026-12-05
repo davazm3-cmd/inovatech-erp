@@ -18,6 +18,39 @@ import { cn } from '@/lib/utils';
 import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import { CambiarCostoReferencia, sinReferencia, textoReferencia } from './CostoReferencia';
 
+// Auditoría de UX (David, 2026-12-05, A2): la columna principal es lo disponible; lo reservado, en cuarentena, caducado, dañado
+// o bloqueado se ve al pasar el cursor (o al enfocar la cifra). «Bajo mínimo» es el estado de reorden de «Por reordenar»
+// (crítico o por reordenar en alguno de sus almacenes): naranja, y rojo si no queda nada disponible.
+const DESGLOSE = [['reservado', 'Reservado'], ['cuarentena', 'En cuarentena'], ['caducado', 'Caducado'], ['danado', 'Dañado'], ['bloqueado', 'Bloqueado']];
+const bajoMinimo = (s) => s.reorder_status === 'critico' || s.reorder_status === 'reorden';
+
+function Disponible({ s }) {
+  const [abierto, setAbierto] = useState(false);
+  if (s.stock_hidden) return '—';
+  const partes = DESGLOSE.filter(([k]) => Number(s.by_state?.[k]) > 0);
+  if (!partes.length) return fmtQty(s.available, s.unit);
+  // Se abre al pasar el cursor, al enfocar o al tocar; Escape lo cierra (WCAG 1.4.13).
+  return (
+    <span className="relative inline-block" onMouseEnter={() => setAbierto(true)} onMouseLeave={() => setAbierto(false)}>
+      <button type="button" className="cursor-help underline decoration-dotted underline-offset-4" data-testid="inv-art-disponible"
+        aria-expanded={abierto} onClick={() => setAbierto((v) => !v)} onFocus={() => setAbierto(true)} onBlur={() => setAbierto(false)}
+        onKeyDown={(e) => { if (e.key === 'Escape') setAbierto(false); }}
+        aria-label={`${fmtQty(s.available, s.unit)} disponibles; ${partes.map(([k, l]) => `${l.toLowerCase()} ${fmtQty(s.by_state[k], s.unit)}`).join(', ')}; total ${fmtQty(s.on_hand, s.unit)}`}>
+        {fmtQty(s.available, s.unit)}
+      </button>
+      {abierto && (
+        <span role="tooltip" data-testid="inv-art-desglose"
+          className="absolute right-0 top-full z-20 mt-1 block min-w-[190px] rounded-lg border bg-popover px-3 py-2 text-left font-sans text-[12px] text-popover-foreground shadow-md">
+          {partes.map(([k, l]) => (
+            <span key={k} className="flex justify-between gap-4"><span className="text-muted-foreground">{l}</span><span className="font-mono tabular-nums">{fmtQty(s.by_state[k], s.unit)}</span></span>
+          ))}
+          <span className="mt-1 flex justify-between gap-4 border-t pt-1 font-medium"><span>Total</span><span className="font-mono tabular-nums">{fmtQty(s.on_hand, s.unit)}</span></span>
+        </span>
+      )}
+    </span>
+  );
+}
+
 const Catalogo = ({ onSelectSku }) => {
   const { parametros, escribir } = useDireccion();
   const direccionRef = useRef({ parametros, escribir });
@@ -25,6 +58,7 @@ const Catalogo = ({ onSelectSku }) => {
   const [search, setSearch] = useState(parametros.q ?? '');
   const [category, setCategory] = useState('all');
   const [estado, setEstado] = useState('activos');
+  const [soloBajoMinimo, setSoloBajoMinimo] = useState(false);
   const q = useDebounced(search.trim());
   // La búsqueda ya retrasada pasa a la dirección (una sola palabra; con espacios, lib/navegacion.js la quita).
   useEffect(() => {
@@ -39,8 +73,9 @@ const Catalogo = ({ onSelectSku }) => {
   const categorias = useMemo(() => catalogos.data?.categorias ?? [], [catalogos.data]);
   const catMap = useMemo(() => Object.fromEntries(categorias.map((c) => [c.code, c])), [categorias]);
 
-  const hasFilters = search.trim() !== '' || category !== 'all' || estado !== 'activos';
-  const clear = () => { setSearch(''); setCategory('all'); setEstado('activos'); };
+  const hasFilters = search.trim() !== '' || category !== 'all' || estado !== 'activos' || soloBajoMinimo;
+  const clear = () => { setSearch(''); setCategory('all'); setEstado('activos'); setSoloBajoMinimo(false); };
+  const nBajoMinimo = (query.data?.items ?? []).filter(bajoMinimo).length;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -66,6 +101,11 @@ const Catalogo = ({ onSelectSku }) => {
             <SelectItem value="todos">Todos</SelectItem>
           </SelectContent>
         </Select>
+        <button type="button" aria-pressed={soloBajoMinimo} onClick={() => setSoloBajoMinimo((v) => !v)} data-testid="inv-art-filtro-bajo-minimo"
+          className={cn('h-8 rounded-full border px-3 text-xs font-medium transition-colors',
+            soloBajoMinimo ? 'border-amber-300 bg-amber-50 text-amber-900' : 'bg-card text-muted-foreground hover:bg-muted hover:text-foreground')}>
+          Bajo mínimo{query.data ? ` · ${nBajoMinimo}` : ''}
+        </button>
         {hasFilters && (
           <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}>
             <RotateCcw className="h-3 w-3" /> Quitar filtros
@@ -76,7 +116,7 @@ const Catalogo = ({ onSelectSku }) => {
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
         <AvisoConteoCiego aviso={query.data?.blind_count} />
         <QueryState query={query}>
-          {(d) => (d.items.length === 0 ? (hasFilters ? (
+          {(datos) => { const d = soloBajoMinimo ? { ...datos, items: datos.items.filter(bajoMinimo) } : datos; return (d.items.length === 0 ? (hasFilters ? (
             <Vacio
               icon={PackageSearch}
               title="Ningún artículo coincide con los filtros"
@@ -99,7 +139,7 @@ const Catalogo = ({ onSelectSku }) => {
                   <TableRow>
                     <TableHead className="text-xs">Clave y artículo</TableHead>
                     <TableHead className="text-xs">Categoría</TableHead>
-                    <TableHead className="text-right text-xs">Existencia</TableHead>
+                    <TableHead className="text-right text-xs">Disponible</TableHead>
                     <TableHead className="text-xs">Mín. / Máx.</TableHead>
                     <TableHead className="text-right text-xs">Ubicaciones</TableHead>
                     {d.costs_visible && <TableHead className="text-xs">Costo de referencia</TableHead>}
@@ -116,8 +156,19 @@ const Catalogo = ({ onSelectSku }) => {
                         {!s.active && <span className="mt-1 inline-block rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">Inactivo</span>}
                       </TableCell>
                       <TableCell className="text-[12px] text-foreground/80">{catMap[s.category_code]?.label || s.category_label || 'Sin categoría'}</TableCell>
-                      <TableCell className="text-right font-mono text-[12px] tabular-nums">{s.stock_hidden ? '—' : fmtQty(s.on_hand, s.unit)}</TableCell>
-                      <TableCell className="text-[12px] text-foreground/80">{s.reorder_min ? `${fmtQty(s.reorder_min)} / ${fmtQty(s.reorder_max)} ${s.unit}` : 'Sin punto de reorden'}</TableCell>
+                      <TableCell className="text-right font-mono text-[12px] tabular-nums"><Disponible s={s} /></TableCell>
+                      <TableCell className="text-[12px] text-foreground/80">
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          {s.reorder_min ? `${fmtQty(s.reorder_min)} / ${fmtQty(s.reorder_max)} ${s.unit}` : 'Sin punto de reorden'}
+                          {bajoMinimo(s) && (
+                            <span data-testid="inv-art-bajo-minimo" data-tono={Number(s.available) > 0 ? 'naranja' : 'rojo'}
+                              className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[12px] font-medium',
+                                Number(s.available) > 0 ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-red-200 bg-red-50 text-red-700')}>
+                              Bajo mínimo
+                            </span>
+                          )}
+                        </span>
+                      </TableCell>
                       <TableCell className="text-right font-mono text-[12px] tabular-nums">{s.stock_hidden ? '—' : (s.positions ?? 0)}</TableCell>
                       {/* AUD-35: el costo de referencia lo cambia aquí quien tiene el permiso de costos (solo ese dato). */}
                       {d.costs_visible && (
@@ -132,9 +183,9 @@ const Catalogo = ({ onSelectSku }) => {
                   ))}
                 </TableBody>
               </Table>
-              <p className="mt-3 text-[11px] text-muted-foreground" data-testid="inv-art-pie">Mostrando {d.items.length} de {d.total ?? d.items.length} artículos</p>
+              <p className="mt-3 text-[11px] text-muted-foreground" data-testid="inv-art-pie">Mostrando {d.items.length} de {datos.total ?? datos.items.length} artículos</p>
             </>
-          ))}
+          )); }}
         </QueryState>
       </div>
     </div>

@@ -3,6 +3,8 @@ import { History, Stethoscope } from 'lucide-react';
 import { STATIONS } from '@/lib/orderConfig';
 import { fmtHours, fmtMin } from '@/lib/flow';
 import { cn } from '@/lib/utils';
+import { sinCapacidad, AJUSTE_CAPACIDAD } from '@/lib/utilizacion';
+import { TarjetaFaltaConfigurar } from '@/components/ui/falta-configurar';
 import { Button } from '@/components/ui/button';
 import {
   Table,
@@ -34,6 +36,8 @@ const SlaEngine = ({ model, onOpenTimeline, onConfigurar }) => {
   const { sla } = model;
   const { atRisk, ordersAtRisk, committedPct, committedMin, prediccion, live } = sla;
   const [vista, setVista] = useState('unidad');
+  const sinCap = sinCapacidad(model.capacity?.total);
+  const ir = onConfigurar ? () => onConfigurar('estaciones') : undefined;
 
   const buckets = useMemo(
     () => BUCKETS.map((b, i) => ({ ...b, count: sla.buckets?.[i] ?? live.filter((u) => b.test(u.bufferH)).length })),
@@ -59,13 +63,21 @@ const SlaEngine = ({ model, onOpenTimeline, onConfigurar }) => {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <FlowKpi label="Órdenes en riesgo" value={sla.counts?.ordersAtRisk ?? ordersAtRisk.length} sub="contexto comercial" tone={ordersAtRisk.length ? 'amber' : 'emerald'} />
         <FlowKpi label="Unidades en riesgo" value={sla.counts?.atRisk ?? atRisk.length} sub={`de ${sla.counts?.live ?? live.length} en flujo`} tone={atRisk.length ? 'amber' : 'emerald'} />
-        <FlowKpi label="Capacidad comprometida" value={`${committedPct}%`} sub={`${fmtMin(committedMin)} de proceso pendiente`} tone={committedPct >= 50 ? 'red' : committedPct >= 25 ? 'amber' : 'sky'} />
-        <FlowKpi
-          label="Probabilidad de cumplimiento"
-          value={prediccion.probabilidad == null ? '—' : `${Math.max(0, 100 - prediccion.probabilidad)}%`}
-          sub={prediccion.predichas == null ? 'falta configurar' : `${prediccion.incumplidas} incumplidas · ${prediccion.predichas} probables`}
-          tone={prediccion.total == null ? undefined : prediccion.total ? 'red' : 'emerald'}
-        />
+        {sinCap ? (
+          <TarjetaFaltaConfigurar label="Capacidad comprometida" que={AJUSTE_CAPACIDAD} onConfigurar={ir} testId="sla-comprometida-falta-configurar" />
+        ) : (
+          <FlowKpi label="Capacidad comprometida" value={`${committedPct}%`} sub={`${fmtMin(committedMin)} de proceso pendiente`} tone={committedPct >= 50 ? 'red' : committedPct >= 25 ? 'amber' : 'sky'} />
+        )}
+        {prediccion.predichas == null ? (
+          <TarjetaFaltaConfigurar label="Probabilidad de cumplimiento" que="Umbral de incumplimiento (horas)" onConfigurar={ir} testId="sla-probabilidad-falta-configurar" />
+        ) : (
+          <FlowKpi
+            label="Probabilidad de cumplimiento"
+            value={prediccion.probabilidad == null ? '—' : `${Math.max(0, 100 - prediccion.probabilidad)}%`}
+            sub={`${prediccion.incumplidas} incumplidas · ${prediccion.predichas} probables`}
+            tone={prediccion.total == null ? undefined : prediccion.total ? 'red' : 'emerald'}
+          />
+        )}
       </div>
 
       <section className="rounded-xl border bg-card p-4" data-testid="margen-tramos">
