@@ -133,9 +133,9 @@ export default function ConsumoSheet({ open, onOpenChange, unitId: unidadFija = 
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
         <SheetHeader>
-          <SheetTitle className="flex items-center gap-2 text-base"><PackageMinus className="h-4 w-4 text-primary" /> Registrar consumo por UP</SheetTitle>
+          <SheetTitle className="flex items-center gap-2 text-base"><PackageMinus className="h-4 w-4 text-primary" /> Registrar consumo por trabajo</SheetTitle>
           <SheetDescription className="text-xs">
-            Registra lo que realmente se usó, ligado a la orden y a la unidad de producción. Lo entregado por el surtido está en la custodia de
+            Registra lo que realmente se usó, ligado a la orden y al trabajo. Lo entregado por el surtido está en la custodia de
             producción del trabajo: consumirlo no mueve el almacén. El consumo directo resta existencia del lote elegido y primero cubre la reserva del trabajo.
           </SheetDescription>
         </SheetHeader>
@@ -145,7 +145,7 @@ export default function ConsumoSheet({ open, onOpenChange, unitId: unidadFija = 
           {unidadFija ? (
             <p className="rounded-md border bg-muted/30 p-2 text-[11px]">Unidad {detalle.data?.unit?.code ?? '…'} · {detalle.data?.unit?.folio ?? ''} · {detalle.data?.unit?.work_name ?? ''}</p>
           ) : (
-            <CampoSelect label="Unidad de producción" value={unitId} onChange={setUnitId} testId="inv-consumo-up"
+            <CampoSelect label="Trabajo" value={unitId} onChange={setUnitId} testId="inv-consumo-up"
               options={(ups.data?.items ?? []).filter((u) => u.status !== 'entregada' && u.status !== 'cancelada').map((u) => ({ value: u.id, label: `${u.code} · ${u.folio} · ${u.work_name} · ${u.station_label}` }))} />
           )}
           {detalle.data && detalle.data.materials.length > 0 && (

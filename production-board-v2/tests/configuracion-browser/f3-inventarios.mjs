@@ -30,14 +30,14 @@ try {
   await dlg.getByLabel('Código').fill(code);
   await dlg.getByLabel('Nombre').fill(nombre);
   await dlg.getByLabel('Tipo').selectOption('cuarentena');
-  await dlg.getByLabel('Sede').selectOption({ index: 1 });
+  assert.equal(await dlg.getByLabel('Sede').count(), 0, 'sedes apagadas: el diálogo no muestra la sede');
   await dlg.getByLabel('Dirección (opcional)').fill('Pasillo 4 · SINTÉTICO');
   await dlg.getByRole('button', { name: 'Agregar almacén' }).click();
   await page.getByText('Almacén agregado').waitFor();
-  const fila = () => sql(`SELECT w.display_name||' | '||w.active||' | '||wp.kind||' | '||wp.revision||' | '||(wp.site_id IS NOT NULL)||' | '||coalesce(wp.address,'-')||' | '||coalesce(wp.description,'-')
+  const fila = () => sql(`SELECT w.display_name||' | '||w.active||' | '||wp.kind||' | '||wp.revision||' | '||(wp.site_id IS NULL)||' | '||coalesce(wp.address,'-')||' | '||coalesce(wp.description,'-')
     FROM warehouses w JOIN inventory_warehouse_profiles wp ON wp.warehouse_id=w.id WHERE w.code='${code}'`);
   assert.equal(fila(), `${nombre} | true | cuarentena | 1 | true | Pasillo 4 · SINTÉTICO | -`);
-  ok(`almacén ${code} creado: cuarentena, con sede y dirección (BD revisión 1)`);
+  ok(`almacén ${code} creado: cuarentena, sin sede (apagadas) y con dirección (BD revisión 1)`);
 
   // 2. Edición del perfil con revisión.
   await alm.getByRole('button', { name: `Acciones de ${nombre}` }).click();
@@ -106,6 +106,22 @@ try {
   assert.equal(auditoria, `almacen_creado:- , almacen_editado:- , almacen_desactivado:Cierre de prueba ${sufijo} , almacen_activado:Reapertura de prueba ${sufijo}`);
   assert.equal(fila().split(' | ').slice(1, 4).join(' | '), 'true | otro | 4');
   ok('desactivado y reactivado con motivo; auditoría: creado, editado, desactivado, activado (BD revisión 4)');
+
+  // 5b. Sedes apagadas: con una sede asignada por SQL, editar otro campo del almacén por la interfaz no la borra.
+  const sedeAlm = sql(`UPDATE inventory_warehouse_profiles SET site_id=(SELECT id FROM sites WHERE code='centro'), revision=revision+1 WHERE warehouse_id=(SELECT id FROM warehouses WHERE code='${code}') RETURNING site_id`).split('\n')[0].trim();
+  assert.ok(sedeAlm, 'el almacén quedó con sede asignada');
+  await page.reload();
+  await abrirModulo(page, 'Configuración');
+  await irA(page, 'Inventarios y almacenes');
+  await alm.getByRole('button', { name: `Acciones de ${nombre}` }).click();
+  await page.getByRole('menuitem', { name: 'Editar…' }).click();
+  dlg = page.getByRole('dialog');
+  assert.equal(await dlg.getByLabel('Sede').count(), 0, 'el diálogo de almacén no muestra la sede');
+  await dlg.getByLabel('Descripción (opcional)').fill('Descripción editada con sede asignada');
+  await dlg.getByRole('button', { name: 'Guardar almacén' }).click();
+  await page.getByText('Almacén actualizado').waitFor();
+  assert.equal(sql(`SELECT wp.description||' | '||wp.site_id||' | '||wp.revision FROM inventory_warehouse_profiles wp JOIN warehouses w ON w.id=wp.warehouse_id WHERE w.code='${code}'`), `Descripción editada con sede asignada | ${sedeAlm} | 6`);
+  ok('editar la descripción conserva la sede del almacén (BD: site_id sin cambio, revisión 6)');
 
   // 6. Ámbitos: costeo, caducidad (solo las categorías que no caducan), reorden, conteos y compras con un solo motivo.
   const scopes = ['inventario.costeo', 'inventario.caducidad', 'inventario.reorden', 'inventario.conteos', 'inventario.compras'];

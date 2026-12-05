@@ -493,6 +493,8 @@ test('B01 · navegación desde el tablero, bandeja y detalle coinciden con la AP
   const page = adm.page;
   await page.goto(`${BASE}/`);
   await abrirModulo(page, 'Inventarios');
+  // Rediseño de Inventarios: el acceso vive al final del menú «Más» de la barra (como en erp-cuarentena-acceso).
+  await page.getByTestId('inventarios-mas').click();
   await page.getByTestId('inv-cuarentena-eventos').click();
   await page.waitForURL(/\/inventario\/cuarentena$/);
   const tray = region(page, 'Bandeja de cuarentena');
@@ -576,7 +578,7 @@ test('B02/V05 · sin sesión, sin permiso (Técnico: lee inventario, no resuelve
   const dir = await login('tecnico');
   assert.equal(dir.id, U.tecnico);
   await dir.page.goto(`${BASE}/ordenes`);
-  await dir.page.getByRole('heading', {name: 'INOVATECH · Órdenes'}).waitFor();
+  await dir.page.getByRole('heading', {name: 'Mancilla InovvaTech · Órdenes'}).waitFor();
   await dir.page.getByRole('button', {name: 'Cerrar sesión'}).waitFor();
   assert.equal(await dir.page.getByRole('link', {name: 'Cuarentena de inventario'}).count(), 0, 'sin la capacidad no hay acceso en la navegación');
   await dir.page.goto(`${BASE}/inventario/cuarentena/${ev.id}`);

@@ -161,7 +161,7 @@ Cada uno cita la prueba de la que se derivó.
 - **FIN-FR-111.** `scheduler_settings_versions.tasks` guarda hasta 4096 bytes; `NULL` significa «las tres tareas de entonces» (`apps/api/migrations/078_usuario_sistema_tareas_excedente_cxp.sql:53-56`). Hoy hay cinco tareas apagadas de fábrica: equipos.alertas, finanzas.vencidos, inteligencia.pronostico, logistica.alertas, ordenes.sin_avance (`tests/erp-avisos-cxp-planificador.e2e.mjs:152-181`).
 
 ### 4.13 Pantallas web
-- **FIN-FR-120.** Catorce pestañas (`apps/web/src/components/finanzas/FinanzasPage.jsx:34-49`); la autoridad de permisos queda en el servidor (la web recibe banderas como `puede.reversar_cxp`, `apps/web/src/components/finanzas/ComprasCxP.jsx:1009`).
+- **FIN-FR-120.** Estructura de pantallas según `docs/specs/SPEC-FINANZAS.md` (2026-12-03): cinco vistas (Cuentas por cobrar, Pagos, Estados de cuenta, Compras y pagos a proveedores, Rentabilidad), «Más» (Nómina, Activos y reposición, Configuración) y Resumen en ventana, sin panel lateral; la valuación del inventario vive en Inventarios (D-F5). La autoridad de permisos queda en el servidor (la web recibe banderas como `puede.reversar_cxp`, `apps/web/src/components/finanzas/ComprasCxP.jsx`).
 - **FIN-FR-121.** Cobranza muestra el aviso de que no envía mensajes (`apps/web/src/components/finanzas/Cobranza.jsx:97`); Pagos sube comprobantes con `entidad: 'pago'` (`apps/web/src/components/finanzas/Pagos.jsx:158`).
 - **FIN-FR-122.** CxP web: excedente que autoriza otra persona y tolerancia sin valor (`apps/web/src/components/finanzas/ComprasCxP.jsx:270-272`, `:906`).
 - **FIN-FR-123.** El aviso «Anticipos por validar» se muestra a `logistica.caja` o `finanzas.cobranza` y solo si hay elementos (`apps/web/src/components/logistica/AnticiposCaja.jsx:13-19`).
@@ -177,11 +177,11 @@ Cada uno cita la prueba de la que se derivó.
 - **FIN-FR-131.** El rol de ejecución solo tiene SELECT/INSERT en las tablas de cobranza y UPDATE limitado a `priority`, `responsible_id` y `revision`; las autorizaciones de excedente son inmutables (`apps/api/src/privilegios/029_finanzas.js:5-7`, `apps/api/src/privilegios/034_finanzas_cxp.js:5-9`).
 - **FIN-FR-132.** La web suma importes en centavos enteros con máximo de 12 dígitos y `distribuirFifo` no propone importes para cargos `por_decidir` (AUD-94); un resultado incierto reutiliza la misma clave de idempotencia y un 4xx usa clave nueva (`apps/web/src/components/finanzas/dinero.js:6-39`, `apps/web/src/components/finanzas/useComando.js`).
 - **FIN-FR-133.** El margen de una UP usa solo costos reales o las estimaciones de `finanzas.estimaciones_flujo`; una UP «en riesgo» no suma demora y sin configuración el valor es nulo (H-72) (`apps/web/src/components/finanzas/economiaFlujo.js:11-25`).
-- **FIN-FR-134.** Cobranza ofrece «Evaluar y avisar vencidos» solo con `finanzas.cobranza`; «Decidir» y revertir «se cobra»; insignia «Excede límite»; las listas se truncan a 500 con aviso (H-51) (`apps/web/src/components/finanzas/CuentasPorCobrar.jsx:103-109`, `:135`, `:147`, `:182-195`).
+- **FIN-FR-134.** Cuentas por cobrar ofrece «Avisar saldos vencidos» solo con `finanzas.cobranza`; «Decidir» y revertir «se cobra» viven en Cuentas por cobrar › Antigüedad y la nota de crédito en Pagos › Notas (SPEC-FINANZAS D-F4); insignia «Excede límite»; las listas se truncan a 500 con aviso (H-51) (`apps/web/src/components/finanzas/CuentasPorCobrar.jsx`, `Aging.jsx`).
 - **FIN-FR-135.** Notas: el importe de la nota de crédito no pasa del saldo, el motivo es obligatorio (máx. 500) y se envía `expected_account_revision`; la nota de cargo no aplica anticipos y vence hoy más los días de crédito del cliente o `dias_credito_default` (`apps/web/src/components/finanzas/Notas.jsx:36-45`, `:121-133`).
-- **FIN-FR-136.** Estados de cuenta: se imprimen en ventana aparte con escape HTML, aceptan un cliente fuera de la lista (AUD-75) y verifican «Cuadra» con saldo neto = cargos − notas de crédito − pagos + reversos (`apps/web/src/components/finanzas/EstadosCuenta.jsx:26-47`, `:77-87`, `:183-195`).
+- **FIN-FR-136.** Estados de cuenta: se imprimen en ventana aparte con escape HTML, aceptan un cliente fuera de la lista (AUD-75) y verifican que el estado cuadre (saldo neto = cargos − notas de crédito − pagos + reversos), sin mostrar la fórmula en pantalla (SPEC-FINANZAS D-F7) (`apps/web/src/components/finanzas/EstadosCuenta.jsx`).
 - **FIN-FR-137.** Cada guardado de Configuración es una versión con motivo y revisión (409 `REVISION_CAMBIO`); la pantalla declara fuera de alcance (ACC-04) CFDI y RFC, IVA en facturas de proveedor y cobro distinto de efectivo y transferencia (`apps/web/src/components/finanzas/Configuracion.jsx:19-29`, `:238-244`).
-- **FIN-FR-138.** El resumen de Finanzas muestra la tarjeta DSO como «Pendiente: la fórmula de días de cobranza no está definida por el negocio; no se calcula» (`apps/web/src/components/layout/summaries/FinanzasSummary.jsx:117-119`). Inteligencia avisa «No mezclar» cargado y cobrado y muestra la sección de CxP como «Restringido» sin `finanzas.cxp` ni «Pagos y costos» (`apps/web/src/components/inteligencia/Finanzas.jsx:30-36`, `:104-123`).
+- **FIN-FR-138.** El Resumen de Finanzas (ventana, SPEC-FINANZAS RF-10) muestra «Días promedio de cobro» como pendiente: la forma de medirlo no está definida por el laboratorio y no se calcula. Inteligencia avisa «No mezclar» cargado y cobrado y muestra la sección de CxP como «Restringido» sin `finanzas.cxp` ni «Pagos y costos» (`apps/web/src/components/inteligencia/Finanzas.jsx:30-36`, `:104-123`).
 - **FIN-FR-139.** Activos: el plan de reposición sale de la recomendación de Equipos o del fin de vida en 24 meses o menos; no existe precio de reposición y se usa el costo histórico (`apps/web/src/components/finanzas/ActivosReposicion.jsx:35-50`, `:73-78`).
 - **FIN-FR-140.** `corregirConsumo` exige corregir completa una unidad abierta (`CORRECCION_TOTAL_REQUERIDA`, 422) y da `CAPTURA_NO_CORREGIBLE` en una unidad cerrada; el costo del lote se promedia solo con lo que queda; corregir una recepción ya facturada genera `finanzas.recepcion_corregida` y no cambia el importe de la factura (`apps/api/test-erp/correccion-oc-consumos.test.js:111-330`).
 
@@ -248,6 +248,16 @@ Cada uno cita la prueba de la que se derivó.
 - **Inventarios**: compras, recepciones, proveedores, costos, valuación y corrección de OC y consumos.
 - **Dentistas**: crédito del cliente (`credit_days`) y bloqueo por vencido (`finanzas.credito.bloquear_con_vencido`).
 - **Plataforma**: concesión `payments.manual.record`, planificador y avisos.
+
+### Frontera con Equipos (rediseño de Equipos, David 2026-12-03; `docs/specs/SPEC-EQUIPOS.md`)
+
+- **Finanzas › Activos es el único lugar** de reserva, remanente y depreciación (FIN-FR-059, FIN-FR-139). Equipos ›
+  «Vida útil y costos» no los muestra: dice continuar, evaluar o reponer y cuánto costó el mantenimiento, y enlaza aquí
+  («Finanzas › Activos»).
+- **Finanzas enlaza de regreso** a Equipos › «Vida útil y costos» (`onNavigateModule('equipos', 'vidautil')`). La clave
+  `vidautil` sustituye a `financiero`; la anterior sigue llevando a la misma vista.
+- No cambian permisos (`finanzas.leer` o `finanzas.activos`, más `equipos.leer`), cálculos ni endpoints
+  (`/finanzas/activos`, `/equipos/financiero`).
 
 ## 9. Diferencias con decisiones
 

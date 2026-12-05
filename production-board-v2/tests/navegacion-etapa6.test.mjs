@@ -69,6 +69,40 @@ test('H-45 · las pestañas que acepta la dirección son las de cada página (Pr
   assert.equal(nav.PESTANAS.ordenes, undefined, 'Órdenes no lleva pestaña en la dirección');
 });
 
+test('CA-B02 (SPEC-INTELIGENCIA RB-02) · las claves anteriores abren la vista nueva y conservan la subvista', async () => {
+  const { vistaInteligencia } = await vite.ssrLoadModule('/src/components/inteligencia/InteligenciaPage.jsx');
+  const TODO = () => true;
+  const casos = [
+    ['operacional', 'produccion', 'flujo'], ['productividad', 'calidad', 'estacion'], ['rentabilidad', 'ventas', 'rentabilidad'],
+    ['clientes', 'ventas', 'clientes'], ['finanzas', 'areas', undefined], ['inventario', 'areas', undefined], ['logistica', 'areas', undefined],
+    ['estrategias', 'metas', undefined], ['salud', 'confianza', undefined],
+    ['hoy', 'hoy', undefined], ['produccion', 'produccion', undefined], ['calidad', 'calidad', undefined], ['ventas', 'ventas', undefined],
+    ['metas', 'metas', undefined], ['areas', 'areas', undefined], ['confianza', 'confianza', undefined],
+  ];
+  for (const [clave, vista, subvista] of casos) {
+    const dir = nav.leerDireccion(`?modulo=inteligencia-negocios&pestana=${clave}`, TODO);
+    assert.equal(dir?.module, 'inteligencia-negocios', `${clave}: abre Inteligencia`);
+    assert.deepEqual(vistaInteligencia(dir.tab), { tab: vista, sub: subvista }, `${clave} → ${vista}${subvista ? ` › ${subvista}` : ''}`);
+  }
+  assert.equal(nav.leerDireccion('?modulo=inteligencia-negocios&pestana=inexistente', TODO).tab, null, 'una clave desconocida no abre nada');
+});
+
+test('CA-D02 (SPEC-DENTISTAS RD-02) · las claves anteriores de Dentistas abren la vista nueva y Preferencias su subvista (Estadísticas sigue, DD-1)', async () => {
+  const { vistaDentistas } = await vite.ssrLoadModule('/src/components/dentistas/DentistasPage.jsx');
+  const TODO = () => true;
+  const casos = [
+    ['resumen', 'clinicas', undefined], ['estadisticas', 'estadisticas', undefined], ['cuenta', 'clinicas', undefined], ['preferencias', 'doctores', 'preferencias'],
+    ['clinicas', 'clinicas', undefined], ['doctores', 'doctores', undefined], ['historial', 'historial', undefined], ['notas', 'notas', undefined],
+    ['archivos', 'archivos', undefined],
+  ];
+  for (const [clave, vista, subvista] of casos) {
+    const dir = nav.leerDireccion(`?modulo=dentistas&pestana=${clave}`, TODO);
+    assert.equal(dir?.module, 'dentistas', `${clave}: abre Dentistas`);
+    assert.deepEqual(vistaDentistas(dir.tab), { tab: vista, sub: subvista }, `${clave} → ${vista}${subvista ? ` › ${subvista}` : ''}`);
+  }
+  assert.equal(nav.leerDireccion('?modulo=dentistas&pestana=inexistente', TODO).tab, null, 'una clave desconocida no abre nada');
+});
+
 test('H-45 · positivo: la dirección abre el módulo y la pestaña que la sesión puede abrir', () => {
   assert.deepEqual(nav.leerDireccion('?modulo=produccion&pestana=capacidad', COORD), { module: 'produccion', tab: 'capacidad' });
   for (const t of ['inspeccion', 'no-conformidades', 'historial']) {
@@ -76,6 +110,9 @@ test('H-45 · positivo: la dirección abre el módulo y la pestaña que la sesi�
   }
   for (const t of ['restricciones', 'orden']) {
     assert.deepEqual(nav.leerDireccion(`?modulo=produccion&pestana=${t}`, COORD), { module: 'produccion', tab: null }, `SPEC-PRODUCCION RP-03: ${t} ya no es pestaña`);
+  }
+  for (const [vieja, nueva] of [['alertas', 'atender'], ['catalogo', 'equipos'], ['ficha', 'equipos'], ['financiero', 'vidautil']]) {
+    assert.deepEqual(nav.leerDireccion(`?modulo=equipos&pestana=${vieja}`, COORD), { module: 'equipos', tab: nueva }, `SPEC-EQUIPOS RE-02: ${vieja} abre ${nueva}`);
   }
   assert.deepEqual(nav.leerDireccion('?modulo=inventarios&pestana=existencias', ALMACEN), { module: 'inventarios', tab: 'existencias' });
   assert.deepEqual(nav.leerDireccion('?modulo=finanzas&pestana=nomina', PAGOS), { module: 'finanzas', tab: 'nomina' });
@@ -85,11 +122,14 @@ test('H-45 · positivo: la dirección abre el módulo y la pestaña que la sesi�
     'en Configuración la categoría la resuelve la página');
 });
 
-test('H-45 · negativo: módulo o pestaña que la sesión no puede abrir, inexistente o con texto extraño', () => {
+test('H-45 · negativo: módulo o pestaña que la sesión no puede abrir, inexistente o con texto extraño', async () => {
+  const { puedeAbrir } = await vite.ssrLoadModule('/src/lib/orderConfig.js');
   assert.equal(nav.leerDireccion('?modulo=finanzas&pestana=cxc', ALMACEN), null, 'Almacén no ve Finanzas');
   assert.equal(nav.leerDireccion('?modulo=inexistente', COORD), null);
   assert.equal(nav.leerDireccion('', COORD), null, 'sin módulo, nada que pedir');
-  assert.deepEqual(nav.leerDireccion('?modulo=inventarios&pestana=valor', ALMACEN), { module: 'inventarios', tab: null }, 'AUD-03: Almacén no abre Valor');
+  assert.equal(puedeAbrir('inventarios', 'valor', ALMACEN), false, 'AUD-03: Almacén no abre Valor');
+  // La clave anterior «valor» es hoy la vista «Valor y reportes»; sin el permiso de costos la página no le muestra Valor, solo Reportes.
+  assert.deepEqual(nav.leerDireccion('?modulo=inventarios&pestana=valor', ALMACEN), { module: 'inventarios', tab: 'reportes' }, 'AUD-03: Almacén cae en Reportes, sin Valor');
   assert.deepEqual(nav.leerDireccion('?modulo=finanzas&pestana=cxc', PAGOS), { module: 'finanzas', tab: null }, 'DEC-5: «Pagos y costos» no abre CxC');
   assert.deepEqual(nav.leerDireccion('?modulo=produccion&pestana=nc', COORD), { module: 'produccion', tab: null }, 'clave rápida que no es pestaña');
   assert.deepEqual(nav.leerDireccion('?modulo=inventarios&pestana=%3Cscript%3E', ALMACEN), { module: 'inventarios', tab: null });

@@ -5,6 +5,9 @@
 // va atrás de dev, Railway se queda en main.
 //   --revisar       solo compara e informa; no mueve nada
 //   --sin-railway   hace lo local y no despliega en Railway
+//   --vista-previa <rama>   pone el portal local en origin/<rama> para que David vea el cambio antes de fusionarlo en dev
+//                   (David, 2026-12-03). No migra: si la rama trae migraciones que dev no tiene, no se mueve. No toca
+//                   Railway. Para regresar el portal a dev: `npm run erp:sincronizar -- --sin-railway`.
 // Configuración de esta máquina en dev/erp/generado/sincronizar.json (ignorada por Git); plantilla en
 // dev/erp/sincronizar.ejemplo.json.
 import {execFileSync, spawn} from 'node:child_process';
@@ -15,8 +18,13 @@ import {fileURLToPath} from 'node:url';
 
 const pb = fileURLToPath(new URL('../..', import.meta.url));
 const repo = join(pb, '..');
-const opciones = new Set(process.argv.slice(2));
-const revisar = opciones.has('--revisar'), sinRailway = opciones.has('--sin-railway');
+const argumentos = process.argv.slice(2);
+const opciones = new Set(argumentos);
+const vistaPrevia = opciones.has('--vista-previa') ? argumentos[argumentos.indexOf('--vista-previa') + 1] : null;
+if (opciones.has('--vista-previa') && (!vistaPrevia || vistaPrevia.startsWith('--'))) {
+  console.error('Uso: npm run erp:sincronizar -- --vista-previa <rama>'); process.exit(2);
+}
+const revisar = opciones.has('--revisar'), sinRailway = opciones.has('--sin-railway') || Boolean(vistaPrevia);
 const cfg = JSON.parse(readFileSync(join(pb, 'dev/erp/generado/sincronizar.json'), 'utf8'));
 const env = {...process.env, PATH: `${dirname(process.execPath)}:${process.env.PATH}`};
 
@@ -71,6 +79,23 @@ const migracion = ref => git(repo, 'ls-tree', '--name-only', `${ref}:production-
 const dev = {huella: arbol('origin/dev'), migracion: migracion('origin/dev')};
 const main = {huella: arbol('origin/main'), migracion: migracion('origin/main')};
 console.log(`  dev ${dev.huella} (${dev.migracion}) · main ${main.huella} (${main.migracion})`);
+// Lo que debe correr el portal local: dev, o la rama de la vista previa.
+const meta = vistaPrevia ? {ref: `origin/${vistaPrevia}`, nombre: vistaPrevia} : {ref: 'origin/dev', nombre: 'dev'};
+if (vistaPrevia) {
+  try { git(repo, 'rev-parse', '--verify', '-q', `${meta.ref}^{commit}`); } catch { console.error(`  No existe ${meta.ref}: haz push de la rama.`); process.exit(2); }
+}
+Object.assign(meta, {huella: arbol(meta.ref), migracion: migracion(meta.ref)});
+if (vistaPrevia) {
+  // La vista previa enseña la rama sobre lo último de dev y con el mismo esquema: nunca migra la base de trabajo.
+  if (!esAncestro('origin/dev', meta.ref)) {
+    console.error(`  ${vistaPrevia} no incluye lo último de dev: actualízala con dev y súbela antes de la vista previa.`); process.exit(2);
+  }
+  const migraciones = git(repo, 'diff', '--name-only', 'origin/dev', meta.ref, '--', 'production-board-v2/apps/api/migrations');
+  if (migraciones) {
+    console.error(`  ${vistaPrevia} cambia migraciones (${migraciones.split('\n').join(', ')}): la vista previa no migra la base de trabajo.`);
+    process.exit(2);
+  }
+}
 if (dev.huella !== main.huella) {
   console.log(`  main va atrás de dev (${git(repo, 'diff', '--shortstat', 'origin/main', 'origin/dev', '--', 'production-board-v2')}).`);
   console.log('  Pasarlo a main es decisión de David; Railway se queda en main.');
@@ -90,10 +115,10 @@ for (const rama of ['dev', 'main']) {
   console.log(`  ${rama} → ${remota.slice(0, 7)}`);
 }
 
-// 3. Portal local: sigue a dev.
-paso('Portal local (sigue a dev)');
+// 3. Portal local: sigue a dev (o a la rama de la vista previa).
+paso(vistaPrevia ? `Portal local (vista previa de ${vistaPrevia})` : 'Portal local (sigue a dev)');
 const portal = cfg.portal, ppb = join(portal.dir, 'production-board-v2');
-const antes = git(portal.dir, 'rev-parse', 'HEAD'), destino = git(repo, 'rev-parse', 'origin/dev');
+const antes = git(portal.dir, 'rev-parse', 'HEAD'), destino = git(repo, 'rev-parse', meta.ref);
 if (git(portal.dir, 'status', '--porcelain')) falla('el portal local tiene cambios sin commit; no se mueve');
 else if (!revisar) {
   if (antes !== destino) git(portal.dir, 'checkout', '-q', '--detach', destino);
@@ -101,10 +126,10 @@ else if (!revisar) {
   const toca = re => cambio.some(f => re.test(f));
   if (toca(/package-lock\.json$/)) { console.log('  npm ci'); run('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], {cwd: ppb}); }
   if (toca(/apps\/api\/migrations\//)) { console.log('  npm run migrar'); console.log(run('npm', ['run', 'migrar'], {cwd: ppb})); }
-  if ((await versionApi(portal.web))?.huella !== dev.huella) await reiniciar('API', portal.api_puerto, ppb, 'erp:api', portal.api_log);
+  if ((await versionApi(portal.web))?.huella !== meta.huella) await reiniciar('API', portal.api_puerto, ppb, 'erp:api', portal.api_log);
   if (toca(/vite\.config\.js$|package-lock\.json$|apps\/web\/package\.json$/) || !(await huellaWeb(portal.web)))
     await reiniciar('pantalla', portal.web_puerto, join(ppb, 'apps/web'), 'dev', portal.web_log);
-  await hasta(() => versionApi(portal.web), v => v?.huella === dev.huella, 120);
+  await hasta(() => versionApi(portal.web), v => v?.huella === meta.huella, 120);
   console.log(`  en ${destino.slice(0, 7)}`);
 }
 
@@ -140,9 +165,9 @@ const local = await versionApi(portal.web), nube = await versionApi(rw.url);
 const filas = [
   ['rama dev local', arbol('dev'), dev.huella],
   ['rama main local', arbol('main'), main.huella],
-  ['portal local · pantalla', await huellaWeb(portal.web), dev.huella],
-  ['portal local · API', local?.huella, dev.huella],
-  ['portal local · base', local?.migracion, dev.migracion],
+  [`portal local · pantalla`, await huellaWeb(portal.web), meta.huella],
+  [`portal local · API`, local?.huella, meta.huella],
+  [`portal local · base`, local?.migracion, meta.migracion],
   ['Railway · pantalla', await huellaWeb(rw.url), main.huella],
   ['Railway · API', nube?.huella, main.huella],
   ['Railway · base', nube?.migracion, main.migracion],
@@ -153,4 +178,6 @@ for (const [lugar, tiene, debe] of filas) {
   console.log(`  ${ok ? '✓' : '✗'} ${lugar.padEnd(24)} ${tiene ?? 'sin respuesta'}${ok ? '' : `  ← debe ser ${debe}`}`);
 }
 if (fallas.length) { console.log(`\n${fallas.length} diferencia(s). Nada queda igual hasta resolverlas.`); process.exit(1); }
-console.log(`\nTodo igual: local sigue a dev (${dev.huella}) y Railway a main (${main.huella}).`);
+console.log(vistaPrevia
+  ? `\nVista previa lista: el portal local corre ${vistaPrevia} (${meta.huella}); Railway sigue en main. Para volver a dev: npm run erp:sincronizar -- --sin-railway`
+  : `\nTodo igual: local sigue a dev (${dev.huella}) y Railway a main (${main.huella}).`);

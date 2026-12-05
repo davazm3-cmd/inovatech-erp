@@ -9,7 +9,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {abrirModulo, modulosVisibles} from './_modulos.mjs';
+import {abrirModulo, modulosVisibles, abrirVistaInventarios} from './_modulos.mjs';
 
 import {abrirVistaProduccion} from './_produccion.mjs';
 const env = process.env;
@@ -79,18 +79,27 @@ test('DEC-5 en pantalla: Recepción ve la nómina, Coordinación registra sin mo
   assert.equal(await rolesDe(RECEPCION.id), 'Atención a clientes, Pagos y costos', 'de fábrica, Recepción tiene «Pagos y costos»');
   assert.equal(await rolesDe(COORDINACION.id), 'Coordinación de producción');
 
-  // 1. Recepción: Finanzas solo con la nómina y la valuación del inventario.
+  // 1. Recepción: Finanzas solo con la nómina; la valuación del inventario pasó a Inventarios › Valor y reportes (SPEC-FINANZAS D-F5).
   const rec = await login('recepcion');
   assert.ok((await modulos(rec.page)).includes('Finanzas'), 'Recepción ve el módulo Finanzas');
   await abrirModulo(rec.page, 'Finanzas');
   await rec.page.getByRole('heading', {name: 'Nómina productiva'}).waitFor({timeout: 15000});
-  for (const t of ['Nómina productiva', 'Inventario · valuación']) await rec.page.getByRole('tab', {name: new RegExp(t)}).first().waitFor();
-  for (const t of ['Cuentas por cobrar', 'Pagos y aplicaciones', 'Rentabilidad por orden', 'Compras y CxP', 'Configuración financiera']) {
-    assert.equal(await rec.page.getByRole('tab', {name: new RegExp(t)}).count(), 0, t);
+  await rec.page.getByRole('tab', {name: /Nómina productiva/}).first().waitFor();
+  for (const t of ['Cuentas por cobrar', 'Pagos', 'Estados de cuenta', 'Rentabilidad', 'Compras y pagos a proveedores', 'Inventario · valuación', 'Configuración']) {
+    assert.equal(await rec.page.getByRole('tab', {name: new RegExp(`^${t}`)}).count(), 0, t);
   }
+  assert.equal(await rec.page.getByTestId('finanzas-mas').count(), 0, 'sin «Más»: solo ve la nómina');
+  // RF-10: su Resumen trae la nómina por pagar (la cifra que le daba el panel lateral) y ninguna cifra de cobranza.
+  await rec.page.getByTestId('abrir-resumen-finanzas').click();
+  const resumen = rec.page.getByTestId('finanzas-resumen');
+  await resumen.getByText('Nómina por pagar').waitFor({timeout: 15000});
+  assert.equal(await resumen.getByText('Saldo por cobrar').count(), 0, 'sin cifras de cuentas por cobrar');
+  await rec.page.keyboard.press('Escape');
   await captura(rec.page, '01-recepcion-nomina');
-  await rec.page.getByRole('tab', {name: /Inventario · valuación/}).first().click();
-  await rec.page.getByTestId('val-total').waitFor({timeout: 15000});
+  await abrirModulo(rec.page, 'Inventarios');
+  await abrirVistaInventarios(rec.page, 'valor');
+  await rec.page.getByTestId('inv-valor-total').waitFor({timeout: 15000});
+  await rec.page.getByTestId('val-categorias').waitFor({timeout: 15000});
   await captura(rec.page, '02-recepcion-valuacion');
 
   // 2. Coordinación: registra el destajo, pero no ve montos (aviso y «Genera pago» sin importes).

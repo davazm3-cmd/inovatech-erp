@@ -12,7 +12,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 
 import {abrirVistaProduccion} from './_produccion.mjs';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaInventarios} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -97,7 +97,7 @@ test('Bloque 2 en pantalla: Producción publica una receta con el rendimiento de
   await s.context.close();
   s = await login('tecnico');
   await abrirModulo(s.page, 'Inventarios');
-  await s.page.getByTestId('inv-tab-unidades').click();
+  await abrirVistaInventarios(s.page, 'unidades');
   const fila = s.page.locator('tr').filter({hasText: ua.body.folio});
   await fila.getByTestId('inv-ua-remanente').click();
   await s.page.getByTestId('inv-ua-remanente-piezas').fill('3');

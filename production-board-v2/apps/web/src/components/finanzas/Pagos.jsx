@@ -255,7 +255,7 @@ function RegistrarPagoSheet({ open, onClose, contextosPago, puede, hoy, clienteI
                   <Input id="pago-ref" value={referencia} onChange={(e) => setReferencia(e.target.value)} maxLength={120} placeholder={metodo === 'transferencia' ? 'Clave de rastreo / folio' : 'Folio de recibo'} className="h-9 text-xs" />
                 </div>
               </div>
-              <p className="text-[10px] text-muted-foreground">Solo efectivo o transferencia (ACC-04). Tarjeta, cheque y depósito no están autorizados; no hay pasarela ni conciliación bancaria en este entorno.</p>
+              <p className="text-[10px] text-muted-foreground">Solo efectivo o transferencia. Tarjeta, cheque y depósito no están autorizados; no hay pasarela ni conciliación bancaria en este entorno.</p>
               {puede?.comprobantes && (
                 <div className="grid gap-1.5">
                   <Label className="text-xs">Comprobante (opcional)</Label>
@@ -502,6 +502,7 @@ const Pagos = ({ puede, contextosPago = [], hoy, foco }) => {
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar folio, cliente, referencia o método…" className="h-8 pl-8 text-xs" aria-label="Buscar pagos" />
         </div>
+        <span className="text-[11px] text-muted-foreground">Estado:</span>
         <Select value={estado} onValueChange={setEstado}>
           <SelectTrigger className="h-8 w-[190px] text-xs" aria-label="Estado del pago"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -515,7 +516,7 @@ const Pagos = ({ puede, contextosPago = [], hoy, foco }) => {
             <button type="button" onClick={() => setCliente(null)} aria-label="Quitar filtro de cliente"><X className="h-3 w-3" /></button>
           </span>
         )}
-        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Limpiar</Button>}
+        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>}
         <Button size="sm" className="h-8 gap-1.5" onClick={() => setRegistrar(true)} disabled={!puedeRegistrar}
           title={puedeRegistrar ? 'Registrar un pago en efectivo o transferencia' : 'Requiere la concesión «registrar pagos manuales» (la concede Administración en Configuración)'}>
           <Plus className="h-3.5 w-3.5" /> Registrar pago
@@ -537,7 +538,7 @@ const Pagos = ({ puede, contextosPago = [], hoy, foco }) => {
           {() => (items.length === 0 ? (
             <EmptyState icon={Wallet} title={hasFilters ? 'Ningún pago coincide con los filtros' : 'Sin pagos registrados'}
               description="Ajusta la búsqueda o registra un nuevo pago para verlo aquí."
-              action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button> : null} />
+              action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Quitar filtros</Button> : null} />
           ) : (
             <Table>
               <TableHeader className="sticky top-0 bg-card">
@@ -584,7 +585,7 @@ const Pagos = ({ puede, contextosPago = [], hoy, foco }) => {
       </div>
 
       <div className="flex shrink-0 items-center justify-between border-t bg-card px-4 py-2 sm:px-5">
-        <p className="text-[11px] text-muted-foreground">{items.length} pago(s) mostrados{pagos.data?.totales ? ` · ${pagos.data.totales.total} registrados en total` : ''}</p>
+        <p className="text-[11px] text-muted-foreground">Mostrando {items.length} de {pagos.data?.totales ? pagos.data.totales.total : items.length} pago(s)</p>
         {cursor && <Button variant="outline" size="sm" className="h-7 bg-card text-[11px]" onClick={cargarMas} disabled={cargandoMas}>Cargar más</Button>}
       </div>
 

@@ -40,7 +40,7 @@ export default function PosicionSelect({ skuId, value, onChange, soloElegibles =
       {!opciones.length && <AvisoConteoCiego aviso={query.data?.blind_count} />}
       {otraSugerida && (
         <p className="text-[10px] text-amber-700" data-testid={testId ? `${testId}-fefo` : undefined}>
-          FEFO: {sugerida.lot.code} ({sugerida.warehouse.name}) vence antes, el {fmtDate(sugerida.lot.expires_at)}. Registra el lote que realmente usas.
+          El lote {sugerida.lot.code} ({sugerida.warehouse.name}) vence antes, el {fmtDate(sugerida.lot.expires_at)}. Registra el lote que realmente usas.
         </p>
       )}
       {actual && (

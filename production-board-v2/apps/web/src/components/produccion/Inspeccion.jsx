@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -356,7 +357,7 @@ const InspeccionDetalle = ({ partida, checklist, categorias, onBack, canInspect,
           <span className="font-mono text-xs text-muted-foreground">{partida.ordenCode}</span>
           <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-medium', toneBadge(QUALITY_STATUS[partida.qualityStatus]?.tone))}>{QUALITY_STATUS[partida.qualityStatus]?.label}</span>
         </div>
-        <p className="mt-0.5 text-xs text-muted-foreground">{partida.partidaLabel}{partida.sede ? ` · Sede ${partida.sede}` : ''}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{partida.partidaLabel}{SEDES_ACTIVAS && partida.sede ? ` · Sede ${partida.sede}` : ''}</p>
         <div className="mt-3"><StatusPipeline partida={partida} /></div>
       </div>
 

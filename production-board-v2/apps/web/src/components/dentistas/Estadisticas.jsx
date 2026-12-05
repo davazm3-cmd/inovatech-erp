@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { BarChart3, RotateCcw, PackageCheck, Clock, Activity, ShieldAlert, TrendingUp, Timer, Info, Ban, Factory, BadgeDollarSign } from 'lucide-react';
+import { BarChart3, RotateCcw, PackageCheck, Clock, Activity, ShieldAlert, TrendingUp, Timer, Ban, Factory, BadgeDollarSign } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
@@ -52,6 +52,8 @@ const Tarjeta = ({ icon: Icon, title, children, aside }) => (
   </div>
 );
 
+// SPEC-DENTISTAS DD-1 (David, 2026-12-04): Estadísticas vuelve a Dentistas, en «Más»; sin el recuadro «Cómo se calcula» (sin
+// fórmulas en pantalla, David 2026-11-28).
 // Estadísticas DERIVADAS de órdenes, unidades de producción, calidad y (con permiso) cuentas por cobrar. No hay cifras
 // almacenadas ni inventadas: mientras no llegan datos se muestra el estado de carga. El facturado es el cálculo único de
 // ingreso (AUD-25), el mismo de Inteligencia y de Finanzas › Rentabilidad: cargos y notas de crédito del periodo, cada uno
@@ -84,7 +86,7 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
           {(opciones?.clientes ?? []).map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
         </select>
         <SelectorDentista className="w-[200px]" ariaLabel="Filtrar por doctor" vacio="Todos los doctores" value={dentista === 'all' ? '' : dentista} onChange={(id) => setDentista(id || 'all')} />
-        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={() => { setCliente('all'); setDentista('all'); }}><RotateCcw className="h-3 w-3" /> Limpiar</Button>}
+        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={() => { setCliente('all'); setDentista('all'); }}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>}
       </div>
 
       <QueryState query={q} loadingLabel="Cargando estadísticas…">
@@ -103,7 +105,7 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
                 <Tile icon={PackageCheck} label="Entregadas" value={e.ordenes.entregadas} sub={e.entrega.promedio_dias ? `${e.entrega.promedio_dias} días en promedio` : 'Sin entregas'} />
                 <Tile icon={Timer} label="Entregas a tiempo" value={e.entrega.tasa_a_tiempo !== null ? `${e.entrega.tasa_a_tiempo}%` : '—'} sub={`${e.entrega.a_tiempo} de ${e.entrega.con_compromiso} con compromiso`} />
                 <Tile icon={TrendingUp} label="Facturado (cargos − notas de crédito)" value={e.economia.visible ? money(e.economia.facturado) : <Restringido className="text-sm" />}
-                  sub={e.economia.visible ? `Saldo de las órdenes enviadas en el periodo ${money(e.economia.saldo)}` : 'Requiere permiso de economía'} />
+                  sub={e.economia.visible ? `Saldo de las órdenes enviadas en el periodo ${money(e.economia.saldo)}` : 'Tu sesión no puede ver importes'} />
               </div>
               {e.economia.visible && (
                 <div className="mt-3 grid gap-2 lg:grid-cols-2">
@@ -195,11 +197,6 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
                 )}
               </div>
 
-              <div className="mt-4 rounded-lg border bg-muted/20 px-3 py-2.5 text-[11px] text-muted-foreground">
-                <p className="flex items-center gap-1.5 font-semibold text-foreground"><Info className="h-3.5 w-3.5" /> Cómo se calcula</p>
-                <ul className="mt-1 space-y-0.5">{Object.entries(e.definiciones).map(([k, v]) => <li key={k}>• {v}</li>)}</ul>
-                <p className="mt-1">Definiciones derivadas de los datos registrados; los indicadores de negocio (segmentación, metas) siguen pendientes de definición.</p>
-              </div>
             </div>
           );
         }}

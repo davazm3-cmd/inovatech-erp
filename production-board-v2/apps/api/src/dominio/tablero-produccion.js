@@ -245,7 +245,7 @@ export function crearLecturaTablero(config) {
   const calcular=async(c,auth,options={})=>{
     const trace=crearTrazaDominioProduccion();
     try {
-      const {t,raw}=await leer(c,trace,{foto:options.foto===true,meta:options.meta??null});
+      const {t,raw}=await leer(c,trace,{foto:options.foto===true,esperarReserva:options.esperarReserva!==false,meta:options.meta??null});
       const {stations,preparado}=raw.preparacion;
       // transaction_timestamp es constante durante esta lectura, incluso
       // si el cálculo termina después de una frontera de su ventana.

@@ -2,7 +2,7 @@
 // Calculadora de VERIFICACIÓN de las reglas de precio de la SPEC de Captura de orden (R-29, R-45, R-90 a R-111, R-130,
 // R-235 y §7).
 //
-// NO es código del sistema: no importa nada de production-board-v2 ni de LABDEN y no es una implementación de referencia.
+// NO es código del sistema: no importa nada de production-board-v2 ni de otro sistema y no es una implementación de referencia.
 // Sirve para comprobar que las reglas de la SPEC, aplicadas a los 70 casos de Vértice, dan el dinero esperado y el
 // desglose con la forma que pide la SPEC, y para correr las sondas de aceptación S-01 a S-44 de §7.10.
 //
@@ -1086,7 +1086,7 @@ function sondas() {
         const cfg = construirConfiguracion(); fijarPrecio(cfg, 'fija/metal_porcelana', '0'); cfg.catalogo.get('fija/metal_porcelana').sinCargo.add('unico');
         return total(ejecutar(caso('CASO-004'), cfg));
     }, { estado: 'cotizada', total: '400.00' });
-    add('S-04', 'R-94 · DP24', 'Diente ausente con corona se bloquea (variante de CASO-010; LABDEN cobraba 3,300, sonda S3)', () => {
+    add('S-04', 'R-94 · DP24', 'Diente ausente con corona se bloquea (variante de CASO-010, sonda S3)', () => {
         const c = caso('CASO-010'); const d = c.trabajo.dientes.find((x) => x.diente === 14);
         d.tratamientos = [{ codigo: 'corona' }]; d.material = { codigo: 'metal_porcelana' };
         return total(ejecutar(c, construirConfiguracion()));
@@ -1204,7 +1204,7 @@ function sondas() {
         return { orden_en_produccion: total(ejecutar(caso('CASO-004'), cfg, { congelado: true })),
             trabajo_que_aun_no_entra: total(ejecutar(caso('CASO-057'), cfg, { enProduccion: (w) => w.tipo === 'implantes', recotizar: (w) => w.tipo === 'fija' })) };
     }, { orden_en_produccion: { bloqueo: 'PRECIO_CONGELADO' }, trabajo_que_aun_no_entra: { bloqueo: 'PRECIO_CONGELADO' } });
-    add('S-33', '§7.5 · H-24', '«Ambas» sin base inferior se bloquea: cada prótesis lleva sus datos (CASO-063 sin base inferior; LABDEN copiaba la superior, sonda S7)', () => {
+    add('S-33', '§7.5 · H-24', '«Ambas» sin base inferior se bloquea: cada prótesis lleva sus datos (CASO-063 sin base inferior, sonda S7)', () => {
         const c = caso('CASO-063'); delete c.trabajo.material_base_inferior;
         return total(ejecutar(c, construirConfiguracion()));
     }, { bloqueo: 'FALTA_BASE' });

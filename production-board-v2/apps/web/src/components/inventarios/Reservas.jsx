@@ -62,7 +62,7 @@ const Reservas = ({ onSelectSku }) => {
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
         <div className="relative min-w-[180px] flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar artículo, orden, UP o dentista…" className="h-8 pl-8 text-xs" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar artículo, orden, trabajo o dentista…" className="h-8 pl-8 text-xs" />
         </div>
         <Select value={estado} onValueChange={setEstado}>
           <SelectTrigger aria-label="Filtrar por estado" className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
@@ -79,7 +79,7 @@ const Reservas = ({ onSelectSku }) => {
           </SelectContent>
         </Select>
         {hasFilters && (
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Limpiar</Button>
+          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>
         )}
       </div>
 
@@ -98,7 +98,7 @@ const Reservas = ({ onSelectSku }) => {
           {() => (lista.items.length === 0 ? (
             <Vacio icon={BookmarkCheck} title={hasFilters ? 'Ninguna reserva coincide con los filtros' : 'Sin reservas'}
               description="Las reservas se generan al aprobar una orden con receta de materiales."
-              action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button> : null} />
+              action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Quitar filtros</Button> : null} />
           ) : (
             <Table>
               <TableHeader className="sticky top-0 bg-card">
@@ -108,7 +108,7 @@ const Reservas = ({ onSelectSku }) => {
                   <TableHead className="text-right text-xs">Reservado</TableHead>
                   <TableHead className="text-right text-xs">Surtido</TableHead>
                   <TableHead className="text-right text-xs">Pendiente</TableHead>
-                  <TableHead className="text-xs">Orden / UP</TableHead>
+                  <TableHead className="text-xs">Orden / trabajo</TableHead>
                   <TableHead className="text-xs">{d.patients_visible ? 'Paciente · dentista' : 'Dentista'}</TableHead>
                   <TableHead className="text-xs">Estado</TableHead>
                   <TableHead className="text-xs">Fecha</TableHead>

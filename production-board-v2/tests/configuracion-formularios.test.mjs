@@ -20,7 +20,7 @@ import { CATALOGO_AVISOS } from '../apps/api/src/avisos-catalogo.js';
 const UUID_A = 'b1b1b1b1-0000-4000-8000-000000000001', UUID_B = 'b1b1b1b1-0000-4000-8000-000000000002';
 const EJEMPLOS = {
   ...CAPTURA_EJEMPLOS,
-  'laboratorio.general': { nombre: 'LAB INOVATECH · ensayo sintético', razon_social: null, rfc: null },
+  'laboratorio.general': { nombre: 'Mancilla InovvaTech · ensayo sintético', razon_social: null, rfc: null },
   'laboratorio.operacion': { moneda: 'MXN', dia_inicio_semana: 'lunes' },
   'ordenes.folio': { prefijo: 'OT-', relleno: 4 },
   'identidad.marca': { color_primario: '#1a73e8', color_secundario: '#0f4c81', fuente: 'inter' },
@@ -290,7 +290,8 @@ test('visibilidad: cada perfil ve solo las categorías y secciones que puede lee
   assert.ok(fin.secciones('inventarios').includes('inventario.costeo'), 'Finanzas ve el costeo (finanzas.leer)');
   for (const oculta of ['usuarios', 'laboratorio', 'seguridad', 'calidad']) assert.ok(!fin.ids.includes(oculta), `finanzas no ve ${oculta}`);
   assert.deepEqual(fin.secciones('estaciones'), ['produccion.costos'], 'de Producción solo los costos de referencia');
-  assert.ok(!fin.secciones('finanzas').some((x) => x === 'cobranza' || x === 'facturacion'), 'las secciones «pendientes» solo con configuracion.leer');
+  // SPEC-CONFIGURACION RC-13: se retiraron las secciones sin función («Alertas de cartera», «Facturación», «Acciones peligrosas»).
+  assert.ok(!CATEGORIAS.some((c) => c.sections.some((x) => x.kind === 'pendiente')), 'sin secciones «pendientes» en ninguna categoría');
 
   const alm = vistaDe('almacen');
   assert.ok(alm.secciones('inventarios').includes('almacenes') && alm.secciones('inventarios').includes('inventario.compras'));
@@ -477,4 +478,21 @@ test('AUD-93: la explicación de «aprobador distinto» de Compras incluye la or
   const f = seccion('inventario.compras').fields.find((x) => x.id === 'aprobador_distinto');
   assert.equal(f.label, 'Quien aprueba no puede haber solicitado');
   assert.equal(f.microcopy, 'También vale para la orden de compra: quien la creó o la modificó no la aprueba, y quien no puede aprobar no recibe el aviso «por aprobar».');
+});
+
+// Barrido del rol Logística (2026-12-03): Catálogos técnicos le mostraba «Conectores mayores del removible» y «Guías y tonos de
+// captura», cuyas lecturas exigen catalogo.gestionar en el servidor, y la pantalla recibía 403. Cada vista se muestra solo con el
+// permiso que su API pide.
+test('Catálogos técnicos: conectores mayores y guías de color solo para quien gestiona catálogos (espejo de su API)', () => {
+  const ver = (permisos) => {
+    const can = (...ps) => ps.some((p) => permisos.includes(p));
+    const cats = filtrarCategorias(CATEGORIAS, { can, ambitos: new Set(), catalogos: new Set(['tipos_trabajo']) });
+    return new Set(cats.flatMap((c) => c.sections.map((s) => s.id)));
+  };
+  const sinCatalogos = ver(['logistica.leer', 'logistica.configurar']);
+  assert.equal(sinCatalogos.has('captura-conectores-mayores'), false);
+  assert.equal(sinCatalogos.has('captura-colores'), false);
+  const conCatalogos = ver(['catalogo.gestionar']);
+  assert.equal(conCatalogos.has('captura-conectores-mayores'), true);
+  assert.equal(conCatalogos.has('captura-colores'), true);
 });

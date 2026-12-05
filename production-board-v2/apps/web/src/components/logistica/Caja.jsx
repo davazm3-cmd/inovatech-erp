@@ -31,7 +31,7 @@ import {
 } from '@/components/ui/table';
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
-import { VistaApi, CobroBadge, EmptyState, ReglasAviso, FormDialog, Campo, money, fechaHora, useLogistica, useAccion, motivoImporte } from './shared';
+import { VistaApi, CobroBadge, EmptyState, FormDialog, Campo, money, fechaHora, useLogistica, useAccion, motivoImporte } from './shared';
 import { COBRO_ESTADOS } from './constantes';
 import AnticiposCaja from './AnticiposCaja';
 
@@ -67,7 +67,7 @@ const Caja = () => {
 
   return (
     <VistaApi query={query} label="Cargando caja…" restrictedTitle="Caja restringida"
-      restrictedDescription="La custodia de efectivo la ven Logística con permiso de caja (logistica.caja) y Finanzas (finanzas.leer).">
+      restrictedDescription="La custodia de efectivo la ven Logística con permiso de caja y Finanzas.">
       {(d) => (
         <div className="flex min-h-0 flex-1 flex-col">
           <AnticiposCaja />
@@ -85,15 +85,13 @@ const Caja = () => {
             <div className="rounded-lg border bg-card p-3">
               <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"><AlertTriangle className="h-3.5 w-3.5 text-red-700" /> Diferencias</p>
               <p className={cn('mt-1 font-mono text-xl font-bold tabular-nums', Number(d.totales.diferencias) < 0 ? 'text-red-700' : 'text-foreground')}>{money(d.totales.diferencias)}</p>
-              <p className="text-[10px] text-muted-foreground">Contado − declarado (registros con conteo)</p>
+              <p className="text-[10px] text-muted-foreground">Contado menos declarado</p>
             </div>
             <div className="rounded-lg border bg-muted/30 p-3">
               <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"><ShieldCheck className="h-3.5 w-3.5 text-primary" /> Recordatorio</p>
-              <p className="mt-1 text-[11px] leading-relaxed text-foreground/80">Custodia ≠ pago. El pago lo registra Finanzas en su módulo; aquí solo se vincula al conciliar.</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-foreground/80">El efectivo en custodia no es un pago. Finanzas registra el pago.</p>
             </div>
           </div>
-
-          <ReglasAviso reglas={['Entregado no significa pagado', 'Custodia de efectivo ≠ conciliación financiera', 'Quien entrega no confirma la recepción']} />
 
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
             <div className="relative min-w-[200px] flex-1">
@@ -107,9 +105,9 @@ const Caja = () => {
                 {Object.entries(COBRO_ESTADOS).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
               </SelectContent>
             </Select>
-            {(search || estadoFiltro !== 'all') && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Limpiar</Button>}
+            {(search || estadoFiltro !== 'all') && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>}
             {d.permisos.registrar && (
-              <Button size="sm" className="h-8 gap-1.5 text-xs" data-testid="registrar-efectivo"
+              <Button size="sm" className="h-9 gap-1.5 text-xs" data-testid="registrar-efectivo"
                 onClick={() => abrir('registrar', null, { cliente: '', mensajero: opciones?.my_courier_id ?? opciones?.couriers?.[0]?.id ?? '', monto: '', recibo: '', nota: '' })}>
                 <Plus className="h-3.5 w-3.5" /> Registrar efectivo recibido
               </Button>
@@ -198,7 +196,7 @@ const Caja = () => {
             )}
           </div>
           <div className="shrink-0 border-t bg-card px-4 py-2 sm:px-5">
-            <p className="text-[11px] text-muted-foreground">{filtered.length} de {(query.data?.items ?? []).length} movimientos de custodia</p>
+            <p className="text-[11px] text-muted-foreground">Mostrando {filtered.length} de {(query.data?.items ?? []).length} movimientos</p>
           </div>
 
           <FormDialog open={dialog?.tipo === 'registrar'} onOpenChange={(o) => !o && setDialog(null)} title="Registrar efectivo recibido" busy={busy} submitLabel="Registrar"

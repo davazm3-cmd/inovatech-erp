@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Plus, Trash2, Paperclip, Upload, ExternalLink, Download, X, Info, ShieldAlert, Loader2, CheckCircle2 } from 'lucide-react';
@@ -195,7 +196,7 @@ export const EquipoFormSheet = ({ open, onOpenChange, equipo, onSaved }) => {
         <form onSubmit={submit} className="grid gap-4" ref={ref} noValidate>
           <SheetHeader>
             <SheetTitle className="text-base">{equipo ? `Editar ficha · ${equipo.code}` : 'Nuevo equipo'}</SheetTitle>
-            <SheetDescription className="text-xs">Datos técnicos del equipo. Los cambios quedan en el historial con el usuario que los hizo.</SheetDescription>
+            <SheetDescription className="text-xs">Datos del equipo.</SheetDescription>
           </SheetHeader>
           {Object.keys(cambiados).length > 0 && (
             <p className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900" role="status" data-testid="equipo-conflicto">
@@ -203,10 +204,10 @@ export const EquipoFormSheet = ({ open, onOpenChange, equipo, onSaved }) => {
             </p>
           )}
           <div className="grid grid-cols-2 gap-3">
-            <Campo label="Código" required hint={aviso('code') ?? 'Único; se guarda en mayúsculas.'} error={errores.code}><Input value={f.code ?? ''} onChange={set('code')} className="h-9 text-xs uppercase" maxLength={40} /></Campo>
+            <Campo label="Código" required hint={aviso('code')} error={errores.code}><Input value={f.code ?? ''} onChange={set('code')} className="h-9 text-xs uppercase" maxLength={40} /></Campo>
             <Campo label="Tipo" required hint={aviso('type_code')} error={errores.type_code}><Selector value={f.type_code} onChange={set('type_code')} options={tiposOpc} ariaLabel="Tipo de equipo" /></Campo>
             <Campo label="Nombre" required className="col-span-2" hint={aviso('name')} error={errores.name}><Input value={f.name ?? ''} onChange={set('name')} className="h-9 text-xs" maxLength={160} /></Campo>
-            <Campo label="Sede" hint={aviso('site_id')}><Selector value={f.site_id} onChange={set('site_id')} ninguno="Sin sede" options={sedes.filter((s) => s.active || s.id === f.site_id).map((s) => ({ value: s.id, label: s.display_name }))} ariaLabel="Sede" /></Campo>
+            {SEDES_ACTIVAS && <Campo label="Sede" hint={aviso('site_id')}><Selector value={f.site_id} onChange={set('site_id')} ninguno="Sin sede" options={sedes.filter((s) => s.active || s.id === f.site_id).map((s) => ({ value: s.id, label: s.display_name }))} ariaLabel="Sede" /></Campo>}
             <Campo label="Estación productiva" hint={aviso('station_id')}><Selector value={f.station_id} onChange={set('station_id')} ninguno="Sin estación" options={estaciones.filter((s) => s.active || s.id === f.station_id).map((s) => ({ value: s.id, label: s.label }))} ariaLabel="Estación" /></Campo>
             <Campo label="Responsable" className="col-span-2" hint={aviso('responsible_staff_id')}><Selector value={f.responsible_staff_id} onChange={set('responsible_staff_id')} ninguno="Sin responsable" options={opcionesPersonal(personal, f.responsible_staff_id)} ariaLabel="Responsable" /></Campo>
             <Campo label="Ubicación" className="col-span-2" hint={aviso('location')}><Input value={f.location ?? ''} onChange={set('location')} className="h-9 text-xs" maxLength={200} /></Campo>
@@ -217,9 +218,9 @@ export const EquipoFormSheet = ({ open, onOpenChange, equipo, onSaved }) => {
             <Campo label="Fecha de compra" hint={aviso('purchase_date')}><Input type="date" value={f.purchase_date ?? ''} onChange={set('purchase_date')} className="h-9 text-xs" /></Campo>
             <Campo label="Instalación" hint={aviso('installation_date')}><Input type="date" value={f.installation_date ?? ''} onChange={set('installation_date')} className="h-9 text-xs" /></Campo>
             <Campo label="Fin de garantía" hint={aviso('warranty_end')}><Input type="date" value={f.warranty_end ?? ''} onChange={set('warranty_end')} className="h-9 text-xs" /></Campo>
-            <Campo label="Vida útil estimada (años)" hint={aviso('useful_life_years') ?? 'Vacío: usa el valor configurado.'}><Input type="number" min={1} max={50} value={f.useful_life_years ?? ''} onChange={set('useful_life_years')} className="h-9 text-xs" /></Campo>
+            <Campo label="Vida útil estimada (años)" hint={aviso('useful_life_years')}><Input type="number" min={1} max={50} value={f.useful_life_years ?? ''} onChange={set('useful_life_years')} className="h-9 text-xs" /></Campo>
             {verEconomia && (
-              <Campo label="Costo de adquisición (MXN)" className="col-span-2" hint={aviso('acquisition_cost') ?? 'Visible solo con permiso de Finanzas.'} error={errores.acquisition_cost}>
+              <Campo label="Costo de adquisición (MXN)" className="col-span-2" hint={aviso('acquisition_cost')} error={errores.acquisition_cost}>
                 <Input inputMode="decimal" value={f.acquisition_cost ?? ''} onChange={set('acquisition_cost')} className="h-9 text-xs" placeholder="0.00" />
               </Campo>
             )}
@@ -369,7 +370,7 @@ export const OrdenDialog = ({ open, onOpenChange, equipoId, planId, kind = 'prev
         <form onSubmit={submit} className="grid gap-4" ref={ref} noValidate>
           <DialogHeader>
             <DialogTitle className="text-base">Programar mantenimiento</DialogTitle>
-            <DialogDescription className="text-xs">Crea una orden de trabajo de mantenimiento. Al cerrarla se exige resolución (y evidencia si la configuración lo pide).</DialogDescription>
+            <DialogDescription className="text-xs">Crea una orden de mantenimiento.</DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-2 gap-3">
             <Campo label="Equipo" required className="col-span-2" error={errores.equipo}><EquipoSelect value={f.equipo} onChange={(v) => setF((p) => ({ ...p, equipo: v, plan: null, title: '' }))} disabled={Boolean(equipoId)} /></Campo>
@@ -417,7 +418,7 @@ export const FallaDialog = ({ open, onOpenChange, equipoId, onCreated }) => {
         <form onSubmit={submit} className="grid gap-4" ref={ref} noValidate>
           <DialogHeader>
             <DialogTitle className="text-base">Registrar falla o incidencia</DialogTitle>
-            <DialogDescription className="text-xs">Abre una orden de trabajo correctiva, deja el registro en el historial y avisa a quienes consultan Equipos.</DialogDescription>
+            <DialogDescription className="text-xs">Registra la falla del equipo y abre su orden de reparación.</DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-2 gap-3">
             <Campo label="Equipo" required className="col-span-2" error={errores.equipo}><EquipoSelect value={f.equipo} onChange={set('equipo')} disabled={Boolean(equipoId)} /></Campo>
@@ -436,11 +437,11 @@ export const FallaDialog = ({ open, onOpenChange, equipoId, onCreated }) => {
             {automatico && <p className="mt-1.5 text-[11px] text-orange-700">La configuración del laboratorio bloquea automáticamente ante una falla de severidad alta.</p>}
             {(f.bloquear || automatico) && (
               <div className="mt-3 grid grid-cols-2 gap-3">
-                <Campo label="Motivo del bloqueo" className="col-span-2" hint="Vacío: se usa el título."><Input value={f.motivo ?? ''} onChange={set('motivo')} className="h-9 text-xs" maxLength={1000} /></Campo>
-                <Campo label="Vigente hasta" hint="Vacío: hasta liberarlo."><Input type="datetime-local" value={f.fin ?? ''} onChange={set('fin')} className="h-9 text-xs" /></Campo>
+                <Campo label="Motivo del bloqueo" className="col-span-2" hint="Si lo dejas vacío, se usa el título."><Input value={f.motivo ?? ''} onChange={set('motivo')} className="h-9 text-xs" maxLength={1000} /></Campo>
+                <Campo label="Vigente hasta" hint="Si lo dejas vacío, dura hasta que lo liberes."><Input type="datetime-local" value={f.fin ?? ''} onChange={set('fin')} className="h-9 text-xs" /></Campo>
               </div>
             )}
-            <p className="mt-2 text-[10px] text-muted-foreground">Si la estación está configurada como «Detiene», no entran piezas hasta que un supervisor fuerce con motivo; si solo avisa o aún no se elige, las piezas siguen entrando.</p>
+            <p className="mt-2 text-[10px] text-muted-foreground">Mientras dure el bloqueo, la estación puede dejar de recibir piezas.</p>
           </div>
           <DialogFooter className="gap-2"><Pie busy={busy} onCancel={() => onOpenChange(false)} submitLabel="Registrar" /></DialogFooter>
         </form>
@@ -473,17 +474,17 @@ export const BloqueoDialog = ({ open, onOpenChange, equipoId }) => {
         <form onSubmit={submit} className="grid gap-4" ref={ref} noValidate>
           <DialogHeader>
             <DialogTitle className="text-base">Registrar bloqueo productivo</DialogTitle>
-            <DialogDescription className="text-xs">El equipo queda fuera de servicio y se marca bloqueada su estación asignada durante la vigencia indicada.</DialogDescription>
+            <DialogDescription className="text-xs">El equipo queda fuera de servicio y su estación se detiene mientras dure el bloqueo.</DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-2 gap-3">
             <Campo label="Equipo" required className="col-span-2" error={errores.equipo}><EquipoSelect value={f.equipo} onChange={(v) => setF((p) => ({ ...p, equipo: v, orden: null }))} disabled={Boolean(equipoId)} /></Campo>
             <Campo label="Motivo" required className="col-span-2" error={errores.reason}><Textarea value={f.reason ?? ''} onChange={set('reason')} className="min-h-[60px] text-xs" maxLength={1000} /></Campo>
-            <Campo label="Inicio" hint="Vacío: ahora."><Input type="datetime-local" value={f.inicio ?? ''} onChange={set('inicio')} className="h-9 text-xs" /></Campo>
-            <Campo label="Vigente hasta" hint="Vacío: hasta liberarlo."><Input type="datetime-local" value={f.fin ?? ''} onChange={set('fin')} className="h-9 text-xs" /></Campo>
+            <Campo label="Inicio" hint="Si lo dejas vacío, empieza ahora."><Input type="datetime-local" value={f.inicio ?? ''} onChange={set('inicio')} className="h-9 text-xs" /></Campo>
+            <Campo label="Vigente hasta" hint="Si lo dejas vacío, dura hasta que lo liberes."><Input type="datetime-local" value={f.fin ?? ''} onChange={set('fin')} className="h-9 text-xs" /></Campo>
             <Campo label="Reportado por"><Selector value={f.reported} onChange={set('reported')} ninguno="No indicado" options={opcionesPersonal(personal, f.reported)} ariaLabel="Reportado por" /></Campo>
             <Campo label="Orden relacionada"><Selector value={f.orden} onChange={set('orden')} ninguno="Ninguna" options={(ordenes.data?.items ?? []).map((w) => ({ value: w.id, label: `${w.code} · ${w.title}` }))} ariaLabel="Orden relacionada" /></Campo>
           </div>
-          <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Si la estación está configurada como «Detiene», no entran piezas hasta que un supervisor fuerce con motivo; si solo avisa o aún no se elige, siguen entrando.</p>
+          <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Mientras dure el bloqueo, la estación puede dejar de recibir piezas.</p>
           <DialogFooter className="gap-2"><Pie busy={busy} onCancel={() => onOpenChange(false)} submitLabel="Bloquear" /></DialogFooter>
         </form>
       </DialogContent>
@@ -516,7 +517,7 @@ export const UsoDialog = ({ open, onOpenChange, equipoId }) => {
         <form onSubmit={submit} className="grid gap-4" ref={ref} noValidate>
           <DialogHeader>
             <DialogTitle className="text-base">Registrar uso del equipo</DialogTitle>
-            <DialogDescription className="text-xs">Horas activas y ciclos de un día. Los registros no se editan: un error se corrige con un ajuste con motivo.</DialogDescription>
+            <DialogDescription className="text-xs">Horas y ciclos de un día. Si te equivocas, registra un ajuste con motivo.</DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-2 gap-3">
             <Campo label="Equipo" required className="col-span-2" error={errores.equipo}><EquipoSelect value={f.equipo} onChange={set('equipo')} disabled={Boolean(equipoId)} /></Campo>
@@ -553,7 +554,7 @@ export const VidaUtilDialog = ({ open, onOpenChange, item }) => {
         <form onSubmit={submit} className="grid gap-4">
           <DialogHeader>
             <DialogTitle className="text-base">Planificar reposición</DialogTitle>
-            <DialogDescription className="text-xs">{item?.code} · {item?.name}. Estimación operativa; la depreciación contable la gobierna Finanzas.</DialogDescription>
+            <DialogDescription className="text-xs">{item?.code} · {item?.name}</DialogDescription>
           </DialogHeader>
           <Campo label="Desgaste evaluado" required><Selector value={f.wear} onChange={set('wear')} options={[{ value: 'bajo', label: 'Bajo' }, { value: 'moderado', label: 'Moderado' }, { value: 'alto', label: 'Alto' }]} ariaLabel="Desgaste" /></Campo>
           <Campo label="Observación del desgaste"><Textarea value={f.note ?? ''} onChange={set('note')} className="min-h-[50px] text-xs" maxLength={1000} /></Campo>
@@ -700,7 +701,7 @@ export const CostoDialog = ({ open, onOpenChange, orden }) => {
         <form onSubmit={submit} className="grid gap-4">
           <DialogHeader>
             <DialogTitle className="text-base">Refacciones y costos · {orden?.code}</DialogTitle>
-            <DialogDescription className="text-xs">Las líneas no se editan; un error se corrige anulándolo (contramovimiento). Equipos no descuenta existencias de Inventarios.</DialogDescription>
+            <DialogDescription className="text-xs">Si te equivocas en una línea, anúlala y regístrala de nuevo.</DialogDescription>
           </DialogHeader>
           <LineasEditor lineas={lineas} setLineas={setLineas} verEconomia={verEconomia} />
           <DialogFooter className="gap-2"><Pie busy={busy} onCancel={() => onOpenChange(false)} submitLabel="Registrar" /></DialogFooter>

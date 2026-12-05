@@ -33,7 +33,7 @@ export default function SaldosFecha() {
         <div>
           <div className="flex items-center gap-2"><History className="h-4 w-4 text-primary" /><h3 className="text-sm font-semibold">Saldo a una fecha</h3></div>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
-            Existencia de cada lote y almacén al cierre del día, reconstruida desde el libro mayor. Solo cantidades: el valor a una fecha está pendiente de decidir el método de costeo y el cierre de periodos.
+            Existencia de cada lote y almacén al cierre del día. Solo cantidades: el valor a una fecha aparecerá cuando se configure la valuación del inventario.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

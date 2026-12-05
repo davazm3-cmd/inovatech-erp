@@ -206,7 +206,13 @@ async function carrera(primera, siguientes, espera, que) {
     await Promise.race([g.arrived, p1.then(r => {throw new Error(`la primera petición terminó sin llegar a la barrera: ${r.status} ${JSON.stringify(r.body)}`);})]);
     assert.ok(firstPid, 'pid de la primera conexión');
     const resto = siguientes.map(f => f());
-    const esperas = await esperarBloqueadas(e => e.por.includes(firstPid), {n: resto.length, que: 'peticiones bloqueadas por la primera'});
+    // pg_stat_activity.query y wait_event se leen en instantes distintos: una petición que acaba de pasar de su lectura previa
+    // (SELECT de la orden) a reservar su clave puede mostrar la sentencia anterior con la espera ya vigente. Se sondea hasta
+    // que las n peticiones bloqueadas por la primera esperan, TODAS, en el candado y la sentencia esperados; si alguna espera
+    // en otro lado de forma sostenida (4 s), no se completa el conjunto y la prueba falla mostrando dónde esperaba cada una.
+    const enSuLugar = e => {try {afirmarEsperaEn(e, espera, que); return true;} catch {return false;}};
+    const esperas = await esperarBloqueadas(e => e.por.includes(firstPid) && enSuLugar(e),
+      {n: resto.length, que: `peticiones bloqueadas por la primera y esperando en ${espera.tabla} (${espera.sentencia})`});
     for (const e of esperas) {
       assert.notEqual(e.pid, firstPid);
       afirmarEsperaEn(e, espera, que);

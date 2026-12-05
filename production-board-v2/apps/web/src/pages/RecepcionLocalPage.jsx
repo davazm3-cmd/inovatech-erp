@@ -27,7 +27,7 @@ export default function RecepcionLocalPage() {
   return <main className="min-h-screen bg-background text-foreground p-4 md:p-8">
     <div className="mx-auto max-w-4xl space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div><Link className="text-sm underline" to="/ordenes">Órdenes</Link><h1 className="text-2xl font-semibold">INOVATECH · Recepción de materiales</h1></div>
+        <div><Link className="text-sm underline" to="/ordenes">Órdenes</Link><h1 className="text-2xl font-semibold">Mancilla InovvaTech · Recepción de materiales</h1></div>
         {session && <div className="flex items-center gap-3"><span>{session.display_name}</span><Button variant="outline" onClick={logout}>Cerrar sesión</Button></div>}
       </header>
       <p className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">Recepción general al inventario: no registra compras, costos, proveedores ni cuentas por pagar.</p>

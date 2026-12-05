@@ -223,7 +223,7 @@ test('una pantalla que se desmonta sin guardar ni descartar no deja su marca', {
   const {context, page, modulo} = await abrir();
   try {
     await page.goto(`${BASE}/?modulo=finanzas`);
-    await page.locator('#contenido [role="tab"]').filter({hasText: 'Resumen y tendencia'}).waitFor({timeout: 30000});
+    await page.getByTestId('barra-pestanas-finanzas').waitFor({timeout: 30000});
     await PANTALLAS[0].borrador(page);
     // Atrás vuelve a Finanzas (ya cargada) sin pasar por la guarda: Mi cuenta se desmonta con su borrador.
     await page.evaluate(() => history.back());

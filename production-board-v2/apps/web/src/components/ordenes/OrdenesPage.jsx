@@ -440,7 +440,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Helmet>
-        <title>Órdenes de trabajo · LAB INOVATECH</title>
+        <title>Órdenes de trabajo · Mancilla InovvaTech</title>
         <meta
           name="description"
           content="Gestión administrativa de órdenes de trabajo del laboratorio dental: estados generales, búsqueda, filtros, exportación y monto y saldo por orden."

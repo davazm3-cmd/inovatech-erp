@@ -18,7 +18,7 @@ const origins = webPorts.map(p => `http://127.0.0.1:${p}`);
 
 const realm = {
   realm: 'innovatech-local',
-  displayName: 'Inovatech ERP',
+  displayName: 'Mancilla InovvaTech',
   enabled: true,
   sslRequired: 'external',
   // Registro encendido: «Crear mi cuenta» de la invitación (docs/ERP-PRODUCCION.md §4.1).

@@ -97,18 +97,23 @@ const MetaBadge = ({ meta, unidad }) => {
   );
 };
 
+// Nota llana de lo «por decidir» (órdenes canceladas antes de producción con saldo): la parte de la cobertura del servidor que lo
+// dice, sin el resto de la cobertura técnica (RB-30, AUD-59/AUD-68).
+const notaPorDecidir = (cobertura) => {
+  const m = /(sin|incluye) (\$[\d.,]+ de \d+ orden\(es\) cancelada\(s\) · por decidir(?:, vencidas)?)/.exec(cobertura || '');
+  return m ? `${m[1] === 'sin' ? 'No incluye' : 'Incluye'} ${m[2]}` : null;
+};
+
 // ── Tarjeta KPI: valor, comparador, meta, fórmula, periodo, frescura, cobertura y acceso a los hechos ───────────
 export const KpiCard = ({ kpi, onDrilldown, fuentes, className }) => {
   const estado = ESTADO_KPI[kpi.estado];
-  const ultimo = fuentes?.[kpi.fuente]?.ultimo_hecho;
-  const frescura = ultimo ? `En línea · último hecho ${tiempoRelativo(ultimo)}` : 'En línea';
   return (
     <div className={cn('group flex flex-col rounded-xl border bg-card p-4 transition-shadow hover:shadow-sm', className)} data-kpi={kpi.id}>
       <div className="flex items-start justify-between gap-2">
         <p className="text-[12px] font-medium leading-tight text-foreground">{kpi.label}</p>
         <div className="flex shrink-0 flex-wrap justify-end gap-1">
           {kpi.estimado && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-700" title="Estimación con fórmula declarada">
+            <span className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-700" title="Es una estimación, no un dato medido">
               <FlaskConical className="h-2.5 w-2.5" /> estimación
             </span>
           )}
@@ -141,15 +146,15 @@ export const KpiCard = ({ kpi, onDrilldown, fuentes, className }) => {
         </>
       )}
 
-      <div className="mt-3 space-y-1 border-t pt-2.5 text-[10px] leading-relaxed text-muted-foreground">
-        <p><span className="font-medium text-foreground/70">Fórmula:</span> {kpi.formula}</p>
-        <div className="flex flex-wrap gap-x-3 gap-y-0.5">
-          {kpi.periodo && <span><span className="font-medium text-foreground/70">Periodo:</span> {kpi.periodo}</span>}
-          <span><span className="font-medium text-foreground/70">Frescura:</span> {kpi.estado === 'pendiente_modulo' ? 'sin fuente conectada' : frescura}</span>
+      {notaPorDecidir(kpi.cobertura) && (
+        <p className="mt-2 text-[11px] leading-snug text-muted-foreground" data-por-decidir>{notaPorDecidir(kpi.cobertura)}</p>
+      )}
+
+      {kpi.periodo && (
+        <div className="mt-3 border-t pt-2.5 text-[10px] leading-relaxed text-muted-foreground">
+          <span><span className="font-medium text-foreground/70">Periodo:</span> {kpi.periodo}</span>
         </div>
-        {kpi.cobertura && <p><span className="font-medium text-foreground/70">Cobertura:</span> {kpi.cobertura}</p>}
-        <p><span className="font-medium text-foreground/70">Fuente:</span> {kpi.fuente_label}</p>
-      </div>
+      )}
 
       {kpi.hechos && onDrilldown && (
         <button
@@ -157,7 +162,7 @@ export const KpiCard = ({ kpi, onDrilldown, fuentes, className }) => {
           onClick={() => onDrilldown(kpi)}
           className="mt-3 inline-flex items-center gap-1 self-start rounded-md px-1.5 py-1 text-[11px] font-medium text-primary transition-colors hover:bg-primary/5"
         >
-          Ver hechos autorizados
+          Ver detalle
           <ChevronRight className="h-3 w-3" />
         </button>
       )}
@@ -215,15 +220,15 @@ const Estado = ({ icon: Icon, tone, title, description, action }) => (
   </div>
 );
 export const EmptyState = ({ icon = SearchX, title, description, action }) => <Estado icon={icon} tone="bg-card text-muted-foreground" title={title} description={description} action={action} />;
-export const LoadingState = ({ label = 'Consolidando hechos autorizados…' }) => (
+export const LoadingState = ({ label = 'Cargando…' }) => (
   <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
     <Loader2 className="h-6 w-6 animate-spin text-primary" />
     <p className="mt-3 text-xs text-muted-foreground">{label}</p>
   </div>
 );
-export const ErrorState = ({ title = 'No se pudo consolidar la información', description, onRetry }) => (
+export const ErrorState = ({ title = 'No se pudo cargar la información', description, onRetry }) => (
   <Estado icon={AlertTriangle} tone="border-red-200 bg-red-50 text-red-700" title={title}
-    description={description || 'Ocurrió un error al leer los hechos de los módulos fuente. Intenta nuevamente.'}
+    description={description || 'No se pudo leer la información. Intenta de nuevo.'}
     action={onRetry && (
       <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={onRetry}>
         <RotateCcw className="h-3.5 w-3.5" /> Reintentar
@@ -232,7 +237,7 @@ export const ErrorState = ({ title = 'No se pudo consolidar la información', de
 );
 export const RestrictedState = ({ title = 'Acceso restringido', description }) => (
   <Estado icon={Lock} tone="border-amber-200 bg-amber-50 text-amber-700" title={title}
-    description={description || 'Tu perfil no tiene permiso para ver esta información. Solicita acceso al responsable del laboratorio.'} />
+    description={description || 'Tu sesión no puede ver esta información. Pide acceso al responsable del laboratorio.'} />
 );
 export const ConfigPendiente = ({ title = 'Configuración pendiente', description }) => (
   <Estado icon={Settings2} tone="border-violet-200 bg-violet-50 text-violet-600" title={title} description={description} />
@@ -258,7 +263,7 @@ export const AvisoSinDatos = ({ children }) => (
 const ESTADO_SECCION = {
   restringido: { icon: Lock, titulo: 'Restringido', tone: 'border-amber-200 bg-amber-50/70 text-amber-900' },
   configuracion_pendiente: { icon: Settings2, titulo: 'Configuración pendiente', tone: 'border-violet-200 bg-violet-50/70 text-violet-900' },
-  no_disponible: { icon: AlertTriangle, titulo: 'Fuente no disponible', tone: 'border-red-200 bg-red-50/70 text-red-900' },
+  no_disponible: { icon: AlertTriangle, titulo: 'No disponible por ahora', tone: 'border-red-200 bg-red-50/70 text-red-900' },
 };
 export const EstadoSeccion = ({ seccion, children }) => {
   if (!seccion) return null;
@@ -314,14 +319,14 @@ export const VistaConsulta = ({ consulta, restringido, cargando, children }) => 
   if (consulta.loading && !consulta.data) return <LoadingState label={cargando} />;
   if (consulta.error) {
     if (consulta.error.status === 403) return <RestrictedState description={restringido} />;
-    if (consulta.error.status === 409 && consulta.error.code === 'CONFIGURACION_PENDIENTE') return <ConfigPendiente description={describeError(consulta.error)} />;
+    if (consulta.error.status === 409 && consulta.error.code === 'CONFIGURACION_PENDIENTE') return <ConfigPendiente description="Falta completar una configuración del laboratorio para mostrar esta información. Cuando esté lista, aparecerá aquí." />;
     return <ErrorState description={describeError(consulta.error)} onRetry={consulta.reload} />;
   }
   if (!consulta.data) return null;
   return children(consulta.data);
 };
 
-// ── Panel de hechos autorizados (solo lectura) ─────────────────────────────────────────────────────────
+// ── Panel de detalle (solo lectura) ─────────────────────────────────────────────────────────
 const celda = (v, tipo) => {
   if (v == null || v === '') return '—';
   if (tipo === 'dinero') return money(v);
@@ -343,10 +348,10 @@ export const DrilldownPanel = ({ kpi, open, onClose, periodo, filtros }) => {
   return (
     // H-52: cajón de Radix (components/ui/cajon.jsx): Escape lo cierra, el foco entra y vuelve al indicador, y cerrado se
     // desmonta (antes seguía montado, transparente, y su botón «Cerrar» recibía el foco).
-    <Cajon open={open} onClose={onClose} etiqueta={`Hechos de ${kpi.label}`} className="max-w-2xl">
+    <Cajon open={open} onClose={onClose} etiqueta={`Detalle de ${kpi.label}`} className="max-w-2xl">
         <div className="flex items-start justify-between gap-3 border-b p-4">
           <div>
-            <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Detalle · hechos autorizados</p>
+            <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Detalle</p>
             <h3 className="mt-1 text-sm font-semibold text-foreground">{kpi.label}</h3>
           </div>
           <Button variant="ghost" size="sm" className="h-7 px-2 text-muted-foreground" onClick={onClose}>Cerrar</Button>
@@ -361,15 +366,6 @@ export const DrilldownPanel = ({ kpi, open, onClose, periodo, filtros }) => {
               <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Periodo</p>
               <p className="mt-1 text-foreground">{kpi.periodo || '—'}</p>
             </div>
-            <div>
-              <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Fuente</p>
-              <p className="mt-1 text-foreground">{kpi.fuente_label}</p>
-            </div>
-          </div>
-          <div>
-            <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Fórmula / definición</p>
-            <p className="mt-1 leading-relaxed text-foreground">{kpi.formula}</p>
-            {kpi.cobertura && <p className="mt-1 text-muted-foreground">Cobertura: {kpi.cobertura}</p>}
           </div>
           {kpi.nota && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-800">
@@ -379,13 +375,13 @@ export const DrilldownPanel = ({ kpi, open, onClose, periodo, filtros }) => {
           )}
           <div>
             <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-              Registros fuente{data?.modulo ? ` · módulo ${data.modulo}` : ''}
+              Registros{data?.modulo ? ` de ${data.modulo}` : ''}
             </p>
             <div className="mt-2">
               {!kpi.hechos && !local ? (
-                <AvisoSinDatos>Este indicador no tiene registros fuente consultables ({kpi.detalle_estado || 'sin detalle'}).</AvisoSinDatos>
+                <AvisoSinDatos>Este indicador no tiene registros para consultar ({kpi.detalle_estado || 'sin detalle'}).</AvisoSinDatos>
               ) : hechos.loading && !data ? (
-                <LoadingState label="Leyendo registros fuente…" />
+                <LoadingState label="Cargando registros…" />
               ) : hechos.error ? (
                 hechos.error.status === 403 ? <RestrictedState description="Los registros de este indicador son información económica." />
                   : <ErrorState description={describeError(hechos.error)} onRetry={hechos.reload} />
@@ -417,10 +413,6 @@ export const DrilldownPanel = ({ kpi, open, onClose, periodo, filtros }) => {
                 </p>
               )}
             </div>
-          </div>
-          <div className="rounded-lg border bg-muted/40 p-3 leading-relaxed text-muted-foreground">
-            BI es una capa transversal derivada: estos registros vienen del módulo fuente y se muestran sin datos del paciente.
-            No se captura, corrige ni modifica operación desde aquí.
           </div>
         </div>
     </Cajon>

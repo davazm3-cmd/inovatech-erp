@@ -4,7 +4,7 @@ import {parse,uuid} from '../contracts.js';
 import {readRoute,commandRoute,receiptFrom,cursorParam,limitParam,fail} from '../comun.js';
 import {guardarConsulta,paginaConsulta} from '../consultas-lectura.js';
 import {crearLecturaTablero,resumenTablero,coincideUnidad,unidadesBajoDemanda,ordenarUnidades,facetasDe} from '../dominio/tablero-produccion.js';
-import {autorReciente} from '../dominio/marca-autor.js';
+import {opcionesLista} from '../dominio/marca-autor.js';
 import {compactarCorteProduccion,expandirCorteProduccion} from '../dominio/corte-produccion.js';
 import {compactarBloqueOrdenesAsync,expandirBloqueOrdenes} from '../dominio/corte-ordenes.js';
 import {crearTrazaFases} from '../dominio/p7-phase-trace.js';
@@ -59,7 +59,7 @@ export async function registrar({app,pool,config}) {
         // LIS-30: `calculado_en` es la hora de la instantánea de la preparación (hasta 30 s antes; exacta para su autor).
         const meta={};
         let data=await calcularTablero(c,auth,{detalleEntregadas:body.entregadas,version:!CORTE_BLOQUES,compartirSegundo:!CORTE_BLOQUES,
-          foto:!autorReciente(config,auth.user_id),meta});
+          ...opcionesLista(config,auth.user_id),meta});
         const calculado_en=meta.calculado_en??new Date().toISOString();
         trace?.mark('calcular_tablero');
         let items=ordenarUnidades(data.model.units.filter(u=>coincideUnidad(u,body,data.hoy,data.motor,config.laboratoryTimezone)),

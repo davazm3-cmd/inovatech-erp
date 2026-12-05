@@ -50,6 +50,8 @@ carga.
 | 19 | Barras (11-23 §1 y 11-27 BAR-11: nombres, PF1 y PF2/PF3, provisional como opción con precio, datos de la orden) | Catálogo de conceptos (Configuración › Catálogo) y campos sobre implante por concepto. El tipo `barras` existe (migración 226). | En parte. La línea y los conceptos van en el PR #253, sin fusionar. | Lo que espera respuesta (BAR-13, BAR-15, BAR-16, BAR-17, SUP-23) no se carga. Los datos de BAR-11 van según la propuesta del PR #253. | Producción y Administración (precios) |
 | 20 | Inventario (11-23 §1: INV-11 costo por compra, INV-12 avisos, INV-19 motivos de merma, INV-28 conteos) | Ajustes de Inventarios (`ajustes/inventarios.js`). | Por revisar campo por campo al cargar; INV-19 ya es paso 16 de la lista de arranque (PR #253). | Lo que depende de INV-51 a INV-54 espera respuesta. | Inventario |
 | 21 | Calendario y horario de trabajo del laboratorio (David, 2026-12-01: lunes a viernes, de 8:00 a 18:30) | Ajuste `laboratorio.calendario` (`ajustes/captura.js`): `dias_laborables`, `horario_inicio` y `horario_fin`, más los feriados (`dias_no_laborables`). Configuración › Captura de órdenes › Calendario laboral. | Sí: `npm run instalar` lo carga con la revisión 1 desde `apps/api/src/ajustes-fabrica.js` (`AJUSTES_DE_FABRICA`, mismo mecanismo que CAP-04); no va en migraciones ni en las semillas de ejemplo. | Los feriados del laboratorio, que se capturan en Configuración. Sin calendario y horario, el aviso de Resguardo de Logística no se manda. | Dirección o Administración (`configuracion.gestionar`) |
+| 22 | Plazos por línea (PRO-08, David 2026-11-10: Fija 5 días, Removible 7, Implantología 10) | Ajuste `produccion.plazos`, campo `dias_por_linea` (`ajustes/base.js`). Configuración › Producción › Plazos. | A mano. El ajuste pide también los umbrales de riesgo e incumplimiento, la jornada y los días hábiles, que siguen abiertos (PRO-08 incisos b a d): se capturan cuando el laboratorio los dé. | Los demás campos del ajuste. | Administración del laboratorio |
+| 23 | Nombre comercial del laboratorio: «Mancilla InovvaTech» (sus redes y su sitio web; David, 2026-12-04) | Ajuste `laboratorio.general`, campo `nombre` (`ajustes/base.js`). Configuración › Laboratorio. El portal lo muestra arriba a la izquierda; sin él muestra el mismo nombre por omisión. | A mano. | Nada. | Administración del laboratorio |
 
 ## Resumen
 
@@ -61,7 +63,8 @@ carga.
   - proveedores y su crédito a 30 días;
   - recetas;
   - días de crédito por cliente;
-  - razón social y RFC del laboratorio.
+  - razón social y RFC del laboratorio;
+  - plazos por línea, cuando lleguen los demás campos del ajuste (#22).
 - **Hay que construir:**
   1. la importación de la lista de precios;
   2. el importador de artículos (INV-03);

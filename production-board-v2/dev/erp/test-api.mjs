@@ -166,6 +166,9 @@ const aislados = [
   // R3-G3 inserta un orden_enviada con SKU malformado (histórico inmutable): deja inválido, de forma permanente, el certificado
   // de Demanda original (inventory_demand_original_valid) y rompe rls-logistica.test.js, que lo exige válido. Base propia.
   ['api_nucleo_piloto_r3', 'nucleo-piloto-r3.test.js'],
+  // Frescura de listas: compara la foto del tablero con la lectura exacta entre dos instantes; en la base compartida, otra prueba
+  // de la partición puede crear una unidad (UP-97) entre las dos lecturas y la foto difiere por filas ajenas (CI 47052216946).
+  ['api_frescura_listas', 'frescura-listas.test.js'],
 ];
 const todos = readdirSync(new URL('../../apps/api/test-erp/', import.meta.url))
   .filter(nombre => nombre.endsWith('.test.js')).sort();

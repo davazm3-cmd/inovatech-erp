@@ -30,7 +30,7 @@ const ESTADO_DEV = {
 const ENTRADA = {
   por_resolver: 'Pendiente de evaluación', conservado: 'Conservado (apto)', no_apto: 'No apto', baja: 'Dado de baja', consumido: 'Consumido', perdido: 'Perdido',
   devolucion_registrada: 'Devolución registrada', devolucion_recibida: 'Devolución recibida', devolucion_faltante: 'No llegó: vuelve a pendiente',
-  devuelto_up: 'Devuelto al almacén por UP', consumo_corregido: 'Consumo corregido',
+  devuelto_up: 'Devuelto al almacén por trabajo', consumo_corregido: 'Consumo corregido',
 };
 // A dónde volvió un consumo corregido (D15, 051).
 const DESTINO_CORRECCION = { asignado: 'vuelve a lo asignado', pendiente: 'queda por resolver' };

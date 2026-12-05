@@ -124,7 +124,7 @@ function DetalleOrdenSheet({ orden, onClose }) {
                     : d.materiales.length === 0 ? <p className="text-[11px] text-muted-foreground">Sin consumos de material registrados para esta orden.</p> : (
                       <div className="overflow-x-auto rounded-md border">
                         <table className="w-full text-[11px]">
-                          <thead className="bg-muted/30 text-[10px] uppercase text-muted-foreground"><tr><th className="px-2 py-1.5 text-left">Tipo</th><th className="px-2 py-1.5 text-left">Artículo · lote</th><th className="px-2 py-1.5 text-left">UP</th><th className="px-2 py-1.5 text-right">Cantidad</th><th className="px-2 py-1.5 text-right">Costo unit.</th><th className="px-2 py-1.5 text-right">Costo</th></tr></thead>
+                          <thead className="bg-muted/30 text-[10px] uppercase text-muted-foreground"><tr><th className="px-2 py-1.5 text-left">Tipo</th><th className="px-2 py-1.5 text-left">Artículo · lote</th><th className="px-2 py-1.5 text-left">Trabajo</th><th className="px-2 py-1.5 text-right">Cantidad</th><th className="px-2 py-1.5 text-right">Costo unit.</th><th className="px-2 py-1.5 text-right">Costo</th></tr></thead>
                           <tbody className="divide-y">
                             {d.materiales.map((m, i) => (
                               <tr key={`${m.id}-${i}`} className={cn(m.posterior_a_cancelacion && 'text-muted-foreground')}>
@@ -159,7 +159,7 @@ function DetalleOrdenSheet({ orden, onClose }) {
                     : d.participaciones.length === 0 ? <p className="text-[11px] text-muted-foreground">Sin participaciones de destajo registradas para esta orden.</p> : (
                       <div className="overflow-x-auto rounded-md border">
                         <table className="w-full text-[11px]">
-                          <thead className="bg-muted/30 text-[10px] uppercase text-muted-foreground"><tr><th className="px-2 py-1.5 text-left">Participación</th><th className="px-2 py-1.5 text-left">UP · estación</th><th className="px-2 py-1.5 text-left">Periodo</th><th className="px-2 py-1.5 text-left">Estado</th><th className="px-2 py-1.5 text-right">Monto</th></tr></thead>
+                          <thead className="bg-muted/30 text-[10px] uppercase text-muted-foreground"><tr><th className="px-2 py-1.5 text-left">Participación</th><th className="px-2 py-1.5 text-left">Trabajo · estación</th><th className="px-2 py-1.5 text-left">Periodo</th><th className="px-2 py-1.5 text-left">Estado</th><th className="px-2 py-1.5 text-right">Monto</th></tr></thead>
                           <tbody className="divide-y">
                             {d.participaciones.map((p) => (
                               <tr key={p.id}>
@@ -209,10 +209,12 @@ const Rentabilidad = ({ hoy }) => {
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar orden, cargo o cliente…" className="h-8 pl-8 text-xs" aria-label="Buscar órdenes" />
         </div>
+        <span className="text-[11px] text-muted-foreground">Periodo:</span>
         <Select value={periodo} onValueChange={setPeriodo}>
           <SelectTrigger className="h-8 w-[170px] text-xs" aria-label="Periodo de rentabilidad"><SelectValue /></SelectTrigger>
           <SelectContent>{PERIODOS.map((p) => <SelectItem key={p.id} value={p.id}>{p.label}</SelectItem>)}</SelectContent>
         </Select>
+        <span className="text-[11px] text-muted-foreground">Mostrar:</span>
         <Select value={filtro} onValueChange={setFiltro}>
           <SelectTrigger className="h-8 w-[200px] text-xs" aria-label="Filtro de rentabilidad"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -510,6 +512,7 @@ function Contenido({ d, filtro, onDetalle }) {
         </div>
       )}
       <div className="mt-4 overflow-hidden rounded-xl border bg-card">
+        <p className="px-4 pt-2 text-[11px] text-muted-foreground sm:px-5" data-testid="fin-rent-mostrando">Mostrando {items.length} de {d.items.length} orden(es)</p>
         {items.length === 0 ? <EmptyState icon={TrendingUp} title="Sin órdenes en este filtro" description="Cambia el periodo o el filtro. Las órdenes aparecen al emitirse su cargo (al aprobarlas)." /> : (
           <Table>
             <TableHeader>

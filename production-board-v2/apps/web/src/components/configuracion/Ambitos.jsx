@@ -656,7 +656,6 @@ function Tarjetas({ fields, form, setCampo, disabled, errores, ctx }) {
               </div>
             );
           })}
-          {g.fields.find((f) => f.aplica) && <p className="text-[10px] text-emerald-700">{g.fields.find((f) => f.aplica).aplica}</p>}
         </div>
       ))}
     </div>
@@ -875,8 +874,8 @@ export function AmbitoSection({ section, onNavigateModule }) {
     return (
       <ConfigSection section={section} meta={<span className="hidden rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 sm:inline">Pendiente de integración</span>}>
         <Aviso tono="ambar" className="my-3">
-          Esta configuración pertenece al módulo {MODULOS_PENDIENTES[section.pendienteIntegracion] ?? section.pendienteIntegracion}, que todavía no está integrado en
-          este servidor. El formulario queda listo y se activará cuando el módulo registre su configuración; mientras tanto no se puede guardar.
+          Esta configuración pertenece al módulo {MODULOS_PENDIENTES[section.pendienteIntegracion] ?? section.pendienteIntegracion}, que todavía no está integrado.
+          El formulario queda listo y se activará cuando el módulo registre su configuración; mientras tanto no se puede guardar.
         </Aviso>
       </ConfigSection>
     );

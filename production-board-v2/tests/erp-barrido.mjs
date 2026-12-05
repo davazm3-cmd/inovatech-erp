@@ -16,8 +16,8 @@ const capturas = process.argv[3] || join(tmpdir(), 'erp-barrido');
 mkdirSync(capturas, {recursive: true});
 
 // Navegación propia de cada módulo: pestañas con rol tab (Logística, Finanzas, Equipos, Dentistas, Inteligencia), las de
-// Producción (data-tab), las de Inventarios (data-testid inv-tab-*) y las categorías de Configuración.
-const PESTANAS = '[role="tab"], [data-tab], [data-testid^="inv-tab-"], nav[aria-label="Categorías de configuración"] button';
+// Producción (data-tab), las de la barra de Inventarios (data-testid inv-tab-*) y las categorías de Configuración.
+const PESTANAS = '[role="tab"], [data-tab], [data-testid="barra-pestanas-inventarios"] [data-testid^="inv-tab-"], nav[aria-label="Categorías de configuración"] button, nav[aria-label="Vistas de Logística"] [data-testid^="tab-"]';
 
 const browser = await chromium.launch();
 const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});
@@ -73,9 +73,12 @@ try {
       lugar = `${modulo} › ${nombres[i]}`;
       const tab = page.locator(PESTANAS).nth(i);
       if (!(await tab.isVisible())) {
-        // Producción lleva vistas en su menú «Más» (SPEC-PRODUCCION RP-01): se abre el menú antes de elegirlas.
+        // Producción, Equipos, Logística Inventarios (SPEC-INVENTARIOS RI-01) y Finanzas (SPEC-FINANZAS RF-01) llevan vistas en su menú «Más» (SPEC-PRODUCCION RP-01, SPEC-EQUIPOS RE-01,
+        // SPEC-LOGISTICA RL-01): se abre el
+        // menú del módulo antes de elegirlas.
         const enMas = await tab.evaluate(el => el.getAttribute('role') === 'menuitem').catch(() => false);
-        if (enMas && (await page.getByTestId('produccion-mas').count())) await page.getByTestId('produccion-mas').click({timeout: 5000}).catch(() => {});
+        const mas = page.getByTestId('produccion-mas').or(page.getByTestId('equipos-mas')).or(page.getByTestId('logistica-mas')).or(page.getByTestId('inventarios-mas')).or(page.getByTestId('finanzas-mas')).or(page.getByTestId('inteligencia-mas'));
+        if (enMas && (await mas.count())) await mas.first().click({timeout: 5000}).catch(() => {});
         else await tab.scrollIntoViewIfNeeded().catch(() => {});
       }
       await tab.click({timeout: 5000}).catch(e => problemas.push(`${lugar} · no se pudo abrir la pestaña: ${e.message.split('\n')[0]}`));

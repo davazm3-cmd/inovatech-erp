@@ -212,6 +212,7 @@ const Cobranza = ({ puede }) => {
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar caso, cliente o responsable…" className="h-8 pl-8 text-xs" aria-label="Buscar en cobranza" />
         </div>
+        <span className="text-[11px] text-muted-foreground">Prioridad:</span>
         <Select value={fPrioridad} onValueChange={setFPrioridad}>
           <SelectTrigger className="h-8 w-[150px] text-xs" aria-label="Prioridad"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -220,6 +221,7 @@ const Cobranza = ({ puede }) => {
             <SelectItem value="sin-caso">Sin caso abierto</SelectItem>
           </SelectContent>
         </Select>
+        <span className="text-[11px] text-muted-foreground">Estado:</span>
         <Select value={fEstado} onValueChange={setFEstado}>
           <SelectTrigger className="h-8 w-[180px] text-xs" aria-label="Estado de cobranza"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -227,7 +229,7 @@ const Cobranza = ({ puede }) => {
             {Object.entries(ESTADO_COBRANZA).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
           </SelectContent>
         </Select>
-        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Limpiar</Button>}
+        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>}
       </div>
       <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
         <Lock className="h-3.5 w-3.5 text-muted-foreground" />
@@ -240,7 +242,7 @@ const Cobranza = ({ puede }) => {
         <ApiEstado query={lista} loadingLabel="Cargando cobranza…" restrictedTitle="Gestión restringida">
           {() => (filtered.length === 0 ? (
             <EmptyState icon={PhoneCall} title={hasFilters ? 'Ninguna cuenta coincide con los filtros' : 'Sin cuentas por cobrar'} description="Aquí aparecen los clientes con saldo y los casos abiertos."
-              action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button> : null} />
+              action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Quitar filtros</Button> : null} />
           ) : (
             <div className="grid gap-3 lg:grid-cols-2">
               {filtered.map((c) => {
@@ -294,7 +296,7 @@ const Cobranza = ({ puede }) => {
             </div>
           ))}
         </ApiEstado>
-        <p className="mt-4 text-center text-[11px] text-muted-foreground">Cobranza · datos del servidor · fecha del laboratorio {hoy || '—'}</p>
+        <p className="mt-4 text-center text-[11px] text-muted-foreground">Mostrando {filtered.length} de {lista.data?.items?.length ?? filtered.length} cuenta(s)</p>
       </div>
 
       <CasoSheet item={caso} onClose={() => setCaso(null)} responsables={responsables.data?.items} />

@@ -259,7 +259,7 @@ const Conteos = () => {
           </SelectContent>
         </Select>
         {hasFilters && (
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Limpiar</Button>
+          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>
         )}
         <Button size="sm" className="h-8 gap-1.5" disabled={!puedeCrear} onClick={() => setNuevo(true)} data-testid="inv-conteo-nuevo">
           {puedeCrear ? <Plus className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />} Iniciar conteo
@@ -269,8 +269,8 @@ const Conteos = () => {
       <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
         <ClipboardList className="h-3.5 w-3.5 text-muted-foreground" />
         <p className="text-[11px] text-muted-foreground">
-          {d && !d.configured ? 'Configuración pendiente (inventario.conteos): define aprobación, tolerancia y conteo ciego en Configuración antes de iniciar conteos.'
-            : `${reglas(d?.settings) ?? ''} Cada diferencia aplicada genera un movimiento «ajuste» en el registro append-only.`}
+          {d && !d.configured ? 'Configuración pendiente: define aprobación, tolerancia y conteo ciego en Configuración antes de iniciar conteos.'
+            : reglas(d?.settings) ?? ''}
         </p>
       </div>
 
@@ -286,7 +286,7 @@ const Conteos = () => {
           {(x) => (x.items.length === 0 ? (
             <Vacio icon={ClipboardList} title={hasFilters ? 'Ningún conteo coincide con los filtros' : 'Sin conteos'}
               description="Los conteos cíclicos comparan el saldo contra el conteo físico y ajustan con aprobación."
-              action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button> : null} />
+              action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Quitar filtros</Button> : null} />
           ) : (
             <Table>
               <TableHeader className="sticky top-0 bg-card">

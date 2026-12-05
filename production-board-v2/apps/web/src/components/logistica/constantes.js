@@ -4,15 +4,16 @@
 export const CURRENCY = 'MXN';
 export const LOCALE = 'es-MX';
 
-// Etapas del Centro, DERIVADAS en el servidor de hechos (UP lista, envío, bultos, celda, ruta, acuse).
+// Etapas del Tablero, DERIVADAS en el servidor de hechos (trabajo listo, envío, bultos, celda, ruta, acuse). `tab` es la vista
+// donde se hace el paso (SPEC-LOGISTICA RL-20); los nombres son los llanos de D-L9.
 export const ETAPAS = {
   liberar: { label: 'Por liberar', tone: 'slate', paso: 1, tab: null },
-  consolidar: { label: 'Consolidar', tone: 'blue', paso: 2, tab: 'consolidador' },
-  empacar: { label: 'Empacar', tone: 'violet', paso: 3, tab: 'empaque' },
+  consolidar: { label: 'Armar envío', tone: 'blue', paso: 2, tab: 'envios' },
+  empacar: { label: 'Empacar', tone: 'violet', paso: 3, tab: 'envios' },
   ubicar: { label: 'Ubicar', tone: 'amber', paso: 4, tab: 'almacen' },
-  rutear: { label: 'Rutear', tone: 'sky', paso: 5, tab: 'despacho' },
-  entregar: { label: 'Entregar', tone: 'emerald', paso: 6, tab: 'mensajero' },
-  resolver: { label: 'Resolver', tone: 'red', paso: 7, tab: 'consolidador' },
+  rutear: { label: 'Asignar a ruta', tone: 'sky', paso: 5, tab: 'rutas' },
+  entregar: { label: 'Entregar', tone: 'emerald', paso: 6, tab: 'entregas' },
+  resolver: { label: 'Resolver', tone: 'red', paso: 7, tab: 'envios' },
 };
 export const ETAPA_ORDER = ['liberar', 'consolidar', 'empacar', 'ubicar', 'rutear', 'entregar', 'resolver'];
 
@@ -76,3 +77,9 @@ export const EVENTO_CAMBIO = 'logistica:cambio';
 export function avisarCambio() {
   try { window.dispatchEvent(new CustomEvent(EVENTO_CAMBIO)); } catch { /* sin ventana (pruebas) */ }
 }
+
+// Nombres de las vistas (SPEC-LOGISTICA RL-01 y D-L9); la lista y el orden de la barra están en LogisticaPage (TABS).
+export const NOMBRE_VISTA = {
+  tablero: 'Tablero', envios: 'Envíos', rutas: 'Rutas', entregas: 'Entregas', recolecciones: 'Recolecciones', acuses: 'Acuses',
+  almacen: 'Almacén de salida', caja: 'Caja', custodia: 'Cadena de custodia', alertas: 'Alertas',
+};

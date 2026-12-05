@@ -1,4 +1,5 @@
 import {fail, labScope, isoText} from '../comun.js';
+import {SEDES_ACTIVAS} from './sedes.js';
 import {leerCalendarioPlazos} from './captura-fechas.js';
 import {diasHabilesAtrasoCaptura} from '../../../../shared/captura-fechas.mjs';
 import {visibilidad as visibilidadRentabilidad, costoDirectoPeriodo} from './rentabilidad.js';
@@ -850,7 +851,7 @@ export async function ingresoPorSede(c, ctx, w) {
 // Ingreso por línea: cada cargo de orden y cada nota de crédito sobre él (movimientos de ingreso, AUD-25) se reparten entre sus
 // trabajos en proporción al importe de lista congelado al aprobar; los importes capturados manualmente (sin desglose) y las
 // notas de cargo se informan aparte. AUD-71: lo decidido «se cobra» (y sus reversiones), también aparte, en su propio renglón; no se
-// reparte entre los trabajos de la orden cancelada. Suma lo mismo que el KPI «ingreso cargado» (salvo centavos del reparto).
+// reparte entre los trabajos de la orden cancelada, y ahí `decisiones` cuenta sus movimientos (en los demás renglones es null). Suma lo mismo que el KPI «ingreso cargado» (salvo centavos del reparto).
 export async function ingresoPorLinea(c, ctx, w) {
   return filas(c, `SELECT * FROM (WITH m AS (${ingresoEn('$2', '$3', '$4')}),
     l AS (SELECT opl.order_id,opl.line_amount,coalesce(pl.code,'sin_linea') AS code,coalesce(pl.label,'Sin línea asignada') AS label,
@@ -860,13 +861,13 @@ export async function ingresoPorLinea(c, ctx, w) {
       LEFT JOIN catalog_item_routing rt ON (rt.laboratory_id,rt.catalog_item_id)=(opl.laboratory_id,opl.catalog_item_id)
       LEFT JOIN production_lines pl ON (pl.laboratory_id,pl.id)=($1,coalesce(pu.line_id,rt.line_id))
       WHERE opl.laboratory_id=$1 AND opl.order_id IN (SELECT m.order_id FROM m WHERE m.kind='orden'))
-    SELECT l.code AS id,l.label AS etiqueta,round(sum(m.importe*l.line_amount/l.total_lineas),2)::text AS ingreso
+    SELECT l.code AS id,l.label AS etiqueta,round(sum(m.importe*l.line_amount/l.total_lineas),2)::text AS ingreso,NULL::int AS decisiones
       FROM m JOIN l ON l.order_id=m.order_id WHERE m.kind='orden' AND l.total_lineas>0 GROUP BY l.code,l.label
-    UNION ALL SELECT 'sin_desglose','Sin desglose (importe capturado manualmente)',sum(m.importe)::numeric(14,2)::text FROM m
+    UNION ALL SELECT 'sin_desglose','Sin desglose (importe capturado manualmente)',sum(m.importe)::numeric(14,2)::text,NULL::int FROM m
       WHERE m.kind='orden' AND NOT EXISTS(SELECT 1 FROM order_price_lines opl WHERE opl.laboratory_id=$1 AND opl.order_id=m.order_id AND opl.line_amount>0)
       HAVING count(*)>0
-    UNION ALL SELECT 'notas_cargo','Notas de cargo (sin orden)',sum(m.importe)::numeric(14,2)::text FROM m WHERE m.kind='nota_cargo' HAVING count(*)>0
-    UNION ALL SELECT 'cancelada_se_cobra',$5::text,sum(m.importe)::numeric(14,2)::text FROM m WHERE m.kind='${KIND_SE_COBRA}' HAVING count(*)>0) q
+    UNION ALL SELECT 'notas_cargo','Notas de cargo (sin orden)',sum(m.importe)::numeric(14,2)::text,NULL::int FROM m WHERE m.kind='nota_cargo' HAVING count(*)>0
+    UNION ALL SELECT 'cancelada_se_cobra',$5::text,sum(m.importe)::numeric(14,2)::text,count(*)::int FROM m WHERE m.kind='${KIND_SE_COBRA}' HAVING count(*)>0) q
     ORDER BY q.ingreso::numeric DESC,q.id`, [ctx.lab, w.desde, w.hasta, ctx.tz, ETIQUETA_SE_COBRA]);
 }
 
@@ -1191,7 +1192,7 @@ const COBERTURAS = [
     sql: `SELECT count(*) FILTER (WHERE window_date IS NOT NULL)::int AS num,count(*)::int AS den FROM logistics_shipments WHERE laboratory_id=$1 AND status<>'cancelada'`},
   // Desde la API de Equipos (estado derivado del módulo): equipos operativos con estación asignada.
   {id: 'equipos_estacion', fuente: 'equipos', titulo: 'Equipos operativos con estación asignada', afecta: 'Disponibilidad de equipos por estación', api: true},
-];
+].filter(x => SEDES_ACTIVAS || x.id !== 'ordenes_sede'); // sedes apagadas (dominio/sedes.js): sin cobertura de sede
 // Coberturas y brechas comparten el recorrido de salidas. UNIQUE(laboratory_id,source_event_id)
 // impide multiplicar eventos al unir participaciones. Las FK validan unidad y estación;
 // una estación nula cuenta en la cobertura, pero no en la brecha (antes era un INNER JOIN).
@@ -1291,7 +1292,7 @@ const BRECHAS = [
       AND NOT EXISTS(SELECT 1 FROM inventory_reorder_points rp WHERE rp.laboratory_id=s.laboratory_id AND rp.sku_id=s.id AND rp.active) ORDER BY s.code`},
   {id: 'envios_sin_ventana', modulo: 'Logística', detalle: 'Envíos abiertos o en ruta sin ventana de entrega', afecta: 'Entregas dentro de la ventana',
     sql: `SELECT code AS ref FROM logistics_shipments WHERE laboratory_id=$1 AND status IN ('abierta','resguardo','en_ruta') AND window_date IS NULL ORDER BY shipment_number`},
-];
+].filter(b => SEDES_ACTIVAS || b.id !== 'ordenes_sin_sede'); // sedes apagadas (dominio/sedes.js): sin brecha de sede
 // Avisos de la auditoría de Inventarios que se muestran como brechas (qué indicador limitan).
 const BRECHAS_INVENTARIO = {
   SOBRANTE_ENTREGADO: 'Valor en custodia y cierre del material de órdenes entregadas',

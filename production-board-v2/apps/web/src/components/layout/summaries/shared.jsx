@@ -87,5 +87,5 @@ export function todayLabel() {
 export function EjemploNote() {
   const entorno = useEntorno();
   if (entorno !== 'desarrollo') return null;
-  return <p className="pt-1 text-[10px] text-muted-foreground" data-testid="nota-datos-ejemplo">Datos de ejemplo · LAB INOVATECH</p>;
+  return <p className="pt-1 text-[10px] text-muted-foreground" data-testid="nota-datos-ejemplo">Datos de ejemplo · Mancilla InovvaTech</p>;
 }
