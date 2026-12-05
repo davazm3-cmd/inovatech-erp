@@ -41,7 +41,12 @@ export async function abrirModulo(page, nombre, { exact = true, timeout = 30000 
   for (;;) {
     let error;
     try {
-      const boton = nav.getByRole('button', { name: nombre, exact });
+      // A5 (David, 2026-12-05): si el módulo abierto está en «Más», ese botón lleva su nombre. Pedir el módulo que ya está
+      // abierto no abre el menú; los demás botones con ese nombre son el módulo en la barra.
+      const mas0 = nav.getByTestId('modulos-mas');
+      if ((await mas0.count()) && (await mas0.getAttribute('aria-current')) === 'page'
+        && (exact ? (await mas0.innerText()).trim() === nombre : (await mas0.innerText()).includes(nombre))) return;
+      const boton = nav.getByRole('button', { name: nombre, exact }).and(page.locator(':not([data-testid="modulos-mas"])'));
       if (await boton.count()) {
         await boton.first().click({ timeout: 3000 });
         return;
