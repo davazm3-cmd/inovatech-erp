@@ -119,8 +119,7 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
                   <div className="flex items-start gap-2 rounded-lg border bg-card px-3 py-2 text-[11px] text-muted-foreground" data-testid="dent-canceladas-produccion">
                     <Factory className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <p>
-                      <span className="font-semibold text-foreground">Canceladas en producción en el periodo: {e.economia.canceladas_en_produccion.ordenes} orden(es) · {money(e.economia.canceladas_en_produccion.neto)} neto.</span>{' '}
-                      Cuentan como facturado por lo que Finanzas no acredite: su cargo en su fecha y cada nota de crédito en la suya; aparecen aquí en el periodo de su cancelación.
+                      <span className="font-semibold text-foreground">Canceladas en producción en el periodo: {e.economia.canceladas_en_produccion.ordenes} orden(es) · {money(e.economia.canceladas_en_produccion.neto)} neto.</span>
                     </p>
                   </div>
                   {/* AUD-71, AUD-81 y AUD-83: lo decidido «se cobra» de canceladas antes de producción, dentro del facturado y aparte; aparece con
@@ -129,9 +128,7 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
                     <div className="flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50/50 px-3 py-2 text-[11px] text-muted-foreground" data-testid="dent-canceladas-se-cobra">
                       <BadgeDollarSign className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-700" />
                       <p>
-                        <span className="font-semibold text-foreground">{e.economia.canceladas_se_cobra.etiqueta} en el periodo: {money(e.economia.canceladas_se_cobra.importe)}.</span>{' '}
-                        Lo que cobranza decidió cobrar de órdenes canceladas antes de producción cuenta como facturado desde el día de la decisión; una reversión lo resta desde la suya.
-                        Con la decisión vigente, una nota de crédito posterior resta en su fecha y un pago revertido después suma en la suya.
+                        <span className="font-semibold text-foreground">{e.economia.canceladas_se_cobra.etiqueta} en el periodo: {money(e.economia.canceladas_se_cobra.importe)}.</span>
                       </p>
                     </div>
                   )}

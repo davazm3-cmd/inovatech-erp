@@ -337,11 +337,6 @@ function IngresoNeto({ d, onConfigurarCosteo }) {
         {sc && sc.movimientos > 0 && (
           <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-4" data-testid="rent-canceladas-se-cobra">
             <p className="flex items-center gap-1.5 text-[12px] font-semibold"><BadgeDollarSign className="h-3.5 w-3.5 shrink-0 text-sky-700" /> {sc.etiqueta} en el periodo: {money(sc.importe)}</p>
-            <p className="mt-1 text-[10px] text-muted-foreground">
-              Lo que cobranza decidió cobrar de órdenes canceladas antes de producción es venta desde el día de la decisión; una reversión lo resta desde el suyo, sin
-              cambiar el periodo de la decisión. Con la decisión vigente, una nota de crédito posterior resta en su fecha y un pago revertido después suma en la suya.
-              Ya está en el ingreso neto, como ajuste aparte; la orden no es una fila.
-            </p>
             <p className="mt-1 text-[10px] text-muted-foreground" data-testid="rent-se-cobra-conteo">{conteoSeCobra(sc)}</p>
             {sc.items.length > 0 && (
               <ul className="mt-2 divide-y rounded-md border text-[11px]">
