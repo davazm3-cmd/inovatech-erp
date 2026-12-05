@@ -320,7 +320,7 @@ export const MantenimientoEquipo = ({ equipo }) => {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 px-4 py-4 sm:px-5">
       <div className="flex flex-wrap items-center gap-2">
         {puedeGestionar && !retirado ? (
           <>

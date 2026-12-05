@@ -230,6 +230,16 @@ revisión». El tablero no la usa.
 - **Formularios** (H-50 y H-51): el nombre de cada campo se conecta con su control mediante `Campo` (Inventarios,
   Logística, Equipos) o `useControlAsociado` (`@/components/ui/campo`), con `required` y `error` bajo el campo. Un botón
   apagado dice qué falta con `<Faltan lista={…} />` junto a él. Un filtro sin etiqueta visible lleva `aria-label`.
+- **Panel o página completa** (David, 2026-12-05): página completa donde la gente se queda a trabajar sobre un registro;
+  panel lateral solo para consultar o actuar rápido sin perder de vista el tablero o la lista.
+  - La página completa usa `FichaRegistro` (`@/components/ui/ficha-registro`): «← lista», encabezado con código,
+    insignias, nombre y acciones, avisos opcionales, pestañas y cuerpo con margen interno.
+  - Un panel lateral tiene solo dos anchos: `tamano="angosto"` (~480 px, consultas cortas) o `tamano="amplio"` (50 % de la
+    ventana, de 720 a 900 px), en `<Cajon>` o `<SheetContent>`; debajo de 1024 px ocupa todo el ancho. No se escribe un
+    ancho a mano (`sm:max-w-…`).
+  - El pie de botones va en `PiePanel` (`@/components/ui/pie-panel`), que pasa los botones a otra fila si no caben.
+  - «Detalle completo» es `BotonDetalleCompleto`, con el mismo texto, ícono y lugar (encabezado del panel) en todos lados.
+  - Pestañas subrayadas = secciones de un registro; pastillas = solo filtros o subvistas.
 - **Diálogos y paneles** (H-52, H-107 y H-116): un panel lateral propio usa `<Cajon>` (`@/components/ui/cajon`), no un
   `div` con `role="dialog"`. Dialog, Sheet, AlertDialog y Cajon devuelven el foco al botón que los abrió
   (`useRetornoFoco`, `@/components/ui/foco`). Una acción de un clic que no se deshace pide confirmación con
