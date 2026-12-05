@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
-import { ArrowLeft, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
@@ -110,8 +110,7 @@ const DentistasPage = ({ volver, onNavigateModule, quickNav, onOpenOrdenes, onOp
     setTab(v.tab);
   }, [tab, cerrarRegistro]);
   const conteos = resumen.data?.conteos ?? {};
-  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
-  const regreso = volver?.(tab);
+  volver?.(tab); // anota la pestaña en la dirección (H-45); ya no hay botón «← Órdenes»
   const comunes = { perms, opciones: opciones.data, version, onChanged: cambiado, onNavigateModule, onNavigateTab: irA, onOpenOrdenes, onOpenProduccion,
     onOpenClinica: setClinicaId, onOpenDoctor: setDoctorId, onOpenPortal: setPortalId };
 
@@ -128,12 +127,6 @@ const DentistasPage = ({ volver, onNavigateModule, quickNav, onOpenOrdenes, onOp
         value={tab}
         onChange={(id) => irA(id)}
         counts={conteos}
-        left={regreso && (
-          <Button variant="ghost" size="sm" className="h-8 gap-1 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver"
-            title={regreso.etiqueta === 'Órdenes' ? 'Volver a Órdenes de trabajo' : 'Volver a tu pantalla de inicio'} aria-label={regreso.etiqueta}>
-            <ArrowLeft className="h-4 w-4" /> <span className="hidden sm:inline">{regreso.etiqueta}</span>
-          </Button>
-        )}
         right={(
           <div className="flex shrink-0 items-center gap-1.5">
             <ResumenDentistas query={resumen} perms={perms} onElegir={irA} onOpenClinica={setClinicaId} onOpenDoctor={setDoctorId} onNavigateModule={onNavigateModule} />

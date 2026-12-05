@@ -40,8 +40,7 @@ orden alfabético **[I]** (D-C3).
 
 ## 3. Página (`ConfiguracionPage`)
 
-**RC-10.** Sin encabezado del módulo (D-C4). «← Órdenes» (o «← Inicio», AUD-66) pasa al principio del menú de
-categorías, en lugar del título «Configuración · Parámetros, reglas y catálogos del sistema» **[I]** (es el mismo título
+**RC-10.** Sin encabezado del módulo (D-C4). El menú de categorías empieza sin título ni «← Órdenes» (sin «← Órdenes»: AUD-66 anulada por David el 2026-12-05; el logo lleva al inicio), en lugar del título «Configuración · Parámetros, reglas y catálogos del sistema» **[I]** (es el mismo título
 repetido).
 
 **RC-11.** Las categorías del menú, en orden alfabético (D-C3), también al buscar. La categoría inicial sigue siendo «Mi
@@ -80,7 +79,7 @@ borra.
 - **CA-C01.** El panel no muestra «Centro de control», cifras, «Tu acceso» ni «Entorno».
 - **CA-C02.** «Navegación rápida», sus grupos, «Estado de la configuración» y los bloques de cambios se pliegan y despliegan.
 - **CA-C03.** El menú de categorías y las categorías de cada grupo del panel están en orden alfabético.
-- **CA-C04.** La página no tiene encabezado; «← Órdenes» está en el menú y regresa.
+- **CA-C04.** La página no tiene encabezado ni «← Órdenes»; el logo lleva al inicio (AUD-66 anulada, 2026-12-05).
 - **CA-C05.** Ninguna pantalla de Configuración muestra los textos de RC-21 ni la línea «Lo aplica…».
 - **CA-C06.** Guardar sigue pidiendo motivo; permisos y validaciones sin cambio.
 - **CA-C07.** La ventana de regresar unidad ofrece exactamente las causas activas del catálogo más «Otro».

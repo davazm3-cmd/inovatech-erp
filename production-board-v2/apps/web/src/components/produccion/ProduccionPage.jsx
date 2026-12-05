@@ -7,7 +7,6 @@ import {
   Wrench,
   PackageSearch,
   History as HistoryIcon,
-  ArrowLeft,
   RefreshCw,
   Route as RouteIcon,
   KanbanSquare,
@@ -276,8 +275,7 @@ const ProduccionPage = ({
     setSummaryKey(null);
   };
 
-  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
-  const regreso = volver?.(tab);
+  volver?.(tab); // anota la pestaña en la dirección (H-45); ya no hay botón «← Órdenes»
 
   const slaFilters = [
     { id: 'all', label: 'Todos' },
@@ -302,12 +300,6 @@ const ProduccionPage = ({
         // Cambiar de pestaña cierra el editor de rutas: pasa por la guarda de la regla única (lib/guardaSalida.js).
         onChange={(id) => salirConGuarda(() => { setTab(id); setSummaryKey(null); })}
         counts={counts}
-        left={regreso && (
-          <Button variant="ghost" size="sm" className="h-8 gap-1 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver"
-            title={regreso.etiqueta === 'Órdenes' ? 'Volver a Órdenes de trabajo' : 'Volver a tu pantalla de inicio'} aria-label={regreso.etiqueta}>
-            <ArrowLeft className="h-4 w-4" /> <span className="hidden sm:inline">{regreso.etiqueta}</span>
-          </Button>
-        )}
         right={(
           <Button variant="ghost" size="sm" className="h-8 shrink-0 gap-1.5 px-2 text-xs text-muted-foreground" onClick={actualizarExacto} title="Volver a leer del servidor">
             <RefreshCw className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Actualizar</span>

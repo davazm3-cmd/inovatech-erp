@@ -86,12 +86,12 @@ const Historial = ({ perms, opciones, version, filtroInicial, onOpenOrdenes }) =
               <tbody className="divide-y">
                 {lista.items.map((h) => (
                   <tr key={h.order_id} className="hover:bg-muted/20">
-                    <td className="px-3 py-2.5 font-mono text-foreground">{h.folio}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 font-mono text-foreground">{h.folio}</td>
                     <td className="px-3 py-2.5 text-foreground">{h.dentista}</td>
                     <td className="px-3 py-2.5 text-muted-foreground">{h.cliente ?? 'Sin cliente (contrato anterior)'}</td>
                     <td className="max-w-[260px] truncate px-3 py-2.5 text-foreground" title={h.trabajo}>{h.trabajo || '—'}</td>
-                    <td className="px-3 py-2.5 font-mono text-muted-foreground">{h.fecha}</td>
-                    <td className="px-3 py-2.5"><EstadoGeneralBadge estado={h.estado_general} /></td>
+                    <td className="whitespace-nowrap px-3 py-2.5 font-mono text-muted-foreground">{h.fecha}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5"><EstadoGeneralBadge estado={h.estado_general} /></td>
                     <td className="px-3 py-2.5 text-right">
                       {perms.ordenes && <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px] text-primary" onClick={() => verEnOrdenes(h)}>Ver en Órdenes <ExternalLink className="h-3 w-3" /></Button>}
                     </td>

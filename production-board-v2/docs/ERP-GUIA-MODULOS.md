@@ -205,12 +205,27 @@ revisión». El tablero no la usa.
   (`salvo` de `BASE_PESTANAS`) lo ve también quien solo puede abrir una de ellas (AUD-76): los permisos de esas pestañas
   van además en `MODULES.read`, y `tests/navegacion-aud76.test.mjs` exige esa coherencia (quien abre una pestaña ve el
   módulo, y quien ve el módulo abre al menos una).
-- Botón de volver de cada módulo (AUD-66): la página recibe `volver` y lo llama con su pestaña actual; `volver(pestaña)`
-  da `{ etiqueta, ir }` («Órdenes» a quien ve Órdenes; «Inicio» a quien no) o `null` en la pantalla de inicio, y entonces
-  el botón no se dibuja (`botonVolver` en `@/lib/orderConfig`).
+- Navegación de la barra principal (David, 2026-12-05, A4 y A5; **AUD-66 anulada**): ya no existe el botón «← Órdenes» /
+  «← Inicio» (`modulo-volver`) ni `botonVolver` en `@/lib/orderConfig`. El logo del laboratorio es un botón
+  (`aria-label="Ir al inicio"`, `data-testid="logo-inicio"`; `logo-inicio-panel` en el panel lateral) que lleva a la
+  pantalla de inicio del perfil (`pantallaInicio`). La barra de módulos tiene orden fijo: el módulo abierto no se mueve; si
+  está en «Más», ese botón toma su nombre e ícono con `aria-current="page"` y reserva su ancho real. El botón de tres rayas
+  (pantalla angosta) abre la navegación completa (`MenuNavegacion`: logo y nombre del laboratorio, todos los módulos de la
+  sesión, el activo marcado). Esto enmienda la maqueta del 2026-11-27, que ponía «← Órdenes» en el renglón de la barra.
+  `volver(pestaña)` sigue en las páginas, pero solo anota la pestaña en la dirección (H-45) y no devuelve nada.
+- Ventanas angostas (David, 2026-12-05, A3 de la auditoría de UX; se prueba a 1012, 1144 y 1444 px):
+  - Las barras de pestañas de los módulos usan `BarraPestanas` (`@/components/ui/barra-pestanas`). Igual que la barra
+    principal, mide el ancho: primero van las `PRINCIPALES` en su orden y luego las demás, y lo que no cabe pasa a «Más»
+    por el final, sin desplazamiento horizontal ni reordenar. Si la pestaña activa queda en «Más», ese botón toma su
+    nombre y lleva el único `aria-current="page"`; en el menú se marca con `data-activa`. Una barra nueva no usa
+    `overflow-x-auto`: usa este componente.
+  - Folios, fechas e insignias de estado en tablas llevan `whitespace-nowrap` (un folio como «OTM-0036» no se parte en
+    el guion). Si la tabla no cabe, el contenedor se desplaza (`overflow-x-auto`) y el texto no se corta.
+  - Un dibujo de ancho fijo (el odontograma de 660 px de Captura) se escala al ancho disponible con `useEscalaAncho`
+    (`transform: scale`, nunca mayor que 1), en lugar de cortarse con una barra de desplazamiento.
 - **El lugar en la dirección** (H-45): el módulo y la pestaña viven en `/?modulo=…&pestana=…` (`@/lib/navegacion`).
   Cambiar de módulo agrega una entrada al historial y cambiar de pestaña reemplaza la actual. La página no escribe la
-  dirección: basta con que llame a `volver(pestaña)` al dibujarse (AUD-66). Una pestaña nueva se agrega a `TABS` de su
+  dirección: basta con que llame a `volver(pestaña)` al dibujarse (solo anota la pestaña; ya no dibuja botón). Una pestaña nueva se agrega a `TABS` de su
   página y a `PESTANAS` de `navegacion.js`; `tests/navegacion-etapa6.test.mjs` exige que coincidan. La dirección se
   valida con `canSeeModule`, `puedeAbrir` y esa lista; lo que no pasa cae en la pantalla de inicio. Para pruebas de
   navegador: desde H-45, `page.reload()` conserva el módulo y la pestaña; para volver al inicio se usa

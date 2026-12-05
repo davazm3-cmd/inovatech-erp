@@ -3825,6 +3825,7 @@ pruebas y lo que quedó abierto están en `ERP-PENDIENTES.md` §13.8.
     «AUD-65…», también en Firefox).
 
 **AUD-66 [O] · Botón «← Órdenes» para quien no ve Órdenes**
+- **Anulada por David el 2026-12-05** (auditoría de UX, A5): ya no hay botón de volver; el logo lleva al inicio de cada perfil. Ver ERP-GUIA-MODULOS, «Navegación de la barra principal».
 - **Decidida por David (2026-10-07):** para quien no ve Órdenes, el botón dice «← Inicio» y lleva a su pantalla de inicio;
   si ya está ahí, no aparece.
 - **Toca:** AUD-53.

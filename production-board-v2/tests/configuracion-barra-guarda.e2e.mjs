@@ -72,10 +72,10 @@ test('con un borrador, la barra superior pregunta: Cancelar lo conserva y «Desc
   } finally {await context.close();}
 });
 
-// Hueco del #203 (ERP-PENDIENTES): la guarda va dentro de irA, así que la barra de arriba y «← Órdenes» también preguntan,
+// Hueco del #203 (ERP-PENDIENTES): la guarda va dentro de irA, así que la barra de arriba y el logo (inicio) también preguntan,
 // y una sola vez: al confirmar, la salida ya no vuelve a pasar por la guarda. Desde el rediseño de Órdenes (2026-11-27) los
 // indicadores de la barra ejecutiva solo se muestran en Producción: en Configuración no hay ninguno que pulsar.
-test('con un borrador, la barra de arriba y «← Órdenes» también preguntan, una sola vez', {timeout: 120000}, async () => {
+test('con un borrador, la barra de arriba y el logo (inicio) también preguntan, una sola vez', {timeout: 120000}, async () => {
   const {context, page, errores, interruptor, modulo: boton} = await enConfiguracion();
   try {
     await interruptor.click();
@@ -89,7 +89,7 @@ test('con un borrador, la barra de arriba y «← Órdenes» también preguntan,
     await confirmacion(page).waitFor({state: 'hidden'});
     assert.equal(modulo(page), 'configuracion', 'Cancelar se queda en Configuración');
 
-    await page.getByTestId('modulo-volver').click();
+    await page.locator('[data-testid^="logo-inicio"]:visible').first().click(); // el logo lleva al inicio (AUD-66 anulada)
     await confirmacion(page).waitFor();
     await confirmacion(page).getByRole('button', {name: 'Descartar y salir'}).click();
     await page.waitForURL(u => new URL(u).searchParams.get('modulo') !== 'configuracion');
@@ -127,21 +127,19 @@ test('al salir de Configuración la guarda se retira: entre otros módulos la ba
   } finally {await context.close();}
 });
 
-test('a ancho de teléfono: el panel lateral y la barra preguntan con un borrador', {timeout: 120000}, async () => {
+test('a ancho de teléfono: el menú de tres rayas y la barra preguntan con un borrador', {timeout: 120000}, async () => {
   const {context, page, errores, interruptor, modulo: boton} = await enConfiguracion({telefono: true});
   try {
     const inicial = await interruptor.getAttribute('aria-checked');
     await interruptor.click();
     await page.getByRole('region', {name: 'Cambios sin guardar'}).waitFor();
-    // Panel lateral: en Configuración solo lleva a sus categorías, que pasan por la misma confirmación.
+    // Menú de tres rayas (A4, 2026-12-05): navegación completa; elegir un módulo pasa por la misma confirmación.
     await page.getByRole('button', {name: 'Abrir menú'}).click();
-    const panel = page.getByRole('dialog', {name: 'Panel del laboratorio'});
-    await panel.getByRole('button', {name: 'Seguridad y auditoría', exact: true}).click();
+    await page.getByTestId('menu-modulo-produccion').click();
     await confirmacion(page).waitFor();
     await confirmacion(page).getByRole('button', {name: 'Cancelar'}).click();
     await confirmacion(page).waitFor({state: 'hidden'});
-    if (await panel.isVisible()) await page.keyboard.press('Escape');
-    await panel.waitFor({state: 'hidden'});
+    await page.getByTestId('menu-navegacion').waitFor({state: 'hidden'});
     assert.notEqual(await interruptor.getAttribute('aria-checked'), inicial, 'el borrador sigue tras Cancelar');
     // Barra de módulos a ancho de teléfono.
     await boton('Producción');

@@ -46,8 +46,7 @@ surtir; `consumo-pu` → `consumo` › Consumo por trabajo (conserva el contexto
 reordenar; `proveedores` → `compras` › Proveedores; `movil` → `conteos` › Contar desde el celular; `valor` → `reportes` ›
 Valor del inventario. Una dirección guardada con clave anterior (`?pestana=reorden`) abre la vista nueva en su subvista inicial; los botones de otros módulos sí abren la subvista.
 
-**RI-03 · Un solo renglón.** Inventarios no tiene renglón de título ni subtítulo. En el renglón de la barra: a la
-izquierda «← Órdenes» (o «← Inicio», AUD-66); en el centro las vistas; a la derecha «Resumen» y «Actualizar». Sin
+**RI-03 · Un solo renglón.** (sin «← Órdenes»: AUD-66 anulada por David el 2026-12-05; el logo lleva al inicio) Inventarios no tiene renglón de título ni subtítulo. En el renglón de la barra: en el centro las vistas; a la derecha «Resumen» y «Actualizar». Sin
 insignia de perfil (D-I7): lo que la sesión no puede hacer no se ofrece o se muestra apagado, como hoy.
 
 **RI-04 · Conteos de la barra** (de `GET /inventario/resumen`, sin cambios en la API): Recepción: órdenes de compra por
@@ -153,7 +152,7 @@ era pestaña conserva el suyo (`inv-tab-catalogo`, `inv-tab-surtido`, `inv-tab-c
 
 - CA-I01: la barra muestra Existencias, Recepción, Consumo, Compras y Conteos, y «Más» con las diez vistas de D-I1 según
   permisos.
-- CA-I02: sin panel lateral ni renglón de título; «← Órdenes», «Resumen» y «Actualizar» en el renglón de la barra.
+- CA-I02: sin panel lateral ni renglón de título ni «← Órdenes»; «Resumen» y «Actualizar» en el renglón de la barra.
 - CA-I03: el Resumen muestra las cifras de RI-10 y cada una abre su vista.
 - CA-I04: Existencias tiene «Por artículo | Por ubicación»; el artículo abre su ficha con Datos, Existencias y
   Movimientos, y «← Existencias» regresa.

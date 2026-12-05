@@ -19,6 +19,7 @@ const ContextualSidebar = ({
   quickNav,
   flowModel,
   calculadoEn,
+  onInicio,
 }) => {
   const { session } = useSession();
   const moduleLabel = MODULES.find((m) => m.id === activeModule)?.label || 'Laboratorio';
@@ -46,7 +47,9 @@ const ContextualSidebar = ({
   return (
     <div className="flex h-full flex-col bg-card">
       {/* Cabecera consistente: logo + nombre del laboratorio */}
-      <div className="flex h-16 shrink-0 items-center gap-3 border-b px-5">
+      {/* El logo lleva a la pantalla de inicio de la sesión (David, 2026-12-05). */}
+      <button type="button" onClick={onInicio} aria-label="Ir al inicio" title="Ir al inicio" data-testid="logo-inicio-panel"
+        className="flex h-16 shrink-0 items-center gap-3 border-b px-5 text-left transition-colors hover:bg-muted/40">
         <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
           <ToothMark className="h-5 w-5" />
         </div>
@@ -56,7 +59,7 @@ const ContextualSidebar = ({
             {moduleLabel}
           </p>
         </div>
-      </div>
+      </button>
 
       {/* Cuerpo contextual por módulo */}
       {renderBody()}

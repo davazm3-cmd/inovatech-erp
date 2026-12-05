@@ -65,10 +65,9 @@ test('AUD-76 · solo «aprobar compras»: ve Inventarios y abre solo Compras; na
   assert.equal(nav.canSeeModule('inventarios', can), true, 've el módulo');
   assert.equal(nav.puedeAbrir('inventarios', null, can), true);
   assert.deepEqual(inv.filter((t) => nav.puedeAbrir('inventarios', t, can)), ['compras'], 'solo la pestaña Compras');
-  // Ni otro módulo: su barra solo tiene Inventarios, que es su pantalla de inicio (sin botón de volver en Compras).
+  // Ni otro módulo: su barra solo tiene Inventarios, que es su pantalla de inicio (Compras es su pantalla de inicio).
   assert.deepEqual(visibles(['inventario.aprobar_compras']), ['inventarios']);
   assert.deepEqual(nav.pantallaInicio(can), { module: 'inventarios', tab: null });
-  assert.equal(nav.botonVolver('inventarios', 'compras', can), null);
   for (const [modulo, pestana] of [['inventarios', 'valor'], ['inventarios', 'resumen'], ['inventarios', 'existencias'], ['inventarios', 'proveedores'],
     ['inventarios', 'reorden'], ['inventarios', 'recepcion'], ['inventarios', 'carga-inicial'], ['finanzas', 'compras'], ['finanzas', 'inventario'],
     ['inteligencia-negocios', 'inventario']]) {

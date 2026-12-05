@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Helmet } from 'react-helmet';
-import { ArrowLeft, CalendarRange, RefreshCw } from 'lucide-react';
+import { CalendarRange, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -98,8 +98,7 @@ const InteligenciaPage = ({ volver, quickNav, flowModel, onNavigateModule }) => 
 
   const openDrill = (kpi, filtros = null) => setDrill({ kpi, open: true, filtros });
   const props = { periodo: periodoActual, onDrilldown: openDrill, resumen: resumen.data, economia, costos, gestionar, onNavigateModule };
-  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
-  const regreso = volver?.(tab);
+  volver?.(tab); // anota la pestaña en la dirección (H-45); ya no hay botón «← Órdenes»
   const subvistas = SUBVISTAS[tab];
 
   const renderVista = () => {
@@ -132,12 +131,6 @@ const InteligenciaPage = ({ volver, quickNav, flowModel, onNavigateModule }) => 
         tabs={TABS}
         value={tab}
         onChange={setTab}
-        left={regreso && (
-          <Button variant="ghost" size="sm" className="h-8 gap-1 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver"
-            title={regreso.etiqueta === 'Órdenes' ? 'Volver a Órdenes de trabajo' : 'Volver a tu pantalla de inicio'} aria-label={regreso.etiqueta}>
-            <ArrowLeft className="h-4 w-4" /> <span className="hidden sm:inline">{regreso.etiqueta}</span>
-          </Button>
-        )}
         right={(
           <div className="flex shrink-0 items-center gap-1.5">
             {usaPeriodo && (

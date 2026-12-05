@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Helmet } from 'react-helmet';
-import { ArrowLeft, Lock, ShieldCheck, RefreshCw } from 'lucide-react';
+import { Lock, ShieldCheck, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { pestanaVigente, VALOR_DIRECCION } from '@/lib/navegacion';
@@ -78,8 +78,7 @@ const EquiposContenido = ({ volver, onNavigateModule, quickNav }) => {
   // Un id que no existe en el catálogo ya cargado se quita de la dirección y se muestra la lista.
   const sinEquipo = !!registro && !equipos.loading && !!equipos.data && !lista.some((e) => e.id === registro);
   useEffect(() => { if (sinEquipo) cerrarRegistro(); }, [sinEquipo, cerrarRegistro]);
-  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
-  const regreso = volver?.(tab);
+  volver?.(tab); // anota la pestaña en la dirección (H-45); ya no hay botón «← Órdenes»
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -97,12 +96,6 @@ const EquiposContenido = ({ volver, onNavigateModule, quickNav }) => {
         value={tab}
         onChange={elegir}
         counts={counts}
-        left={regreso && (
-          <Button variant="ghost" size="sm" className="h-8 gap-1 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver"
-            title={regreso.etiqueta === 'Órdenes' ? 'Volver a Órdenes de trabajo' : 'Volver a tu pantalla de inicio'} aria-label={regreso.etiqueta}>
-            <ArrowLeft className="h-4 w-4" /> <span className="hidden sm:inline">{regreso.etiqueta}</span>
-          </Button>
-        )}
         right={(
           <div className="flex shrink-0 items-center gap-1.5">
             {/* Acceso efectivo según los permisos de la sesión (el servidor vuelve a autorizar cada acción). */}

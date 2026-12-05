@@ -158,7 +158,7 @@ const Mantenimiento = ({ onOpenFicha }) => {
                           const q = equipoDe(w.equipment_id);
                           return (
                             <tr key={w.id}>
-                              <td className="px-3 py-2.5 font-mono text-[11px] font-medium">{w.code}</td>
+                              <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[11px] font-medium">{w.code}</td>
                               <td className="px-3 py-2.5">
                                 <button type="button" className="text-left hover:underline" onClick={() => onOpenFicha?.(w.equipment_id, 'mantenimiento')} aria-label={`Abrir ${w.equipment_code}`}>
                                   <span className="font-mono text-[11px] text-muted-foreground">{w.equipment_code}</span>
@@ -173,7 +173,7 @@ const Mantenimiento = ({ onOpenFicha }) => {
                               </td>
                               <td className="hidden px-3 py-2.5 text-[11px] text-muted-foreground md:table-cell">{seg === 'cerradas' ? (w.closed_on ?? '—') : fechaCorta(w.started_at ?? w.created_at)}</td>
                               <td className="hidden px-3 py-2.5 text-muted-foreground lg:table-cell">{w.assigned_name ?? w.opened_by_name ?? '—'}</td>
-                              <td className="px-3 py-2.5"><Badge tone={st.tone}>{st.label}</Badge></td>
+                              <td className="whitespace-nowrap px-3 py-2.5"><Badge tone={st.tone}>{st.label}</Badge></td>
                               {seg === 'cerradas' && verEconomia && <td className="px-3 py-2.5 text-right font-mono tabular-nums">{money(w.total_cost ?? '0')}</td>}
                               <td className="px-3 py-2.5">
                                 <div className="flex items-center justify-end gap-1">

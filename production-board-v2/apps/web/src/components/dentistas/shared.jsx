@@ -81,7 +81,7 @@ export const EspecialidadBadge = ({ especialidad }) => {
 export const EstadoGeneralBadge = ({ estado }) => {
   const meta = ESTADO_GENERAL[estado];
   if (!meta) return <span className="text-[11px] text-muted-foreground">{estado || '—'}</span>;
-  return <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-medium', meta.cls)}>{meta.label}</span>;
+  return <span className={cn('whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-medium', meta.cls)}>{meta.label}</span>;
 };
 
 export const EstadoCobroBadge = ({ estado }) => {
