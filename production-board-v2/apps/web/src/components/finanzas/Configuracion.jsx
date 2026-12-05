@@ -33,7 +33,7 @@ const ETIQUETAS = {
 };
 const etiqueta = (scope, k) => ETIQUETAS[`${scope}.${k}`] || ETIQUETAS[k] || k;
 // Valores con nombre propio (el resto se muestra tal cual). Redondeo de precios: DP1, al centavo por línea (H-73).
-const VALORES = { 'comercial.precios.redondeo': { ninguno: 'Al centavo por línea, mitad hacia arriba (el total no se redondea)' } };
+const VALORES = { 'comercial.precios.redondeo': { ninguno: 'Al centavo por línea' } };
 const textoValor = (v, scope, k) => (VALORES[`${scope}.${k}`]?.[v] ?? (typeof v === 'boolean' ? (v ? 'Sí' : 'No') : Array.isArray(v) ? v.join(', ') : v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k}: ${x}`).join(' · ') : String(v)));
 
 function Formulario({ scope, payload, onChange }) {
@@ -138,7 +138,7 @@ function Formulario({ scope, payload, onChange }) {
             <SelectContent><SelectItem value="compra">Fecha de compra</SelectItem><SelectItem value="instalacion">Fecha de instalación</SelectItem></SelectContent>
           </Select>
         </div>
-        <p className="text-[10px] text-muted-foreground">Depreciación de gestión, no fiscal. El factor solo aplica a saldos decrecientes (p. ej. 2 = doble saldo decreciente).</p>
+        <p className="text-[10px] text-muted-foreground">Depreciación de gestión, no fiscal.</p>
       </div>
     );
   }
@@ -235,11 +235,11 @@ function AmbitoCard({ item }) {
 }
 
 const FUERA = [
-  { icon: Tags, titulo: 'Listas de precios', texto: 'La lista de precios y las listas propias de cada cliente viven en Configuración y Dentistas; Finanzas usa el importe congelado al aprobar la orden.' },
+  { icon: Tags, titulo: 'Listas de precios', texto: 'La lista de precios y las listas propias de cada cliente viven en Configuración y Dentistas; Finanzas usa el importe de la orden aprobada.' },
   { icon: CreditCard, titulo: 'Métodos de pago', texto: 'Solo efectivo y transferencia, por usuarios internos con la concesión de pago manual (se concede en Configuración). Sin cuentas bancarias ni pasarela.' },
-  { icon: Percent, titulo: 'Anticipos y parcialidades', texto: 'Regla confirmada: un pago sin aplicar es anticipo y se aplica, del más antiguo al más reciente, al nacer el cargo de la orden. No hay porcentajes de anticipo configurables.' },
+  { icon: Percent, titulo: 'Anticipos y parcialidades', texto: 'No hay porcentajes de anticipo configurables.' },
   { icon: FileText, titulo: 'Comprobantes', texto: 'El estado de cuenta se imprime desde su pestaña. No hay plantillas ni envío por correo en este entorno.' },
-  { icon: Building2, titulo: 'Datos fiscales', texto: 'Fuera de alcance: sin CFDI, timbrado, RFC validado ni facturación fiscal. «Facturar» en este sistema solo autoriza notas internas; las facturas de proveedor se capturan con el importe total del documento, sin calcular IVA.' },
+  { icon: Building2, titulo: 'Datos fiscales', texto: 'Fuera de alcance: sin CFDI, timbrado ni facturación fiscal.' },
 ];
 
 const Configuracion = () => {

@@ -53,7 +53,7 @@ function PuntoDialog({ punto, onOpenChange }) {
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-base">Punto de reorden · {punto?.sku_code}</DialogTitle>
-          <DialogDescription className="text-xs">{punto?.sku_name}. Mínimo y máximo en {punto?.unit}; el estado se calcula con la existencia libre más lo pedido.</DialogDescription>
+          <DialogDescription className="text-xs">{punto?.sku_name}. Mínimo y máximo en {punto?.unit}.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
           <CampoSelect label="Almacén" value={warehouse} onChange={setWarehouse} disabled={!!punto?.warehouse_id}
@@ -89,14 +89,9 @@ function MaterialPorFaltar({ q, warehouse, onSelectSku }) {
         <h3 className="text-[12px] font-semibold text-foreground">Material por faltar</h3>
         {x && <span className="text-[11px] text-muted-foreground" data-testid="inv-mpf-total">{x.items.length} artículo(s)</span>}
       </div>
-      <p className="mx-4 mt-2 rounded-md border bg-muted/30 px-2.5 py-1.5 text-[11px] text-muted-foreground sm:mx-5" data-testid="inv-mpf-recuadro">
-        Necesidad: material de las órdenes enviadas que aún no se aprueban (su receta) más las reservas en faltante de las ya aprobadas.
-        Disponible: existencia libre (vigente, sin retenciones, menos reservas) más lo pendiente de recibir en OC en borrador, enviadas o parciales.
-        Los pedidos de Captura en revisión cuentan con la receta vigente de sus trabajos, en el almacén predeterminado. No usa fechas: no dice cuándo se consumirá ni cuándo llegará la compra.
-      </p>
       {x?.lineas_sin_dato > 0 && (
         <p className="mx-4 mt-2 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 sm:mx-5" data-testid="inv-mpf-sin-dato">
-          {x.lineas_sin_dato} línea(s) de receta de órdenes sin aprobar no tienen artículo, cantidad o almacén: no se suman. Revisa sus recetas.
+          {x.lineas_sin_dato} línea(s) de receta de órdenes sin aprobar no tienen artículo, cantidad o almacén. Revisa sus recetas.
         </p>
       )}
       <div className="pb-2 pt-1">
@@ -200,15 +195,12 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
         </div>
       )}
 
-      <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
-        <RefreshCw className="h-3.5 w-3.5 text-muted-foreground" />
-        <p className="text-[11px] text-muted-foreground">
-          {d && !d.configurado
-            ? 'Configuración pendiente: sin ella no se clasifica «crítico» ni se calcula la cobertura en días. '
-            : d?.settings ? `Crítico: libre ≤ ${d.settings.critico_pct_minimo} % del mínimo · cobertura con el consumo de los últimos ${d.settings.dias_historial_consumo} días. ` : ''}
-          Estado con existencia libre (vigente, sin retenciones, menos reservas) más lo pedido en OC enviadas. La cobertura del artículo suma todos los almacenes y se compara con el tiempo de entrega del proveedor habitual (solo informa; no cambia la sugerencia). La compra se gestiona en Compras.
-        </p>
-      </div>
+      {d && !d.configurado && (
+        <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
+          <RefreshCw className="h-3.5 w-3.5 text-muted-foreground" />
+          <p className="text-[11px] text-muted-foreground">Configuración pendiente: sin ella no se clasifica «crítico» ni se calcula la cobertura en días.</p>
+        </div>
+      )}
 
       <div className="min-h-0 flex-1 overflow-auto">
         <AvisoConteoCiego aviso={query.data?.blind_count} />
@@ -249,7 +241,7 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
                             {r.default_supplier && <div className="text-[10px] text-muted-foreground">Proveedor: {r.default_supplier}</div>}
                           </TableCell>
                           <TableCell className="text-[11px] text-foreground/80">{r.warehouse_code}</TableCell>
-                          <TableCell className="text-right font-mono text-[12px] tabular-nums" title={`Existencia elegible ${fmtQty(r.e)} − comprometida ${fmtQty(r.c)}`}>
+                          <TableCell className="text-right font-mono text-[12px] tabular-nums">
                             {fmtQty(r.l)} <span className="text-muted-foreground">{r.unit}</span>
                           </TableCell>
                           <TableCell className="text-right font-mono text-[11px] tabular-nums text-foreground/80">{Number(r.on_order) > 0 ? fmtQty(r.on_order) : '—'}</TableCell>
@@ -258,11 +250,10 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
                           <TableCell className="text-right font-mono text-[12px] tabular-nums" data-testid="inv-reorden-cobertura">
                             {r.coverage_days ? <>{fmtQty(r.coverage_days)} <span className="text-muted-foreground">días</span></> : '—'}
                             {r.article_coverage_days && r.article_coverage_days !== r.coverage_days && (
-                              <div className="text-[10px] text-muted-foreground" title="Existencia libre y consumo del artículo en todos los almacenes">Artículo: {fmtQty(r.article_coverage_days)} días</div>
+                              <div className="text-[10px] text-muted-foreground">Artículo: {fmtQty(r.article_coverage_days)} días</div>
                             )}
                             {r.lead_time_days !== null && r.lead_time_days !== undefined && (
-                              <div className={cn('text-[10px]', r.coverage_below_lead_time ? 'font-medium text-amber-700' : 'text-muted-foreground')}
-                                title={r.coverage_below_lead_time ? 'La existencia libre del artículo cubre menos días que el tiempo de entrega del proveedor habitual' : 'Tiempo de entrega del proveedor habitual'}>
+                              <div className={cn('text-[10px]', r.coverage_below_lead_time ? 'font-medium text-amber-700' : 'text-muted-foreground')}>
                                 Entrega: {r.lead_time_days} días{r.coverage_below_lead_time ? ' · no alcanza' : ''}
                               </div>
                             )}

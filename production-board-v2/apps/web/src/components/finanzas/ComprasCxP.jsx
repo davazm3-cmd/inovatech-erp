@@ -271,7 +271,7 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
           <>
             <SheetHeader>
               <SheetTitle className="text-base">Registrar factura de proveedor</SheetTitle>
-              <SheetDescription className="text-xs">Captura el documento tal como lo emitió el proveedor, contra una orden de compra de Inventarios. Sin cálculo fiscal: no se calcula IVA ni se lee CFDI.</SheetDescription>
+              <SheetDescription className="text-xs">Captura el documento tal como lo emitió el proveedor, contra una orden de compra de Inventarios.</SheetDescription>
             </SheetHeader>
             <div className="grid min-w-0 grid-cols-1 gap-3 px-4 py-4">
               <div className="grid gap-1.5">
@@ -912,7 +912,7 @@ function Facturas({ puede, onPagar }) {
       <Mostrando query={facturas} que="factura(s)" />
       <div className="flex shrink-0 items-center gap-2 border-t bg-muted/20 px-4 py-2 sm:px-5">
         <Lock className="h-3.5 w-3.5 text-muted-foreground" />
-        <p className="text-[11px] text-muted-foreground">Facturas capturadas tal como las emitió el proveedor (sin IVA ni CFDI calculados aquí). Se anulan con motivo solo si no tienen pagos aplicados; nada se edita ni se borra.</p>
+        <p className="text-[11px] text-muted-foreground">Facturas capturadas tal como las emitió el proveedor.</p>
       </div>
       <MotivoDialog abierto={Boolean(anular)} onClose={() => setAnular(null)} busy={busy} onConfirmar={confirmarAnulacion} etiqueta="Anular factura"
         titulo={`Anular factura ${anular?.folio || ''}`} placeholder="Ej.: captura duplicada o importe equivocado"

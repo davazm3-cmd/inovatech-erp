@@ -25,9 +25,9 @@ const Barras = ({ filas }) => {
           </div>
           <div className="mt-1 flex justify-between text-[10px] text-muted-foreground">
             {f.id === 'cancelada_se_cobra'
-              ? <span>Lo decidido por cobranza en el periodo{f.decisiones != null ? ` · ${f.decisiones} movimiento(s)` : ''}, menos lo revertido y lo acreditado después de la decisión, más los pagos revertidos después</span>
+              ? <span>Decidido por cobranza{f.decisiones != null ? ` · ${f.decisiones} movimiento(s)` : ''}</span>
               : <span>Ingreso cargado{f.cargos != null ? ` · ${f.cargos} cargo(s)` : ''}{f.notas_credito ? ` · ${f.notas_credito} nota(s) de crédito` : ''}</span>}
-            <span>{f.id === 'cancelada_se_cobra' ? 'Aparte de las ventas normales' : 'Neto de notas de crédito'}</span>
+            <span>{f.id === 'cancelada_se_cobra' ? 'Aparte de las ventas normales' : ''}</span>
           </div>
         </div>
       ))}
@@ -65,9 +65,7 @@ const Canceladas = ({ canceladas, enProduccion, seCobra }) => (
         <p>
           <span className="font-semibold text-foreground">{seCobra.etiqueta} en el periodo: {money(seCobra.importe)} · {seCobra.decisiones} decisión(es)
             {seCobra.reversiones ? ` · ${seCobra.reversiones} reversión(es)` : ''}{seCobra.notas_credito ? ` · ${seCobra.notas_credito} nota(s) de crédito posteriores` : ''}
-            {seCobra.reversos_pago ? ` · ${seCobra.reversos_pago} reverso(s) de pago posteriores` : ''}.</span>{' '}
-          Es venta desde el día de la decisión y ya está en el ingreso cargado de ese periodo, aparte de las ventas normales; si se revierte, se resta desde la fecha de
-          la reversión. Los periodos anteriores no cambian.
+            {seCobra.reversos_pago ? ` · ${seCobra.reversos_pago} reverso(s) de pago posteriores` : ''}.</span>
         </p>
       </div>
     )}
@@ -97,11 +95,11 @@ const Rentabilidad = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
             </Section>
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               {SEDES_ACTIVAS && (
-                <Section title="Ingreso cargado por sede" description="Sede asignada a la orden al aprobarla · cargos menos notas de crédito del periodo; lo decidido «se cobra» de una cancelada va en su propio renglón">
+                <Section title="Ingreso cargado por sede">
                   {data.por_sede.length ? <Barras filas={data.por_sede} /> : <AvisoSinDatos>Sin cargos emitidos en el periodo.</AvisoSinDatos>}
                 </Section>
               )}
-              <Section title="Ingreso cargado por línea" description="Cada cargo y sus notas de crédito se reparten entre sus trabajos según el importe de lista al aprobar; lo decidido «se cobra» de una cancelada va en su propio renglón">
+              <Section title="Ingreso cargado por línea">
                 {data.por_linea.length ? <Barras filas={data.por_linea} /> : <AvisoSinDatos>Sin cargos emitidos en el periodo.</AvisoSinDatos>}
               </Section>
             </div>

@@ -66,7 +66,7 @@ const etiquetaDe = (lista, code) => lista?.find((x) => x.code === code)?.label;
 const COMPLEJIDADES = opciones([['simple', 'Simple'], ['media', 'Media'], ['alta', 'Alta']]);
 const VIGENTE_DESDE = {
   id: 'vigente_desde', type: 'date', label: 'Vigente desde',
-  microcopy: 'Cada participación usa la versión con la fecha más reciente que no supere la de su trabajo: con la misma fecha corriges la versión vigente; con una fecha posterior programas el cambio. Lo aprobado o pagado no cambia; un periodo abierto ya calculado pide recalcular.',
+  microcopy: 'Versión de la tarifa con su fecha de entrada en vigor.',
   aplica: 'Lo aplica el cálculo de destajo según la fecha del trabajo.',
 };
 const ESTADOS_CLIENTE = [['prospecto', 'Prospecto'], ['activo', 'Activa'], ['suspendido', 'Suspendida'], ['inactivo', 'Baja']];
@@ -156,7 +156,7 @@ const CATEGORIAS_COMPLETAS = [
         fields: [
           { id: 'moneda', type: 'select', label: 'Moneda base', options: opciones([['MXN', 'Peso mexicano (MXN)']]), afecta: 'finanzas', microcopy: 'Única moneda admitida en esta versión: precios, saldos y reportes en MXN.' },
           { id: 'zona-lab', type: 'info', label: 'Zona horaria del laboratorio', valor: (ctx) => `${ctx.session?.laboratory_timezone ?? '—'}`, microcopy: 'Fecha de negocio de órdenes, entregas y reportes. No se edita aquí.' },
-          { id: 'dia_inicio_semana', type: 'select', label: 'Inicio de semana', options: opciones([['lunes', 'Lunes'], ['domingo', 'Domingo']]), microcopy: 'Cómo se agrupan las semanas en Inteligencia (periodo «Semana», pronóstico semanal y su precisión) y en el mapa de calor semanal de Producción. Sin este ajuste, esos indicadores piden configurarlo.' },
+          { id: 'dia_inicio_semana', type: 'select', label: 'Inicio de semana', options: opciones([['lunes', 'Lunes'], ['domingo', 'Domingo']]), microcopy: 'Cómo se agrupan las semanas en Inteligencia y en el mapa de calor semanal de Producción.' },
         ],
       },
       {
@@ -165,7 +165,7 @@ const CATEGORIAS_COMPLETAS = [
         fields: [
           { id: 'orden-auto', type: 'info', label: 'Numeración automática de órdenes', valor: () => 'Siempre activa: el consecutivo se asigna al registrar la orden.', afecta: 'ordenes' },
           { id: 'prefijo', type: 'text', label: 'Prefijo de órdenes', max: 10, pattern: /^[A-Za-z0-9-]{0,10}$/, patternHint: 'Hasta 10 letras, números o guiones.', afecta: 'ordenes', microcopy: 'Aplica a las órdenes nuevas; los folios ya emitidos no cambian.', aplica: 'Lo usa la base al registrar cada orden.' },
-          { id: 'relleno', type: 'int', label: 'Dígitos del consecutivo', min: 1, max: 10, microcopy: 'Ceros a la izquierda del número (por ejemplo, 4 → OT-0001).' },
+          { id: 'relleno', type: 'int', label: 'Dígitos del consecutivo', min: 1, max: 10, microcopy: 'Ceros a la izquierda del número.' },
         ],
       },
     ],
@@ -204,8 +204,8 @@ const CATEGORIAS_COMPLETAS = [
         id: 'politica-acceso', kind: 'ambito', scope: 'accesos.politica', title: 'Política de acceso',
         description: 'Reglas generales de seguridad de cuentas. Solo la edita quien administra accesos.',
         fields: [
-          { id: 'invitar_usuarios', type: 'toggle', label: 'Permitir invitaciones', microcopy: 'Si se desactiva, no se permiten invitaciones nuevas. Este entorno no envía correos: la invitación queda registrada.', aplica: 'Lo aplica el servidor al invitar.' },
-          { id: 'verificacion_automatica', type: 'toggle', label: 'Verificar correo al registrarse', microcopy: 'No hay autorregistro: la verificación la gestiona el proveedor de identidad.', pendiente: 'Se guarda como política; no se aplica desde el ERP.' },
+          { id: 'invitar_usuarios', type: 'toggle', label: 'Permitir invitaciones', microcopy: 'Si se desactiva, no se permiten invitaciones nuevas.', aplica: 'Lo aplica el servidor al invitar.' },
+          { id: 'verificacion_automatica', type: 'toggle', label: 'Verificar correo al registrarse', pendiente: 'Se guarda como política; no se aplica desde el ERP.' },
         ],
       },
     ],
@@ -216,7 +216,7 @@ const CATEGORIAS_COMPLETAS = [
     sections: [
       {
         id: 'matriz', kind: 'ambito', scope: 'clientes.matriz', title: 'Cuentas matriz',
-        description: 'Cómo una clínica administra a sus dentistas. La visibilidad de importes no es configurable: solo la tienen el administrador de la clínica y el dentista independiente.',
+        description: 'Cómo una clínica administra a sus dentistas.',
         fields: [
           { id: 'activar_matriz', type: 'toggle', label: 'Activar cuentas matriz', afecta: 'dentistas', microcopy: 'Permite que una clínica funcione como cuenta padre de sus dentistas.', pendiente: 'La relación clínica–dentistas ya existe; este ajuste aún no la condiciona.' },
         ],
@@ -246,15 +246,15 @@ const CATEGORIAS_COMPLETAS = [
         fields: [
           { id: 'estados_iniciales', type: 'multi', label: 'Estados permitidos en el alta', min: 1, max: 4, options: opciones(ESTADOS_CLIENTE), afecta: 'dentistas', aplica: 'Lo aplica el servidor al dar de alta un cliente.' },
           {
-            id: 'transiciones', type: 'grupo', label: 'Transiciones permitidas', microcopy: 'Para cada estado, los estados a los que puede pasar. Un estado no transita a sí mismo.', aplica: 'Lo aplican el servidor y la base al cambiar el estado de un cliente.',
+            id: 'transiciones', type: 'grupo', label: 'Transiciones permitidas', microcopy: 'Para cada estado, los estados a los que puede pasar.', aplica: 'Lo aplican el servidor y la base al cambiar el estado de un cliente.',
             fields: ESTADOS_CLIENTE.map(([id, label]) => ({ id, type: 'multi', label: `Desde ${label}`, max: 3, options: opciones(ESTADOS_CLIENTE.filter(([e]) => e !== id)) })),
           },
         ],
       },
-      { id: 'importar-clientes', kind: 'vista', view: 'importar-clientes', leer: ['dentistas.gestionar'], title: 'Importar clientes desde Excel', description: 'Alta masiva de clínicas desde un libro .xlsx, con revisión de seguridad del archivo y vista previa por fila. Lo que confirmas entra completo o no entra.',
+      { id: 'importar-clientes', kind: 'vista', view: 'importar-clientes', leer: ['dentistas.gestionar'], title: 'Importar clientes desde Excel', description: 'Alta masiva de clínicas desde un libro .xlsx, con vista previa por fila.',
         datosLaboratorio: { texto: 'El Excel con los clientes existentes (nombre, estado, código, contacto y zona de cada clínica) lo da el laboratorio.', mientras: 'los clientes se dan de alta uno por uno en Dentistas.' },
       },
-      { id: 'importar-dentistas', kind: 'vista', view: 'importar-dentistas', leer: ['dentistas.gestionar'], title: 'Importar dentistas desde Excel', description: 'Alta masiva de dentistas desde un libro .xlsx, con revisión de seguridad del archivo y vista previa por fila. Un dentista sin clínica entra como independiente, con su cuenta propia. Lo que confirmas entra completo o no entra.',
+      { id: 'importar-dentistas', kind: 'vista', view: 'importar-dentistas', leer: ['dentistas.gestionar'], title: 'Importar dentistas desde Excel', description: 'Alta masiva de dentistas desde un libro .xlsx, con vista previa por fila.',
         datosLaboratorio: { texto: 'El Excel con los dentistas existentes (nombre, clínica, código, especialidad, teléfono, correo y canal) lo da el laboratorio.', mientras: 'los dentistas se dan de alta uno por uno en Dentistas.' },
       },
       { id: 'tipos-archivo-cliente', datosLaboratorio: { texto: 'Los tipos de archivo que se guardan de cada clínica o doctor los define el laboratorio.', mientras: 'la lista queda vacía y los archivos de clientes no se pueden clasificar.' }, kind: 'catalogo', catalogKey: 'tipos_archivo_cliente', title: 'Tipos de archivo de cliente', description: 'Clasificación de los documentos que se adjuntan a un cliente.' },
@@ -292,19 +292,19 @@ const CATEGORIAS_COMPLETAS = [
       { id: 'listas', datosLaboratorio: { texto: 'Las listas de precios y el precio de cada variante del catálogo los da el laboratorio.', mientras: 'las órdenes no tienen precio de lista y su precio queda por capturar.' }, kind: 'vista', view: 'listas-precios', leer: LEER_COMERCIAL, title: 'Listas de precios', description: 'Precio por variante del catálogo en cada lista. Pesos MXN.' },
       {
         id: 'reglas-precio', kind: 'ambito', scope: 'comercial.precios', title: 'Reglas de precio',
-        description: 'Cómo se asigna el precio a una orden al aprobarla.',
+        description: 'Asignación del precio de las órdenes.',
         fields: [
           // DP1 (DEC-CAP-04): al centavo por línea, mitad hacia arriba; el total no se redondea. Peso y decena ya no se ofrecen (H-73).
-          { id: 'redondeo', type: 'select', label: 'Redondeo de precios', afecta: 'finanzas', options: opciones([['ninguno', 'Al centavo por línea (el total no se redondea)']]), microcopy: 'El precio unitario se redondea al centavo, mitad hacia arriba, y se multiplica por la cantidad; el total es la suma de las líneas. No se redondea a peso ni a decena.', aplica: 'Lo aplica el servidor a cada línea al cotizar y congelar el importe de la orden.' },
-          { id: 'mostrar_iva_incluido', type: 'toggle', label: 'Mostrar precios con IVA incluido', afecta: 'finanzas', microcopy: 'Solo preferencia de presentación: el sistema no calcula impuestos (reglas fiscales pendientes).', pendiente: 'Ninguna pantalla lo aplica todavía.' },
+          { id: 'redondeo', type: 'select', label: 'Redondeo de precios', afecta: 'finanzas', options: opciones([['ninguno', 'Al centavo']]), aplica: 'Lo aplica el servidor a cada línea al cotizar y congelar el importe de la orden.' },
+          { id: 'mostrar_iva_incluido', type: 'toggle', label: 'Mostrar precios con IVA incluido', afecta: 'finanzas', microcopy: 'Solo preferencia de presentación.', pendiente: 'Ninguna pantalla lo aplica todavía.' },
         ],
       },
       {
         id: 'pago-anticipado', kind: 'ambito', scope: 'comercial.pago_anticipado', title: 'Pago anticipado',
         datosLaboratorio: { texto: 'El porcentaje del pago anticipado lo da el laboratorio: nada viene precargado.', mientras: 'ninguna orden recibe el descuento por pago anticipado.' },
-        description: 'Única promoción: el descuento sobre el total de la cotización cuando el cliente paga la orden completa antes de producción y no debe nada.',
+        description: 'Única promoción: descuento por pago anticipado de la orden completa.',
         fields: [
-          { id: 'pct', type: 'decimal', label: 'Porcentaje de descuento', afecta: 'finanzas', min: 0.01, max: 100, step: 0.01, microcopy: 'Recepción lo aplica al registrar el anticipo ligado a la orden; Caja lo valida después.' },
+          { id: 'pct', type: 'decimal', label: 'Porcentaje de descuento', afecta: 'finanzas', min: 0.01, max: 100, step: 0.01 },
         ],
       },
     ],
@@ -315,7 +315,7 @@ const CATEGORIAS_COMPLETAS = [
     sections: [
       { id: 'flujo', datosLaboratorio: { texto: 'Las estaciones del flujo productivo, su orden y sus responsables los define el laboratorio.', mientras: 'no hay estaciones: el tablero de producción y la capacidad quedan vacíos.' }, kind: 'vista', view: 'estaciones', leer: LEER_PRODUCCION, title: 'Estaciones del flujo productivo', description: 'Estaciones del laboratorio (comunes a todas las líneas), su orden, responsables y el flujo de cada tipo de trabajo según su ruta publicada.' },
       { id: 'lineas', datosLaboratorio: { texto: 'Las líneas de producción (tipos de trabajo a los que se asignan rutas) las define el laboratorio.', mientras: 'las variantes del catálogo no tienen línea ni ruta.' }, kind: 'vista', view: 'lineas', leer: LEER_PRODUCCION, title: 'Líneas de producción', description: 'Tipos de trabajo (Fija, Removible, Implantología…) a los que se asignan rutas y variantes del catálogo.' },
-      { id: 'tiempos', datosLaboratorio: { texto: 'Los tiempos de cada paso de Fija, Removible e Implantología (y los propios de cada producto) los da el laboratorio.', mientras: 'el tablero usa el tiempo estándar de cada estación y Riesgo de entrega avisa «estimación incompleta».' }, kind: 'vista', view: 'tiempos', leer: LEER_PRODUCCION, title: 'Tiempos de producción', description: 'Tiempo de cada paso de las rutas, por producto cuando depende del material. Se usa el máximo del rango; un día es una jornada.' },
+      { id: 'tiempos', datosLaboratorio: { texto: 'Los tiempos de cada paso de Fija, Removible e Implantología (y los propios de cada producto) los da el laboratorio.', mientras: 'el tablero usa el tiempo estándar de cada estación y Riesgo de entrega avisa «estimación incompleta».' }, kind: 'vista', view: 'tiempos', leer: LEER_PRODUCCION, title: 'Tiempos de producción', description: 'Tiempo de cada paso de las rutas, por producto cuando depende del material.' },
       {
         id: 'reglas-kanban', kind: 'ambito', scope: 'produccion.tablero', title: 'Reglas del tablero',
         description: 'Comportamiento del tablero de Producción.',
@@ -332,7 +332,7 @@ const CATEGORIAS_COMPLETAS = [
         fields: [
           { id: 'dias_por_linea', type: 'registro', label: 'Días por línea de producción', keyLabel: 'Línea', keyPattern: ESTACION, keyOptions: opcionesLineasYOtros, keyHint: 'Líneas de producción (se administran en «Líneas de producción»). «Otras líneas» se usa para las que no tienen días propios.', value: { type: 'int', min: 1, max: 120, sufijo: 'días' }, aplica: 'El servidor sugiere la fecha compromiso con estos días.' },
           {
-            id: 'factor_prioridad', type: 'grupo', label: 'Factor por prioridad', microcopy: 'Multiplica los días de la línea según la prioridad de la orden.',
+            id: 'factor_prioridad', type: 'grupo', label: 'Factor por prioridad', microcopy: 'Factor de los días de la línea según la prioridad de la orden.',
             fields: [['normal', 'Normal'], ['alta', 'Alta']].map(([id, label]) => ({ id, type: 'decimal', label, min: 0.1, max: 2, step: 0.05, prefijo: '×' })),
           },
           { id: 'umbral_riesgo_horas', type: 'decimal', label: 'Umbral de riesgo (horas)', min: 0, max: 240, step: 0.5, microcopy: 'Horas restantes por debajo de las cuales una orden se marca en riesgo.' },
@@ -433,11 +433,11 @@ const CATEGORIAS_COMPLETAS = [
         description: 'Multiplicadores de complejidad sobre la tarifa base, generales y por línea.',
         fields: [
           VIGENTE_DESDE,
-          { id: 'complejidad_por_defecto', type: 'select', label: 'Complejidad cuando no se indica', options: COMPLEJIDADES, microcopy: 'Se usa si la participación no registra la complejidad del caso.' },
-          { id: 'multiplicadores', type: 'grupo', label: 'Multiplicadores de complejidad', microcopy: 'Se aplican sobre la tarifa base según el nivel del caso.', fields: COMPLEJIDADES.map((o) => ({ id: o.value, type: 'texto-num', label: o.label, ...FORMATO.factor })) },
+          { id: 'complejidad_por_defecto', type: 'select', label: 'Complejidad cuando no se indica', options: COMPLEJIDADES, microcopy: 'Complejidad que se toma si la participación no la registra.' },
+          { id: 'multiplicadores', type: 'grupo', label: 'Multiplicadores de complejidad', microcopy: 'Multiplicador de la tarifa según el nivel del caso.', fields: COMPLEJIDADES.map((o) => ({ id: o.value, type: 'texto-num', label: o.label, ...FORMATO.factor })) },
           {
             id: 'por_linea', type: 'registro', label: 'Ajustes por línea (opcionales)', keyLabel: 'Línea', keyPattern: ESTACION, keyOptions: opcionesLineas, vacio: 'Todas las líneas usan los valores generales.',
-            microcopy: 'Solo si una línea necesita multiplicadores propios; lo no definido usa el valor general.',
+            microcopy: 'Multiplicadores propios de la línea.',
             value: {
               type: 'grupo', fields: [
                 { id: 'multiplicadores', type: 'grupo', label: 'Multiplicadores propios', opcional: true, fields: COMPLEJIDADES.map((o) => ({ id: o.value, type: 'texto-num', label: o.label, ...FORMATO.factor })) },
@@ -448,13 +448,13 @@ const CATEGORIAS_COMPLETAS = [
       },
       {
         id: 'reglas-estacion', kind: 'ambito', scope: 'destajo.reglas_estacion', title: 'Reglas por estación',
-        description: 'Qué hace pagable una participación y cómo se redondea cada línea de pago.',
+        description: 'Pago de participaciones parciales y redondeo del pago por línea.',
         fields: [
           VIGENTE_DESDE,
           { id: 'evidencia', type: 'select', label: 'Evidencia para pagar', options: opciones([['ninguna', 'No se exige'], ['declarada', 'Declarada o con archivo'], ['archivo', 'Archivo adjunto obligatorio']]), aplica: 'Sin la evidencia exigida, la participación queda excluida del cálculo.' },
-          { id: 'pagar_parcial', type: 'toggle', label: 'Pagar estaciones con completitud parcial', afecta: 'finanzas', microcopy: 'Si se activa, una participación parcial se paga por las unidades hechas que se registren; sin unidades no se paga. Si no, solo se paga el trabajo completo.', aplica: 'Lo aplica el cálculo de destajo.' },
-          { id: 'redondeo', type: 'select', label: 'Redondeo del pago por estación', afecta: 'finanzas', options: opciones([['centavo', 'Al centavo'], ['entero', 'Peso entero'], ['decena', 'Decena']]), microcopy: 'El importe a pagar siempre va en centavos.', aplica: 'Lo aplica el cálculo a cada línea de pago.' },
-          { id: 'tiempo_como_trabajo', type: 'const', valor: false, danger: true, label: 'Considerar tiempo como trabajo pagable', afecta: 'produccion', constHint: 'Decisión pendiente: no puede activarse.', microcopy: 'El pago por minuto es una decisión pendiente y no puede activarse: el tiempo de espera nunca es trabajo pagable.' },
+          { id: 'pagar_parcial', type: 'toggle', label: 'Pagar estaciones con completitud parcial', afecta: 'finanzas', microcopy: 'Pago de participaciones parciales por las unidades hechas.', aplica: 'Lo aplica el cálculo de destajo.' },
+          { id: 'redondeo', type: 'select', label: 'Redondeo del pago por estación', afecta: 'finanzas', options: opciones([['centavo', 'Al centavo'], ['entero', 'Peso entero'], ['decena', 'Decena']]), aplica: 'Lo aplica el cálculo a cada línea de pago.' },
+          { id: 'tiempo_como_trabajo', type: 'const', valor: false, danger: true, label: 'Considerar tiempo como trabajo pagable', afecta: 'produccion', constHint: 'Decisión pendiente: no puede activarse.', microcopy: 'Decisión pendiente: no puede activarse todavía.' },
         ],
       },
       {
@@ -464,7 +464,6 @@ const CATEGORIAS_COMPLETAS = [
           { id: 'aplicacion', type: 'select', label: 'Si alguien queda fuera de su regla', options: opciones([['advertir', 'Advertir al registrar'], ['bloquear', 'Bloquear el registro']]), aplica: 'Lo aplica el servidor al registrar o corregir una participación.' },
           {
             id: 'reglas', type: 'lista', label: 'Asignaciones', agregar: 'Nueva asignación', layout: 'tarjetas', max: 500, vacio: 'Sin asignaciones.',
-            microcopy: 'La complejidad base solo se muestra como referencia al registrar la participación; no cambia el pago.',
             unico: (r) => r.staff_id, unicoMensaje: 'Una regla por persona.',
             etiquetaFila: (f, ctx) => ctx.catalogos?.personal?.find((p) => p.id === f.staff_id)?.display_name || null,
             fields: [
@@ -477,8 +476,8 @@ const CATEGORIAS_COMPLETAS = [
       },
       {
         id: 'ajustes-destajo', kind: 'ambito', scope: 'destajo.ajustes', title: 'Penalizaciones',
-        description: 'Porcentajes que se descuentan del monto de una línea de pago cuando se cumple una condición registrada. Finanzas los respeta al aprobar.',
-        nota: 'El laboratorio no paga bonos de producción. Las penalizaciones siguen sin confirmar por el laboratorio y vienen apagadas; sus condiciones son hechos registrados (marcas de la participación).',
+        description: 'Porcentajes que se descuentan de una línea de pago.',
+        nota: 'El laboratorio no paga bonos de producción. Las penalizaciones están pendientes de confirmar y vienen apagadas.',
         fields: [
           VIGENTE_DESDE,
           {
@@ -504,10 +503,8 @@ const CATEGORIAS_COMPLETAS = [
         // `apagar_exige` qué reglas y si la sesión lo tiene, y la sección impide apagarlas sin él (Ambitos.jsx). AUD-32 (2026-10-07):
         // también «Quien calcula no aprueba», que no tiene valor de fábrica (sin `inicial`: el laboratorio la elige). AUD-46 (2026-10-07):
         // apagada, aprobar lo que uno mismo calculó deja la excepción en la auditoría y Nómina productiva la lista con las demás.
-        nota: 'Las reglas de cuatro ojos vienen encendidas. Apagar una, o «Quien calcula no aprueba», exige el permiso «Política de nómina», que de fábrica no tiene ningún rol que ajuste, apruebe o pague (lo asigna Administración), y el motivo del cambio al guardar: queda en la bitácora, Nómina productiva muestra las apagadas (quién, cuándo y por qué) y cada operación que se apoye en una de ellas apagada lo deja escrito. Encenderlas no exige ese permiso.',
         fields: [
           { id: 'separar_calculo_y_aprobacion', type: 'toggle', label: 'Quien calcula no aprueba', afecta: 'finanzas',
-            microcopy: 'Apagada, quien calculó o envió a revisión el periodo también lo aprueba, y la auditoría lo deja escrito como excepción.',
             aplica: 'Lo aplica el servidor al aprobar un periodo.' },
           { id: 'separar_aprobacion_y_pago', type: 'toggle', label: 'Quien aprueba no paga', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al registrar pagos.' },
           { id: 'prohibir_autoajuste', type: 'toggle', label: 'Nadie registra un ajuste a su propia ficha', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al registrar un ajuste.' },
@@ -516,7 +513,6 @@ const CATEGORIAS_COMPLETAS = [
           // AUD-29 a AUD-31 (David, 2026-10-07): la solicitud también se rechaza con motivo, no la autoriza quien tiene ajustes en su
           // propia ficha y, al pedirla, se avisa a quienes aprueban la nómina.
           { id: 'separar_cancelacion_con_ajustes', type: 'toggle', label: 'Cancelar un periodo con ajustes de otra persona (o en la ficha propia) lo autoriza otra persona', afecta: 'finanzas', inicial: true,
-            microcopy: 'Quien cancela deja una solicitud y el periodo queda en pausa hasta que otra persona la autorice o la rechace con motivo, o quien la pidió la retire. No la autoriza quien tiene ajustes en su propia ficha en ese periodo. Al pedirla se avisa a quienes pueden aprobar la nómina y, al cancelarse, a quien registró los ajustes.',
             aplica: 'Lo aplica el servidor al cancelar un periodo abierto.' },
           { id: 'metodos_pago', type: 'multi', label: 'Métodos de pago admitidos', min: 1, max: 2, options: opciones([['transferencia', 'Transferencia'], ['efectivo', 'Efectivo']]), aplica: 'Lo aplica el servidor al registrar pagos.' },
         ],
@@ -542,7 +538,6 @@ const CATEGORIAS_COMPLETAS = [
         id: 'requisitos-tecnicos', kind: 'ambito', scope: 'calidad.requisitos_tecnicos', fuentes: ['inventario'], title: 'Requisitos técnicos de material',
         datosLaboratorio: { texto: 'Los requisitos técnicos de cada material (un mínimo por pieza o una condición, por artículo o familia) los define el laboratorio.', mientras: 'ninguna línea exige un mínimo técnico al aceptar una diferencia de consumo.' },
         description: 'Cantidades mínimas o condiciones obligatorias de un material, por artículo o familia (y, para un mínimo, por producto).',
-        nota: 'La receta estimada no es un mínimo obligatorio; solo lo es lo que se registra aquí. Aceptar una diferencia de material no omite un requisito: un mínimo no se cierra por debajo y toda línea con requisito pasa por la revisión técnica. Sin requisitos registrados, ninguno aplica.',
         fields: [
           {
             id: 'requisitos', type: 'lista', label: 'Requisitos', agregar: 'Agregar requisito', layout: 'tarjetas', max: 200, vacio: 'Sin requisitos técnicos registrados.',
@@ -553,8 +548,7 @@ const CATEGORIAS_COMPLETAS = [
               { id: 'codigo', type: 'text', label: 'Código', max: 40, required: true, pattern: /^[a-z0-9][a-z0-9_.-]{0,39}$/, patternHint: 'Minúsculas, números, punto, guion o guion bajo.' },
               { id: 'categoria', type: 'select', label: 'Familia (categoría)', nullable: true, nullLabel: 'Ninguna (requisito de un artículo)', options: opcionesCategoriasInventario },
               { id: 'articulo', type: 'select', label: 'Artículo', nullable: true, nullLabel: 'Ninguno (requisito de la familia)', options: opcionesArticulos },
-              { id: 'producto', type: 'select', label: 'Producto', nullable: true, nullLabel: 'Todos los productos', options: opcionesProductos,
-                microcopy: 'Un mínimo se define para un producto: se multiplica por la cantidad del trabajo.' },
+              { id: 'producto', type: 'select', label: 'Producto', nullable: true, nullLabel: 'Todos los productos', options: opcionesProductos },
               { id: 'tipo', type: 'select', label: 'Tipo', options: opciones([['condicion', 'Condición obligatoria (la confirma la revisión técnica)'], ['minimo', 'Cantidad mínima por unidad del producto']]) },
               { id: 'minimo_por_unidad', type: 'texto-num', label: 'Mínimo por unidad', nullable: true, ...CANTIDAD },
               { id: 'descripcion', type: 'text', label: 'Requisito', max: 500, required: true, ancho: true },
@@ -577,16 +571,9 @@ const CATEGORIAS_COMPLETAS = [
       },
       {
         id: 'costeo', kind: 'ambito', scope: 'inventario.costeo', title: 'Método de costeo',
-        description: 'Cómo se valúa el inventario. Solo lo consultan quienes ven costos.',
+        description: 'Valuación del inventario. Solo lo consultan quienes ven costos.',
         // D11 (David, 2026-10-04): el laboratorio elige el método; la nota lo explica antes de que empiecen a capturar.
-        nota: [
-          'Elige el método antes de empezar a capturar. El valor inicial es promedio ponderado.',
-          'Promedio ponderado: cada artículo tiene un solo costo promedio para todos los almacenes. Cada entrada con costo lo recalcula: (existencia × promedio + cantidad que entra × su costo) ÷ (existencia + cantidad que entra). Lo que sale toma el promedio de ese momento. Ejemplo: hay 10 discos a $1,000 y entran 10 a $1,200; el promedio queda en $1,100.',
-          'Costo estándar: cada artículo se valúa a su costo de referencia, sin importar lo que se pagó.',
-          'Identificado por lote: cada lote conserva el costo de su compra; si no lo tiene, el de referencia.',
-          'En los tres métodos, el costo de cada movimiento queda fijo al registrarse y lo desconocido nunca vale cero.',
-          'Cambiar de método después de capturar vuelve a presentar existencias, consumos y márgenes con el método nuevo: cambian las cifras ya informadas.',
-        ],
+        nota: ['Elige el método antes de empezar a capturar. El valor inicial es promedio ponderado.', 'Cambiar el método después de capturar cambia las cifras ya informadas.'],
         fields: [
           { id: 'metodo', type: 'select', label: 'Método de valuación', afecta: 'inventarios', inicial: 'promedio_ponderado', options: opciones([['estandar', 'Costo estándar'], ['promedio_ponderado', 'Promedio ponderado'], ['identificado_por_lote', 'Identificado por lote']]), aplica: 'Lo usa Inventarios al presentar costos (solo a quien puede verlos).' },
           { id: 'moneda', type: 'const', valor: 'MXN', label: 'Moneda', constHint: 'Fija: pesos mexicanos.', microcopy: 'El inventario se valúa en pesos mexicanos.' },
@@ -595,12 +582,11 @@ const CATEGORIAS_COMPLETAS = [
       {
         id: 'caducidad', kind: 'ambito', scope: 'inventario.caducidad', fuentes: ['inventario'], title: 'Caducidad de lotes',
         datosLaboratorio: { texto: 'Qué categorías de artículos no caducan lo decide el laboratorio.', mientras: 'toda recepción exige fecha de caducidad.' },
-        description: 'Qué categorías de artículos no piden fecha de caducidad al recibir un lote. El material no caduca: no hay aviso de caducidad.',
-        nota: 'El control por lotes y caducidades es obligatorio en la recepción y las existencias nunca pueden ser negativas: no son ajustes configurables.',
+        description: 'Categorías de artículos que no piden fecha de caducidad al recibir un lote.',
         fields: [
           // D18 (David, 2026-10-04): «no caduca» explícito por categoría, distinto de «sin dato».
           { id: 'categorias_sin_caducidad', type: 'multi', label: 'Categorías que no caducan', max: 100, options: opcionesCategoriasInventario, afecta: 'inventarios',
-            microcopy: 'Sus lotes pueden recibirse sin fecha y quedan «no caduca». Las demás categorías siguen exigiendo la fecha de caducidad.',
+            microcopy: 'Categorías cuyos lotes se reciben sin fecha de caducidad.',
             aplica: 'Lo aplica el servidor al recibir un lote nuevo (recepción general, contra OC y carga inicial).' },
         ],
       },
@@ -609,10 +595,9 @@ const CATEGORIAS_COMPLETAS = [
         datosLaboratorio: { texto: 'Cuántos días sin avance hacen sospechar que una orden se abandonó lo decide el laboratorio.',
           mientras: 'no se detectan órdenes sin avance: la lista queda vacía y no hay avisos.' },
         description: 'Plazo para detectar las órdenes aprobadas que conservan material reservado y llevan días sin avanzar.',
-        nota: 'Nada se libera solo: la orden se lista y se avisa a quien puede cancelarla. Cancelar libera sus reservas y avisa a Almacén.',
         fields: [
           { id: 'dias_sin_avance', type: 'int', label: 'Días sin avance', min: 1, max: 365, afecta: 'inventarios',
-            microcopy: 'Una orden aprobada con reservas abiertas que pase estos días sin avanzar aparece en «Órdenes sin avance».',
+            microcopy: 'Días sin avance antes de aparecer en «Órdenes sin avance».',
             aplica: 'Lo aplican la lista de órdenes sin avance y su evaluación de avisos.' },
         ],
       },
@@ -620,8 +605,8 @@ const CATEGORIAS_COMPLETAS = [
         id: 'reorden', kind: 'ambito', scope: 'inventario.reorden', title: 'Reorden',
         description: 'Cobertura por consumo y nivel crítico respecto del punto de reorden de cada artículo.',
         fields: [
-          { id: 'dias_historial_consumo', type: 'int', label: 'Historial de consumo (días)', min: 1, max: 365, microcopy: 'Días de consumo con los que se calcula la cobertura (días de existencia).', aplica: 'Lo aplica Inventarios en el abastecimiento.' },
-          { id: 'critico_pct_minimo', type: 'decimal', label: 'Crítico al (%) del mínimo', min: 0, max: 100, step: 1, sufijo: '%', microcopy: 'Una existencia libre igual o menor a este porcentaje del mínimo se marca crítica.', aplica: 'Lo aplican el abastecimiento y el aviso de reorden.' },
+          { id: 'dias_historial_consumo', type: 'int', label: 'Historial de consumo (días)', min: 1, max: 365, microcopy: 'Días de consumo que se toman en cuenta.', aplica: 'Lo aplica Inventarios en el abastecimiento.' },
+          { id: 'critico_pct_minimo', type: 'decimal', label: 'Crítico al (%) del mínimo', min: 0, max: 100, step: 1, sufijo: '%', microcopy: 'Porcentaje del mínimo a partir del cual se marca crítica.', aplica: 'Lo aplican el abastecimiento y el aviso de reorden.' },
           { id: 'aviso-reorden', type: 'info', label: 'Aviso de reorden', valor: () => 'Se activa o desactiva en Notificaciones → «Material bajo reorden».' },
         ],
       },
@@ -631,29 +616,27 @@ const CATEGORIAS_COMPLETAS = [
         // AUD-09 (David, 2026-10-06; H-42): la política la edita solo quien tiene «Política de conteos» (inventario.politica_conteos,
         // migración 074), fuera de Almacén; quien no lo tiene la ve en solo lectura (puede_editar del servidor). «Aprueba otra
         // persona» viene encendida; apagarla pide el motivo del cambio y queda en la bitácora.
-        nota: 'La frecuencia no es un ajuste: cada conteo se crea en Inventarios cuando se necesita. La política la edita solo quien tiene el permiso «Política de conteos», que de fábrica no tiene Almacén (lo asigna Administración). «Quien aprueba no puede haber contado» viene encendida: apágala solo si el laboratorio no tiene otra persona que apruebe; el motivo del cambio queda en la bitácora y cada aprobación de un conteo propio queda escrita como excepción.',
         fields: [
-          { id: 'requiere_aprobacion', type: 'toggle', label: 'Aprobar diferencias fuera de tolerancia', afecta: 'inventarios', microcopy: 'Si se activa, un conteo con diferencias fuera de tolerancia queda en revisión hasta aprobarse; si no, se ajusta al enviarlo.', aplica: 'Lo aplica Inventarios al enviar el conteo.' },
-          { id: 'aprobador_distinto', type: 'toggle', label: 'Quien aprueba no puede haber contado', inicial: true, microcopy: 'Separación de funciones en la aprobación del conteo: quien contó o envió el conteo no aprueba su ajuste. Viene encendida.', aplica: 'Lo aplica Inventarios al decidir el conteo.' },
-          { id: 'tolerancia_pct', type: 'decimal', label: 'Tolerancia (%)', min: 0, max: 100, step: 0.5, sufijo: '%', microcopy: 'Las diferencias dentro de esta tolerancia se ajustan sin revisión.' },
-          { id: 'conteo_ciego', type: 'toggle', label: 'Conteo ciego', microcopy: 'Quien cuenta no ve la existencia esperada. Se fija al crear cada conteo.' },
+          { id: 'requiere_aprobacion', type: 'toggle', label: 'Aprobar diferencias fuera de tolerancia', afecta: 'inventarios', aplica: 'Lo aplica Inventarios al enviar el conteo.' },
+          { id: 'aprobador_distinto', type: 'toggle', label: 'Quien aprueba no puede haber contado', inicial: true, aplica: 'Lo aplica Inventarios al decidir el conteo.' },
+          { id: 'tolerancia_pct', type: 'decimal', label: 'Tolerancia (%)', min: 0, max: 100, step: 0.5, sufijo: '%', microcopy: 'Diferencia de conteo que se ajusta sin revisión.' },
+          { id: 'conteo_ciego', type: 'toggle', label: 'Conteo ciego', microcopy: 'Quien cuenta no ve la existencia esperada.' },
         ],
       },
       {
         id: 'compras', kind: 'ambito', scope: 'inventario.compras', title: 'Compras',
         description: 'Aprobación de solicitudes y tolerancia de recepción contra la orden de compra.',
         fields: [
-          { id: 'requiere_aprobacion', type: 'toggle', label: 'Aprobar solicitudes de compra', afecta: 'inventarios', microcopy: 'Con la cotización elegida, la solicitud queda en aprobación; si no se exige, queda aprobada.', aplica: 'Lo aplica Inventarios al seleccionar la cotización.' },
+          { id: 'requiere_aprobacion', type: 'toggle', label: 'Aprobar solicitudes de compra', afecta: 'inventarios', aplica: 'Lo aplica Inventarios al seleccionar la cotización.' },
           // AUD-93 (David, 2026-10-08): la explicación dice que la regla también vale para la orden de compra (AUD-62); sin cambio de comportamiento.
-          { id: 'aprobador_distinto', type: 'toggle', label: 'Quien aprueba no puede haber solicitado', microcopy: 'También vale para la orden de compra: quien la creó o la modificó no la aprueba, y quien no puede aprobar no recibe el aviso «por aprobar».', aplica: 'Lo aplica Inventarios al aprobar.' },
-          { id: 'tolerancia_recepcion_pct', type: 'decimal', label: 'Tolerancia de sobre-recepción (%)', min: 0, max: 100, step: 0.5, sufijo: '%', microcopy: 'Recibir más de lo pedido en la orden de compra, por encima de esta tolerancia, se rechaza.', aplica: 'Lo aplica Inventarios al recibir.' },
+          { id: 'aprobador_distinto', type: 'toggle', label: 'Quien aprueba no puede haber solicitado', aplica: 'Lo aplica Inventarios al aprobar.' },
+          { id: 'tolerancia_recepcion_pct', type: 'decimal', label: 'Tolerancia de sobre-recepción (%)', min: 0, max: 100, step: 0.5, sufijo: '%', microcopy: 'Margen permitido al recibir más de lo pedido.', aplica: 'Lo aplica Inventarios al recibir.' },
         ],
       },
       {
         id: 'reutilizacion', kind: 'ambito', scope: 'inventario.reutilizacion', fuentes: ['inventario'], title: 'Reutilización de material entregado o devuelto',
         datosLaboratorio: { texto: 'Los criterios para conservar o liberar material entregado o devuelto, y su método de medición, los define el laboratorio por familia o por artículo.', mientras: 'Calidad evalúa cada caso a mano y lo devuelto entra a cuarentena.' },
         description: 'Criterios por familia (categoría) o por artículo para conservar material entregado al corregir una orden y para liberar lo devuelto.',
-        nota: 'Sin criterio para un material, Calidad lo evalúa manualmente (resultado y justificación obligatorios) y lo devuelto entra a cuarentena. El sistema nunca decide la aptitud.',
         fields: [
           {
             id: 'criterios', type: 'lista', label: 'Criterios', agregar: 'Agregar criterio', layout: 'tarjetas', max: 200, vacio: 'Sin criterios: todo lo devuelto queda retenido.',
@@ -662,13 +645,11 @@ const CATEGORIAS_COMPLETAS = [
             etiquetaFila: (f) => f.articulo || f.categoria || null,
             fields: [
               { id: 'categoria', type: 'select', label: 'Familia (categoría)', nullable: true, nullLabel: 'Ninguna (criterio por artículo)', options: opcionesCategoriasInventario },
-              { id: 'articulo', type: 'select', label: 'Artículo', nullable: true, nullLabel: 'Ninguno (criterio de la familia)', options: opcionesArticulos,
-                microcopy: 'El criterio del artículo manda sobre el de su familia. Elige una familia o un artículo, no ambos.' },
+              { id: 'articulo', type: 'select', label: 'Artículo', nullable: true, nullLabel: 'Ninguno (criterio de la familia)', options: opcionesArticulos },
               { id: 'criterio', type: 'text', label: 'Criterio a verificar', max: 500, required: true, ancho: true },
               { id: 'requiere_evaluacion', type: 'toggle', label: 'Lo devuelto requiere evaluación', microcopy: 'Si se activa, lo devuelto entra retenido a cuarentena hasta que Calidad lo libere.' },
               { id: 'metodo_medicion', type: 'select', label: 'Método de medición', options: opciones([['conteo', 'Conteo'], ['pesaje', 'Pesaje'], ['volumen', 'Volumen'],
-                ['no_soportado', 'Aún no soportado: queda «sin cuantificar»']]),
-                microcopy: 'Se mide en la unidad de existencia o en la presentación de compra (conversión fija del catálogo). Las piezas fabricadas de un disco no son una medición.' },
+                ['no_soportado', 'Aún no soportado: queda «sin cuantificar»']]) },
             ],
             validarFila: (fila) => ((fila.categoria ? 1 : 0) + (fila.articulo ? 1 : 0) !== 1 ? 'Elige una familia o un artículo (uno de los dos).' : null),
           },
@@ -689,20 +670,20 @@ const CATEGORIAS_COMPLETAS = [
         id: 'mantenimiento', kind: 'ambito', scope: 'equipos.mantenimiento', title: 'Mantenimiento preventivo',
         description: 'Reglas del plan de mantenimiento, del uso y de las fallas de los equipos.',
         fields: [
-          { id: 'recordatorio_activo', type: 'toggle', label: 'Recordatorio previo a mantenimiento', afecta: 'equipos', microcopy: 'Avisa días antes de cada mantenimiento programado. El aviso de «vencido» no depende de este ajuste.', aplica: 'Lo aplica el servidor al calcular las alertas de equipos.' },
-          { id: 'dias_recordatorio', type: 'int', label: 'Días de anticipación', min: 0, max: 365, microcopy: 'Cuántos días antes del servicio se marca como «próximo».' },
-          { id: 'umbral_uso_aviso_pct', type: 'int', label: 'Aviso de uso al (%) del umbral', min: 1, max: 100, sufijo: '%', microcopy: 'Porcentaje del umbral de uso (horas o ciclos desde el último servicio) que dispara la advertencia; 100 % = umbral alcanzado.', aplica: 'Lo aplica el servidor al registrar uso.' },
+          { id: 'recordatorio_activo', type: 'toggle', label: 'Recordatorio previo a mantenimiento', afecta: 'equipos', microcopy: 'Aviso previo de cada mantenimiento programado.', aplica: 'Lo aplica el servidor al calcular las alertas de equipos.' },
+          { id: 'dias_recordatorio', type: 'int', label: 'Días de anticipación', min: 0, max: 365, microcopy: 'Días de anticipación del aviso.' },
+          { id: 'umbral_uso_aviso_pct', type: 'int', label: 'Aviso de uso al (%) del umbral', min: 1, max: 100, sufijo: '%', microcopy: 'Porcentaje del umbral de uso que dispara la advertencia.', aplica: 'Lo aplica el servidor al registrar uso.' },
           { id: 'exigir_evidencia_cierre', type: 'toggle', label: 'Exigir evidencia al cerrar una orden de mantenimiento', microcopy: 'El cierre exige al menos un archivo adjunto.', aplica: 'Lo aplica el servidor al cerrar la orden.' },
           { id: 'bloquear_en_falla_critica', type: 'toggle', label: 'Bloquear producción en falla crítica', afecta: 'equipos', microcopy: 'Una falla de severidad alta registra además un bloqueo productivo de la estación del equipo.', aplica: 'Lo aplica el servidor al registrar la falla.' },
         ],
       },
       {
         id: 'activos', kind: 'ambito', scope: 'equipos.vida_util', title: 'Vida útil y reposición',
-        description: 'Estimación OPERATIVA de reposición de equipos. No es contabilidad: el método de depreciación lo gobierna Finanzas y sigue pendiente de confirmar.',
+        description: 'Estimación operativa de reposición de equipos.',
         fields: [
           { id: 'vida_util_default_anios', type: 'int', label: 'Vida útil por defecto (años)', min: 1, max: 50, microcopy: 'Se usa cuando el equipo no tiene vida útil propia.', aplica: 'Lo usa el cálculo de vida útil de Equipos.' },
           { id: 'umbral_evaluar_pct', type: 'int', label: 'Evaluar reposición al (%) de vida consumida', min: 1, max: 100, sufijo: '%' },
-          { id: 'evaluar_con_desgaste_alto', type: 'toggle', label: 'Evaluar también con desgaste alto', microcopy: 'Propone evaluar la reposición si el desgaste registrado es alto, aunque no se alcance el umbral.' },
+          { id: 'evaluar_con_desgaste_alto', type: 'toggle', label: 'Evaluar también con desgaste alto', microcopy: 'Propone evaluar la reposición cuando el desgaste es alto.' },
           { id: 'estimacion_reposicion', type: 'toggle', label: 'Calcular estimación de reposición', afecta: 'equipos', microcopy: 'Muestra el horizonte estimado de reposición en Equipos (sin reservas contables).' },
         ],
       },
@@ -757,15 +738,15 @@ const CATEGORIAS_COMPLETAS = [
               { id: 'obligatorio', type: 'toggle', label: 'Obligatorio' },
             ],
           },
-          { id: 'exigir_numero_sello', type: 'toggle', label: 'Exigir número de sello', microcopy: 'Si no se exige, el número de sello es opcional.' },
+          { id: 'exigir_numero_sello', type: 'toggle', label: 'Exigir número de sello' },
         ],
       },
       {
         id: 'resguardo-logistica', kind: 'ambito', scope: 'logistica.resguardo', title: 'Aviso de Resguardo',
-        description: 'Cuántas horas hábiles puede estar un envío en Resguardo antes de avisar a Logística y a la jefa de producción. De fábrica son 48.',
+        description: 'Horas hábiles que puede estar un envío en Resguardo antes de avisar a Logística y a la jefa de producción.',
         fields: [
           { id: 'umbral_horas', type: 'int', label: 'Horas hábiles en Resguardo antes del aviso', min: 1, max: 8760, inicial: 48,
-            microcopy: 'Solo cuentan las horas dentro del horario de trabajo, en días laborables y no feriados del Calendario laboral (Captura de órdenes). Sin ese calendario y su horario, el aviso no se manda.' },
+            microcopy: 'Horas hábiles que puede estar un envío en Resguardo antes de avisar.' },
         ],
       },
       {
@@ -784,7 +765,7 @@ const CATEGORIAS_COMPLETAS = [
         description: 'Minutos estimados de tránsito para la hora de llegada del seguimiento (no hay GPS en este entorno).',
         fields: [
           { id: 'minutos_por_zona', type: 'registro', label: 'Minutos por zona', keyLabel: 'Zona', keyPattern: CODIGO_LOG, keyOptions: opcionesZonas, keyHint: 'Zonas del catálogo «Zonas de entrega».', value: { type: 'int', min: 1, max: 1440, sufijo: 'min' } },
-          { id: 'minutos_por_defecto', type: 'int', label: 'Minutos por defecto', min: 1, max: 1440, nullable: true, nullLabel: 'Sin valor', microcopy: 'Para zonas sin valor propio. Vacío: sin estimación.' },
+          { id: 'minutos_por_defecto', type: 'int', label: 'Minutos por defecto', min: 1, max: 1440, nullable: true, nullLabel: 'Sin valor', microcopy: 'Minutos de tránsito para zonas sin valor propio.' },
         ],
       },
       { id: 'incidencias', datosLaboratorio: { texto: 'Los tipos de incidencia de entrega los define el laboratorio.', mientras: 'la lista queda vacía y no se puede clasificar una incidencia de entrega.' }, kind: 'catalogo', catalogKey: 'incidencias_logistica', title: 'Tipos de incidencia de entrega', description: 'Motivos que se registran cuando una entrega no se completa.' },
@@ -800,7 +781,7 @@ const CATEGORIAS_COMPLETAS = [
         fields: [
           { id: 'dias_credito_default', type: 'int', label: 'Días de crédito por defecto', min: 0, max: 365, afecta: 'finanzas', microcopy: 'Plazo del cargo cuando el cliente no tiene días de crédito propios.', aplica: 'Lo aplica el servidor al calcular el vencimiento del cargo.' },
           { id: 'avisar_tope_credito', type: 'toggle', label: 'Avisar al exceder el tope de crédito', afecta: 'finanzas', microcopy: 'Avisa si una orden excede el tope de crédito del cliente.', aplica: 'Lo aplican la revisión de órdenes (aviso a quien ve importes; no bloquea) y Finanzas › Cuentas por cobrar.' },
-          { id: 'bloquear_con_vencido', type: 'toggle', danger: true, label: 'Bloquear aprobación con saldo vencido', afecta: 'ordenes', microcopy: 'Medida estricta: no se aprueban órdenes de clientes con cargos vencidos. No cuenta el saldo de una orden cancelada que cobranza aún no decide.', aplica: 'Lo aplica el servidor al aprobar una orden.' },
+          { id: 'bloquear_con_vencido', type: 'toggle', danger: true, label: 'Bloquear aprobación con saldo vencido', afecta: 'ordenes', aplica: 'Lo aplica el servidor al aprobar una orden.' },
         ],
       },
       {
@@ -809,7 +790,6 @@ const CATEGORIAS_COMPLETAS = [
         fields: [
           {
             id: 'limites_dias', type: 'enteros', label: 'Límite del tramo (días)', min: 1, max: 3650, minItems: 1, maxItems: 8, creciente: true, sufijo: 'días vencidos', agregar: 'Agregar tramo',
-            microcopy: 'Límite superior de cada tramo, de menor a mayor. Lo no vencido es «Corriente» y lo que supera el último límite forma el último tramo.',
             resumen: (v) => `Tramos: Corriente · ${v.map((d, i) => `${i === 0 ? 1 : v[i - 1] + 1}–${d}`).join(' · ')} · más de ${v.at(-1)} días`,
             aplica: 'Lo usa la antigüedad de saldos de Finanzas.',
           },
@@ -817,7 +797,7 @@ const CATEGORIAS_COMPLETAS = [
       },
       {
         id: 'estimaciones-flujo', kind: 'ambito', scope: 'finanzas.estimaciones_flujo', fuentes: ['lineas'], title: 'Estimaciones de la economía de flujo',
-        description: 'Valores de referencia (no contables) para estimar material y mano de obra de cada unidad mientras no se conecten los costos reales de Inventarios y Destajo.',
+        description: 'Valores de referencia para estimar material y mano de obra de cada unidad.',
         fields: [
           {
             id: 'material_pct_por_linea', type: 'registro', label: 'Material estimado por línea (% del ingreso)', keyLabel: 'Línea', keyPattern: ESTACION, keyOptions: opcionesLineasYOtros,
@@ -829,7 +809,7 @@ const CATEGORIAS_COMPLETAS = [
       },
       {
         id: 'cxp', kind: 'ambito', scope: 'finanzas.cxp', fuentes: ['proveedores'], title: 'Cuentas por pagar a proveedores',
-        description: 'Días de crédito con los que vencen las facturas de proveedor (el catálogo de proveedores de Inventarios no los registra) y tolerancia de la factura contra lo recibido y la orden de compra.',
+        description: 'Días de crédito de las facturas de proveedor y tolerancia de la factura.',
         // AUD-14 (b) (David, 2026-10-06): la tolerancia viene vacía; mientras no se fije, toda diferencia pide autorización de otra persona.
         // AUD-110 (David, 2026-10-08): «lo autoriza otra persona» viene encendida y se apaga aquí con el motivo del cambio (bitácora),
         // como AUD-09; si llegan recepciones después y se amparan en la factura, el excedente se recalcula (Finanzas › Facturas).
@@ -838,12 +818,11 @@ const CATEGORIAS_COMPLETAS = [
         // AUD-117 (David, 2026-10-08): el excedente se recalcula con lo vigente y puede subir o bajar; lo que suba por encima de lo
         // autorizado vuelve a pedir autorización.
         datosLaboratorio: { texto: 'La tolerancia con la que una factura de proveedor puede diferir de lo recibido y de la orden de compra la fija el laboratorio.', mientras: 'toda diferencia pide la autorización de otra persona con cuentas por pagar antes de pagarse.' },
-        nota: '«El excedente lo autoriza otra persona» viene encendida: apágala solo si el laboratorio no tiene otra persona en cuentas por pagar. Apagarla exige el permiso «Política de pagos manuales» (lo asigna Administración); encenderla, no. El motivo del cambio queda en la bitácora y cada excedente que autorice quien registró la factura queda escrito como excepción. El excedente de cada factura se recalcula con lo vigente —al amparar recepciones en Finanzas › Facturas de proveedor, al anular otra factura de la misma orden de compra o cuando Inventarios corrige una recepción— y puede subir o bajar; si sube por encima de lo autorizado, lo nuevo vuelve a pedir autorización.',
         fields: [
           { id: 'tolerancia_factura_pct', type: 'decimal', label: 'Tolerancia de la factura (%)', min: 0, max: 100, step: 0.5, sufijo: '%', nullable: true, nullLabel: 'Sin tolerancia', afecta: 'finanzas',
-            microcopy: 'Lo que la factura exceda de lo recibido o de la orden de compra, más este porcentaje, no se paga sin la autorización de otra persona.', aplica: 'Lo aplica el servidor al registrar la factura y al pagarla.' },
+            microcopy: 'Margen de la factura sobre lo recibido o la orden de compra.', aplica: 'Lo aplica el servidor al registrar la factura y al pagarla.' },
           { id: 'excedente_autoriza_otra_persona', type: 'toggle', label: 'El excedente lo autoriza otra persona', inicial: true, afecta: 'finanzas',
-            microcopy: 'Quien registró la factura no autoriza su excedente. Viene encendida; apagada, también lo autoriza quien la registró y queda como excepción en la bitácora. Apagarla exige «Política de pagos manuales».', aplica: 'Lo aplica el servidor al autorizar el excedente.' },
+            aplica: 'Lo aplica el servidor al autorizar el excedente.' },
           { id: 'dias_credito_default', type: 'int', label: 'Días de crédito por defecto', min: 0, max: 365, afecta: 'finanzas', microcopy: 'Para los proveedores sin días propios.', aplica: 'Lo aplica el servidor al calcular el vencimiento de cada factura de proveedor.' },
           {
             id: 'dias_por_proveedor', type: 'registro', label: 'Días de crédito por proveedor', keyLabel: 'Proveedor', keyPattern: PROVEEDOR, keyOptions: opcionesProveedores,
@@ -853,11 +832,11 @@ const CATEGORIAS_COMPLETAS = [
       },
       {
         id: 'depreciacion', kind: 'ambito', scope: 'finanzas.depreciacion', title: 'Depreciación de activos',
-        description: 'Cómo calcula Finanzas el valor en libros de los equipos. Método, valor residual y fecha base son decisión pendiente del laboratorio.',
+        description: 'Valor en libros de los equipos. Método, valor residual y fecha base: decisión pendiente del laboratorio.',
         fields: [
           { id: 'metodo', type: 'select', label: 'Método', options: opciones([['linea_recta', 'Línea recta'], ['saldos_decrecientes', 'Saldos decrecientes']]), afecta: 'finanzas', aplica: 'Lo usa Finanzas · Activos y reposición.' },
           { id: 'valor_residual_pct', type: 'decimal', label: 'Valor residual', min: 0, max: 100, step: 0.5, sufijo: '%', microcopy: 'Porcentaje del costo que conserva el equipo al terminar su vida útil.' },
-          { id: 'factor_saldos_decrecientes', type: 'decimal', label: 'Factor de saldos decrecientes', min: 1, max: 3, step: 0.1, microcopy: 'Solo se usa con «Saldos decrecientes» (por ejemplo, 2 = doble saldo decreciente).' },
+          { id: 'factor_saldos_decrecientes', type: 'decimal', label: 'Factor de saldos decrecientes', min: 1, max: 3, step: 0.1, microcopy: 'Factor del método de saldos decrecientes.' },
           { id: 'fecha_base', type: 'select', label: 'Fecha desde la que se deprecia', options: opciones([['compra', 'Fecha de compra'], ['instalacion', 'Fecha de instalación']]) },
         ],
       },
@@ -870,16 +849,15 @@ const CATEGORIAS_COMPLETAS = [
     sections: [
       {
         id: 'tablero-bi', kind: 'ambito', scope: 'inteligencia.tablero', title: 'Parámetros del tablero',
-        description: 'Periodo inicial, ventanas y umbrales con los que Inteligencia calcula y presenta sus indicadores.',
-        nota: 'La «frescura esperada» del prototipo no aplica: Inteligencia consulta los datos en línea en cada lectura.',
+        description: 'Periodo inicial, ventanas y umbrales de los indicadores de Inteligencia.',
         fields: [
           { id: 'periodo_default', type: 'select', label: 'Periodo por defecto', afecta: 'inteligencia-negocios', options: opciones(PERIODOS_BI), microcopy: 'Periodo con el que abre el tablero; cada usuario puede cambiarlo.', aplica: 'Lo usa Inteligencia al abrir el tablero.' },
-          { id: 'ventana_clientes_activos_dias', type: 'int', label: 'Ventana de clientes activos (días)', min: 7, max: 730, microcopy: 'Un cliente es activo si tiene al menos una orden dentro de esta ventana.' },
-          { id: 'muestra_minima', type: 'int', label: 'Muestra mínima por estación (pasos)', min: 1, max: 1000, microcopy: 'Por debajo de estos pasos, la calidad de una estación se presenta como muestra insuficiente.' },
-          { id: 'semanas_base_pronostico', type: 'int', label: 'Semanas base del pronóstico', min: 1, max: 26, microcopy: 'Semanas completas que promedia el pronóstico semanal de producción.' },
-          { id: 'cobertura_minima_pct', type: 'decimal', label: 'Cobertura mínima del dato (%)', min: 0, max: 100, step: 1, sufijo: '%', microcopy: 'Por debajo de esta cobertura, una fuente se marca en advertencia en «Confianza de los datos».' },
+          { id: 'ventana_clientes_activos_dias', type: 'int', label: 'Ventana de clientes activos (días)', min: 7, max: 730, microcopy: 'Días que definen a un cliente activo.' },
+          { id: 'muestra_minima', type: 'int', label: 'Muestra mínima por estación (pasos)', min: 1, max: 1000, microcopy: 'Pasos mínimos para presentar la calidad de una estación.' },
+          { id: 'semanas_base_pronostico', type: 'int', label: 'Semanas base del pronóstico', min: 1, max: 26, microcopy: 'Semanas completas que toma el pronóstico semanal de producción.' },
+          { id: 'cobertura_minima_pct', type: 'decimal', label: 'Cobertura mínima del dato (%)', min: 0, max: 100, step: 1, sufijo: '%', microcopy: 'Cobertura mínima de cada fuente de datos.' },
           {
-            id: 'umbrales', type: 'grupo', label: 'Semáforos de presentación', microcopy: 'Colores del tablero Operacional; no cambian ningún cálculo.',
+            id: 'umbrales', type: 'grupo', label: 'Semáforos de presentación', microcopy: 'Colores del tablero Operacional.',
             fields: [
               { id: 'retrabajo_wip_pct', type: 'decimal', label: 'Retrabajo en proceso (%)', min: 0, max: 100, step: 0.5 },
               { id: 'capacidad_libre_minima_up', type: 'int', label: 'Capacidad libre mínima (UP)', min: 0, max: 100000 },
@@ -917,14 +895,13 @@ const CATEGORIAS_COMPLETAS = [
             validar: (p) => (p.reglas?.clientes_inactivos?.rango && Array.isArray(p.rangos_inactividad) && !p.rangos_inactividad.some((r) => r.id === p.reglas.clientes_inactivos.rango)
               ? { 'reglas.clientes_inactivos.rango': 'Ese rango no existe en «Rangos de inactividad».' } : null),
           },
-          { id: 'rangos_inactividad', type: 'lista', label: 'Rangos de inactividad', microcopy: 'Días desde la última orden; consecutivos y sin huecos (el último puede no tener límite).', ...RANGOS },
-          { id: 'rangos_cartera', type: 'lista', label: 'Rangos de antigüedad de cartera', microcopy: 'Días de mora; consecutivos y sin huecos (el último puede no tener límite).', ...RANGOS },
+          { id: 'rangos_inactividad', type: 'lista', label: 'Rangos de inactividad', microcopy: 'Rangos de días desde la última orden.', ...RANGOS },
+          { id: 'rangos_cartera', type: 'lista', label: 'Rangos de antigüedad de cartera', microcopy: 'Rangos de días de mora.', ...RANGOS },
         ],
       },
       {
         id: 'metas-bi', kind: 'ambito', scope: 'inteligencia.metas', title: 'Metas de indicadores',
         description: 'Meta de cada indicador que la admite; Inteligencia la muestra junto al valor actual.',
-        nota: 'En Inteligencia también se guardan metas; allí, las económicas solo con permiso de ver importes. Aquí las ve y edita quien administra la configuración.',
         fields: [
           {
             id: 'metas', type: 'registro', label: 'Metas', keyLabel: 'Indicador', keyPattern: /^[a-z]+\.[a-z0-9_]+$/, keyOptions: opcionesKpiMeta, keyClassName: 'w-full min-w-[260px] max-w-md', vacio: 'Sin metas definidas.',

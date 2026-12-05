@@ -114,9 +114,8 @@ test('D20 en pantalla: exceso con motivo, límites de la aceptación, cobertura 
   const movimientos = async workId => (await q('SELECT count(*)::int AS n FROM stock_movements WHERE work_id=$1', [workId]))[0].n;
   const antes = await movimientos(up.work_id);
   await coord.page.getByTestId('dif-aceptar').click();
-  const limites = await coord.page.getByTestId('dif-limites').innerText();
-  assert.match(limites, /la aceptación cierra todo el pendiente de la línea \(1 g\); no admite una cantidad parcial/);
-  assert.match(limites, /unidad abierta quedan fuera de D20 mientras D7 siga sin decidir/);
+  await coord.page.getByTestId('dif-motivo').waitFor();
+  assert.equal(await coord.page.getByTestId('dif-limites').count(), 0, 'sin nota de alcance con fórmulas (B5)');
   await coord.page.getByTestId('dif-motivo').fill('Capa de opaco más delgada que lo estimado (e2e)');
   await coord.page.getByTestId('dif-aceptar-enviar').click();
   await coord.page.waitForSelector('text=/Diferencia DIF-\\d{5} aceptada/', {timeout: 15000});
@@ -186,7 +185,7 @@ test('D20 en pantalla: exceso con motivo, límites de la aceptación, cobertura 
   await cal.page.locator('[data-testid="dif-fila"][data-linea="OT-0010|SKU-COLORANTE"]').click();
   await cal.page.getByTestId(`dif-revisar-${enRevision.body.folio}`).click();
   await elegir(cal.page, cal.page.getByTestId('dif-revision-resultado'), /^No confirmar/);
-  assert.match(await cal.page.getByTestId('dif-revision-aviso').innerText(), /no es una devolución de material: no mueve existencias ni custodia y no cierra la línea/);
+  assert.equal(await cal.page.getByTestId('dif-revision-aviso').count(), 0, 'sin nota de reglas internas (B5)');
   await elegir(cal.page, cal.page.getByTestId('dif-revision-motivo'), 'Información insuficiente');
   await cal.page.getByTestId('dif-revision-nota').fill('Falta la foto del color logrado (e2e)');
   await cal.page.getByTestId('dif-revision-enviar').click();

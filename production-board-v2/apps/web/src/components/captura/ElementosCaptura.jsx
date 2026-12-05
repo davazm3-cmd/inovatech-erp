@@ -5,7 +5,7 @@ import {textoLimiteOtro,TEXTO_OTRO_VACIO,TEXTO_ELEMENTO_REQUERIDO,textoElementos
 const erroresOtro=items=>items.filter(i=>i.kind==='otro').flatMap(i=>{const n=longitudTexto(i.other_text);return !n?[TEXTO_OTRO_VACIO]:n>100?[textoLimiteOtro(n)]:[];});
 export default function ElementosCaptura({value=[],available=[],warnings=[],onChange,disabled=false,required=false,scanPresent=false,configurationMissing=[],laboratorio=false,sinTipo=false}){
  const other=value.find(i=>i.kind==='otro'),errors=erroresOtro(value),unlisted=value.filter(i=>i.kind==='catalogo'&&!available.some(a=>a.code===i.item_code));
- return <fieldset data-help-id="captura.elementos" className="captura-elementos" disabled={disabled}><legend>Lo que envía el dentista/clínica</legend><p>No se cobran ni son material de Inventarios. Si marca algo, la orden se entrega solo por Logística.</p>
+ return <fieldset data-help-id="captura.elementos" className="captura-elementos" disabled={disabled}><legend>Lo que envía el dentista/clínica</legend><p>No se cobra. Si marca algo, la orden se entrega solo por Logística.</p>
  {/* Maqueta (David, 2026-10-28): la lista se ve completa; sin tipo elegido queda bloqueada porque lo que se marca depende del tipo (R-132). */}
  {sinTipo&&<p data-capture-id="captura.elementos-captura.mensaje-sin-tipo" data-capture-kind="mensaje" className="captura-elementos-aviso">Elige el tipo de trabajo para marcar lo que envía el dentista/clínica.</p>}
  {configurationMissing.length>0&&<p data-capture-id="captura.elementos-captura.error-01" role="alert" className="rounded-lg border border-violet-200 bg-violet-50/70 px-3 py-2 text-sm leading-relaxed text-violet-900">{textoElementosSinLista({tipo:configurationMissing,laboratorio})}</p>}

@@ -7,7 +7,7 @@ export default function PlanPruebasCaptura({workId,workLabel='Trabajo',value=[],
  const change=next=>onChange(next,{edited:true});
  const suggest=confirmed=>{const result=reemplazarPlanCaptura(value,proponerPlanCaptura(suggestedCodes,available,workId),{edited,confirmed});if(result.needs_confirmation){setConfirm(true);return;}if(result.error){setError(result.error);return;}setConfirm(false);change(result.items);};
  const add=(kind,option=null)=>change([...value,{client_key:crypto.randomUUID(),kind,...(kind==='otro'?{other_text:'',name:'Otro'}:{proof_code:option.code,name:option.label}),state:'creada'}]);
- return <fieldset data-help-id="captura.plan-pruebas" className="captura-plan-pruebas" disabled={disabled}><legend>Plan de pruebas · {workLabel}</legend><p>Las pruebas no se cobran ni cambian el compromiso. Pueden enviarse en paralelo; el orden es de presentación.</p>
+ return <fieldset data-help-id="captura.plan-pruebas" className="captura-plan-pruebas" disabled={disabled}><legend>Plan de pruebas · {workLabel}</legend><p>No se cobra.</p>
  {!available.length&&<p data-capture-id="captura.plan-pruebas-captura.mensaje-01" data-capture-kind="mensaje">El laboratorio debe configurar las pruebas para este tipo de trabajo.</p>}
  {suggestedCodes.length>0&&<button type="button" onClick={()=>suggest(false)}>Proponer plan del concepto</button>}
  {confirm&&<div data-capture-id="captura.plan-pruebas-captura.error-01" role="alert"><p data-capture-id="captura.plan-pruebas-captura.mensaje-02" data-capture-kind="mensaje">El plan se editó. ¿Reemplazarlo por las pruebas sugeridas del concepto?</p><button type="button" onClick={()=>suggest(true)}>Reemplazar plan</button><button type="button" onClick={()=>setConfirm(false)}>Conservar mi plan</button></div>}

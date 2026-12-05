@@ -42,11 +42,11 @@ test('CA-009: ningún texto de captura usa un término de la columna «No usar»
  assert.deepEqual(hallazgos,[],hallazgos.join('\n'));
 });
 // Términos obligatorios: el nombre de pantalla existe, tal cual, en los textos de captura (un nombre por cosa).
-const OBLIGATORIOS=['Elementos enviados','Fecha deseada','Fecha compromiso','Archivar','Restaurar','Sin precio','Sin cotizar','No se cobra','Ambas arcadas','Repetición'];
+const OBLIGATORIOS=['Elementos enviados','Fecha deseada','Fecha compromiso','Archivar','Restaurar','Sin precio','Sin cotizar','No se cobra','Repetición'];
+// «Ambas arcadas» solo aparecía en el panel «¿Cómo se calcula?», retirado por B5 (David, 2026-12-05); el aviso V-175 de la SPEC no aparece hoy en la pantalla: pendiente de decisión de David.
 // Notas de alcance (no automatizable / no presente en captura): «Archivadas» solo vive en pages/AltaLocalPage.jsx (fuera de components/captura);
 // «Retrabajo» y «Reparación» viven en Calidad/Equipos; «Ajuste de prueba» no existe como etiqueta en ningún lado (la prueba usa «Pedir ajuste»/«Requiere ajuste»).
-// El texto «los extras se cobran según su unidad» de textos-como-se-calcula.mjs es literal de la SPEC (§10 ayuda, líneas 9369/9388), por eso la regla
-// de «Extras» solo prohíbe usarlo como nombre de una etiqueta.
+// La regla de «Extras» solo prohíbe usarlo como nombre de una etiqueta.
 test('CA-009: los nombres de pantalla del glosario aparecen en los textos de captura',()=>{
  const todo=archivos.flatMap(a=>textos(a).map(x=>x.texto)).join('\n');
  const faltan=OBLIGATORIOS.filter(t=>!todo.includes(t));assert.deepEqual(faltan,[],'sin aparecer: '+faltan.join(', '));

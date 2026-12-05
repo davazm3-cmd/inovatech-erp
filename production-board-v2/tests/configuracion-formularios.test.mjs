@@ -443,8 +443,8 @@ test('AUD-32: «Quien calcula no aprueba» se protege al apagarla, como las de c
   erroresDeApagado(bloqueos, { ...encendida, separar_calculo_y_aprobacion: false }, errores);
   assert.deepEqual(Object.keys(errores), ['separar_calculo_y_aprobacion']);
   assert.deepEqual(bloqueosDeApagado({ ...apagarExige, puede: true }, encendida), {}, 'con el permiso se apaga');
-  // La nota de la sección lo dice.
-  assert.match(s.nota, /Apagar una, o «Quien calcula no aprueba», exige el permiso «Política de nómina»/);
+  // B5 (David, 2026-12-05): ninguna nota de reglas internas; la sección ya no lo explica con una nota.
+  assert.ok(!/Política de nómina/.test(s.nota ?? ''));
 });
 
 // AUD-46 (David, 2026-10-07): con «Quien calcula no aprueba» apagada, aprobar lo que uno mismo calculó deja la excepción en la auditoría
@@ -452,8 +452,9 @@ test('AUD-32: «Quien calcula no aprueba» se protege al apagarla, como las de c
 test('AUD-46: la explicación de «Quien calcula no aprueba» y la nota de la política dicen que, apagada, la aprobación queda como excepción y se muestra', () => {
   const s = seccion('nomina.politica');
   const f = s.fields.find((x) => x.id === 'separar_calculo_y_aprobacion');
-  assert.match(f.microcopy, /Apagada, quien calculó o envió a revisión el periodo también lo aprueba, y la auditoría lo deja escrito como excepción/);
-  assert.match(s.nota, /Nómina productiva muestra las apagadas \(quién, cuándo y por qué\) y cada operación que se apoye en una de ellas apagada lo deja escrito/);
+  // B5 (David, 2026-12-05): ninguna nota con reglas internas; ni la explicación ni la nota existen ya.
+  assert.equal(f.microcopy, undefined);
+  assert.equal(s.nota, undefined);
 });
 
 // AUD-29 y AUD-31 (David, 2026-10-07): los avisos nuevos tienen su etiqueta en Configuración › Avisos.
@@ -466,9 +467,9 @@ test('AUD-29 y AUD-31: etiquetas de los avisos de la solicitud de cancelación d
 // (autorizada, rechazada con motivo o retirada), quién no la autoriza y a quién se avisa, no solo la autorización.
 test('AUD-29 a AUD-31: la explicación de «Cancelar un periodo con ajustes…» incluye el rechazo, quién no autoriza y los avisos', () => {
   const f = seccion('nomina.politica').fields.find((x) => x.id === 'separar_cancelacion_con_ajustes');
-  assert.match(f.microcopy, /hasta que otra persona la autorice o la rechace con motivo, o quien la pidió la retire/);
-  assert.match(f.microcopy, /No la autoriza quien tiene ajustes en su propia ficha en ese periodo/);
-  assert.match(f.microcopy, /Al pedirla se avisa a quienes pueden aprobar la nómina y, al cancelarse, a quien registró los ajustes/);
+  // B5 (David, 2026-12-05): la regla ya no se explica con una nota; la etiqueta la nombra.
+  assert.equal(f.microcopy, undefined);
+  assert.match(f.label, /lo autoriza otra persona/);
 });
 
 
@@ -477,7 +478,7 @@ test('AUD-29 a AUD-31: la explicación de «Cancelar un periodo con ajustes…»
 test('AUD-93: la explicación de «aprobador distinto» de Compras incluye la orden de compra y el aviso «por aprobar»', () => {
   const f = seccion('inventario.compras').fields.find((x) => x.id === 'aprobador_distinto');
   assert.equal(f.label, 'Quien aprueba no puede haber solicitado');
-  assert.equal(f.microcopy, 'También vale para la orden de compra: quien la creó o la modificó no la aprueba, y quien no puede aprobar no recibe el aviso «por aprobar».');
+  assert.equal(f.microcopy, undefined, 'B5 (David, 2026-12-05): sin nota de reglas internas');
 });
 
 // Barrido del rol Logística (2026-12-03): Catálogos técnicos le mostraba «Conectores mayores del removible» y «Guías y tonos de

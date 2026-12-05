@@ -102,7 +102,7 @@ function DetalleOrdenSheet({ orden, onClose, onConfigurarCosteo }) {
               <>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {[
-                    ['Ingreso', d.orden.ingreso, `cargo ${money(d.orden.cargo)} − notas del periodo ${money(d.orden.notas_credito)}`],
+                    ['Ingreso', d.orden.ingreso, `cargo ${money(d.orden.cargo)} · notas del periodo ${money(d.orden.notas_credito)}`],
                     ['Material', d.orden.material, d.orden.material_completo ? 'completo' : d.orden.movimientos ? 'incompleto' : 'sin consumos'],
                     ['Mano de obra', d.orden.mano_obra, ESTADO_MO[d.orden.mano_obra_estado]?.label],
                     ['Margen', d.orden.margen, d.orden.margen_pct !== null ? `${d.orden.margen_pct}% del ingreso` : 'no calculable'],
@@ -319,7 +319,7 @@ function IngresoNeto({ d, onConfigurarCosteo }) {
           <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Factory className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> Canceladas en producción en el periodo: {p.ordenes} orden(es) · {money(p.neto)} neto</p>
           <p className="mt-1 text-[10px] text-muted-foreground">
             Una orden cancelada en producción cuenta como venta por lo que Finanzas no acredite: su cargo es una fila del periodo de su emisión y cada nota de crédito resta en el suyo.
-            Neto = cargos {money(p.importe)} − notas de crédito {money(p.notas_credito)} a la fecha. Aparece aquí en el periodo de su cancelación.
+            Aparece aquí en el periodo de su cancelación.
           </p>
           {p.items.length > 0 && (
             <ul className="mt-2 divide-y rounded-md border text-[11px]">
@@ -494,8 +494,8 @@ function Contenido({ d, filtro, onDetalle, onConfigurarCosteo }) {
       <div className="flex items-start gap-2 rounded-lg border bg-muted/30 px-3 py-2">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <p className="text-[11px] text-muted-foreground">
-          Órdenes con cargo emitido del {d.periodo.desde} al {d.periodo.hasta} ({d.periodo.criterio}). Ingreso = cargo congelado − notas de crédito del periodo; las órdenes
-          canceladas antes de producción no cuentan y las canceladas en producción sí, con su marca. Material valorado con el método de Inventarios ({d.visibilidad.metodo || 'sin acceso a costos'}); mano de obra = líneas de nómina de destajo.
+          Órdenes con cargo emitido del {d.periodo.desde} al {d.periodo.hasta} ({d.periodo.criterio}). Las órdenes
+          canceladas antes de producción no cuentan y las canceladas en producción sí, con su marca. Material valorado con el método de Inventarios ({d.visibilidad.metodo || 'sin acceso a costos'}).
           Margen directo, sin costos indirectos; «—» cuando falta un costo.
         </p>
       </div>

@@ -147,6 +147,9 @@ Citas de migraciones: `production-board-v2/apps/api/migrations/` (M) y pruebas e
 ## 8. Límite con otros módulos
 Captura (SPEC aprobada: borrador, envío, chat y hoja de producción en `captura-mensajes.js` y `captura-impresion.js`), Finanzas (cargo, anticipo y nota de crédito), Inventarios (demanda y reservas), Logística (envíos y entrega con material), Producción y Calidad (unidades, retrabajo, NC), Destajo (no cambia por cancelar).
 
+## 8.1 Sin notas con fórmulas
+- ORD-FR-B5: «NINGUNA nota con fórmulas» (David, 2026-12-05, regla B5 del ERP, `production-board-v2/docs/ERP-GUIA-MODULOS.md`). Ninguna pantalla de Órdenes ni de la Captura explica con notas cómo se calcula un importe, una cifra, una fecha o un estado, ni abierta ni plegable, ni como «¿Cómo se calcula?» o «¿Cómo funciona?». Como máximo, una línea de uso en lenguaje llano.
+
 ## 9. Diferencias con decisiones
 | # | Decisión | Qué dice el código | Cita |
 |---|---|---|---|

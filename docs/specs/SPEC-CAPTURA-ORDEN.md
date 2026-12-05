@@ -12,6 +12,10 @@ siguen abiertas se nombran como dependencias (§15.3 y §15.4).
 SPEC, en el código, en las semillas o en las pruebas las contradiga se modifica para ajustarse a ellas; solo los choques
 que ese documento marca «Decide David» (§3 de ese documento) esperan su respuesta. Tocan esta SPEC:
 
+- **Ninguna nota con fórmulas (David, 2026-12-05, regla B5 del ERP):** «NINGUNA nota con fórmulas». Ninguna pantalla de
+  la Captura explica en notas cómo se calcula un importe, una fecha o un estado, ni abierta ni plegable. Se retira el panel
+  «¿Cómo se calcula?» (R-90, textos fijos de §10.8 a §10.13, §10.15 y CA-090). El desglose sigue mostrando lo que cobra el
+  servidor (líneas, subtotal, urgencia y total). Esta regla prevalece sobre cualquier otra parte de esta SPEC.
 - **Descuentos (C1, C2, C5, I-3 y C10, David 2026-11-09 y 2026-11-10):** la única rebaja es el 10 % por pago anticipado
   (R-251, nueva): pago de la orden completa, ligado a ella, antes de pasar a producción, solo si el cliente no debe nada
   (ningún saldo, vencido o no; C10 y COB-04). Lo aplica la recepcionista y lo valida Caja; el % es un dato de
@@ -3735,7 +3739,7 @@ el diente (confirmado por David el 2026-10-21).
 
 #### 6.5.1 Modelo y unidad de cobro
 
-##### R-90 · Un solo modelo de precio, explicado en pantalla
+##### R-90 · Un solo modelo de precio
 
 - La orden **debe** cotizarse siempre con el mismo modelo, en todos los tipos de trabajo y para todos los actores: cada
   trabajo tiene líneas; cada línea es un concepto por una cantidad en su unidad de cobro, a un precio unitario con origen
@@ -3751,8 +3755,8 @@ el diente (confirmado por David el 2026-10-21).
   precio especial; en cotizaciones anteriores a C1, también segmento con su regla o su excepción), importe bruto, trato de repetición, descuento, ajuste con su
   motivo y neto (§10.15). Abajo:
   subtotal; descuento del dentista, si el laboratorio lo activó; recargo de urgencia de cada trabajo urgente, como
-  «Urgencia {x} % sobre ${base}»; y total. Un panel «¿Cómo se calcula?» explica el modelo del tipo en frases cortas
-  (§10.15).
+  «Urgencia {x} % sobre ${base}»; y total. **Retirado (David, 2026-12-05):** no hay panel «¿Cómo se calcula?» ni otra
+  nota con fórmulas en pantalla.
 - **No debe** existir otra forma de cobrar: ni conceptos combinados «trabajo — material», ni un material a $0 para el
   «todo incluido», ni el tamaño escrito en el nombre, ni un total libre.
 
@@ -7653,7 +7657,7 @@ Cada prueba corre contra el servidor y la base; donde aplica, también desde la 
 
 **Regla:** R-226 · El cierre del envío dice qué se creó.
 
-**Regla:** R-90 · Un solo modelo de precio, explicado en pantalla.
+**Regla:** R-90 · Un solo modelo de precio.
 
 **Regla:** R-103 · Sin precio, sin cargo e incluido son cosas distintas y se ven distintas.
 
@@ -7826,10 +7830,7 @@ Captura: odontograma (§10.14). Cada línea es un concepto puesto en uno o vario
 | Color por diente | Según el concepto (ORD-01) | Guías de color del laboratorio (guía y tono) | — | V-132 |
 | Motivo de un aviso | Si hay aviso con motivo | Teclado | — | V-107 a V-109 |
 
-«¿Cómo se calcula?» (texto fijo): «Cada pieza se cobra con su mano de obra más su material. Los provisionales y los
-pilares ya incluyen su material. En un puente, cada unidad se cobra con su precio por unidad más el material; si el
-laboratorio definió un precio por papel, el pilar y el póntico tienen precio propio. Un diente ausente solo se cobra como
-póntico.» Origen: C1, DP4, DP24 (precio por unidad o por papel).
+**Retirado (David, 2026-12-05):** ya no hay texto «¿Cómo se calcula?» para este tipo. Origen: C1, DP4, DP24 (precio por unidad o por papel).
 
 Ayuda conservada con corrección: «Material para la selección» llena el material solo en las líneas seleccionadas que lo
 piden y nunca cambia líneas ya capturadas ni órdenes viejas.
@@ -7851,9 +7852,7 @@ Tipo propio (DP29). Mismo odontograma que Fija; el estado Implante y sus datos s
 | Arcada | En conceptos por arcada (barra, prótesis híbrida) | Elección; si hay dientes, se deduce del primer dígito | — | V-147, V-148 |
 | Tipo de póntico, tipo de pilar, conectores, color | Como en Fija | Como en Fija | — | V-128 a V-132 |
 
-«¿Cómo se calcula?» (texto fijo): «Cada concepto de Implantes declara su unidad: por pieza, por unidad de puente, por
-arcada o por unidad. Si el laboratorio cobra aparte el pilar del implante, va en su propia línea. El estado Implante del
-diente no se cobra.» Origen: C1, DP24 §2.1 D y §2.2.
+**Retirado (David, 2026-12-05):** ya no hay texto «¿Cómo se calcula?» para este tipo. Origen: C1, DP24 §2.1 D y §2.2.
 
 ### 10.10 Removible
 
@@ -7878,10 +7877,7 @@ odontograma del removible tiene dos modos, «Reponer» y «Gancho», y la casill
 Arriba del odontograma se muestra siempre la deducción, por ejemplo: «Superior · unilateral · 2 piezas (16, 17) →
 Parcial acrílica termocurable, unilateral, 1 a 3 piezas» (CASO-019, nombres de Vértice como ejemplo).
 
-«¿Cómo se calcula?» (texto fijo): «Se cobra la base según el tipo, la variante y el tamaño de la prótesis: extensión y
-número de piezas, que el sistema deduce de los dientes y los ganchos que marque. La total y la sobredentadura se cobran
-por arcada, sin tamaño. Lo incluido no se cobra aparte; los extras se cobran según su unidad. «Ambas arcadas» son dos
-prótesis.» Origen: C1, C5, DP8, DP23.
+**Retirado (David, 2026-12-05):** ya no hay texto «¿Cómo se calcula?» para este tipo. Origen: C1, C5, DP8, DP23.
 
 ### 10.11 Guarda
 
@@ -7898,8 +7894,7 @@ la línea y se usa para las excepciones.
 | Datos clínicos | No; nunca bloquean | Los que pide el concepto: grosor, esquema oclusal, borde, ganchos, color, nivel de protección, espacio estrecho | — | — |
 | Extras | No | Extras de Guarda con su unidad: por aparato, por pieza o por cantidad (los «por arcada» van en Servicios) | Por pieza: dientes marcados de la línea | V-178 |
 
-«¿Cómo se calcula?» (texto fijo): «Cada guarda es un aparato para una arcada. «Ambas arcadas» son dos guardas y se
-cobran las dos. Un aparato de doble arcada se cobra una vez. Los extras se cobran según su unidad.» Origen: C1, C6 y
+**Retirado (David, 2026-12-05):** ya no hay texto «¿Cómo se calcula?» para este tipo. Origen: C1, C6 y
 DP12.
 
 ### 10.12 Ortodoncia
@@ -7910,7 +7905,7 @@ DP12.
 | Cantidad | Sí | Teclado (entero mayor que cero) | — | V-181, V-353 |
 | Dientes | No | Odontograma con la dentición de la orden | — | V-100 |
 
-«¿Cómo se calcula?» (texto fijo): «Cada aparato se cobra por unidad.» Origen: C1.
+**Retirado (David, 2026-12-05):** ya no hay texto «¿Cómo se calcula?» para este tipo. Origen: C1.
 
 ### 10.13 Servicios
 
@@ -7926,8 +7921,7 @@ orden puede ser solo un servicio.
 | Trabajo existente | Si es un servicio sobre un trabajo existente | La orden y el trabajo originales, si los hizo el laboratorio; si no, una descripción (DEC-CAP-105) | — | V-184 |
 | Sitios de implante planeados (guía quirúrgica) | Aparece solo si el concepto declara el papel «sitio planeado» (R-250) | Odontograma: dientes Ausentes con papel «sitio planeado» | — | V-106; V-356 |
 
-«¿Cómo se calcula?» (texto fijo): «Cada servicio se cobra según su unidad: por arcada, por pieza o por cantidad. Solo
-pide dientes si se cobra por pieza.» Origen: C1, C9, DP12 y DP29.
+**Retirado (David, 2026-12-05):** ya no hay texto «¿Cómo se calcula?» para este tipo. Origen: C1, C9, DP12 y DP29.
 
 ### 10.14 Odontograma estilo exocad
 
@@ -7989,11 +7983,8 @@ cada trabajo urgente · Total. Sin impuestos (sin reglas fiscales). El importe m
 lugar en este desglose: R-106 retira el importe manual de toda la orden, y no hay precio manual por línea (DEC-CAP-86):
 lo que falte se resuelve en el catálogo.
 
-**Panel «¿Cómo se calcula?»:** el texto fijo del tipo de cada trabajo (§10.8 a §10.13) y este párrafo común: «Cada línea
-toma su precio de la lista o de un precio especial, y la columna "Origen" dice cuál. Después se restan
-los descuentos: el de la línea y, si el laboratorio lo activó, el del dentista. Al final, después de todos los
-descuentos, se suma el recargo de urgencia de cada trabajo urgente. Cada línea se redondea al centavo, mitad hacia
-arriba; el recargo, al mostrar la cotización.»
+**Panel «¿Cómo se calcula?»: retirado (David, 2026-12-05, «NINGUNA nota con fórmulas»).** El modelo de precio que sigue lo
+aplica el servidor y no se explica en pantalla.
 Origen: C1, C3, DP1 («al centavo por línea, mitad hacia arriba; el recargo se redondea al mostrar la cotización»), DP2
 («el recargo va al final, después de todos los descuentos»), DP3 y DP14. La aritmética exacta (en qué orden se aplican
 el descuento de la línea y el del dentista, y la base del recargo de cada trabajo cuando hay descuento del dentista) la
@@ -8409,7 +8400,7 @@ dice «la pantalla», también se prueba en la interfaz.
 
 | CA | Regla | Dado | Cuando | Entonces | Base |
 |---|---|---|---|---|---|
-| CA-090 | R-90 | CASO-007 con 30 % de urgencia | Quien ve importes abre el desglose y el panel «¿Cómo se calcula?» | La línea dice «Provisional PMMA fresado (incluye material)», dientes 37 y 45, «por pieza», 2 × 450, origen «lista», 900; abajo: subtotal 900, «Urgencia 30 % sobre $900» 270 y total 1,170. El panel explica el modelo de Fija en frases cortas. La pantalla no calcula: muestra lo que devuelve el servidor | §7.0; T-CLI-22 |
+| CA-090 | R-90 | CASO-007 con 30 % de urgencia | Quien ve importes abre el desglose | La línea dice «Provisional PMMA fresado (incluye material)», dientes 37 y 45, «por pieza», 2 × 450, origen «lista», 900; abajo: subtotal 900, «Urgencia 30 % sobre $900» 270 y total 1,170. No hay panel «¿Cómo se calcula?» ni otra nota con fórmulas (David, 2026-12-05). La pantalla no calcula: muestra lo que devuelve el servidor | §7.0; T-CLI-22 |
 | CA-091 | R-91 | El catálogo de Vértice | Se activa un concepto sin unidad de cobro; se cambia la unidad de «Modelo impreso 3D» | Sin unidad no se activa. Cambiar la unidad crea una versión nueva y deja su precio por revisar. Catálogo, selector y desglose muestran la unidad; colores y pruebas no tienen unidad ni precio posible | V-077 |
 | CA-092 | R-92 | CASO-043 y un aparato de ortodoncia | Se captura la corona en 13 a 17 enviando además una cantidad; se pide el aparato con cantidad 0 y con 1.5 | La cantidad cobrable de la corona es 5, contada en el odontograma; la cantidad enviada para una línea por pieza se rechaza. El aparato con 0 o 1.5 se rechaza con el nombre del campo, sin redondear | S-36; V-163; V-181 |
 | CA-093 | R-93 | «Material de provisional (incluido en el tratamiento)» con unidad «incluido» | Se carga un precio para él en la lista; se le aplica un descuento; se cotiza CASO-007 | La lista rechaza el precio y un disparador lo repite; el descuento se rechaza; el desglose dice «incluido en Provisional PMMA fresado», sin importe | §7.10 |

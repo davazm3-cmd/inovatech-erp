@@ -370,7 +370,6 @@ export default function SurtidoPanel({ orderId, session }) {
             <div><dt>Existencia libre (L)</dt><dd data-field="free">{block.key.free} {block.key.unit}</dd></div>
             <div><dt>Fecha de evaluación</dt><dd>{block.lab_date}</dd></div>
           </dl>
-          <p className="text-sm">E, C y L son del material en el almacén y se comparten entre todas las reservas y lotes de esta solicitud. No son límites por lote ni se suman por línea.</p>
           {!block.lots.length ? <p>No hay lotes de este material.</p> : <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead><tr className="text-left"><th>Lote</th><th>Vencimiento</th><th>Existencia física</th><th>Elegibilidad</th>{mine.map((r) => <th key={r.reservation_id}>Cantidad · trabajo {r.work_position}</th>)}</tr></thead>
             <tbody>{block.lots.map((lot) => <tr key={lot.lot_id} className="border-t">

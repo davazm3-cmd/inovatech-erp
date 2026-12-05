@@ -23,6 +23,7 @@ sobre el código (AGENTS.md). Lo deducido va marcado **[I]** con su fundamento.
 | D-C6 | 2026-12-04 | Auditoría de Configuración: «Causas de regreso de estación» se conecta; la ventana de regresar unidad ofrece las causas del catálogo (más «Otro» con la causa escrita) en lugar de la lista fija. |
 | D-C7 | 2026-12-04 | Auditoría: el catálogo técnico «Materiales» sale de Configuración; nadie lo usaba (el material se elige del catálogo comercial). |
 | D-C8 | 2026-12-04 | Auditoría: las pruebas que cambian un ajuste y comprueban su efecto, donde faltan, van en una rama aparte después del rediseño. |
+| D-C9 | 2026-12-05 | «NINGUNA nota con fórmulas» (David, 2026-12-05, regla B5 del ERP): es ley para todo el ERP, sin excepciones. Ninguna pantalla explica con notas cómo se calcula un importe, una cifra, una fecha o un estado: ni abierta, ni plegable, ni en un `title`, ni como «¿Cómo se calcula?» o «¿Cómo funciona?». Como máximo, una línea de uso en lenguaje llano. Prevalece sobre cualquier otra parte de esta SPEC. |
 
 ## 2. Panel lateral (`ConfiguracionSummary`)
 

@@ -225,7 +225,7 @@ const EstadosCuenta = ({ foco }) => {
           </ApiEstado>
         )}
         <p className="mt-4 text-center text-[11px] text-muted-foreground">
-          Saldo neto = cargos − notas de crédito − pagos + reversos (los anticipos sin aplicar ya lo reducen). Documento interno; no es un comprobante fiscal.
+          Documento interno; no es un comprobante fiscal.
         </p>
       </div>
     </div>

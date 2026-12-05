@@ -156,7 +156,7 @@ const HOJAS = {
   },
   material_por_faltar: {
     titulo: 'Material por faltar para órdenes sin aprobar',
-    descripcion: 'Artículos cuya necesidad (demanda de las órdenes enviadas y aún sin aprobar más los faltantes) supera lo disponible (libre más lo pendiente de las órdenes de compra abiertas), según Inventarios.',
+    descripcion: 'Artículos que no alcanzan para las órdenes enviadas.',
     modulo: 'inventarios', moduloKey: 'reorden', moduloLabel: 'Inventarios',
     columnas: [
       { id: 'material', etiqueta: 'Material', render: (r) => <><p className="font-medium">{r.material}</p><p className="font-mono text-[10px] text-muted-foreground">{r.sku} · {r.almacen}</p></> },

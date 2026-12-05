@@ -104,7 +104,7 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
                 <Tile icon={Activity} label="Órdenes del periodo" value={e.ordenes.total} sub={`${e.ordenes.activas} activas`} />
                 <Tile icon={PackageCheck} label="Entregadas" value={e.ordenes.entregadas} sub={e.entrega.promedio_dias ? `${e.entrega.promedio_dias} días en promedio` : 'Sin entregas'} />
                 <Tile icon={Timer} label="Entregas a tiempo" value={e.entrega.tasa_a_tiempo !== null ? `${e.entrega.tasa_a_tiempo}%` : '—'} sub={`${e.entrega.a_tiempo} de ${e.entrega.con_compromiso} con compromiso`} />
-                <Tile icon={TrendingUp} label="Facturado (cargos − notas de crédito)" value={e.economia.visible ? money(e.economia.facturado) : <Restringido className="text-sm" />}
+                <Tile icon={TrendingUp} label="Facturado" value={e.economia.visible ? money(e.economia.facturado) : <Restringido className="text-sm" />}
                   sub={e.economia.visible ? `Saldo de las órdenes enviadas en el periodo ${money(e.economia.saldo)}` : 'Tu sesión no puede ver importes'} />
               </div>
               {e.economia.visible && (

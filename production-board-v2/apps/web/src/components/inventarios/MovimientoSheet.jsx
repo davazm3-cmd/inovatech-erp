@@ -20,9 +20,9 @@ const TIPOS = [
   { id: 'baja', label: 'Baja (caducado / dañado)', ver: (p) => p.ajustar, ayuda: 'Resta existencia no apta (vencida, dañada o en retiro de lote).' },
   { id: 'consumo', label: 'Consumo por trabajo', ver: (p) => p.consumir, ayuda: 'Abre el registro de consumo de un trabajo.' },
   { id: 'devolucion', label: 'Devolución de trabajo a almacén', ver: (p) => p.surtir,
-    ayuda: 'Regresa material entregado a un trabajo y aún no consumido. Por excedente no genera necesidad; por sustitución el trabajo conserva la suya y se reserva otra vez. Por excedente sin consumo registrado de un material con requisito técnico o que no puede medirse, la diferencia pasa a revisión técnica antes de cerrar.' },
+    ayuda: 'Regresa material entregado a un trabajo y aún no consumido.' },
   { id: 'cuarentena', label: 'Cuarentena', ver: (p) => p.ajustar,
-    ayuda: 'Retiene el lote completo donde está (no mueve existencia) hasta liberarlo. Para separar una cantidad y que Calidad la evalúe, traspásala al almacén de cuarentena.' },
+    ayuda: 'Retiene el lote completo donde está hasta liberarlo.' },
   { id: 'bloqueo', label: 'Bloqueo', ver: (p) => p.ajustar, ayuda: 'Retiene el lote (no mueve existencia) hasta liberarlo.' },
   { id: 'danado', label: 'Marcar como dañado', ver: (p) => p.ajustar, ayuda: 'Retiene el lote como dañado hasta su baja o liberación.' },
   { id: 'liberacion', label: 'Liberación de retención', ver: (p) => p.ajustar, ayuda: 'Libera una retención activa.' },
@@ -211,7 +211,6 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
               <CampoSelect label="Almacén que recibe" required value={destino} onChange={setDestino} testId="inv-mov-recibe" options={almacenesActivos.map((w) => ({ value: w.id, label: w.name }))} />
               <CampoSelect label="Motivo de la devolución" value={motivoDev} onChange={setMotivoDev} testId="inv-mov-devolucion-motivo"
                 options={[{ value: 'excedente', label: 'Excedente: el trabajo ya no lo necesita' }, { value: 'sustitucion', label: 'Sustitución: el trabajo lo sigue necesitando' }]} />
-              <p className="text-[10px] text-muted-foreground">Solo vuelve lo entregado y aún sin consumir, al costo de su entrega; lo consumido no se devuelve. Una devolución nunca reabre demanda por sí sola: solo la sustitución deja pendiente lo que el trabajo necesita. Material dañado no se devuelve: decláralo perdido o no apto en Material entregado.</p>
             </>
           )}
 

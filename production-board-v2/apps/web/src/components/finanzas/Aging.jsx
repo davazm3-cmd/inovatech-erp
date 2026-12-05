@@ -168,11 +168,7 @@ export function RevertirDecisionDialog({ cargo, onClose }) {
           </p>
           {yaNoVigente && <p className="text-[11px] text-amber-700">Esa decisión ya no está vigente (se revirtió o el cargo se decidió otra vez).</p>}
           {!yaNoVigente && bloqueada && <p className="text-[11px] font-medium text-amber-800" data-testid="fin-revertir-dialogo-bloqueada">{TEXTO_NO_REVERTIBLE}</p>}
-          <ul className="list-disc space-y-1 pl-4 text-[11px] text-muted-foreground">
-            <li>El saldo vuelve a «por decidir»: sale de los tramos, y de los vencidos desde hoy, y cobranza decide otra vez.</li>
-            <li>La venta de la decisión ({money(cargo?.decision_amount)}) deja de contar desde hoy; el periodo de la decisión no cambia.</li>
-            <li>La decisión original y esta reversión quedan en la bitácora, con quién, cuándo y por qué.</li>
-          </ul>
+          <p className="text-[11px] text-muted-foreground">El saldo vuelve a «por decidir» y cobranza decide otra vez. Queda en la bitácora.</p>
           <div className="grid gap-1.5">
             <Label className="text-xs" htmlFor="reversion-motivo">Motivo</Label>
             <Textarea id="reversion-motivo" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Por qué la decisión fue equivocada (obligatorio; queda en la bitácora)"

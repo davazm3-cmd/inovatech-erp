@@ -119,7 +119,7 @@ export const LeadTimeAnalytics = ({ model }) => {
               <TableRow>
                 <TableHead className="text-[11px]">Estación</TableHead>
                 <TableHead className="text-right text-[11px]">Espera</TableHead>
-                <TableHead className="text-right text-[11px]" title="Minutos estándar del nodo actual (configuración de la ruta): estimación">Estándar</TableHead>
+                <TableHead className="text-right text-[11px]">Estándar</TableHead>
                 <TableHead className="text-right text-[11px]">% Ciclo</TableHead>
               </TableRow>
             </TableHeader>
@@ -156,7 +156,7 @@ const CapacityAnalytics = ({ model, umbrales }) => {
       <div className="grid gap-3 lg:grid-cols-4">
         <div className="grid grid-cols-2 gap-3 lg:col-span-1 lg:grid-cols-1">
           <FlowKpi label="Utilización sistema" value={textoUtilizacion(cap.utilization, cap.total)} sub={sinCapacidad(cap.total) ? `Utilizada ${cap.used} trabajos` : `Utilizada ${cap.used} de ${cap.total} trabajos`} />
-          <FlowKpi label="Capacidad libre" value={`${cap.free} trabajos`} sub={`Disponible ${cap.available} − Reservada ${cap.reserved}${minimo != null ? ` · mínimo ${minimo}` : ''}`}
+          <FlowKpi label="Capacidad libre" value={`${cap.free} trabajos`} sub={`Disponible ${cap.available} · Reservada ${cap.reserved}${minimo != null ? ` · mínimo ${minimo}` : ''}`}
             tone={minimo == null ? undefined : cap.free < minimo ? 'amber' : 'emerald'} />
         </div>
         <Card className="lg:col-span-3">
@@ -470,7 +470,7 @@ const WhatIf = ({ model, scenario, setScenario, anchorRef }) => {
                 <CompareTile id="costo" label="Costo de retraso (estimación)" before={result.codBefore} after={result.codAfter} fmt={(v) => fmtMXN(v)} good="down" />
               </div>
               <Card>
-                <p className="text-[11px] font-medium text-muted-foreground">Proyección 14 días · trabajo en proceso (llegadas − producción diarias)</p>
+                <p className="text-[11px] font-medium text-muted-foreground">Proyección 14 días · trabajo en proceso</p>
                 <div className="mt-2 h-44">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={result.series} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>

@@ -71,7 +71,7 @@ const Calidad = ({ periodo, onDrilldown, onNavigateModule, flowModel, resumen })
                 </div>
               </Section>
 
-              <Section title="No conformidades por severidad" description="Registradas en el periodo · abiertas = sin cerrar">
+              <Section title="No conformidades por severidad" description="Registradas en el periodo">
                 {!data.por_severidad.length ? <AvisoSinDatos>Sin no conformidades en el periodo.</AvisoSinDatos> : (
                   <div className="overflow-hidden rounded-xl border bg-card">
                     <table className="w-full text-[12px]">

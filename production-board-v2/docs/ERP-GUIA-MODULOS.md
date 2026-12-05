@@ -336,10 +336,12 @@ Auditoría de UX, decisiones de David del 2026-12-05. Toda pantalla nueva o que 
     «27 avisos · 25 sin leer».
 - **B4. Falta configurar.** Un solo componente para todo el ERP: `FaltaConfigurar` (y `SinAcceso` si falta un permiso),
   descrito arriba en «Falta configurar y Requiere acceso».
-- **B5. Textos de ayuda.** Sin explicaciones de reglas, fórmulas ni cálculos en pantalla (D-P7, 2026-11-28), tampoco
-  plegadas: no hay «¿Cómo funciona?» ni «¿Cómo se calcula?» (el «¿Cómo se calcula?» del precio en la Captura,
-  R-90 de su SPEC, sigue mientras David decide). Arriba de una pantalla va, como máximo, una línea de uso en
-  lenguaje llano. Lo que una regla del servidor impide se dice junto al control (arriba, «Si una regla del servidor…»).
+- **B5. Sin notas con fórmulas** («NINGUNA nota con fórmulas», David, 2026-12-05; antes D-P7, 2026-11-28). Es ley para
+  todo el ERP, sin excepciones: ninguna pantalla explica con notas cómo se calcula un importe, una cifra, una fecha o un
+  estado, ni abierta, ni plegada, ni en un `title`, ni como «¿Cómo se calcula?» o «¿Cómo funciona?». Arriba de una
+  pantalla va, como máximo, una línea de uso en lenguaje llano. El desglose de lo que se cobra (líneas, subtotal,
+  urgencia y total) es un dato, no una nota. Lo que una regla del servidor impide se dice junto al control (arriba, «Si
+  una regla del servidor…»). Cada SPEC lo lleva como decisión.
 - **B6. Tres niveles de navegación como máximo.** Barra principal (módulos) → pestañas subrayadas (secciones del módulo
   o del registro) → pastillas (solo filtros o subvistas). El «Más» va en la barra de pestañas, nunca dentro de las
   pastillas, y no hay un cuarto nivel.

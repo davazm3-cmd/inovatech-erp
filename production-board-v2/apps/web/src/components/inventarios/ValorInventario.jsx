@@ -58,7 +58,7 @@ const ValorInventario = ({ onSelectSku }) => {
             <>
               <div className="mt-0.5 flex flex-wrap items-start justify-between gap-2">
                 <p className="min-w-0 flex-1 text-[11px] text-muted-foreground">
-                  Método: <b>{METODOS[d.method] ?? d.method}</b>. Cada posición se valora a centavos; los totales suman posiciones. No se suman unidades incompatibles.
+                  Método: <b>{METODOS[d.method] ?? d.method}</b>.
                   {d.totals.posiciones_sin_costo > 0 && <span className="text-amber-700"> {d.totals.posiciones_sin_costo} posición(es) sin costo conocido no suman valor.</span>}
                 </p>
                 <ExportarCsv path="/inventario/valor.csv" nombre="valor-inventario.csv" label="Exportar valor por artículo (CSV)" testId="inv-valor-csv" />
@@ -201,11 +201,11 @@ const ValorInventario = ({ onSelectSku }) => {
 // Procedencia de los costos: base congelada de cada movimiento al registrarse (042), clasificada sin recalcularla, y fuente
 // del costo con que se valora la existencia actual. Lo desconocido nunca se toma como cero.
 const CLASE_COSTO = {
-  documento: { label: 'Documento de compra', hint: 'Respaldado por la compra que lo originó', tone: 'text-emerald-700' },
-  referencia: { label: 'Referencia congelada', hint: 'Costo de referencia vigente al registrar, congelado entonces', tone: 'text-sky-700' },
-  derivado: { label: 'Promedio al registrar', hint: 'Promedio ponderado del artículo en ese momento', tone: 'text-slate-700' },
-  heredado: { label: 'Heredado de la entrega', hint: 'La devolución toma el costo de su entrega', tone: 'text-violet-700' },
-  desconocido: { label: 'Desconocido', hint: 'Sin costo: no suma valor y nunca se toma como cero', tone: 'text-red-700' },
+  documento: { label: 'Documento de compra', tone: 'text-emerald-700' },
+  referencia: { label: 'Referencia congelada', tone: 'text-sky-700' },
+  derivado: { label: 'Promedio al registrar', tone: 'text-slate-700' },
+  heredado: { label: 'Heredado de la entrega', tone: 'text-violet-700' },
+  desconocido: { label: 'Desconocido', tone: 'text-red-700' },
 };
 const FUENTE_EXISTENCIA = { compra: 'Compra del lote', carga_inicial: 'Carga inicial', referencia: 'Referencia', promedio: 'Promedio vigente', estandar: 'Estándar', sin_costo: 'Sin costo' };
 function ProcedenciaCostos() {
@@ -225,7 +225,7 @@ function ProcedenciaCostos() {
           <tbody className="divide-y">
             {d.classes.map((c) => (
               <tr key={c.clase} data-clase={c.clase}>
-                <td className="py-1.5"><span className={cn('font-medium', CLASE_COSTO[c.clase]?.tone)} title={CLASE_COSTO[c.clase]?.hint}>{CLASE_COSTO[c.clase]?.label ?? c.clase}</span></td>
+                <td className="py-1.5"><span className={cn('font-medium', CLASE_COSTO[c.clase]?.tone)}>{CLASE_COSTO[c.clase]?.label ?? c.clase}</span></td>
                 <td className="py-1.5 text-right font-mono tabular-nums">{c.movimientos}</td>
                 <td className="py-1.5 text-right font-mono tabular-nums">{c.valor_movido === null ? 'sin costo' : fmtMoney(c.valor_movido)}</td>
               </tr>

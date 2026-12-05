@@ -184,7 +184,6 @@ const LoteDetalle = ({ lotId, open, onOpenChange, onSelectSku }) => {
                             <div key={r.id} className="rounded-lg border border-orange-200 bg-orange-50/60 p-2.5" data-testid="inv-lote-sin-cuantificar">
                               <p className="font-medium text-orange-900">{r.folio} · recibida sin cuantificar{r.parent_folio ? ` (resto de ${r.parent_folio})` : ''}</p>
                               <p className="text-muted-foreground">{r.order_folio} · trabajo {r.position} · registrada {fmtQty(r.registered_quantity, r.unit)} · recepción física {fmtDateTime(r.received_at)} por {r.received_by}</p>
-                              <p className="text-muted-foreground">En Almacén, sin cantidad medida: no suma existencia ni disponible hasta cuantificarla (Material entregado).</p>
                             </div>
                           ))}
                           {d.in_production.map((k) => (

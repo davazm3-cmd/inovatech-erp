@@ -154,9 +154,6 @@ const EstrategiaDialog = ({ open, onOpenChange, estrategia, kpis, onSaved }) => 
                 <Label htmlFor="est-meta">Meta {kpi ? `(${kpi.unidad})` : ''}</Label>
                 <Input id="est-meta" inputMode="decimal" value={f.meta} onChange={(e) => set('meta')(e.target.value)} placeholder={f.modo_avance === 'kpi' ? 'Obligatoria' : 'Opcional'} />
               </div>
-              {f.modo_avance === 'kpi' && (
-                <p className="col-span-2 text-[11px] text-muted-foreground">Avance = (valor actual − línea base) ÷ (meta − línea base) × 100, acotado a 0–100, con el valor del periodo de seguimiento.</p>
-              )}
             </div>
           )}
           <div className="space-y-1.5">

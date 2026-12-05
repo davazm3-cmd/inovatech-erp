@@ -76,8 +76,7 @@ const OwnershipBanner = () => (
     <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
     <p className="text-[11px] leading-relaxed text-muted-foreground">
       <span className="font-semibold text-foreground">Quien tiene «Pagos y costos» paga el resultado aprobado</span>{' '}
-      (de fábrica, el permiso de pagar nómina lo trae Dirección; el administrador del laboratorio decide quién más lo tiene). Los cortes se arman con la evidencia que
-      registra Producción y se calculan con las tarifas que define Configuración. Aquí se revisan, ajustan, aprueban y pagan. La
+      (de fábrica, el permiso de pagar nómina lo trae Dirección; el administrador del laboratorio decide quién más lo tiene). Aquí se revisan, ajustan, aprueban y pagan. La
       productividad (evidencia) y el pago aprobado son cosas distintas. El pago es un registro manual (sin banco ni timbrado).
     </p>
   </div>
@@ -203,8 +202,7 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onReversar, onCh
         <div className="mt-4 rounded-lg border bg-muted/30 p-3">
           <h3 className="text-sm font-semibold">Ajustes manuales</h3>
           <p className="text-[11px] text-muted-foreground">
-            Pago extraordinario, descuento o corrección. Cada ajuste se suma al estimado y queda registrado con su motivo, quién lo hizo y cuándo.
-            Un periodo aprobado no se edita: su corrección es un ajuste aquí, que puede señalar el periodo que corrige. Nadie registra un ajuste a su propia ficha.
+            Pago extraordinario, descuento o corrección de un periodo ya aprobado. Nadie registra un ajuste a su propia ficha.
           </p>
           <ul className="mt-2 space-y-1">
             {data.ajustes.length === 0 && <li className="text-[11px] text-muted-foreground">Sin ajustes registrados.</li>}

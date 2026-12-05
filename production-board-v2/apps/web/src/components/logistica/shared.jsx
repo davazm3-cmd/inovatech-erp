@@ -5,7 +5,6 @@ import {
   Loader2,
   AlertTriangle,
   Lock,
-  ShieldCheck,
   RotateCcw,
   Ban,
 } from 'lucide-react';
@@ -167,18 +166,6 @@ export const Field = ({ label, value }) => (
   <div className="min-w-0">
     <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
     <dd className="mt-0.5 truncate text-[13px] text-foreground">{value}</dd>
-  </div>
-);
-
-// Reglas clave que aparecen como aviso en varias vistas (las aplica el servidor).
-export const ReglasAviso = ({ reglas }) => (
-  <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b bg-muted/20 px-4 py-2 sm:px-5">
-    {reglas.map((r) => (
-      <span key={r} className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
-        <ShieldCheck className="h-3.5 w-3.5 text-primary/70" />
-        {r}
-      </span>
-    ))}
   </div>
 );
 

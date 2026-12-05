@@ -140,8 +140,8 @@ const ConsumoPU = ({ contexto = null }) => {
                                     <li key={m.sku_id} className="flex flex-wrap items-center gap-1.5 text-[11px]">
                                       <span className={cn('rounded-full border px-1.5 py-px text-[10px] font-medium', Number(m.retrabajo) > 0 ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-slate-200 bg-slate-50 text-slate-700')}>{m.sku_name}</span>
                                       {m.lots?.length > 0 && <span className="font-mono text-[10px] text-muted-foreground">{m.lots.join(', ')}</span>}
-                                      <span className="font-mono text-[10px] tabular-nums" title="Cargado al trabajo (consumo, pérdidas y bajas) / demanda vigente">{fmtQty(m.neto, m.unit)}{m.demand ? ` / ${fmtQty(m.demand)}` : ''}</span>
-                                      {Number(m.en_custodia) > 0 && <span className="rounded border border-violet-200 bg-violet-50 px-1 font-mono text-[10px] text-violet-700" title="Entregado al trabajo y aún sin consumir ni resolver">en custodia {fmtQty(m.en_custodia, m.unit)}</span>}
+                                      <span className="font-mono text-[10px] tabular-nums">{fmtQty(m.neto, m.unit)}{m.demand ? ` / ${fmtQty(m.demand)}` : ''}</span>
+                                      {Number(m.en_custodia) > 0 && <span className="rounded border border-violet-200 bg-violet-50 px-1 font-mono text-[10px] text-violet-700">en custodia {fmtQty(m.en_custodia, m.unit)}</span>}
                                       {costos && m.costo && <span className="font-mono text-[10px] text-muted-foreground">{fmtMoney(m.costo)}</span>}
                                       {Number(m.retrabajo) > 0 && <span className="text-[10px] font-semibold uppercase text-amber-700">retrabajo</span>}
                                     </li>

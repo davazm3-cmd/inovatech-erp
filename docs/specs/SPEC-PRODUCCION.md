@@ -32,6 +32,7 @@ esta SPEC deduce va marcado **[I]**, con su fundamento. Solo lo que David decidi
 | D-P12 | 2026-11-28 | Se retiran la lista `GET /produccion/rutas/partidas` y la vista `restricciones` de `GET /produccion/tablero`, que quedan sin uso. El detalle `GET /produccion/rutas/partidas/:id` no se retira: pasa a `GET /produccion/unidades/:id/detalle`, con los mismos datos y permiso, y alimenta el detalle de la unidad (corrección de David, 2026-11-28: los eventos no traen materiales ni retrabajos). |
 | D-P13 | 2026-11-28 | Inteligencia › Operacional: además de los nombres y las notas, se quita la tendencia del cuello de botella, que solo queda en Producción › Capacidad. |
 | D-P14 | 2026-11-28 | Se borra el código que queda sin uso: la revisión `validateModel` (`model.validacion`) y el botón Desplegar / Compactar de la barra ejecutiva. |
+| D-P15 | 2026-12-05 | «NINGUNA nota con fórmulas» (David, 2026-12-05, regla B5 del ERP): es ley para todo el ERP, sin excepciones. Ninguna pantalla explica con notas cómo se calcula un importe, una cifra, una fecha o un estado: ni abierta, ni plegable, ni en un `title`, ni como «¿Cómo se calcula?» o «¿Cómo funciona?». Como máximo, una línea de uso en lenguaje llano. Prevalece sobre cualquier otra parte de esta SPEC. |
 
 Reglas comunes del rediseño que ya aplican en Órdenes (David, 2026-11-27): menú de módulos en una fila con desborde a
 «Más», sin panel lateral, aviso «Faltan ajustes» y franja de indicadores solo en Producción, prioridad «Alta / Normal».

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Info, AlertTriangle } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
 import { KpiGrid, Section, VistaConsulta, EstadoSeccion, money, num, pct, periodoTexto } from './shared.jsx';
@@ -110,13 +110,13 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
                       <th className="px-3 py-2 text-left">Estación</th>
                       <th className="px-3 py-2 text-right">Pasos compl.</th>
                       <th className="px-3 py-2 text-right">Trabajos</th>
-                      <th className="px-3 py-2 text-right" title="Promedio entrada → salida (incluye espera)">Horas en estación</th>
-                      <th className="px-3 py-2 text-right" title="Promedio inicio registrado → salida">Horas desde inicio</th>
+                      <th className="px-3 py-2 text-right">Horas en estación</th>
+                      <th className="px-3 py-2 text-right">Horas desde inicio</th>
                       <th className="px-3 py-2 text-right">No conf. detectadas</th>
-                      <th className="px-3 py-2 text-right" title="La estación de origen confirmada aún no se registra">Origen confirmado</th>
+                      <th className="px-3 py-2 text-right">Origen confirmado</th>
                       <th className="px-3 py-2 text-right">Retrabajos</th>
-                      <th className="px-3 py-2 text-right" title="Consumos registrados en la estación; el costo solo lo ve quien puede ver importes">Consumo material</th>
-                      <th className="px-3 py-2 text-right" title="Disponibles / operativos según el estado de los equipos">Equipos disp.</th>
+                      <th className="px-3 py-2 text-right">Consumo material</th>
+                      <th className="px-3 py-2 text-right">Equipos disp.</th>
                       <th className="px-3 py-2 text-center">Muestra</th>
                     </tr>
                   </thead>
@@ -154,14 +154,6 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
                   </tbody>
                 </table>
               </div>
-              <div className="mt-2 flex items-start gap-1.5 text-[10px] text-muted-foreground">
-                <Info className="mt-0.5 h-3 w-3 shrink-0" />
-                <p>
-                  <strong>No conformidades detectadas</strong>: estación donde se registró (normalmente Calidad). El <strong>origen confirmado</strong> aún no se captura.
-                  <strong> Consumo</strong>: registros de consumo hechos en la estación; el surtido sin estación no se atribuye y el costo solo lo ve quien puede ver importes.
-                  <strong> Equipos</strong>: disponibles / operativos{data.equipos_estado !== 'ok' ? ' (tu sesión no puede ver los equipos)' : ''}. Los destacados ± solo aparecen entre estaciones con muestra suficiente.
-                </p>
-              </div>
             </Section>
 
             <Section title="Por empleado" description="Participaciones de Destajo por persona, contexto de trabajo y calidad de los trabajos en que participó. No es un ranking.">
@@ -186,8 +178,8 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
                               <th className="px-3 py-2 text-right">Pasos equiv.</th>
                               <th className="px-3 py-2 text-right">Tiempo</th>
                               <th className="px-3 py-2 text-left">Complejidad</th>
-                              <th className="px-3 py-2 text-right" title="Participaciones en una segunda visita o posterior a la misma estación">Revisitas</th>
-                              <th className="px-3 py-2 text-right" title="Trabajos en que participó aprobados en su primera inspección (no implica causa)">1.ª pasada</th>
+                              <th className="px-3 py-2 text-right">Revisitas</th>
+                              <th className="px-3 py-2 text-right">1.ª pasada</th>
                               <th className="px-3 py-2 text-right" title="Consumos registrados a su nombre">Consumo</th>
                               <th className="px-3 py-2 text-center">Muestra</th>
                             </tr>
