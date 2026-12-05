@@ -127,7 +127,7 @@ const UnitTimelineSheet = ({ unit, open, onOpenChange, onOpenOrder, onComplete, 
                 <dd className="font-medium">{stationLabel(unit.station)}{unit.nodeOrdinal && nPasos ? ` · paso ${unit.nodeOrdinal} de ${nPasos}` : ''}</dd></div>
               <div><dt className="text-[11px] text-muted-foreground">Fecha compromiso</dt><dd className="font-medium">{fmtDue(unit.dueTs)}</dd></div>
               <div><dt className="text-[11px] text-muted-foreground">{unit.delivered ? 'Entregada' : 'Entrega estimada'}</dt>
-                <dd className={cn('font-medium', unit.bufferH < 0 && 'text-red-700')}>{fmtDue(unit.etaTs)}</dd></div>
+                <dd className={cn('font-medium', unit.bufferH < 0 && 'text-orange-700')}>{fmtDue(unit.etaTs)}</dd></div>
             </dl>
           </Seccion>
 
@@ -144,7 +144,7 @@ const UnitTimelineSheet = ({ unit, open, onOpenChange, onOpenOrder, onComplete, 
                 ? <Metric label="Eficiencia" value={`${eficiencia}%`} />
                 : <Metric label="Eficiencia (est.)" value={unit.flowEfficiency == null ? '—' : `${unit.flowEfficiency}%`} />}
               <Metric label="Margen para entregar" value={unit.bufferH == null ? '—' : `${unit.bufferH < 0 ? '−' : ''}${fmtHours(Math.abs(unit.bufferH))}`}
-                tone={unit.bufferH == null ? undefined : unit.bufferH < 0 ? 'red' : umbral == null ? undefined : unit.bufferH < umbral ? 'amber' : 'emerald'} />
+                tone={unit.bufferH == null ? undefined : unit.bufferH < 0 ? 'orange' : umbral == null ? undefined : unit.bufferH < umbral ? 'amber' : 'emerald'} />
               <Metric label="Retrabajos" value={unit.retrabajos} tone={unit.retrabajos ? 'amber' : undefined} />
             </div>
             {pasosHechos.length > 0 && (
@@ -156,7 +156,7 @@ const UnitTimelineSheet = ({ unit, open, onOpenChange, onOpenOrder, onComplete, 
                       <span className="w-5 shrink-0 font-mono text-[11px] text-muted-foreground">{n.ordinal}</span>
                       <span className="min-w-0 flex-1 truncate">{n.label} <span className="text-muted-foreground">· {n.station_label}</span></span>
                       {n.estado === 'omitido' ? <span className="text-[11px] text-orange-700">Omitido</span> : (
-                        <span className={cn('shrink-0 font-mono text-[11px]', sobre ? 'text-red-700' : 'text-muted-foreground')}>
+                        <span className={cn('shrink-0 font-mono text-[11px]', sobre ? 'text-orange-700' : 'text-muted-foreground')}>
                           {n.real_minutes == null ? 'en curso' : fmtMin(n.real_minutes)}{n.estimated_minutes != null ? ` / ${fmtMin(n.estimated_minutes)} est.` : ''}
                         </span>
                       )}

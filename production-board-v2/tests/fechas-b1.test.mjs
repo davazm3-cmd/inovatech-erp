@@ -105,3 +105,12 @@ test('B1: el ingreso de Órdenes usa el mismo formato que lib/fechas.js', async 
     assert.equal(o.entered, `${fecha(iso, { tabla: true })}, ${hora(iso)}`);
   }
 });
+
+// Lo que arma el servidor (p. ej. «vencido desde …» en Equipos › Por atender) usa shared/fechas-texto.js: mismo formato.
+test('B1: shared/fechas-texto.js coincide con lib/fechas.js', async () => {
+  const { fechaDiaTexto } = await import('../shared/fechas-texto.js');
+  for (const f of ['2026-10-24', '2025-01-05', '2099-12-31']) {
+    assert.equal(fechaDiaTexto(f), fecha(f));
+    assert.equal(fechaDiaTexto(f, { anioActual: hoyLaboratorio().slice(0, 4) }), fecha(f, { tabla: true }));
+  }
+});

@@ -27,12 +27,12 @@ const StationColumn = ({ station, units, isConstraint, plegada = false, onPlegar
   if (plegada) {
     return (
       <section aria-label={`Estación ${station.label}`} data-plegada="true"
-        className={cn('w-11 shrink-0 self-start rounded-xl border bg-card shadow-sm', isConstraint ? 'border-red-300 ring-2 ring-red-200/70' : 'border-border/70')}>
+        className={cn('w-11 shrink-0 self-start rounded-xl border bg-card shadow-sm', isConstraint ? 'border-orange-300 ring-2 ring-orange-200/70' : 'border-border/70')}>
         <button type="button" onClick={onPlegar} aria-label={`Desplegar estación ${station.label}`} title="Desplegar"
           className="flex w-full flex-col items-center gap-2 rounded-xl px-1 py-2.5 text-sm font-semibold hover:bg-muted/60">
           <ChevronsLeftRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
           <span className="max-h-[60vh] truncate [writing-mode:vertical-rl]">{station.label}</span>
-          {isConstraint && <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" role="img" aria-label="Cuello de botella" />}
+          {isConstraint && <AlertTriangle className="h-4 w-4 shrink-0 text-orange-700" role="img" aria-label="Cuello de botella" />}
           <span className="rounded-full border bg-card px-1 font-mono text-[11px] font-semibold">{total}</span>
         </button>
       </section>
@@ -50,7 +50,7 @@ const StationColumn = ({ station, units, isConstraint, plegada = false, onPlegar
     return (
       <section aria-label={`Estación ${station.label}`}
         className={cn('flex h-11 w-[230px] shrink-0 self-start items-center gap-2 rounded-xl border bg-muted/40 px-3 text-[12.5px] text-muted-foreground',
-          isConstraint ? 'border-red-300' : 'border-border/70')}>
+          isConstraint ? 'border-orange-300' : 'border-border/70')}>
         <span className="rounded-full border bg-card px-1.5 font-mono text-[11px] font-semibold">{total}</span>
         <span className="truncate">{station.label} · {total > 0 ? 'ninguna con este filtro' : 'sin unidades'}</span>
         {isConstraint && <Insignia />}
@@ -63,11 +63,11 @@ const StationColumn = ({ station, units, isConstraint, plegada = false, onPlegar
   const espera = station.waitH;
   return (
     <section
-      className={cn('flex w-[300px] shrink-0 flex-col rounded-xl border bg-muted/50', isConstraint ? 'border-red-300 ring-2 ring-red-200/70' : 'border-border/70')}
+      className={cn('flex w-[300px] shrink-0 flex-col rounded-xl border bg-muted/50', isConstraint ? 'border-orange-300 ring-2 ring-orange-200/70' : 'border-border/70')}
       aria-label={`Estación ${station.label}`}
     >
       <header className={cn('sticky top-0 z-10 shrink-0 rounded-t-xl border-b bg-card px-3 py-2 shadow-[0_2px_6px_-4px_rgba(15,23,42,0.3)]',
-        isConstraint ? 'border-red-200' : 'border-border/60')}>
+        isConstraint ? 'border-orange-200' : 'border-border/60')}>
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => onOpenStation?.(station)} title={isConstraint ? 'Ver capacidad' : undefined}
             className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-sm font-semibold leading-tight hover:text-primary">
@@ -78,7 +78,7 @@ const StationColumn = ({ station, units, isConstraint, plegada = false, onPlegar
           {plegar}
         </div>
         <div className="mt-1 flex items-center justify-between gap-2 text-[11.5px] text-muted-foreground">
-          <span>Espera promedio <strong className={cn('font-mono font-semibold', espera >= 3 ? 'text-red-700' : espera >= 1.5 ? 'text-amber-700' : 'text-foreground')}>{fmtHours(espera)}</strong></span>
+          <span>Espera promedio <strong className={cn('font-mono font-semibold', espera >= 3 ? 'text-orange-700' : espera >= 1.5 ? 'text-amber-700' : 'text-foreground')}>{fmtHours(espera)}</strong></span>
           <button type="button" onClick={() => setAbierta((a) => !a)} aria-expanded={abierta}
             className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline">
             {abierta ? 'Ocultar indicadores' : 'Ver indicadores'}
@@ -89,7 +89,7 @@ const StationColumn = ({ station, units, isConstraint, plegada = false, onPlegar
           <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 border-t pt-2 text-[11.5px]">
             <Indicador label="Responsable" value={station.responsable || '—'} />
             <Indicador label="Técnicos" value={station.headcount ?? '—'} />
-            <Indicador label="Capacidad" value={sinCap ? 'Sin configurar' : `${station.capacityUsed} / ${station.capacityTotal} UP`} tone={!sinCap && station.sobrecapacidad > 0 ? 'red' : undefined} />
+            <Indicador label="Capacidad" value={sinCap ? 'Sin configurar' : `${station.capacityUsed} / ${station.capacityTotal} UP`} tone={!sinCap && station.sobrecapacidad > 0 ? 'orange' : undefined} />
             <Indicador label="Proceso estimado" value={fmtMin(station.processMin)} />
             <Indicador label="Eficiencia estimada" value={station.flowEff == null ? '—' : `${station.flowEff} %`} />
             <Indicador label="Índice de cuello de botella" value={station.constraintScore ?? '—'} tone={scoreTone(station.constraintScore)} />

@@ -95,7 +95,7 @@ export const Delta = ({ delta, good = 'up', suffix = '' }) => {
   const up = delta > 0;
   const favorable = good === 'flat' ? null : (up ? good === 'up' : good === 'down');
   const Icon = flat ? Minus : up ? TrendingUp : TrendingDown;
-  const tone = flat || favorable == null ? 'text-muted-foreground' : favorable ? 'text-emerald-700' : 'text-red-700';
+  const tone = flat || favorable == null ? 'text-muted-foreground' : favorable ? 'text-emerald-700' : 'text-orange-700';
   return (
     <span className={cn('inline-flex items-center gap-0.5 text-[10px] font-medium tabular-nums', tone)}>
       <Icon className="h-3 w-3" />

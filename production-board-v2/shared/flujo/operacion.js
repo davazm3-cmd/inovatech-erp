@@ -1,9 +1,9 @@
 import {categoriaDeLinea} from './motor.js';
+import {fechaDiaTexto} from '../fechas-texto.js';
 const fechaLocal = (iso, timezone) => new Date(iso).toLocaleDateString('sv-SE', timezone ? {timeZone: timezone} : undefined);
 const horaLocal = (iso, timezone) => new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...(timezone ? {timeZone: timezone} : {}) });
 // B1 (David, 2026-12-05): mismo formato que apps/web/src/lib/fechas.js («12 nov», con el año si no es el año en curso).
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-const fechaCortaB1 = (f, hoy) => { const [a, m, d] = f.split('-').map(Number); return `${d} ${MESES[m - 1]}${String(a) === hoy.slice(0, 4) ? '' : ` ${a}`}`; };
+const fechaCortaB1 = (f, hoy) => fechaDiaTexto(f, { anioActual: hoy.slice(0, 4) });
 
 // Texto de ingreso como en el prototipo: «Hoy 09:47», «Ayer 16:40», «10 mar 16:22».
 function textoIngreso(iso, hoy, timezone) {

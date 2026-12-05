@@ -1355,7 +1355,7 @@ const MarcaPlazo = ({ order, umbral = null, className }) => {
       data-testid={marca.tipo === 'atraso' ? 'orden-dias-atraso' : 'orden-dias-por-aceptar'}
       data-alerta={marca.alerta ? 'si' : 'no'}
       className={cn('inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 font-sans text-[10px] font-medium',
-        marca.alerta ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300'
+        marca.alerta ? 'border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-900 dark:bg-orange-950/40 dark:text-orange-300'
           : 'border-border bg-muted text-muted-foreground', className)}
     >
       <Icono className="h-3 w-3 shrink-0" />

@@ -6,6 +6,7 @@ import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, fai
   labToday, isoText, atText, guarded, isoDate, quantity, cursorFor, page, AT, INT, cursorParam, limitParam} from '../comun.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {registrarTareaPlanificador} from '../planificador.js';
+import {fechaDiaTexto} from '../../../../shared/fechas-texto.js';
 
 // Equipos del laboratorio (027). Catálogo con baja lógica, ficha técnica, planes preventivos con periodicidad configurable,
 // órdenes de trabajo (preventivas/correctivas) con cierre con evidencia, refacciones y costos como líneas append-only,
@@ -214,10 +215,10 @@ export async function registrar({app, pool, config}) {
       const base = {equipment_id: p.equipment_id, equipment_code: p.code, equipment_name: p.name, type_code: p.type_code, plan_id: p.plan_id};
       if (p.days_to_due < 0) {
         out.push({...base, key: `cal:${p.plan_id}:vencido:${p.next_due_on}`, level: 'alta', origin: 'calendario', kind: 'vencido', date: p.next_due_on,
-          text: `Mantenimiento «${p.plan_name}» vencido desde ${p.next_due_on} (${-p.days_to_due} día(s)).`});
+          text: `Mantenimiento «${p.plan_name}» vencido desde ${fechaDiaTexto(p.next_due_on)} (${-p.days_to_due} día(s)).`});
       } else if (cfg?.recordatorio_activo && p.days_to_due <= cfg.dias_recordatorio) {
         out.push({...base, key: `cal:${p.plan_id}:proximo:${p.next_due_on}`, level: 'media', origin: 'calendario', kind: 'proximo', date: p.next_due_on,
-          text: p.days_to_due === 0 ? `Mantenimiento «${p.plan_name}» programado para hoy.` : `Mantenimiento «${p.plan_name}» programado para ${p.next_due_on} (en ${p.days_to_due} día(s)).`});
+          text: p.days_to_due === 0 ? `Mantenimiento «${p.plan_name}» programado para hoy.` : `Mantenimiento «${p.plan_name}» programado para ${fechaDiaTexto(p.next_due_on)} (en ${p.days_to_due} día(s)).`});
       }
       const nivel = nivelesUso.get(p.plan_id);
       if (nivel && (nivel.umbral || nivel.aviso)) {

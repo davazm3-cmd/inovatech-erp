@@ -7,6 +7,7 @@ import {LEER, MENSAJERO, CAJA_LEER, FINANZAS, OPERAR, CAJA, CONFIGURAR, SUPERVIS
   siguienteAccion, custodioDe, sinSalir, resguardoDe, EVIDENCIA_SIN_USAR_SQL} from './base.js';
 import {leerCalendarioPlazos} from '../../dominio/captura-fechas.js';
 import {resguardoVencido, horasHabiles, avisoResguardoActivo, UMBRAL_RESGUARDO_HORAS} from './horas-habiles.js';
+import {fechaDiaTexto} from '../../../../../shared/fechas-texto.js';
 
 // Lecturas del módulo Logística. Todas con alcance laboratorio (logistica.leer); la caja exige logistica.caja o
 // finanzas.leer. Nada se calcula con datos simulados: etapas, preparación, custodia y alertas salen de hechos persistidos.
@@ -222,7 +223,7 @@ export async function calcularAlertas(c, config, auth, opciones = {}) {
     detalle: r.block_reason, accion: {label: 'Ver almacén', tab: 'almacen'}, entity: 'celda', entity_id: r.id});
   const envios = await cargarEnvios(c, config, "s.status IN ('abierta','resguardo')");
   for (const s of envios.filter(e => etapaEnvio(e) === 'rutear')) add({id: `sin_ruta:${s.id}`, kind: 'logistica.envio_sin_ruta', severidad: 'info', notificable: false,
-    titulo: `${s.code} listo sin ruta`, detalle: `${s.destination_name} · ${s.packages.length} bulto(s) ${s.window_start ? `· ventana ${s.window_date} ${s.window_start}–${s.window_end}` : '· ventana sin confirmar'}`,
+    titulo: `${s.code} listo sin ruta`, detalle: `${s.destination_name} · ${s.packages.length} bulto(s) ${s.window_start ? `· ventana ${fechaDiaTexto(s.window_date)} ${s.window_start}–${s.window_end}` : '· ventana sin confirmar'}`,
     accion: {label: 'Asignar en Despacho', tab: 'despacho'}, entity: 'envio', entity_id: s.id});
   const orden = {critica: 0, advertencia: 1, info: 2};
   out.sort((a, b) => orden[a.severidad] - orden[b.severidad]);
