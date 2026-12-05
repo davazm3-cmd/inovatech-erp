@@ -10,20 +10,22 @@ try {
 
   // 1. Catálogo técnico: alta y desactivación.
   await irA(page, 'Catálogos técnicos');
-  const mat = page.getByRole('region', { name: 'Materiales' });
+  // SPEC-CONFIGURACION D-C7: la sección «Materiales» se retiró de Catálogos técnicos (lo comprueba f1-panel, CA-C08); el alta y la
+  // baja de un elemento se recorren ahora en «Colores dentales», que sigue siendo un catálogo editable.
+  const mat = page.getByRole('region', { name: 'Colores dentales' });
   await mat.getByRole('button', { name: 'Agregar' }).click();
   const dc = page.getByRole('dialog');
   await dc.getByLabel('Clave').fill(`rec-${sufijo}`);
-  await dc.getByLabel('Nombre').fill(`Material recorrido ${sufijo}`);
+  await dc.getByLabel('Nombre').fill(`Color recorrido ${sufijo}`);
   await dc.getByRole('button', { name: 'Agregar' }).click();
   await page.locator('[data-sonner-toast]').getByText('Elemento agregado').first().waitFor();
-  assert.equal(sql(`SELECT label||' | '||active FROM tech_catalog_items WHERE catalog_key='materiales' AND code='rec-${sufijo}'`), `Material recorrido ${sufijo} | true`);
+  assert.equal(sql(`SELECT label||' | '||active FROM tech_catalog_items WHERE catalog_key='colores' AND code='rec-${sufijo}'`), `Color recorrido ${sufijo} | true`);
   ok('elemento de catálogo creado (BD)');
-  await mat.getByRole('button', { name: `Acciones de Material recorrido ${sufijo}` }).click();
+  await mat.getByRole('button', { name: `Acciones de Color recorrido ${sufijo}` }).click();
   await page.getByRole('menuitem', { name: 'Desactivar' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Desactivar' }).click();
   await page.locator('[data-sonner-toast]').getByText('Elemento desactivado').first().waitFor();
-  assert.equal(sql(`SELECT active||' | '||revision FROM tech_catalog_items WHERE catalog_key='materiales' AND code='rec-${sufijo}'`), 'false | 2');
+  assert.equal(sql(`SELECT active||' | '||revision FROM tech_catalog_items WHERE catalog_key='colores' AND code='rec-${sufijo}'`), 'false | 2');
   ok('elemento desactivado (BD, revisión 2)');
 
   // 2. Lista de precios y precio con motivo.

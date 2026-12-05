@@ -27,7 +27,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, esperarVistaFinanzas} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -114,16 +114,9 @@ async function guardar(page, motivo) {
 }
 async function abrirNomina(page) {
   await abrirModulo(page, 'Finanzas');
-  const pestana = page.getByRole('tab', {name: /Nómina productiva/});
-  const titulo = page.getByRole('heading', {name: 'Nómina productiva'});
-  // Para Finanzas es una pestaña más (no la primera): se espera a que la página la pinte y se pulsa hasta que queda elegida. En
-  // Firefox los contadores de las demás pestañas llegan mientras se pulsa y pueden moverla, y el clic no la elige.
-  await pestana.or(titulo).first().waitFor({timeout: 15000});
-  await hasta(async () => {
-    if (await titulo.isVisible()) return true;
-    if (await pestana.count() && (await pestana.getAttribute('aria-selected')) !== 'true') await pestana.click();
-    return false;
-  }, 'Nómina productiva queda a la vista');
+  // SPEC-FINANZAS RF-01: Nómina está en el menú «Más» de Finanzas (o directo en la barra para quien solo ve vistas de «Más»).
+  await abrirVistaFinanzas(page, 'nomina');
+  await esperarVistaFinanzas(page, 'nomina');
 }
 async function elegirPeriodo(page, code) {
   await page.getByRole('combobox', {name: 'Periodo'}).click();

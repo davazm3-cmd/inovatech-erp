@@ -8,12 +8,12 @@ import { KpiGrid, Section, SevBadge, VistaConsulta, pct, tiempoRelativo, instant
 const ESTADO_COB = {
   ok: { dot: 'bg-emerald-500', label: 'Cumple' },
   advertencia: { dot: 'bg-amber-500', label: 'Bajo el mínimo' },
-  sin_umbral: { dot: 'bg-slate-400', label: 'Sin umbral configurado' },
+  sin_umbral: { dot: 'bg-slate-400', label: 'Sin mínimo definido' },
   sin_datos: { dot: 'bg-slate-300', label: 'Sin registros' },
   restringida: { dot: 'bg-slate-300', label: 'Restringida' },
 };
 
-// Confianza de la capa BI: BI lee en línea (no sincroniza), así que la frescura es la antigüedad del último hecho de
+// Confianza de los datos: se lee en línea (no sincroniza), así que la frescura es la antigüedad del último hecho de
 // cada fuente; la cobertura se MIDE (registros completos ÷ total) y las conciliaciones se calculan con consultas.
 const SaludDato = ({ onDrilldown }) => {
   const consulta = useLecturaConFoto('/inteligencia/salud');
@@ -21,22 +21,22 @@ const SaludDato = ({ onDrilldown }) => {
     <VistaConsulta consulta={consulta}>
       {(data) => (
         <div className="flex flex-col gap-6 px-4 py-5 sm:px-6">
-          <Section title="Salud del dato" action={(
+          <Section title="Confianza de los datos" action={(
             <div className="flex items-center gap-2">
               <ActualizadoHace iso={data.calculado_en} className="text-[11px] text-muted-foreground" />
               <Button variant="outline" size="sm" className="h-7 gap-1 text-xs" onClick={consulta.actualizar} data-testid="salud-actualizar">
                 <RefreshCw className={cn('h-3.5 w-3.5', consulta.loading && 'animate-spin')} /> Actualizar
               </Button>
             </div>
-          )} description={`Confianza de la capa BI · al corte ${instante(data.corte)}${data.cobertura_minima_pct != null ? ` · cobertura mínima configurada ${data.cobertura_minima_pct}%` : ''}`}>
+          )} description={`Al corte ${instante(data.corte)}${data.cobertura_minima_pct != null ? ` · mínimo esperado ${data.cobertura_minima_pct}%` : ''}`}>
             <KpiGrid kpis={data.kpis} onDrilldown={onDrilldown} fuentes={data.fuentes} columns={4} />
           </Section>
 
-          <Section title="Fuentes autorizadas" description="De dónde derivan los hechos · último hecho registrado por fuente">
+          <Section title="Fuentes autorizadas" description="De dónde salen los datos · último registro de cada módulo">
             <div className="overflow-hidden rounded-xl border bg-card">
               <div className="grid grid-cols-12 gap-2 border-b bg-muted/40 px-3 py-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                 <span className="col-span-4">Fuente</span>
-                <span className="col-span-3">Último hecho</span>
+                <span className="col-span-3">Último registro</span>
                 <span className="col-span-5">Estado</span>
               </div>
               <div className="divide-y">
@@ -46,7 +46,7 @@ const SaludDato = ({ onDrilldown }) => {
                     <span className="col-span-3 tabular-nums text-muted-foreground">{f.conectada && !f.restringida ? (tiempoRelativo(f.ultimo_hecho) ?? 'sin registros') : '—'}</span>
                     <span className="col-span-5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
                       <span className={cn('h-2 w-2 shrink-0 rounded-full', f.conectada ? (f.restringida ? 'bg-slate-300' : 'bg-emerald-500') : 'bg-sky-400')} />
-                      {f.conectada ? (f.restringida ? 'Conectada · sin permiso de lectura económica' : 'Conectada (lectura en línea)') : `Pendiente: ${f.pendiente}`}
+                      {f.conectada ? (f.restringida ? 'Conectada · tu sesión no puede ver importes' : 'Conectada (lectura en línea)') : `Pendiente: ${f.pendiente}`}
                     </span>
                   </div>
                 ))}
@@ -54,7 +54,7 @@ const SaludDato = ({ onDrilldown }) => {
             </div>
           </Section>
 
-          <Section title="Coberturas medidas" description="Registros completos ÷ total, por regla · el semáforo usa la cobertura mínima configurada">
+          <Section title="Qué tan completos están los registros" description="Registros completos entre el total, por regla · el semáforo usa el mínimo esperado">
             <div className="overflow-hidden rounded-xl border bg-card">
               <div className="divide-y">
                 {data.coberturas.map((c) => {
@@ -81,7 +81,7 @@ const SaludDato = ({ onDrilldown }) => {
           </Section>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <Section title="Conflictos de dato" description="Registros que se contradicen entre módulos · BI no corrige: se revisan en el módulo fuente">
+            <Section title="Conflictos de dato" description="Registros que se contradicen entre módulos · se revisan en el módulo de origen">
               <div className="space-y-2 rounded-xl border bg-card p-4">
                 {data.conflictos.map((c) => (
                   <div key={c.id} className={cn('flex items-start gap-3 rounded-lg border p-3', !c.conteo && 'opacity-60')} data-conflicto={c.id}>
@@ -96,7 +96,7 @@ const SaludDato = ({ onDrilldown }) => {
               </div>
             </Section>
 
-            <Section title="Brechas de captura" description="Registros incompletos en los módulos fuente que limitan un indicador">
+            <Section title="Brechas de captura" description="Registros incompletos que limitan un indicador">
               <div className="space-y-2 rounded-xl border bg-card p-4">
                 {data.brechas.map((b) => (
                   <div key={b.id} className={cn('flex items-center justify-between gap-3 rounded-lg border p-3', !b.conteo && 'opacity-60')} data-brecha={b.id}>

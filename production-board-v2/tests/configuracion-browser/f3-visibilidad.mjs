@@ -3,7 +3,7 @@
 // DEC-5 (David, 2026-10-05): las tarifas y la nómina las ve «Pagos y costos» (en la semilla de desarrollo, Recepción). Coordinación ya no las
 // ve; Finanzas las ve solo cuando el administrador le da el rol (paso 2).
 import assert from 'node:assert/strict';
-import { chromium, abrir, irA, shot, sql, altaLectura, bajaLectura } from './pw.mjs';
+import { chromium, abrir, irA, shot, sql, altaLectura, bajaLectura, alfabetico } from './pw.mjs';
 import { abrirModulo, tieneModulo } from '../_modulos.mjs';
 const sufijo = Date.now().toString(36).slice(-5);
 const browser = await chromium.launch({ headless: true });
@@ -32,12 +32,20 @@ try {
     console.log('coordinador ve:', nav.join(' | '));
     assert.ok(nav.includes('Estaciones y rutas'));
     for (const c of ['Nómina por destajo', 'Usuarios, roles y permisos', 'Laboratorio', 'Identidad visual', 'Notificaciones', 'Seguridad y auditoría']) assert.ok(!nav.includes(c), c);
-    await page.getByText('Puedes modificar lo de tu área', { exact: true }).waitFor();
-    await page.getByText('Ves las secciones que tu perfil puede consultar; las que no puedes modificar se muestran con candado.').waitFor();
-    const tiles = await page.getByRole('group', { name: 'Métricas de configuración' }).locator('button').allInnerTexts();
-    assert.ok(tiles.some((t) => t.includes(String(nav.length)) && t.includes('Categorías visibles')), 'el resumen cuenta las categorías visibles');
-    assert.ok(tiles.some((t) => t.includes('Secciones que puedes editar')) && !tiles.some((t) => /Usuarios activos|Roles|Sede/.test(t)), 'sin cifras de accesos ni sedes');
-    ok(`coordinador: módulo visible con ${nav.length} categorías (sin nómina por destajo, accesos, laboratorio, notificaciones ni auditoría); resumen sin cifras ajenas`);
+    // SPEC-CONFIGURACION RC-10/RC-12: sin insignia «Puedes modificar lo de tu área» (no hay encabezado); el pie queda con el aviso corto.
+    assert.equal(await page.getByText('Puedes modificar lo de tu área', { exact: true }).count(), 0, 'sin insignia de permiso');
+    await page.getByText('Las secciones que no puedes modificar llevan candado.').waitFor();
+    // SPEC-CONFIGURACION RC-01: antes el resumen contaba «Categorías visibles» (= nav.length) y «Secciones que puedes editar», sin
+    // cifras ajenas. Ahora no hay cifras (sin equivalente exacto); la regla «solo lo que la sesión puede ver» pasa a las categorías del
+    // menú (arriba) y a los chips de «Navegación rápida»: ninguno ofrece una categoría que el menú no tenga, y el menú sigue en orden alfabético (D-C3).
+    assert.equal(await page.getByRole('group', { name: 'Métricas de configuración' }).count(), 0, 'sin cifras de accesos, sedes ni secciones');
+    assert.deepEqual(nav, alfabetico(nav), 'el menú va en orden alfabético');
+    // Solo los chips de categorías (dentro del contenido de cada grupo); el botón de cada grupo es un encabezado, no una categoría.
+    const chips = await page.locator('[data-testid^="cfg-panel-grupo-"] > div button').allTextContents();
+    assert.ok(chips.length > 0, 'hay chips de categorías');
+    const ajenos = chips.filter((c) => !nav.includes(c));
+    assert.deepEqual(ajenos, [], 'los chips de «Navegación rápida» solo ofrecen categorías visibles para la sesión');
+    ok(`coordinador: módulo visible con ${nav.length} categorías (sin nómina por destajo, accesos, laboratorio, notificaciones ni auditoría), en orden alfabético; el panel sin cifras y sus chips solo con categorías visibles`);
     await irA(page, 'Estaciones y rutas');
     assert.equal(await page.getByRole('region', { name: 'Estaciones del flujo productivo' }).getByRole('button', { name: 'Agregar estación' }).isEnabled(), true);
     await irA(page, 'Calidad y checklist');
@@ -121,8 +129,10 @@ try {
   {
     const { page, context, nav } = await entrar('direccion');
     assert.equal(nav.length, 18);
-    assert.equal(await page.getByText('Solo lectura', { exact: true }).count(), 0, 'Dirección ya no está en solo lectura');
+    // SPEC-CONFIGURACION RC-12: ya no hay insignia «Solo lectura»; «sin solo lectura» = sin aviso del pie y sin candado en lo que edita.
+    assert.equal(await page.getByText('Solo lectura: puedes consultar la configuración, pero no modificarla.').count(), 0, 'Dirección ya no está en solo lectura');
     await irA(page, 'Laboratorio');
+    assert.equal(await page.getByRole('region', { name: 'Datos generales' }).getByLabel('Solo lectura').count(), 0, 'sin candado en lo que Dirección edita');
     assert.equal(await page.getByRole('region', { name: 'Datos generales' }).getByLabel('Nombre del laboratorio').isDisabled(), false);
     ok('dirección: 18 categorías y edita (sin «Solo lectura»), como Administración');
     await context.close();
@@ -133,10 +143,14 @@ try {
     const { page, context, nav } = await entrar('tecnico');
     // 18 categorías, no 17: la lista creció con «Captura de órdenes» y la lectura (configuracion.leer) las abre todas.
     assert.equal(nav.length, 18);
-    await page.getByText('Solo lectura', { exact: true }).first().waitFor();
-    const tiles = await page.getByRole('group', { name: 'Métricas de configuración' }).locator('button').allInnerTexts();
-    assert.ok(!tiles.some((t) => t.includes('Secciones que puedes editar')));
-    ok('solo lectura (rol sintético): 18 categorías en solo lectura (sin la cifra de secciones editables)');
+    // SPEC-CONFIGURACION RC-12/RC-01: antes la insignia «Solo lectura» y la ausencia de la cifra «Secciones que puedes editar».
+    // Ahora: aviso corto del pie + candado en la sección, y sin ninguna cifra de secciones editables.
+    await page.getByText('Solo lectura: puedes consultar la configuración, pero no modificarla.').waitFor();
+    await irA(page, 'Laboratorio');
+    await page.getByRole('region', { name: 'Datos generales' }).getByLabel('Solo lectura').first().waitFor();
+    assert.equal(await page.getByText('Secciones que puedes editar').count(), 0);
+    assert.equal(await page.getByRole('group', { name: 'Métricas de configuración' }).count(), 0);
+    ok('solo lectura (rol sintético): 18 categorías en solo lectura (aviso del pie y candado; sin cifra de secciones editables)');
     await context.close();
   }
   bajaLectura();

@@ -21,7 +21,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {abrirModulo, modulosVisibles} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, modulosVisibles, abrirVistaInventarios, barraInventarios, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -72,13 +72,15 @@ const literal = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const modulos = page => modulosVisibles(page);
 // Con inventario.leer, el resumen llega después de abrir el módulo y sus contadores ensanchan las pestañas. Un clic en ese
 // instante se perdía en Firefox (el botón se presiona sobre una pestaña y se suelta sobre otra): se espera el resumen pintado.
-const resumenPintado = page => page.locator('[data-testid^="inv-estado-"]').first().waitFor();
+// Inventarios con la lectura cargada: el botón «Resumen» de la barra solo sale con inventario.leer (el panel lateral con los
+// contadores `inv-estado-*` se retiró; el resumen es ahora un popover que se abre a pedido).
+const resumenPintado = page => page.getByTestId('abrir-resumen-inventarios').waitFor();
 async function abrirCompras(page, vista = 'solicitudes') {
   await page.goto(`${BASE}/`); // H-45: Recargar conserva el módulo y la pestaña; se vuelve a la pantalla de inicio
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await abrirModulo(page, 'Inventarios');
   await resumenPintado(page);
-  await page.getByTestId('inv-tab-compras').click();
+  await abrirVistaInventarios(page, 'compras');
   await page.getByTestId(`inv-compras-${vista}`).click();
 }
 const elegir = async (page, testId, nombre) => {
@@ -128,8 +130,8 @@ test('AUD-21 · «Pagos y costos» (Recepción, sin inventario.leer) entra a Inv
   rec.rechazos.length = 0;
   await abrirModulo(rec.page, 'Inventarios');
   await rec.page.getByTestId('inv-tab-compras').waitFor();
-  assert.deepEqual(await rec.page.locator('[data-testid^="inv-tab-"]').evaluateAll(t => t.map(x => x.dataset.testid)), ['inv-tab-compras'], 'solo la pestaña Compras');
-  assert.match(await rec.page.getByTestId('inv-perfil').innerText(), /Solo Compras/);
+  assert.deepEqual(await barraInventarios(rec.page).locator('[data-testid^="inv-tab-"]').evaluateAll(t => t.map(x => x.dataset.testid)), ['inv-tab-compras', 'inv-tab-reportes'], 'Compras y, por SPEC-FINANZAS D-F5, «Valor y reportes» (solo el Valor)');
+  assert.equal(await rec.page.getByTestId('inv-perfil').count(), 0, 'sin franja de perfil (retirada por la SPEC de Inventarios)');
   // Registra la cotización (precio por unidad) y la elige.
   await rec.page.getByTestId('inv-sol-item').filter({hasText: sol.folio}).first().click();
   await rec.page.getByTestId('inv-cot-nueva').click();
@@ -248,7 +250,7 @@ test('AUD-22 · carga inicial: Almacén descarga la plantilla sin costo, un arch
     await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
     await abrirModulo(page, 'Inventarios');
     await resumenPintado(page);
-    await page.getByTestId('inv-tab-carga-inicial').click();
+    await abrirVistaInventarios(page, 'carga-inicial');
     await page.getByTestId('inv-carga-formulario').waitFor();
     // Guarda el contenido de la plantilla que se descarga (Blob) para leerlo.
     await page.evaluate(() => {
@@ -326,7 +328,7 @@ async function abrirInventario(page, pestana) {
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await abrirModulo(page, 'Inventarios');
   await resumenPintado(page);
-  await page.getByTestId(`inv-tab-${pestana}`).click();
+  await abrirVistaInventarios(page, pestana === 'existencias' ? 'por-ubicacion' : pestana);
 }
 
 test('AUD-33 · con «aprobador distinto», quien eligió la cotización ve «Aprobar» deshabilitado con la explicación; la que eligió otra persona la aprueba', async () => {
@@ -419,6 +421,7 @@ test('AUD-35 · «Pagos y costos» fija el costo de referencia en Compras › Co
     await alm.page.getByText(`${code}: costo de referencia $19.00`).first().waitFor();
     await tarjeta.filter({hasText: '$19.00'}).waitFor();
     await alm.page.getByTestId('inv-art-tarjeta').filter({hasText: code}).first().click();
+    await alm.page.getByTestId('inv-art-apartado-datos').click();
     await alm.page.getByTestId('inv-art-costo-referencia').filter({hasText: '$19.00'}).waitFor();
     // AUD-36: el formulario del artículo (configurar y costos) dice, como el diálogo, que vacío o en cero es «sin referencia».
     await alm.page.getByTestId('inv-art-editar').click();
@@ -466,7 +469,7 @@ test('AUD-36 · el lote de un artículo con referencia cero sale «Sin costo» c
   }
 });
 
-test('AUD-34 y AUD-40 · Administración ve «Restringido» el total de una OC en Inteligencia › Inventario; Administración ve en Finanzas › Compras y CxP la explicación de los precios ocultos; Finanzas, los precios', async () => {
+test('AUD-34 y AUD-40 · Administración ve «Restringido» el total de una OC en Inteligencia › Inventario; Administración ve en Finanzas › Compras y pagos a proveedores la explicación de los precios ocultos; Finanzas, los precios', async () => {
   const alm = await login('almacen');
   const rec = await login('recepcion');
   const {prov, w, sku} = await datos();
@@ -477,23 +480,24 @@ test('AUD-34 y AUD-40 · Administración ve «Restringido» el total de una OC e
   // AUD-34: Administración (aprueba compras, sin costos) ve el total en Compras, pero en Inteligencia › Inventario, «Restringido».
   const adm = await login('admin-lab');
   await abrirModulo(adm.page, 'Inteligencia de Negocios');
-  await adm.page.getByRole('tab', {name: 'Inteligencia Operacional', exact: true}).waitFor();
-  await adm.page.getByRole('tab', {name: 'Inventario/Compras', exact: true}).click();
-  const filaBi = adm.page.locator(`table[data-tabla="compras"] tr[data-oc="${oc.folio}"]`);
-  await filaBi.waitFor({timeout: 15000});
-  assert.match(await filaBi.innerText(), /Restringido/);
-  assert.ok(!/123\.75/.test(await filaBi.innerText()));
-  await adm.page.getByText('el total solo con «Pagos y costos»').first().waitFor();
+  await esperarVistaInteligencia(adm.page, 'hoy');
+  await abrirVistaInteligencia(adm.page, 'areas');
+  // La tabla de órdenes de compra de Inteligencia se retiró (SPEC-INTELIGENCIA): Áreas › Inventario solo trae cifras; el valor sigue «Restringido».
+  const tarjetaInv = adm.page.locator('[data-area="inventario"]');
+  await tarjetaInv.locator('[data-kpi="inventario.valor"] [data-estado="restringido"]').waitFor({timeout: 15000});
+  assert.ok(!/123\.75/.test(await tarjetaInv.innerText()));
   assert.deepEqual(adm.errores, []);
   await adm.context.close();
   // AUD-40: un rol de prueba que solo lee Finanzas (Administración; Dirección ya trae «Pagos y costos», respuesta 42 del 2026-10-22) ve la explicación y «Restringido»; Finanzas (cuentas por pagar) ve el valor pedido.
   await conRolSoloLectura(['finanzas.leer', 'inventario.leer', 'inventario.comprar'], async () => {
   const dir = await login('calidad');
   await abrirModulo(dir.page, 'Finanzas');
-  await dir.page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
-  await dir.page.getByRole('tab', {name: /Compras y CxP/}).first().click();
+  // El comprometido ya vive en el Resumen (ventana), no en tarjetas de la vista.
+  await abrirVistaFinanzas(dir.page, 'resumen');
   await dir.page.getByTestId('cxp-comprometido').filter({hasText: 'Restringido'}).waitFor({timeout: 15000});
-  await dir.page.getByRole('tab', {name: 'Compras (OC)', exact: true}).click();
+  await dir.page.keyboard.press('Escape');
+  await abrirVistaFinanzas(dir.page, 'compras');
+  await dir.page.getByRole('tab', {name: 'Órdenes de compra', exact: true}).click();
   await dir.page.getByTestId('cxp-precios-ocultos').first().waitFor();
   const filaDir = dir.page.getByTestId(`cxp-oc-${oc.folio}`);
   await filaDir.waitFor();
@@ -504,9 +508,8 @@ test('AUD-34 y AUD-40 · Administración ve «Restringido» el total de una OC e
   });
   const fin = await login('finanzas');
   await abrirModulo(fin.page, 'Finanzas');
-  await fin.page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
-  await fin.page.getByRole('tab', {name: /Compras y CxP/}).first().click();
-  await fin.page.getByRole('tab', {name: 'Compras (OC)', exact: true}).click();
+  await abrirVistaFinanzas(fin.page, 'compras');
+  await fin.page.getByRole('tab', {name: 'Órdenes de compra', exact: true}).click();
   await fin.page.getByTestId(`cxp-oc-${oc.folio}`).filter({hasText: '$123.75'}).waitFor({timeout: 15000});
   assert.equal(await fin.page.getByTestId('cxp-precios-ocultos').count(), 0);
   assert.deepEqual(fin.errores, []);

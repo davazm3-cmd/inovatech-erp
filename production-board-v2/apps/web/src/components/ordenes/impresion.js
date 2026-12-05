@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '../../lib/sedes';
 // Impresión (y «Guardar como PDF» del navegador) de una orden o del listado filtrado. Solo datos ya autorizados por
 // el servidor para la sesión; los importes aparecen únicamente si la sesión tiene permiso de economía, y el listado lleva
 // el nombre del paciente solo con `ordenes.exportar_pacientes` (AUD-24).
@@ -23,14 +24,14 @@ export function imprimirOrden(o, units = []) {
   const filas = [
     ['Folio', o.code], ['Paciente', o.patient], ['Dentista', o.doctor], ['Cliente responsable', o.customerName || '—'],
     ['Trabajos', o.work], ['Prioridad', o.priority], ['Estado', o.estadoGeneral], ['Ingreso', o.entered],
-    ['Fecha compromiso', o.committedDueDate || 'Por confirmar'], ['Sede', o.sedeNombre || '—'],
+    ['Fecha compromiso', o.committedDueDate || 'Por confirmar'], ...(SEDES_ACTIVAS ? [['Sede', o.sedeNombre || '—']] : []),
     ...(o.economiaVisible ? [['Importe', dinero(o.monto)], ['Saldo', dinero(o.saldo)], ['Cargo', o.chargeFolio || '—']] : []),
   ];
   const ups = units.length
     ? `<h2 style="font-size:14px;margin-top:16px">Unidades de producción</h2><table><tr><th>UP</th><th>Trabajo</th><th>Estación</th><th>Estado</th></tr>${units
       .map((u) => `<tr><td>${esc(u.id)}</td><td>${esc(u.tipo)}</td><td>${esc(u.delivered ? 'Entregada' : u.station)}</td><td>${esc(u.estado)}</td></tr>`).join('')}</table>`
     : '';
-  return abrir(`Orden ${o.code}`, `<h1>Orden de trabajo ${esc(o.code)}</h1><p class="sub">${esc(nombreLaboratorio() || 'LAB INOVATECH')} · LABDEN 2.0</p><table>${filas
+  return abrir(`Orden ${o.code}`, `<h1>Orden de trabajo ${esc(o.code)}</h1><p class="sub">${esc(nombreLaboratorio() || 'Mancilla InovvaTech')}</p><table>${filas
     .map(([k, v]) => `<tr><th style="width:30%">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>${ups}`);
 }
 

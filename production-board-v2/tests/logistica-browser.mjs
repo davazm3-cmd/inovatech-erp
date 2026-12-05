@@ -12,7 +12,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {abrirModulo, tieneModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaLogistica, esperarEmergenteListo, tieneModulo} from './_modulos.mjs';
 import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
 
 const config = cargarConfig();
@@ -47,7 +47,7 @@ async function login(browser, username) {
   return {context, page};
 }
 const modulo = (page, name) => abrirModulo(page, name);
-const tab = (page, id) => page.getByTestId(`tab-${id}`).click();
+const tab = (page, id) => abrirVistaLogistica(page, id);
 const toast = (page, text) => page.locator('[data-sonner-toast]').filter({hasText: text}).first().waitFor();
 async function opcion(page, trigger, name) {
   await trigger.click();
@@ -71,27 +71,33 @@ try {
   const L = await login(browser, 'logistica');
   const p = L.page;
   await modulo(p, 'Logística');
-  await p.getByTestId('logistica-permiso').filter({hasText: 'Coordinación logística'}).waitFor();
-  await p.getByTestId('resumen-logistica').getByText('Por consolidar').waitFor();
+  // Resumen (ventana emergente): cifras de la operación; «Por armar envío» sustituye a «Por consolidar».
+  await p.getByTestId('abrir-resumen-logistica').click();
+  await p.getByTestId('resumen-logistica').getByText('Por armar envío').waitFor();
+  await esperarEmergenteListo(p, 'resumen-logistica');
+  await p.keyboard.press('Escape');
+  await p.getByTestId('resumen-logistica').waitFor({state: 'hidden'});
   const folio = (await q1("SELECT folio FROM order_admin WHERE order_id=(SELECT pu.order_id FROM production_units pu WHERE pu.status='lista' AND NOT EXISTS(SELECT 1 FROM logistics_shipment_units su WHERE su.unit_id=pu.id AND su.removed_at IS NULL) ORDER BY pu.unit_number LIMIT 1)")).folio;
   log('orden candidata', folio);
   await p.getByTestId('centro-col-consolidar').getByTestId(`centro-card-${folio}`).waitFor();
   await foto(p, '01-centro');
-  // Consolidar con ventana desde el Consolidador.
-  await tab(p, 'consolidador');
+  // Armar envío con ventana desde Envíos; en coordinación el botón está habilitado (sustituye a la insignia «Coordinación logística»).
+  await tab(p, 'envios');
+  assert.equal(await p.getByTestId(`crear-envio-${folio}`).isEnabled(), true, 'coordinación puede armar envíos');
   await p.getByTestId(`crear-envio-${folio}`).click();
   await opcion(p, p.getByTestId('ventana-franja'), /Tarde · 16:00–18:00/);
-  await p.getByRole('dialog').getByRole('button', {name: 'Crear envío'}).click();
-  await toast(p, 'creado con 1 partida');
+  await p.getByRole('dialog').getByRole('button', {name: 'Armar envío'}).click();
+  await toast(p, 'creado con 1 trabajo');
   const env = await q1(`SELECT s.id,s.code,s.window_start::text,p.id AS package_id,p.code AS package_code FROM logistics_shipments s JOIN logistics_packages p ON p.shipment_id=s.id
     JOIN logistics_shipment_units su ON su.shipment_id=s.id JOIN production_units pu ON pu.id=su.unit_id JOIN order_admin oa ON oa.order_id=pu.order_id
     WHERE oa.folio=$1 AND s.status='abierta'`, [folio]);
   assert.equal(env.window_start, '16:00:00');
   log('BD: envío', env.code, 'bulto', env.package_code, 'ventana', env.window_start);
   await foto(p, '02-consolidador');
-  // Empaque: receta completa y sellado con número de sello.
-  await tab(p, 'empaque');
-  const card = p.getByTestId(`bulto-${env.package_code}`);
+  // Empaque: se hace en la página del envío (receta completa y sellado con número de sello).
+  await p.getByTestId(`fila-envio-${env.code}`).click();
+  await p.getByTestId(`envio-${env.code}`).waitFor();
+  const card = p.getByTestId(`envio-${env.code}`).getByTestId(`bulto-${env.package_code}`);
   for (const paso of ['caja-rigida', 'bolsa-sellada', 'etiqueta', 'foto-contenido', 'sello-seguridad']) {
     await card.getByTestId(`receta-${env.package_code}-${paso}`).click();
     await p.waitForTimeout(150);
@@ -113,7 +119,7 @@ try {
   log('BD: bulto en celda', celdaLibre);
   await foto(p, '03-almacen');
   // Despacho: nueva ruta (mensajero de la sesión), asignar, publicar.
-  await tab(p, 'despacho');
+  await tab(p, 'rutas');
   await p.getByTestId('nueva-ruta').click();
   await p.getByRole('dialog').getByRole('button', {name: 'Crear ruta'}).click();
   await toast(p, 'creada');
@@ -133,23 +139,29 @@ try {
   assert.equal((await q1('SELECT route_id FROM logistics_shipments WHERE id=$1', [env.id])).route_id, ruta.id);
   log('BD: ruta', ruta.code, 'publicada con', env.code);
   await foto(p, '04-despacho');
-  // Mensajero: escanear (carga) y confirmar entrega con foto/firma, quién recibe y efectivo cobrado.
-  await tab(p, 'mensajero');
+  // Entregas: cargar (antes «Escanear») y entregar con foto/firma, quién recibe y efectivo cobrado.
+  await tab(p, 'entregas');
   const parada = p.getByTestId(`parada-${env.code}`);
   await parada.getByTestId(`escanear-${env.code}`).click();
   await toast(p, 'bulto(s) cargados');
   assert.equal((await q1('SELECT status FROM logistics_shipments WHERE id=$1', [env.id])).status, 'en_ruta');
-  // Flujo y entregas: el despacho en curso aparece en Seguimiento con su ruta y mensajero (sin GPS: ETA por zona).
+  // El despacho en curso aparece en Acuses (antes Seguimiento de Flujo y Entregas) con su ruta, y el Resumen cuenta «En camino».
   const despacho = await q1('SELECT code FROM logistics_dispatches WHERE shipment_id=$1', [env.id]);
-  await tab(p, 'flujo');
-  await p.getByRole('cell', {name: new RegExp(despacho.code)}).waitFor();
-  log('Flujo: seguimiento muestra', despacho.code, 'en ruta');
-  await foto(p, '04b-flujo');
-  await tab(p, 'mensajero');
+  await tab(p, 'acuses');
+  const filaDesp = p.getByTestId(`acuse-${despacho.code}`);
+  await filaDesp.waitFor();
+  await filaDesp.getByText(ruta.code).waitFor();
+  await p.getByTestId('abrir-resumen-logistica').click();
+  await p.getByTestId('resumen-logistica').getByText('En camino').waitFor();
+  await esperarEmergenteListo(p, 'resumen-logistica');
+  await p.keyboard.press('Escape');
+  log('Acuses: el seguimiento muestra', despacho.code, 'en ruta con', ruta.code);
+  await foto(p, '04b-acuses-en-ruta');
+  await tab(p, 'entregas');
   await parada.getByTestId(`entregar-${env.code}`).click();
   await p.getByTestId('entrega-recibe').fill('Lic. Beatriz Soto (recepción, prueba UI)');
   await p.getByTestId('entrega-evidencia').setInputFiles(firma);
-  await toast(p, `Evidencia adjunta a ${env.code}`);
+  await toast(p, `Foto adjunta a ${env.code}`);
   await p.getByTestId('entrega-monto').fill('150.00');
   await foto(p, '05-entrega');
   await p.getByTestId('entrega-confirmar').click();
@@ -160,9 +172,8 @@ try {
   const cash = await q1("SELECT id,folio,status,amount::text FROM logistics_cash_custody WHERE shipment_id=$1", [env.id]);
   assert.deepEqual([cash.status, cash.amount], ['en_custodia', '150.00']);
   log('BD: entrega', ent.source, '·', ent.received_by, '· orden entregada · efectivo', cash.folio, cash.amount);
-  // Recepción final: cerrar el acuse.
-  await tab(p, 'recepcion');
-  await p.getByTestId('recepcion-salida').click();
+  // Recepción final: cerrar el acuse (vista Acuses).
+  await tab(p, 'acuses');
   const acuse = await q1('SELECT code FROM logistics_dispatches WHERE shipment_id=$1', [env.id]);
   await p.getByTestId(`cerrar-${acuse.code}`).click();
   await p.getByTestId('confirmar-si').click(); // H-116: confirmación antes de ejecutar
@@ -182,9 +193,8 @@ try {
   await tab(p, 'caja');
   await p.getByTestId(`caja-${cash.folio}`).getByText('Entregado a Finanzas').waitFor();
   log('Recarga: la caja conserva', cash.folio, 'entregado a Finanzas');
-  // Recepción · entrada: programar, recibir en mostrador y vincular una orden existente del cliente.
-  await tab(p, 'recepcion');
-  await p.getByTestId('recepcion-entrada').click();
+  // Recolecciones: programar, recibir en mostrador y vincular una orden existente del cliente.
+  await tab(p, 'recolecciones');
   await p.getByTestId('nueva-recoleccion').click();
   await opcion(p, p.getByTestId('recoleccion-cliente'), /Centro Dental Sonrisa Centro/);
   await p.getByRole('dialog').getByRole('button', {name: 'Programar'}).click();
@@ -207,7 +217,7 @@ try {
   const ordenesNuevas = await q1("SELECT count(*)::int AS n FROM orders WHERE created_at>now()-interval '30 minutes'");
   log('BD: recolección', rc.code, 'recibida y vinculada a', link.folio, '· órdenes creadas en el recorrido:', ordenesNuevas.n);
   await foto(p, '07-recolecciones');
-  // Alertas: evaluar y avisar (una vez por día y entidad).
+  // Alertas: «Revisar ahora» (antes «Evaluar y avisar») (una vez por día y entidad).
   await tab(p, 'alertas');
   await p.getByTestId('evaluar-alertas').click();
   await toast(p, 'aviso(s) nuevo(s)');
@@ -220,9 +230,8 @@ try {
   await p.getByTestId(`cadena-${folio}`).getByRole('button', {name: new RegExp(env.package_code)}).click();
   await p.getByTestId(`historial-${env.package_code}`).getByText('Entregado al cliente').waitFor();
   await foto(p, '09-custodia');
-  // Incidencia de recolección (semilla RC-00004, programada sin mensajero) → «Resolver» desde Recepción · entrada.
-  await tab(p, 'recepcion');
-  await p.getByTestId('recepcion-entrada').click();
+  // Incidencia de recolección (semilla RC-00004, programada sin mensajero) → «Resolver» desde Recolecciones.
+  await tab(p, 'recolecciones');
   const rcInc = await q1("SELECT id,code FROM logistics_pickups WHERE status='programada' AND courier_staff_id IS NULL ORDER BY pickup_number LIMIT 1");
   const filaInc = p.getByTestId(`rc-${rcInc.code}`);
   await filaInc.getByRole('button', {name: 'Incidencia'}).click();
@@ -238,11 +247,11 @@ try {
   await toast(p, `${incRc.code} resuelta`);
   assert.deepEqual(await q1('SELECT status,resolution FROM logistics_incidents WHERE id=$1', [incRc.id]),
     {status: 'resuelta', resolution: 'Se confirmó la dirección por teléfono (prueba UI)'});
-  log('BD: incidencia de recolección', incRc.code, 'de', rcInc.code, 'resuelta desde Recepción');
+  log('BD: incidencia de recolección', incRc.code, 'de', rcInc.code, 'resuelta desde Recolecciones');
   // Incidencia en una parada (semilla CONS-00001 en la ruta CEN publicada) → «Reintentar»: el acuse y la parada vuelven a «en ruta».
   const envInc = await q1(`SELECT s.id,s.code FROM logistics_shipments s JOIN logistics_routes r ON (r.laboratory_id,r.id)=(s.laboratory_id,s.route_id)
     WHERE s.status='abierta' AND r.status='publicada' AND r.code LIKE 'CEN-%' ORDER BY s.shipment_number LIMIT 1`);
-  await tab(p, 'mensajero');
+  await tab(p, 'entregas');
   const paradaInc = p.getByTestId(`parada-${envInc.code}`);
   await paradaInc.getByTestId(`escanear-${envInc.code}`).click();
   await esperarFila("SELECT 1 AS ok FROM logistics_shipments WHERE id=$1 AND status='en_ruta'", [envInc.id]);
@@ -262,21 +271,25 @@ try {
   assert.equal((await q1('SELECT status FROM logistics_dispatches WHERE id=$1', [incEnt.dispatch_id])).status, 'en_ruta');
   await p.reload();
   await modulo(p, 'Logística');
-  await tab(p, 'mensajero');
+  await tab(p, 'entregas');
   await p.getByTestId(`parada-${envInc.code}`).getByText('En ruta', {exact: true}).waitFor();
   assert.equal(await p.getByTestId(`reintentar-${incEnt.code}`).count(), 0);
   log('BD: incidencia de entrega', incEnt.code, 'resuelta para reintentar; tras recargar, la parada', envInc.code, 'sigue «en ruta»');
   await foto(p, '09d-reintentar');
   // Resumen lateral → navegación rápida.
-  await p.getByTestId('resumen-logistica').getByRole('button', {name: /Despacho pendiente/}).click();
-  await p.getByTestId('tab-despacho').and(p.locator('[aria-selected="true"]')).waitFor();
-  log('Resumen lateral: «Despacho pendiente» abre Despacho');
+  await p.getByTestId('abrir-resumen-logistica').click();
+  await p.getByTestId('resumen-logistica').getByRole('button', {name: /Por asignar a ruta/}).click();
+  await p.getByTestId('tab-rutas').and(p.locator('[aria-current="page"]')).waitFor();
+  log('Resumen: «Por asignar a ruta» abre Rutas');
   await L.context.close();
 
   // ── 2. Finanzas confirma el efectivo (no puede operar la logística) ──────────────────────────────────────────
   const F = await login(browser, 'finanzas');
   await modulo(F.page, 'Logística');
-  await F.page.getByTestId('logistica-permiso').filter({hasText: 'Solo lectura'}).waitFor();
+  // Solo lectura (sustituye a la insignia «Solo lectura»): no puede operar, «Nueva ruta» deshabilitada.
+  await tab(F.page, 'rutas');
+  await F.page.getByTestId('nueva-ruta').waitFor();
+  assert.equal(await F.page.getByTestId('nueva-ruta').isDisabled(), true);
   await tab(F.page, 'caja');
   // DV-1201-06: junto al monto, Caja ve el saldo esperado de la orden y la diferencia (o «Sin saldo»); solo se muestra.
   const sal = await q1("SELECT (SELECT coalesce(sum(ch.amount),0)::numeric(14,2)::text FROM charges ch WHERE ch.order_id=x.order_id) AS saldo,(x.order_id IS NOT NULL AND EXISTS(SELECT 1 FROM charges ch WHERE ch.order_id=x.order_id)) AS hay FROM logistics_cash_custody x WHERE x.id=$1", [cash.id]);
@@ -318,8 +331,7 @@ try {
   // Dirección ya no sirve aquí: desde la respuesta 42 (David, 2026-10-22) tiene todos los permisos de Administración.
   const D = await login(browser, 'finanzas');
   await modulo(D.page, 'Logística');
-  await D.page.getByTestId('logistica-permiso').filter({hasText: 'Solo lectura'}).waitFor();
-  await tab(D.page, 'despacho');
+  await tab(D.page, 'rutas');
   assert.equal(await D.page.getByTestId('nueva-ruta').isDisabled(), true);
   await tab(D.page, 'caja');
   await D.page.getByTestId(`caja-${cash.folio}`).waitFor();

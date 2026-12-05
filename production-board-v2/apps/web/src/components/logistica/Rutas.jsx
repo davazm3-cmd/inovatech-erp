@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Route as RouteIcon,
@@ -31,7 +32,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { useConfirmar } from '@/components/ui/confirmar';
 import { useEntorno } from '@/lib/session';
 import { cn } from '@/lib/utils';
-import { DotBadge, VistaApi, ReglasAviso, FormDialog, Campo, EmptyState, useLogistica, useAccion } from './shared';
+import { DotBadge, VistaApi, FormDialog, Campo, EmptyState, useLogistica, useAccion } from './shared';
 import { RUTA_ESTADOS } from './constantes';
 import { textoTrabajosEnviado } from '../../../../../shared/captura-textos-elementos.mjs';
 
@@ -46,16 +47,17 @@ const SOL_ESTADO = {
 export function CampoCapacidad({ value, onChange }) {
   const entorno = useEntorno();
   return (
-    <Campo label="Capacidad (bultos)" hint={`Valor por defecto de la configuración logistica.despacho${entorno === 'desarrollo' ? ' (ejemplo)' : ''}.`}>
+    <Campo label="Capacidad (bultos)" hint={`Valor por defecto del laboratorio${entorno === 'desarrollo' ? ' (ejemplo)' : ''}.`}>
       <Input type="number" min="1" max="500" value={value ?? ''} onChange={(e) => onChange(e.target.value)} className="h-9 text-xs" />
     </Campo>
   );
 }
 
-// Despacho: rutas por fecha con mensajero (personal con rol «mensajero»), capacidad en bultos (configuración
-// logistica.despacho), secuencia de paradas y publicación al mensajero. El servidor valida readiness, fecha de ventana y capacidad.
-const Despacho = () => {
-  const { opciones, permisos, today } = useLogistica();
+// Rutas: rutas por fecha con mensajero (personal con rol «mensajero»), capacidad en bultos (configuración
+// logistica.despacho), secuencia de paradas y publicación al mensajero. El servidor valida que el envío esté listo, la
+// fecha de ventana y la capacidad.
+const Rutas = () => {
+  const { opciones, permisos, today, navegar } = useLogistica();
   const [fecha, setFecha] = useState(today ?? '');
   const query = useApiQuery(`/logistica/rutas${fecha ? `?fecha=${fecha}` : ''}`);
   const { ejecutar, busy } = useAccion(query.reload);
@@ -67,6 +69,7 @@ const Despacho = () => {
   const [form, setForm] = useState({});
   const operar = Boolean(permisos.operar);
   const despacho = opciones?.settings?.['logistica.despacho'];
+  const hayFiltros = Boolean(search);
   const [manFecha, setManFecha] = useState('');
   const [manCliente, setManCliente] = useState('');
 
@@ -78,12 +81,13 @@ const Despacho = () => {
   const rutaSel = rutas.find((r) => r.id === selRuta) ?? null;
   const asignables = rutas.filter((r) => ['borrador', 'publicada'].includes(r.status) && r.route_date === (query.data?.fecha ?? fecha));
 
+  const todas = useMemo(() => query.data?.solicitudes ?? [], [query.data]);
   const solicitudes = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const all = query.data?.solicitudes ?? [];
+    const all = todas;
     if (!q) return all;
-    return all.filter((s) => [s.code, s.destino, s.sede, s.route_code, ...(s.folios ?? [])].join(' ').toLowerCase().includes(q));
-  }, [query.data, search]);
+    return all.filter((s) => [s.code, s.destino, ...(SEDES_ACTIVAS ? [s.sede] : []), s.route_code, ...(s.folios ?? [])].join(' ').toLowerCase().includes(q));
+  }, [todas, search]);
 
   const abrir = (tipo, f = {}) => { setDialog(tipo); setForm(f); };
   const cerrar = (r) => { if (r) { setDialog(null); setForm({}); } };
@@ -100,23 +104,24 @@ const Despacho = () => {
 
   return (
     <>
-    <VistaApi query={query} label="Cargando despacho…" restrictedTitle="Despacho restringido">
+    <VistaApi query={query} label="Cargando rutas…" restrictedTitle="Rutas restringidas">
       {(d) => (
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
-            <div className="relative min-w-0 flex-1 basis-full sm:min-w-[200px] sm:basis-auto">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar envío, destino, folio o ruta…" className="h-8 pl-8 text-xs" />
-            </div>
-            {search && (
-              <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={() => setSearch('')}><RotateCcw className="h-3 w-3" /> Limpiar</Button>
-            )}
+          <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b bg-card px-4 py-2.5 sm:px-5">
+            <h2 className="mr-2 text-sm font-semibold">Rutas</h2>
             <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-              <CalendarDays className="h-3.5 w-3.5" />
+              <CalendarDays className="h-3.5 w-3.5" /> Fecha:
               <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-8 w-[150px] text-xs" aria-label="Fecha de las rutas" data-testid="despacho-fecha" />
             </label>
+            <div className="relative min-w-0 flex-1 basis-full sm:min-w-[200px] sm:basis-auto">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar envío, clínica, folio o ruta…" aria-label="Buscar envíos por asignar" className="h-8 pl-8 text-xs" />
+            </div>
+            {hayFiltros && (
+              <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={() => setSearch('')}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>
+            )}
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-              Manifiesto
+              Manifiesto:
               <Input type="date" value={manFecha || fecha} onChange={(e) => setManFecha(e.target.value)} className="h-8 w-[150px] text-xs" aria-label="Fecha del manifiesto" data-testid="manifiesto-fecha" />
               <Select value={manCliente || 'todas'} onValueChange={(v) => setManCliente(v === 'todas' ? '' : v)}>
                 <SelectTrigger aria-label="Clínica del manifiesto" className="h-8 w-[160px] max-w-full text-xs" data-testid="manifiesto-clinica"><SelectValue /></SelectTrigger>
@@ -125,19 +130,17 @@ const Despacho = () => {
                   {(opciones?.customers ?? []).map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
                 </SelectContent>
               </Select>
-              <Button asChild variant="outline" size="sm" className="h-8 text-xs">
-                <a data-testid="manifiesto-descarga" href={`/api/v1/logistica/manifiesto?formato=csv&fecha=${manFecha || fecha}${manCliente ? `&cliente=${manCliente}` : ''}`}>Manifiesto del día</a>
+              <Button asChild variant="outline" size="sm" className="h-9 text-xs">
+                <a data-testid="manifiesto-descarga" href={`/api/v1/logistica/manifiesto?formato=csv&fecha=${manFecha || fecha}${manCliente ? `&cliente=${manCliente}` : ''}`}>Descargar manifiesto</a>
               </Button>
             </div>
           </div>
 
-          <ReglasAviso reglas={[`Capacidad por ruta${despacho ? ` (${despacho.capacidad_bultos_ruta} bultos por defecto, ${despacho.exceder_capacidad})` : ''}`,
-            'Solo envíos listos: sellados, ubicados y con ventana', 'Publicar ruta al mensajero']} />
-
           <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 lg:grid-cols-2">
             <div className="min-h-0 min-w-0 overflow-y-auto border-b px-4 py-4 sm:px-5 lg:border-b-0 lg:border-r">
-              <h2 className="flex items-center gap-2 text-sm font-semibold"><MapPin className="h-4 w-4 text-primary" /> Solicitudes de despacho</h2>
-              {solicitudes.length === 0 && <p className="mt-3 text-xs text-muted-foreground">No hay envíos abiertos por despachar.</p>}
+              <h2 className="flex items-center gap-2 text-sm font-semibold"><MapPin className="h-4 w-4 text-primary" /> Envíos por asignar</h2>
+              <p className="mt-1 text-[11px] text-muted-foreground">Mostrando {solicitudes.length} de {todas.length}</p>
+              {solicitudes.length === 0 && <p className="mt-3 text-xs text-muted-foreground">{todas.length ? 'Ningún envío coincide con la búsqueda.' : 'No hay envíos por asignar.'}</p>}
               <div className="mt-3 space-y-2">
                 {solicitudes.map((s) => {
                   const meta = SOL_ESTADO[s.estado];
@@ -155,7 +158,7 @@ const Despacho = () => {
                         <span className="font-mono">{(s.folios ?? []).join(', ')}</span>
                         {s.cobro && <span className="inline-flex items-center gap-1 text-amber-700"><Banknote className="h-3 w-3" /> Cobro en entrega</span>}
                       </div>
-                      {!listo && <p className="mt-1.5 text-[10px] text-amber-700">No listo: falta {s.faltantes.join(', ')}</p>}
+                      {listo ? <p className="mt-1.5 text-[11px] text-emerald-700">Listo para ruta</p> : <p className="mt-1.5 text-[11px] text-amber-700">No listo: falta {s.faltantes.join(', ')}</p>}
                       {(s.material ?? []).some((o) => o.material_regreso.length > 0) && (
                         <div className="mt-2 rounded-md border border-amber-200 bg-amber-50/50 p-2" data-testid={`material-${s.code}`}>
                           <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Material que dejó el dentista</p>
@@ -196,7 +199,7 @@ const Despacho = () => {
                         </div>
                       )}
                       <div className="mt-2.5 flex min-w-0 items-center gap-2">
-                        <span className="shrink-0 text-[10px] text-muted-foreground">Asignar a ruta:</span>
+                        <span className="shrink-0 text-[11px] text-muted-foreground">Asignar a ruta:</span>
                         <Select value={s.route_id ?? 'none'} disabled={!operar || busy || (!listo && !s.route_id)}
                           onValueChange={(v) => ejecutar(`/logistica/envios/${s.shipment_id}/ruta`, { expected_revision: s.revision, route_id: v === 'none' ? null : v },
                             { success: (x) => (x.route_code ? `${s.code} → ${x.route_code}${x.capacity_warning ? ' (capacidad excedida)' : ''}` : `${s.code} sin ruta`) })}>
@@ -222,7 +225,7 @@ const Despacho = () => {
                   <SelectTrigger aria-label="Ruta seleccionada" className="h-9 w-full min-w-0 text-[12px] sm:h-7 sm:w-[180px] sm:text-[11px]" data-testid="ruta-selector"><SelectValue placeholder="Sin rutas" /></SelectTrigger>
                   <SelectContent>{rutas.map((r) => <SelectItem key={r.id} value={r.id}>{r.code} · {RUTA_ESTADOS[r.status]?.label}</SelectItem>)}</SelectContent>
                 </Select>
-                <Button size="sm" variant="outline" className="ml-auto h-9 gap-1 bg-card text-[12px] sm:h-7 sm:text-[11px]" disabled={!operar} data-testid="nueva-ruta"
+                <Button size="sm" variant="outline" className="ml-auto h-9 gap-1 bg-card text-[12px]" disabled={!operar} data-testid="nueva-ruta"
                   onClick={() => abrir('nueva', { courier: opciones?.my_courier_id ?? opciones?.couriers?.[0]?.id ?? '', zona: 'ninguna', capacidad: String(despacho?.capacidad_bultos_ruta ?? ''), inicio: '', fin: '', notas: '' })}>
                   <Plus className="h-3 w-3" /> Nueva ruta
                 </Button>
@@ -253,7 +256,7 @@ const Despacho = () => {
                     </div>
                     <div className="mt-3">
                       <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Secuencia de paradas</p>
-                      {rutaSel.paradas.length === 0 && <p className="mt-2 text-[11px] text-muted-foreground">Sin paradas: asigna envíos desde las solicitudes.</p>}
+                      {rutaSel.paradas.length === 0 && <p className="mt-2 text-[11px] text-muted-foreground">Sin paradas: asigna envíos desde «Envíos por asignar».</p>}
                       <div className="mt-2 space-y-1.5">
                         {rutaSel.paradas.map((p, idx) => (
                           <div key={p.shipment_id} className="flex items-center gap-2 rounded-md border bg-muted/20 px-2.5 py-2" data-testid={`orden-parada-${p.code}`}>
@@ -281,7 +284,7 @@ const Despacho = () => {
                     </div>
                     <div className="mt-3 grid gap-2">
                       {rutaSel.status === 'borrador' && (
-                        <Button size="sm" className="w-full gap-1.5" disabled={!rutaSel.paradas.length || !operar || busy} data-testid="publicar-ruta"
+                        <Button size="sm" className="h-9 w-full gap-1.5" disabled={!rutaSel.paradas.length || !operar || busy} data-testid="publicar-ruta"
                           onClick={() => pedir({
                             titulo: `¿Publicar la ruta ${rutaSel.code} a ${rutaSel.courier_name}?`,
                             descripcion: `La ruta pasa a «Publicada» con ${rutaSel.paradas.length} parada(s): ${rutaSel.courier_name} la verá en su app para cargar los bultos y se avisa a Logística. Ya no vuelve a borrador; mientras no salga a reparto se puede editar o cancelar.`,
@@ -291,11 +294,17 @@ const Despacho = () => {
                           <Send className="h-3.5 w-3.5" /> Publicar ruta al mensajero
                         </Button>
                       )}
+                      {['publicada', 'en_ruta'].includes(rutaSel.status) && (
+                        <p className="text-[11px] text-muted-foreground">
+                          Ya está con el mensajero.{' '}
+                          <button type="button" className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => navegar('entregas')}>Ver en Entregas</button>
+                        </p>
+                      )}
                       {rutaSel.status === 'en_ruta' && (
-                        <Button size="sm" variant="outline" className="w-full gap-1.5 bg-card" disabled={!operar || busy}
+                        <Button size="sm" variant="outline" className="h-9 w-full gap-1.5 bg-card" disabled={!operar || busy}
                           onClick={() => pedir({
                             titulo: `¿Cerrar la ruta ${rutaSel.code}?`,
-                            descripcion: 'La ruta queda cerrada y ya no admite cambios. Solo se cierra si cada parada ya se entregó, se devolvió o se retiró; si queda alguna, el servidor la rechaza y dice cuál.',
+                            descripcion: 'La ruta queda cerrada y ya no admite cambios. Solo se puede cerrar cuando cada parada se entregó, se devolvió o se retiró.',
                             confirmar: 'Cerrar ruta',
                             accion: () => ejecutar(`/logistica/rutas/${rutaSel.id}/cierre`, { expected_revision: rutaSel.revision }, { success: `Ruta ${rutaSel.code} cerrada` }),
                           })}>
@@ -304,11 +313,11 @@ const Despacho = () => {
                       )}
                       {['borrador', 'publicada'].includes(rutaSel.status) && (
                         <div className="flex gap-2">
-                          <Button size="sm" variant="outline" className="flex-1 gap-1.5 bg-card" disabled={!operar}
+                          <Button size="sm" variant="outline" className="h-9 flex-1 gap-1.5 bg-card" disabled={!operar}
                             onClick={() => abrir('editar', { courier: rutaSel.courier_staff_id, capacidad: String(rutaSel.capacity_bultos), inicio: rutaSel.window_start ?? '', fin: rutaSel.window_end ?? '' })}>
                             <Pencil className="h-3.5 w-3.5" /> Editar
                           </Button>
-                          <Button size="sm" variant="outline" className="flex-1 gap-1.5 bg-card text-red-700" disabled={!operar} onClick={() => abrir('cancelar', { motivo: '' })}>
+                          <Button size="sm" variant="outline" className="h-9 flex-1 gap-1.5 bg-card text-red-700" disabled={!operar} onClick={() => abrir('cancelar', { motivo: '' })}>
                             <Ban className="h-3.5 w-3.5" /> Cancelar ruta
                           </Button>
                         </div>
@@ -322,7 +331,7 @@ const Despacho = () => {
           </div>
 
           <FormDialog open={dialog === 'nueva'} onOpenChange={(o) => !o && setDialog(null)} title="Nueva ruta de reparto" busy={busy} submitLabel="Crear ruta"
-            description={`Fecha ${d.fecha}. Mensajeros: personal activo con rol operativo «mensajero».`} disabled={!form.courier}
+            description={`Fecha ${d.fecha}.`} disabled={!form.courier}
             onSubmit={async () => cerrar(await ejecutar('/logistica/rutas', { route_date: d.fecha, courier_staff_id: form.courier,
               ...(form.zona && form.zona !== 'ninguna' ? { zone_code: form.zona } : {}), ...(form.capacidad ? { capacity_bultos: Number(form.capacidad) } : {}),
               ...(form.inicio && form.fin ? { window_start: form.inicio, window_end: form.fin } : {}), notes: form.notas?.trim() || null },
@@ -333,7 +342,7 @@ const Despacho = () => {
                 <SelectContent>{(opciones?.couriers ?? []).map((m) => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}</SelectContent>
               </Select>
             </Campo>
-            <Campo label="Zona (catálogo técnico)">
+            <Campo label="Zona">
               <Select value={form.zona} onValueChange={(zona) => setForm((f) => ({ ...f, zona }))}>
                 <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -370,7 +379,7 @@ const Despacho = () => {
           </FormDialog>
 
           <FormDialog open={dialog === 'corregir'} onOpenChange={(o) => !o && setDialog(null)} title={`Corregir: ${form.label ?? ''}`} busy={busy} submitLabel="Guardar corrección"
-            description={form.actual ? `Hoy: ${form.actual === 'regresa' ? 'se regresa' : 'va en el trabajo'}. Pasa a: ${form.actual === 'regresa' ? 'va en el trabajo' : 'se regresa'}. Queda guardado quién, cuándo y por qué; solo se puede corregir mientras el envío siga abierto.` : ''}
+            description={form.actual ? `Hoy: ${form.actual === 'regresa' ? 'se regresa' : 'va en el trabajo'}. Pasa a: ${form.actual === 'regresa' ? 'va en el trabajo' : 'se regresa'}. Queda registrado quién lo corrigió y por qué. Solo se puede corregir mientras el envío siga abierto.` : ''}
             disabled={!form.motivo?.trim()}
             onSubmit={async () => cerrar(await ejecutar(`/logistica/envios/${form.shipment_id}/material-regreso/correccion`,
               { expected_revision: (query.data?.solicitudes ?? []).find((x) => x.shipment_id === form.shipment_id)?.revision,
@@ -393,4 +402,4 @@ const Despacho = () => {
   );
 };
 
-export default Despacho;
+export default Rutas;

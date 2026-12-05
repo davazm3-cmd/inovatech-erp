@@ -11,8 +11,8 @@ const ARCHIVOS = [
   'components/ordenes/OrdenesPage.jsx', 'components/ordenes/columnas.js', 'components/ordenes/impresion.js',
   'components/ordenes/OrdenesSinAvance.jsx', 'components/ordenes/AccionesOrden.jsx', 'components/ordenes/CorreccionOrden.jsx',
   'components/produccion/orden/Resumen.jsx', 'components/produccion/SlaEngine.jsx', 'components/flow/UnitTimelineSheet.jsx',
-  'components/flow/ContenidoProductivoUnidad.jsx', 'components/logistica/Centro.jsx', 'components/logistica/Custodia.jsx',
-  'components/logistica/FlujoLogistico.jsx', 'components/ordenes/OrdenesAutorizadas.jsx', 'lib/mensajesError.js',
+  'components/flow/ContenidoProductivoUnidad.jsx', 'components/logistica/Tablero.jsx', 'components/logistica/Custodia.jsx',
+  'components/logistica/ResumenLogistica.jsx', 'components/ordenes/OrdenesAutorizadas.jsx', 'lib/mensajesError.js',
 ];
 
 test('CA-121: ninguna pantalla heredada usa un nombre viejo de la fecha deseada, de recepción o compromiso', () => {
@@ -44,8 +44,11 @@ test('CA-121: tablero, logística y cambio de fechas usan «Fecha compromiso» y
   assert.match(leer('components/produccion/SlaEngine.jsx'), />Fecha compromiso<\/TableHead>/);
   // Detalle de la unidad (SPEC-PRODUCCION RP-14): «Fecha compromiso» es la etiqueta de su dato en «Dónde va».
   assert.match(leer('components/flow/UnitTimelineSheet.jsx'), />Fecha compromiso<\/dt>/);
-  assert.match(leer('components/logistica/Centro.jsx'), /label="Fecha compromiso"/);
-  assert.match(leer('components/logistica/FlujoLogistico.jsx'), />Fecha compromiso \{t\.due_date\}</);
+  // Logística (SPEC-LOGISTICA 2026-12-03): el Tablero sustituye al Centro y a «Flujo y Entregas»; dice «Fecha compromiso» en el
+  // detalle de la tarjeta y en el aviso de vencida.
+  const tablero = leer('components/logistica/Tablero.jsx');
+  assert.match(tablero, /label="Fecha compromiso"/);
+  assert.match(tablero, /Fecha compromiso \{item\.committed_due_date\} vencida/);
   const f = leer('components/flow/ContenidoProductivoUnidad.jsx');
   assert.match(f, /Fecha de recepción: /);
   assert.match(f, /Fecha deseada de la orden: /);

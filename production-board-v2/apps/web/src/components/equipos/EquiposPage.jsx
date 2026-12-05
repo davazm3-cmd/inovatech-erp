@@ -69,7 +69,7 @@ const EquiposContenido = ({ volver, onNavigateModule, quickNav }) => {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Helmet>
-        <title>Equipos · LAB INOVATECH</title>
+        <title>Equipos · Mancilla InovvaTech</title>
         <meta
           name="description"
           content="Módulo de Equipos: fresadoras, escáneres, impresoras 3D, hornos y compresores del laboratorio dental. Lo que hay por atender, ficha de cada equipo, mantenimiento, uso real, historial, bloqueos, vida útil y costos."

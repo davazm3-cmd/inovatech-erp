@@ -18,7 +18,8 @@ modulo: 14-produccion
 
 ## Huecos [ ]
 - [ ] Retirar Code128 de la etiqueta y de la cámara, dejando QR (spec §9 D-1); espera OK de David (P-1).
-- [ ] Ajustar la semilla de plazos a 5/7/10 (D-2) y agregar `barras` (D-3); PRO-04 sin construir.
+- [x] Ajustar la semilla de plazos a 5/7/10 (D-2, hecho 2026-12-04).
+- [ ] Agregar `barras` (D-3); PRO-04 sin construir.
 - [ ] Tiempo de máquina para el sinterizado (PRO-15, D-5): decisión de David.
 - [ ] Motivo y alerta de trabajos detenidos (PRO-40): espera respuesta.
 - [ ] Tabla de área y puesto (PRO-03) y asignación de pasos a las 8 áreas (SUP-23): espera respuesta.

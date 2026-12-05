@@ -1,10 +1,8 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  Smartphone,
-  Wifi,
-  Navigation,
-  ScanLine,
+  PackagePlus,
   Camera,
   AlertTriangle,
   Clock,
@@ -36,13 +34,14 @@ import {
 } from '@/components/ui/sheet';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
-import { DotBadge, EntregaBadge, ResguardoAviso, VistaApi, Field, ReglasAviso, EmptyState, FormDialog, Campo, NoDisponible, useLogistica, useAccion, fijarZona } from './shared';
+import { DotBadge, EntregaBadge, ResguardoAviso, VistaApi, EmptyState, FormDialog, Campo, useLogistica, useAccion, fijarZona } from './shared';
 import { RECOLECCION_ESTADOS, RUTA_ESTADOS } from './constantes';
 
-// Vista del mensajero: rutas publicadas o en curso, paradas en orden y recolecciones asignadas. Escanear = cargar los
-// bultos (salen del almacén y quedan en custodia del mensajero); confirmar entrega exige quién recibe y, si la
-// configuración lo pide, foto o firma adjunta; registra la entrega de las UP (origen Logística) sin duplicarlas.
-const Mensajero = () => {
+// Entregas (SPEC-LOGISTICA RL-23): ruta del día de un mensajero. Cargar = los bultos salen del almacén y quedan en
+// custodia del mensajero; entregar exige quién recibe y, si la configuración lo pide, foto adjunta; registra la entrega
+// de los trabajos (origen Logística) sin duplicarlos. «No entregado» es la devolución al laboratorio. Esta vista es
+// también «Mi ruta» del mensajero (LogisticaPage la monta sin `opciones` y con permisos {mensajero:true}).
+const Entregas = () => {
   const { subirArchivo } = useCommand();
   const { opciones, permisos, today } = useLogistica();
   const [staffId, setStaffId] = useState('');
@@ -51,17 +50,17 @@ const Mensajero = () => {
   const query = useApiQuery(`/logistica/mensajero?${params}`);
   const { ejecutar, busy } = useAccion(query.reload);
   const [entrega, setEntrega] = useState(null); // parada
-  const [navegar, setNavegar] = useState(null);
   const [incidencia, setIncidencia] = useState(null);
   const [devolver, setDevolver] = useState(null);
   const [recolectar, setRecolectar] = useState(null);
   const [reintentar, setReintentar] = useState(null); // {parada, incidencia}: resolver la incidencia para volver a intentar la entrega
   const [form, setForm] = useState({});
-  const [pruebasAbiertas,setPruebasAbiertas]=useState([]);
+  const [pruebasAbiertas, setPruebasAbiertas] = useState([]);
   const [subiendo, setSubiendo] = useState(false);
   const operar = Boolean(permisos.operar);
-  // LOG-03 (P-3): el rol «Mensajero» solo ve su ruta y confirma la entrega con evidencia (obligatoria si la configuración lo exige) o marca «no entregado» (evidencia siempre obligatoria, DV-1201-08) y registra el efectivo que cobra;
-  // cargar (escanear), incidencias y recolecciones siguen siendo de quien opera Logística. El servidor vuelve a autorizar todo.
+  // LOG-03 (P-3): el rol «Mensajero» solo ve su ruta y confirma la entrega con evidencia (obligatoria si la configuración
+  // lo exige) o marca «no entregado» (evidencia siempre obligatoria, DV-1201-08) y registra el efectivo que cobra;
+  // cargar, incidencias y recolecciones siguen siendo de quien opera Logística. El servidor vuelve a autorizar todo.
   const propio = Boolean(permisos.mensajero);
   const entregar = operar || propio;
   const tipos = opciones?.incident_types ?? [];
@@ -85,7 +84,7 @@ const Mensajero = () => {
     setSubiendo(true);
     try {
       await subirArchivo({ entidad: 'envio', id: p.shipment_id, file, visibilidad: 'interna', categoria: 'evidencia_entrega' });
-      toast.success(`Evidencia adjunta a ${p.code}`, { description: file.name });
+      toast.success(`Foto adjunta a ${p.code}`, { description: file.name });
       await query.reload();
     } catch (e) {
       toast.error(describeError(e));
@@ -103,7 +102,7 @@ const Mensajero = () => {
       ...(form.monto?.trim() ? { cobro: { amount: form.monto.trim(), ...(form.recibo?.trim() ? { receipt_reference: form.recibo.trim() } : {}) } } : {}),
     }, {
       success: (x) => `Entrega confirmada · ${p.destino}${x.orders_delivered.length ? ` · ${x.orders_delivered.join(', ')} entregada(s)` : ''}${x.cash_folio ? ` · efectivo ${x.cash_folio} en custodia` : ''}${x.skipped_units.length ? ` · ya entregadas por el tablero: ${x.skipped_units.join(', ')}` : ''}`,
-      onError: (error) => {if(error.code==='AVISO_SIN_MOTIVO')setPruebasAbiertas(error.body?.acceptance_errors??[]);},
+      onError: (error) => { if (error.code === 'AVISO_SIN_MOTIVO') setPruebasAbiertas(error.body?.acceptance_errors ?? []); },
     });
     if (r) setEntrega(null);
   };
@@ -114,41 +113,39 @@ const Mensajero = () => {
         const paradaEntrega = entrega ? paradaVigente(entrega) : null;
         return (
           <div className="flex min-h-0 flex-1 flex-col">
-            {/* H-114 (restos de la etapa 6): en el teléfono el selector y la fecha bajan a su propia línea (antes se cortaba la
-                fecha) y los controles miden 36 px de alto; desde 640 px, como antes. */}
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
+            {/* En el teléfono el selector y la fecha bajan a su propia línea y los controles miden 36 px de alto. */}
+            <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b bg-card px-4 py-2.5 sm:px-5">
+              <h2 className="text-[15px] font-semibold text-foreground">Entregas</h2>
               <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <Smartphone className="h-4 w-4 text-primary" />
-                <span className="text-[12px] font-semibold">App mensajero</span>
                 {d.solo_propio ? (
                   <span className="text-[12px] text-muted-foreground" data-testid="mensajero-nombre">{d.courier?.name ?? 'Sin personal de mensajería ligado a tu cuenta'}</span>
                 ) : (
-                  <Select value={staffId || d.courier?.id || ''} onValueChange={setStaffId}>
-                    <SelectTrigger aria-label="Mensajero" className="h-9 w-full min-w-0 text-[12px] sm:h-7 sm:w-[220px] sm:text-[11px]" data-testid="mensajero-selector"><SelectValue placeholder="Sin mensajeros" /></SelectTrigger>
-                    <SelectContent>{d.couriers.map((m) => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}</SelectContent>
-                  </Select>
+                  <label className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+                    Mensajero:
+                    <Select value={staffId || d.courier?.id || ''} onValueChange={setStaffId}>
+                      <SelectTrigger aria-label="Mensajero" className="h-9 w-full min-w-0 text-[12px] sm:w-[220px]" data-testid="mensajero-selector"><SelectValue placeholder="Sin mensajeros" /></SelectTrigger>
+                      <SelectContent>{d.couriers.map((m) => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}</SelectContent>
+                    </Select>
+                  </label>
                 )}
-                <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-9 w-full min-w-0 text-[12px] sm:h-7 sm:w-[140px] sm:text-[11px]" aria-label="Fecha del reparto" />
+                <label className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+                  Fecha:
+                  <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-9 w-full min-w-0 text-[12px] sm:w-[150px]" aria-label="Fecha del reparto" />
+                </label>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-medium text-emerald-700"
-                title="El modo sin conexión (cola de sincronización) no existe en este entorno: cada acción requiere conexión con el servidor.">
-                <Wifi className="h-3 w-3" /> En línea · sin modo offline
-              </span>
             </div>
-
-            <ReglasAviso reglas={['Navegación mínima por parada', exigeEvidencia ? 'Evidencia (foto o firma) obligatoria al entregar' : 'Evidencia recomendada al entregar', 'Cobro en custodia no es conciliación']} />
 
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
               {d.rutas.length === 0 && d.recolecciones.length === 0 && (
                 <EmptyState icon={Truck} title="Sin rutas ni recolecciones" description={`${d.courier?.name ?? 'El mensajero'} no tiene rutas publicadas ni recolecciones el ${d.fecha}.`} />
               )}
               {d.rutas.map((ruta) => (
-                <div key={ruta.id} className="mx-auto mb-5 max-w-md">
+                <div key={ruta.id} className="mx-auto mb-5 max-w-2xl">
                   <div className="rounded-xl border bg-card p-3.5">
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="font-mono text-[13px] font-bold text-foreground">Ruta {ruta.code}</p>
-                        <p className="text-[11px] text-muted-foreground">{ruta.site_name ?? 'Sin sede'} · {ruta.zone_code ? `zona ${ruta.zone_code}` : 'sin zona'} · {RUTA_ESTADOS[ruta.status]?.label ?? ruta.status}</p>
+                        <p className="text-[11px] text-muted-foreground">{SEDES_ACTIVAS ? `${ruta.site_name ?? 'Sin sede'} · ` : ''}{ruta.zone_code ? `zona ${ruta.zone_code}` : 'sin zona'} · {RUTA_ESTADOS[ruta.status]?.label ?? ruta.status}</p>
                       </div>
                       <span className="font-mono text-[11px] text-muted-foreground">{ruta.paradas.filter((p) => p.estado === 'entregado').length}/{ruta.paradas.length} paradas</span>
                     </div>
@@ -172,7 +169,7 @@ const Mensajero = () => {
                             <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" /> {p.ventana ?? 'sin ventana'}</span>
                             <span className="inline-flex items-center gap-1"><Package className="h-3 w-3" /> {p.bultos} bultos{p.bultos_entregados ? ` · ${p.bultos_entregados} entregados` : ''}</span>
                             <span className="font-mono">{p.folios.join(', ')}</span>
-                            {p.cobro && <span className="inline-flex items-center gap-1 text-amber-700"><Banknote className="h-3 w-3" /> Cobro en entrega</span>}
+                            {p.cobro && <span className="inline-flex items-center gap-1 text-amber-700"><Banknote className="h-3 w-3" /> Cobro en efectivo</span>}
                           </div>
                           {p.incidencias.length > 0 && (
                             <div className="mt-2 space-y-1">
@@ -180,7 +177,7 @@ const Mensajero = () => {
                                 <div key={inc.id} className="flex items-center justify-between gap-2 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-[10px] text-red-700">
                                   <span className="flex min-w-0 items-center gap-1.5 break-words"><AlertTriangle className="h-3 w-3 shrink-0" /> {inc.code} · {inc.type_label}: {inc.description}</span>
                                   {inc.stage === 'entrega' && operar && (
-                                    <Button variant="ghost" size="sm" className="h-8 shrink-0 px-2 text-[11px] text-red-700 hover:bg-red-100 sm:h-6 sm:text-[10px]"
+                                    <Button variant="ghost" size="sm" className="h-9 shrink-0 px-2 text-[11px] text-red-700 hover:bg-red-100"
                                       data-testid={`reintentar-${inc.code}`} onClick={() => { setReintentar({ parada: p, incidencia: inc }); setForm({ nota: '' }); }}>
                                       Reintentar
                                     </Button>
@@ -196,36 +193,34 @@ const Mensajero = () => {
                               </span>
                             </div>
                           )}
-                          {/* Cargar, entregar (total o parcial), incidencia y devolución exigen logistica.operar: sin el permiso
-                              solo queda «Navegar» (consulta). El servidor vuelve a autorizar cada comando (403). */}
+                          {/* Cargar, incidencia y devolución exigen logistica.operar; el mensajero propio entrega y marca «No entregado».
+                              El servidor vuelve a autorizar cada comando (403). */}
                           {p.material_pendiente && (
-                            <p className="mt-2 text-[11px] text-amber-700" data-testid={`material-pendiente-${p.code}`}>Falta registrar el material del dentista (en Despacho).</p>
+                            <p className="mt-2 text-[11px] text-amber-700" data-testid={`material-pendiente-${p.code}`}>Falta registrar el material del dentista (en Rutas).</p>
                           )}
                           <div className="mt-3 flex flex-wrap gap-2">
                             {operar && (
-                              <Button variant="outline" size="sm" className="h-9 gap-1.5 sm:h-7 bg-card" data-testid={`escanear-${p.code}`}
+                              <Button variant="outline" size="sm" className="h-9 gap-1.5 bg-card" data-testid={`escanear-${p.code}`}
                                 disabled={p.estado !== 'pendiente' || busy || ruta.status === 'cerrada' || p.material_pendiente}
+                                title={p.material_pendiente ? 'Falta registrar el material del dentista' : undefined}
                                 onClick={() => ejecutar(`/logistica/envios/${p.shipment_id}/carga`, { expected_revision: p.revision },
                                   { success: (x) => `${x.packages.length} bulto(s) cargados · ${x.dispatch_code}` })}>
-                                <ScanLine className="h-3.5 w-3.5" /> Escanear
+                                <PackagePlus className="h-3.5 w-3.5" /> Cargar
                               </Button>
                             )}
-                            <Button variant="outline" size="sm" className="h-9 gap-1.5 sm:h-7 bg-card" onClick={() => setNavegar(p)}>
-                              <Navigation className="h-3.5 w-3.5" /> Navegar
-                            </Button>
                             {entregar && (
                               <>
-                                <Button size="sm" className="h-9 gap-1.5 sm:h-7" disabled={!enCurso || p.material_pendiente} onClick={() => abrirEntrega(p)} data-testid={`entregar-${p.code}`}>
-                                  <CheckCircle2 className="h-3.5 w-3.5" /> Confirmar entrega
+                                <Button size="sm" className="h-9 gap-1.5" disabled={!enCurso || p.material_pendiente} onClick={() => abrirEntrega(p)} data-testid={`entregar-${p.code}`}>
+                                  <CheckCircle2 className="h-3.5 w-3.5" /> Entregar
                                 </Button>
                                 {operar && (
-                                  <Button variant="outline" size="sm" className="h-9 gap-1.5 sm:h-7 bg-card text-red-700 hover:bg-red-50" disabled={!['en_ruta', 'parcial'].includes(p.estado)}
+                                  <Button variant="outline" size="sm" className="h-9 gap-1.5 bg-card text-red-700 hover:bg-red-50" disabled={!['en_ruta', 'parcial'].includes(p.estado)}
                                     onClick={() => { setIncidencia(p); setForm({ tipo: tipos[0]?.code, detalle: '' }); }}>
                                     <AlertTriangle className="h-3.5 w-3.5" /> Incidencia
                                   </Button>
                                 )}
-                                <Button variant="outline" size="sm" className="h-9 gap-1.5 sm:h-7 bg-card" disabled={!enCurso} onClick={() => { setDevolver(p); setForm({ motivo: '' }); }} data-testid={`devolver-${p.code}`}>
-                                  <Undo2 className="h-3.5 w-3.5" /> {operar ? 'Devolver' : 'No entregado'}
+                                <Button variant="outline" size="sm" className="h-9 gap-1.5 bg-card" disabled={!enCurso} onClick={() => { setDevolver(p); setForm({ motivo: '' }); }} data-testid={`devolver-${p.code}`}>
+                                  <Undo2 className="h-3.5 w-3.5" /> No entregado
                                 </Button>
                               </>
                             )}
@@ -238,8 +233,8 @@ const Mensajero = () => {
               ))}
 
               {d.recolecciones.length > 0 && (
-                <div className="mx-auto max-w-md">
-                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Recolecciones asignadas</p>
+                <div className="mx-auto max-w-2xl">
+                  <h3 className="mb-2 text-[13px] font-semibold text-foreground">Recolecciones del día</h3>
                   <div className="space-y-2">
                     {d.recolecciones.map((rc) => (
                       <div key={rc.id} className="rounded-xl border bg-card p-3" data-testid={`recoleccion-${rc.code}`}>
@@ -250,13 +245,13 @@ const Mensajero = () => {
                         <p className="mt-1 text-[12px] font-medium">{rc.origin_name}</p>
                         <p className="text-[11px] text-muted-foreground">{rc.address ?? 'Sin dirección'} · {rc.window_start ? `${rc.window_start}–${rc.window_end}` : 'sin ventana'} · {rc.expected_cases ?? '—'} caso(s)</p>
                         <div className="mt-2 flex gap-2">
-                          <Button size="sm" variant="outline" className="h-9 bg-card text-[12px] sm:h-7 sm:text-[11px]" disabled={rc.status !== 'programada' || !operar || busy}
+                          <Button size="sm" variant="outline" className="h-9 bg-card text-[12px]" disabled={rc.status !== 'programada' || !operar || busy}
                             onClick={() => ejecutar(`/logistica/recolecciones/${rc.id}/estado`, { expected_revision: rc.revision, status: 'en_ruta' }, { success: `${rc.code} en ruta` })}>
-                            Salir a recolectar
+                            Iniciar
                           </Button>
-                          <Button size="sm" className="h-9 text-[12px] sm:h-7 sm:text-[11px]" disabled={rc.status !== 'en_ruta' || !operar}
+                          <Button size="sm" className="h-9 text-[12px]" disabled={rc.status !== 'en_ruta' || !operar}
                             onClick={() => { setRecolectar(rc); setForm({ casos: String(rc.expected_cases ?? '') }); }}>
-                            Recolectada
+                            Marcar recolectada
                           </Button>
                         </div>
                       </div>
@@ -266,33 +261,7 @@ const Mensajero = () => {
               )}
             </div>
 
-            {/* Navegar: solo dirección y ventana (sin mapas en este entorno) */}
-            <Sheet open={!!navegar} onOpenChange={(o) => !o && setNavegar(null)}>
-              <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-sm">
-                {navegar && (
-                  <>
-                    <SheetHeader>
-                      <SheetTitle className="font-mono text-base">{navegar.code}</SheetTitle>
-                      <SheetDescription className="text-xs">{navegar.destino}</SheetDescription>
-                    </SheetHeader>
-                    <div className="grid gap-3 px-4 py-4">
-                      <div className="flex items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2.5 text-[12px] text-foreground">
-                        <Navigation className="h-4 w-4 text-primary" />{navegar.direccion ?? 'Sin dirección registrada'}
-                      </div>
-                      <NoDisponible>Mapas, navegación GPS y rastreo: no disponibles en este entorno</NoDisponible>
-                      <dl className="grid grid-cols-2 gap-3 rounded-lg border bg-card p-3">
-                        <Field label="Ventana" value={navegar.ventana ?? 'Sin ventana'} />
-                        <Field label="Bultos" value={`${navegar.bultos}`} />
-                        <Field label="Cobro" value={navegar.cobro ? 'Cobro en entrega' : 'Sin cobro'} />
-                        <Field label="Estado" value={<EntregaBadge estado={navegar.estado} />} />
-                      </dl>
-                    </div>
-                  </>
-                )}
-              </SheetContent>
-            </Sheet>
-
-            {/* Confirmar entrega */}
+            {/* Entregar */}
             <Sheet open={!!entrega} onOpenChange={(o) => !o && setEntrega(null)}>
               <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-sm">
                 {paradaEntrega && (
@@ -305,14 +274,13 @@ const Mensajero = () => {
                       <Campo label="Quién recibe (nombre)" htmlFor="recibe">
                         <Input id="recibe" value={form.recibe ?? ''} onChange={(e) => setForm((f) => ({ ...f, recibe: e.target.value }))} className="h-9 text-xs" data-testid="entrega-recibe" />
                       </Campo>
-                      <Campo label={`Evidencia: foto o firma (imagen)${exigeEvidencia ? ' · obligatoria' : ''}`}
-                        hint={`${paradaEntrega.evidencias_sin_usar} foto(s) nueva(s) sin usar; cada marca de la parada necesita la suya. PNG, JPG o WEBP; se guarda en el servidor y se lee con permiso.`}>
+                      <Campo label={`Foto de la entrega${exigeEvidencia ? ' · obligatoria' : ''}`}
+                        hint={`${paradaEntrega.evidencias_sin_usar} foto(s) nueva(s) sin usar; cada entrega necesita la suya. PNG, JPG o WEBP.`}>
                         <Input type="file" accept="image/png,image/jpeg,image/webp" disabled={subiendo || !entregar} data-testid="entrega-evidencia"
                           onChange={(e) => { subirEvidencia(paradaEntrega, e.target.files?.[0]); e.target.value = ''; }} className="h-9 text-xs" />
                         {subiendo && <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> Subiendo…</span>}
                       </Campo>
-                      <Campo label="Bultos entregados" hint={permiteParcial ? 'Desmarca los que no se entregan (entrega parcial).'
-                        : 'La configuración exige entregar todos los bultos: la entrega parcial no está permitida.'}>
+                      <Campo label="Bultos entregados" hint={permiteParcial ? 'Desmarca los que no se entregan.' : 'Se entregan todos los bultos.'}>
                         <div className="space-y-1 rounded-md border p-2">
                           {paradaEntrega.bultos_en_ruta.map((b) => (
                             <label key={b.id} className="flex items-center gap-2 text-[12px]">
@@ -325,24 +293,24 @@ const Mensajero = () => {
                       </Campo>
                       {permisos.caja || propio ? (
                         <div className="grid grid-cols-2 gap-3">
-                          <Campo label="Efectivo recibido (MXN)" hint={propio && !operar ? 'Queda pendiente hasta que Caja lo recibe; no es un pago.' : 'Queda en custodia del mensajero; no es un pago.'}>
+                          <Campo label="Efectivo recibido (MXN)" hint={propio && !operar ? 'Queda pendiente hasta que Caja lo recibe.' : 'Queda en custodia del mensajero.'}>
                             <Input value={form.monto ?? ''} onChange={(e) => setForm((f) => ({ ...f, monto: e.target.value }))} placeholder="0.00" inputMode="decimal" className="h-9 text-xs" data-testid="entrega-monto" />
                           </Campo>
                           <Campo label="Recibo entregado (ref.)"><Input value={form.recibo ?? ''} onChange={(e) => setForm((f) => ({ ...f, recibo: e.target.value }))} className="h-9 text-xs" /></Campo>
                         </div>
                       ) : (
-                        paradaEntrega.cobro && <p className="text-[11px] text-amber-700">Cobro en entrega: el registro del efectivo requiere permiso de caja.</p>
+                        paradaEntrega.cobro && <p className="text-[11px] text-amber-700">Esta entrega lleva cobro en efectivo; registrarlo requiere permiso de caja.</p>
                       )}
                       <Campo label="Nota"><Textarea value={form.nota ?? ''} onChange={(e) => setForm((f) => ({ ...f, nota: e.target.value }))} className="min-h-[50px] text-xs" /></Campo>
-                      {pruebasAbiertas.length>0&&<section role="alert" className="rounded border border-amber-400 bg-amber-50 p-3 text-xs text-amber-950">
+                      {pruebasAbiertas.length > 0 && <section role="alert" className="rounded border border-amber-400 bg-amber-50 p-3 text-xs text-amber-950">
                         <p>Hay pruebas abiertas en los trabajos de esta entrega. Revisa cada una y confirma con un motivo para continuar:</p>
-                        <ul className="mt-2 list-disc pl-5">{pruebasAbiertas.map((p,i)=><li key={i}>{p.message}</li>)}</ul>
-                        <Campo label="Motivo de entrega con pruebas abiertas"><Textarea value={form.motivoPruebas??''} onChange={(e)=>setForm(f=>({...f,motivoPruebas:e.target.value}))} className="mt-2 min-h-[70px] text-xs" /><small>{Array.from(form.motivoPruebas??'').length} / 500 caracteres</small></Campo>
+                        <ul className="mt-2 list-disc pl-5">{pruebasAbiertas.map((p, i) => <li key={i}>{p.message}</li>)}</ul>
+                        <Campo label="Motivo de entrega con pruebas abiertas"><Textarea value={form.motivoPruebas ?? ''} onChange={(e) => setForm((f) => ({ ...f, motivoPruebas: e.target.value }))} className="mt-2 min-h-[70px] text-xs" /><small>{Array.from(form.motivoPruebas ?? '').length} / 500 caracteres</small></Campo>
                       </section>}
                     </div>
                     <SheetFooter className="px-4 pb-6">
-                      <Button className="gap-1.5" onClick={confirmarEntrega} data-testid="entrega-confirmar"
-                        disabled={busy || !form.recibe?.trim() || !form.bultos?.length || (exigeEvidencia && !paradaEntrega.evidencias_sin_usar) || (pruebasAbiertas.length>0&&(!form.motivoPruebas?.trim()||Array.from(form.motivoPruebas.trim()).length>500))}>
+                      <Button className="h-9 gap-1.5" onClick={confirmarEntrega} data-testid="entrega-confirmar"
+                        disabled={busy || !form.recibe?.trim() || !form.bultos?.length || (exigeEvidencia && !paradaEntrega.evidencias_sin_usar) || (pruebasAbiertas.length > 0 && (!form.motivoPruebas?.trim() || Array.from(form.motivoPruebas.trim()).length > 500))}>
                         <CheckCircle2 className="h-4 w-4" /> Confirmar entrega
                       </Button>
                     </SheetFooter>
@@ -352,7 +320,7 @@ const Mensajero = () => {
             </Sheet>
 
             <FormDialog open={!!incidencia} onOpenChange={(o) => !o && setIncidencia(null)} title="Registrar incidencia" busy={busy} destructive submitLabel="Registrar incidencia"
-              description={incidencia ? `${incidencia.code} · ${incidencia.destino}. La parada queda en «Resolver» hasta reintentar o devolver.` : ''} disabled={!form.detalle?.trim() || !form.tipo}
+              description={incidencia ? `${incidencia.code} · ${incidencia.destino}. La parada queda en «Resolver» hasta reintentar o marcarla como no entregada.` : ''} disabled={!form.detalle?.trim() || !form.tipo}
               onSubmit={async () => {
                 const p = paradaVigente(incidencia);
                 const r = await ejecutar('/logistica/incidencias', { stage: 'entrega', shipment_id: p.shipment_id, expected_revision: p.revision, type_code: form.tipo,
@@ -369,7 +337,7 @@ const Mensajero = () => {
             </FormDialog>
 
             <FormDialog open={!!devolver} onOpenChange={(o) => !o && setDevolver(null)} title={`Devolver ${devolver?.code ?? ''} al laboratorio`} busy={busy} destructive submitLabel="Registrar devolución"
-              description="Los bultos no entregados regresan al laboratorio (pendientes de ubicar) y pasan siempre a revisión de Calidad, sin stock falso ni movimiento de Inventarios." disabled={!form.motivo?.trim() || !paradaVigente(devolver)?.evidencias_sin_usar}
+              description="Los bultos no entregados regresan al laboratorio y pasan a revisión de Calidad." disabled={!form.motivo?.trim() || !paradaVigente(devolver)?.evidencias_sin_usar}
               onSubmit={async () => {
                 const p = paradaVigente(devolver);
                 const r = await ejecutar(`/logistica/envios/${p.shipment_id}/devolucion`, { expected_revision: p.revision, motivo: form.motivo.trim() },
@@ -378,7 +346,7 @@ const Mensajero = () => {
               }}>
               <Campo label="Motivo (obligatorio)"><Textarea value={form.motivo ?? ''} onChange={(e) => setForm((f) => ({ ...f, motivo: e.target.value }))} className="min-h-[60px] text-xs" /></Campo>
               {devolver && (
-                <Campo label="Evidencia: foto · obligatoria" hint={`${paradaVigente(devolver).evidencias_sin_usar} foto(s) nueva(s) sin usar; cada marca de la parada necesita la suya. PNG, JPG o WEBP.`}>
+                <Campo label="Foto · obligatoria" hint={`${paradaVigente(devolver).evidencias_sin_usar} foto(s) nueva(s) sin usar; cada parada necesita la suya. PNG, JPG o WEBP.`}>
                   <Input type="file" accept="image/png,image/jpeg,image/webp" disabled={subiendo} data-testid="devolucion-evidencia"
                     onChange={(e) => { subirEvidencia(paradaVigente(devolver), e.target.files?.[0]); e.target.value = ''; }} className="h-9 text-xs" />
                   {subiendo && <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> Subiendo…</span>}
@@ -387,7 +355,7 @@ const Mensajero = () => {
             </FormDialog>
 
             <FormDialog open={!!reintentar} onOpenChange={(o) => !o && setReintentar(null)} title={`Reintentar entrega · ${reintentar?.parada?.code ?? ''}`} busy={busy}
-              submitLabel="Resolver y reintentar" description={reintentar ? `${reintentar.incidencia.code}: ${reintentar.incidencia.description}. Los bultos siguen con el mensajero; la parada vuelve a «en ruta».` : ''}
+              submitLabel="Resolver y reintentar" description={reintentar ? `${reintentar.incidencia.code}: ${reintentar.incidencia.description}. Los bultos siguen con el mensajero y la parada vuelve a «en ruta».` : ''}
               disabled={!form.nota?.trim()}
               onSubmit={async () => {
                 const r = await ejecutar(`/logistica/incidencias/${reintentar.incidencia.id}/resolucion`, { expected_revision: reintentar.incidencia.revision, resolution: form.nota.trim() },
@@ -413,4 +381,4 @@ const Mensajero = () => {
   );
 };
 
-export default Mensajero;
+export default Entregas;

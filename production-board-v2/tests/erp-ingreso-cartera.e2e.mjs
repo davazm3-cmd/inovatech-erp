@@ -20,7 +20,7 @@ import pg from 'pg';
 import {chromium, firefox} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, procesarEventos, pagosYCostos, owner, config} from '../apps/api/test-erp/helpers.js';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, barraFinanzas, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
 import {poolRuntime} from '../apps/api/src/conexiones.js';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
@@ -138,7 +138,7 @@ const api = (page, url) => page.evaluate(async (u) => (await fetch(`/api/v1${u}`
 const texto = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ');
 async function irAFinanzas(page) {
   await abrirModulo(page, 'Finanzas');
-  await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
+  await barraFinanzas(page).waitFor({timeout: 15000});
 }
 
 test('Dentistas: el portal y el estado de cuenta muestran los cargos del mes, las notas del mes aparte y el saldo (AUD-56)', async () => {
@@ -150,7 +150,7 @@ test('Dentistas: el portal y el estado de cuenta muestran los cargos del mes, la
   assert.ok(Number(c.cargos_mes) >= Number(cuenta.importe) && Number(c.notas_credito_mes) >= Number(cuenta.importe),
     `el cargo de la cancelada está en los cargos del mes y su nota en las notas del mes: ${JSON.stringify({cargos: c.cargos_mes, notas: c.notas_credito_mes})}`);
   await abrirModulo(page, 'Dentistas');
-  await page.getByRole('tablist').first().getByRole('tab', {name: /^Clínicas/}).click();
+  await page.getByTestId('dent-tab-clinicas').click();
   await page.getByLabel('Buscar clínica').fill('CLN-007');
   const tarjeta = page.getByRole('button', {name: `Abrir ficha de ${cli.display_name}`});
   await tarjeta.waitFor({timeout: 20000});
@@ -158,9 +158,17 @@ test('Dentistas: el portal y el estado de cuenta muestran los cargos del mes, la
   const vista = page.getByRole('dialog', {name: 'Vista previa del portal de la clínica'});
   const resumen = vista.getByTestId('portal-cuenta-resumen');
   await resumen.waitFor({timeout: 20000});
-  assert.match(await texto(resumen), /Estado de cuenta \(resumen\)/);
+  // SPEC-DENTISTAS: el portal titula la sección «Su cuenta» (antes «Estado de cuenta (resumen)»); mismas cifras.
+  assert.match(await texto(resumen), /Su cuenta/);
   assert.ok((await texto(vista.getByTestId('portal-cargos-mes'))).includes(dinero(c.cargos_mes)), 'cargos del mes del servidor');
   assert.ok((await texto(vista.getByTestId('portal-notas-mes'))).includes(dinero(c.notas_credito_mes)), 'notas de crédito del mes, aparte');
+  // SPEC-DENTISTAS: lo que antes se leía en el detalle del Estado de cuenta de Dentistas («Cargos del mes» / «Notas de crédito del mes»,
+  // equal con el servidor) vive ahora en las tarjetas de Inicio del portal: misma etiqueta y mismo valor exacto.
+  for (const [id, etiq, valor] of [['portal-cargos-mes', 'Cargos del mes', c.cargos_mes], ['portal-notas-mes', 'Notas de crédito del mes', c.notas_credito_mes]]) {
+    const tarj = vista.getByTestId(id);
+    assert.equal((await tarj.locator('p').nth(0).innerText()).trim(), etiq);
+    assert.equal((await tarj.locator('p').nth(1).innerText()).trim(), dinero(valor));
+  }
   assert.ok((await texto(vista.getByTestId('portal-saldo'))).includes(dinero(c.saldo)), 'saldo');
   assert.doesNotMatch(await texto(resumen), /-\$|−\$/, 'ningún importe negativo');
   await captura(page, '1-portal-cuenta');
@@ -169,14 +177,22 @@ test('Dentistas: el portal y el estado de cuenta muestran los cargos del mes, la
   // Estado de cuenta de Dentistas: el detalle del cliente da las mismas cifras de la cuenta.
   const e = (await api(page, `/dentistas/estado-cuenta/clientes/${cli.id}`)).resumen;
   assert.deepEqual([e.cargos_mes, e.notas_credito_mes], [c.cargos_mes, c.notas_credito_mes], 'la misma cuenta que el portal');
-  await page.getByRole('tablist').first().getByRole('tab', {name: /^Estado de cuenta/}).click();
-  await page.locator('tr', {hasText: cli.display_name}).first().click();
-  const detalle = page.getByRole('dialog', {name: 'Estado de cuenta del cliente'});
-  const dato = etiqueta => detalle.locator('dt', {hasText: etiqueta}).first().locator('xpath=following-sibling::dd[1]');
-  await dato('Notas de crédito del mes').waitFor({timeout: 20000});
-  assert.equal((await dato('Cargos del mes').innerText()).trim(), dinero(e.cargos_mes));
-  assert.equal((await dato('Notas de crédito del mes').innerText()).trim(), dinero(e.notas_credito_mes));
-  await captura(page, '2-dentistas-estado-cuenta');
+  // SPEC-DENTISTAS: el Estado de cuenta ya no es vista de Dentistas (a); el cargo, su nota y el saldo viven en Finanzas › Estados (b).
+  assert.equal(await page.getByTestId('dent-tab-estado-cuenta').count(), 0, 'Estado de cuenta ya no es pestaña de Dentistas');
+  await abrirModulo(page, 'Finanzas');
+  await abrirVistaFinanzas(page, 'estados');
+  await page.getByLabel('Cliente del estado de cuenta').click();
+  await page.getByRole('option', {name: cli.display_name}).click();
+  await page.getByLabel('Periodo', {exact: true}).click();
+  await page.getByRole('option', {name: 'Desde el inicio', exact: true}).click();
+  const det = page.getByTestId('fin-estado-cuenta');
+  await det.waitFor({timeout: 20000});
+  const cargoFolio = (await uno('SELECT folio FROM charges WHERE laboratory_id=$1 AND id=$2', [lab, cuenta.id])).folio;
+  const notaFolio = (await uno('SELECT folio FROM charge_credits WHERE laboratory_id=$1 AND charge_id=$2 ORDER BY created_at LIMIT 1', [lab, cuenta.id])).folio;
+  assert.ok((await texto(page.getByTestId(`fin-mov-${cargoFolio}`))).includes(dinero(cuenta.importe)), 'el cargo de la cancelada, con su importe');
+  assert.ok((await texto(page.getByTestId(`fin-mov-${notaFolio}`))).includes(dinero(cuenta.importe)), 'su nota de crédito, aparte, con su importe');
+  assert.ok((await texto(det)).includes(`por cobrar ${dinero(c.saldo)}`), 'el mismo saldo que el portal');
+  await captura(page, '2-finanzas-estado-cuenta');
   assert.deepEqual(errores, []);
   await context.close();
 });
@@ -190,33 +206,44 @@ test('Finanzas e Inteligencia: «Orden cancelada · por decidir» aparte de los 
   const cuadra = await uno('SELECT sum(x::numeric)=$2::numeric AS ok FROM unnest($1::text[]) x', [[...aging.tramos.map(t => t.monto), pd.monto], aging.total]);
   assert.ok(cuadra.ok, 'tramos + por decidir = saldo total');
   await irAFinanzas(page);
-  await page.getByRole('tab', {name: /Antigüedad de saldos/}).first().click();
+  await abrirVistaFinanzas(page, 'aging');
   const bloque = page.getByTestId('fin-aging-por-decidir');
   await bloque.waitFor({timeout: 20000});
   const t = await texto(bloque);
   assert.ok(t.includes('Orden cancelada · por decidir') && t.includes(dinero(pd.monto)), t);
   assert.ok((await texto(page.getByTestId(`fin-por-decidir-${porDecidir.folio}`))).includes(dinero(porDecidir.saldo)), 'la orden, con su saldo');
-  assert.ok((await texto(page.getByTestId('fin-aging-total'))).includes(`${dinero(aging.total)} = tramos + ${dinero(pd.monto)}`), 'el total cuadra en pantalla');
+  // SPEC-FINANZAS D-F7: sin la fórmula en pantalla; el total y lo por decidir incluido se muestran con las cifras del servidor.
+  const totalTxt = await texto(page.getByTestId('fin-aging-total'));
+  assert.ok(totalTxt.includes(dinero(aging.total)) && totalTxt.includes(`incluidos ${dinero(pd.monto)}`), `el total cuadra en pantalla: ${totalTxt}`);
   const tabla = await texto(page.getByTestId('fin-aging-clientes'));
   assert.ok(/por decidir/i.test(tabla) && tabla.includes(dinero(porDecidir.saldo)), `columna aparte por cliente: ${tabla}`);
   await captura(page, '3-finanzas-aging');
-  // Panel lateral de Finanzas: la antigüedad resumida, con lo por decidir aparte.
-  const panel = await texto(page.getByTestId('fin-summary'));
-  assert.ok(panel.includes('Orden cancelada · por decidir') && panel.includes(dinero(pd.monto)), panel);
-  // Resumen de Finanzas: la misma cifra, aparte de los tramos.
-  await page.getByRole('tab', {name: /Resumen y tendencia/}).first().click();
-  await page.getByTestId('fin-resumen-por-decidir').waitFor({timeout: 20000});
-  assert.ok((await texto(page.getByTestId('fin-resumen-por-decidir'))).includes(dinero(pd.monto)));
+  // El panel lateral se retiró y la pestaña Resumen pasó a ventana: la antigüedad con lo por decidir aparte vive en Antigüedad (arriba)
+  // y en el Resumen el vencido muestra lo por decidir aparte, con la cifra de los contadores.
+  assert.equal(await page.getByTestId('fin-summary').count(), 0, 'sin panel lateral');
+  await abrirVistaFinanzas(page, 'resumen');
+  const vencidoResumen = page.getByTestId('fin-resumen-vencido');
+  await vencidoResumen.waitFor({timeout: 20000});
+  const rv = await api(page, '/finanzas/resumen');
+  if (rv.vencido_por_decidir?.cargos > 0) assert.ok((await texto(vencidoResumen)).includes(`aparte, ${rv.vencido_por_decidir.etiqueta.toLowerCase()}: ${dinero(rv.vencido_por_decidir.monto)} vencido`), await texto(vencidoResumen));
+  await page.keyboard.press('Escape');
   // Inteligencia › Finanzas: aparte de los rangos de la cartera.
   const def = (await api(page, '/inteligencia/resumen')).periodo_default;
   const fin = await api(page, `/inteligencia/finanzas?periodo=${def}`);
   assert.ok(fin.aging.por_decidir.items.some(i => i.orden === porDecidir.folio), 'Inteligencia la lista aparte');
   await abrirModulo(page, 'Inteligencia de Negocios');
-  await page.getByRole('tab', {name: 'Finanzas', exact: true}).click();
-  const linea = page.locator('[data-aging="por_decidir"]');
-  await linea.waitFor({timeout: 20000});
-  const l = await texto(linea);
-  assert.ok(l.includes('Orden cancelada · por decidir') && l.includes(dinero(fin.aging.por_decidir.monto)) && l.includes(porDecidir.folio), l);
+  await abrirVistaInteligencia(page, 'areas');
+  await esperarVistaInteligencia(page, 'areas');
+  // SPEC-INTELIGENCIA: Áreas muestra el saldo vencido con su cobertura; la lista por orden ya no vive en Inteligencia.
+  const kv = page.locator('[data-area="finanzas"] [data-kpi="finanzas.vencido"]');
+  await kv.waitFor({timeout: 20000});
+  // La tarjeta muestra el vencido del servidor (sin lo por decidir, AUD-68) y, si lo por decidir ya está vencido, lo dice aparte con
+  // la cifra del servidor; la lista por orden se comprobó arriba en Finanzas › Antigüedad y en la API de Inteligencia.
+  const kpiVencido = fin.kpis.find(x => x.id === 'finanzas.vencido');
+  assert.equal(await kv.locator('[data-valor]').getAttribute('data-valor'), String(kpiVencido.valor ?? ''), 'la tarjeta muestra el vencido del servidor');
+  const apartado = /(sin|incluye) (\$[\d.,]+ de \d+ orden\(es\) cancelada\(s\) · por decidir(?:, vencidas)?)/.exec(kpiVencido.cobertura || '');
+  if (apartado) assert.equal(await texto(kv.locator('[data-por-decidir]')), `${apartado[1] === 'sin' ? 'No incluye' : 'Incluye'} ${apartado[2]}`, 'la tarjeta lo muestra aparte, con la cifra del servidor');
+  else assert.equal(await kv.locator('[data-por-decidir]').count(), 0, 'sin nota cuando el servidor no trae lo por decidir en esta cifra');
   await captura(page, '4-inteligencia-finanzas');
   assert.deepEqual(errores, []);
   await context.close();
@@ -232,7 +259,7 @@ test('Finanzas › Rentabilidad: la pérdida registrada un periodo después de l
   const fin1 = await api(page, `/finanzas/rentabilidad/ordenes?desde=${p1.desde}&hasta=${p1.hasta}`);
   assert.ok(!fin1.costo_canceladas.items.some(i => i.order_id === posterior.orderId), 'el periodo de la cancelación no la suma');
   await irAFinanzas(page);
-  await page.getByRole('tab', {name: /Rentabilidad por orden/}).first().click();
+  await abrirVistaFinanzas(page, 'rentabilidad', 'por-orden');
   const fila = page.getByTestId(`rent-costo-cancelada-${posterior.folio}`);
   await fila.waitFor({timeout: 20000});
   const f = await texto(fila);

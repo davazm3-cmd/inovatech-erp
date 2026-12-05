@@ -184,7 +184,7 @@ test('AUD-125 · la elección se recuerda por persona; sin almacenamiento, la de
     c.guardarColumnas('u-1', ['paciente', 'folio', 'inexistente', 'monto']);
     assert.deepEqual(c.leerColumnas('u-1'), ['paciente', 'monto'], 'solo opcionales válidas');
     assert.deepEqual(c.leerColumnas('u-2'), [], 'cada persona la suya');
-    datos.set('labden.ordenes.columnas.u-3', '{roto');
+    datos.set('inovvatech.ordenes.columnas.u-3', '{roto');
     assert.deepEqual(c.leerColumnas('u-3'), [], 'un valor dañado no rompe la tabla');
     globalThis.window = { get localStorage() { throw new Error('bloqueado'); } };
     assert.deepEqual(c.leerColumnas('u-1'), []);

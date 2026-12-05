@@ -18,7 +18,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaInventarios} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -183,7 +183,7 @@ async function abrirSurtido(page, folio) {
   await page.reload();
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await abrirModulo(page, 'Inventarios');
-  await page.getByTestId('inv-tab-surtido').click();
+  await abrirVistaInventarios(page, 'surtido');
   await page.getByTestId('inv-surtir-abrir').click();
   await page.getByRole('dialog').filter({hasText: 'Surtir reservas de una orden'}).waitFor();
   await elegirOrden(page, folio);
@@ -301,7 +301,7 @@ test('B03 sin inventario.surtir (Técnico) la pantalla no ofrece surtir y la API
   const tec = await login('tecnico');
   const page = tec.page;
   await abrirModulo(page, 'Inventarios');
-  await page.getByTestId('inv-tab-surtido').click();
+  await abrirVistaInventarios(page, 'surtido');
   await page.getByTestId('inv-consumo-abrir').waitFor();   // la barra de Surtido y consumo ya cargó (el técnico consume)
   assert.equal(await page.getByTestId('inv-surtir-abrir').count(), 0, 'sin permiso de surtido no aparece «Surtir reservas»');
   for (const url of [`/inventario/ordenes/${o.orderId}/reservas`, `/inventario/ordenes/${o.orderId}/lotes?sku_id=${s.skuId}&warehouse_id=${PRINCIPAL}`,
@@ -541,7 +541,7 @@ test('B06b un surtido que COMPLETA la reserva y pierde la respuesta: su orden sa
   await page.reload();
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await abrirModulo(page, 'Inventarios');
-  await page.getByTestId('inv-tab-surtido').click();
+  await abrirVistaInventarios(page, 'surtido');
   await page.getByTestId('inv-surtir-abrir').click();
   const aviso = page.getByTestId('inv-surtir-pendientes');
   await aviso.waitFor();

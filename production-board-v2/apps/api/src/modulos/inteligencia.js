@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {vigilarConexiones,dbConLaboratorio} from '../conexiones.js';
+import {SEDES_ACTIVAS} from '../dominio/sedes.js';
 import {z} from 'zod';
 import {ApiError, authFor} from '../security.js';
 import {parse, uuid} from '../contracts.js';
@@ -363,7 +364,7 @@ export async function registrar({app, pool, config}) {
     return {...cabecera(ctx, w), kpis: await finalizar(c, ctx, await kpisLogistica(c, ctx, w), w), por_sede: await entregasPorSede(c, ctx, w),
       rutas: await rutasPeriodo(c, ctx, w), bultos_en_ruta: (await bultosEnRutaDetalle(c, ctx)).slice(0, 50),
       equipos: {kpis: await finalizar(c, ctx, await kpisEquipos(c, ctx), null),
-        lista: seccion(lista, d => ({items: d.items.map(i => ({codigo: i.code, nombre: i.name, tipo: i.type_label, estado: i.status, estacion: i.station_label, sede: i.site_name,
+        lista: seccion(lista, d => ({items: d.items.map(i => ({codigo: i.code, nombre: i.name, tipo: i.type_label, estado: i.status, estacion: i.station_label, ...(SEDES_ACTIVAS ? {sede: i.site_name} : {}),
           proximo_mantenimiento: i.next_due_on, ordenes_abiertas: i.open_work_orders, bloqueo: i.active_block ? i.active_block.code : null}))}), 'Equipos'),
         alertas: seccion(alertasEq, d => ({items: d.items.map(a => ({equipo: a.equipment_code, nombre: a.equipment_name, origen: a.origin, tipo: a.kind, nivel: a.level,
           fecha: a.date, texto: a.text}))}), 'Equipos'),

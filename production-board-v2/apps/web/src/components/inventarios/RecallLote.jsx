@@ -24,7 +24,7 @@ const Kpi = ({ icon: Icon, label, value, tone }) => (
   </div>
 );
 
-// Recall por lote: rastreo de dónde se usó un lote (órdenes, trabajos, pacientes y clientes, derivados del libro mayor) y
+// Retiro de lote: rastreo de dónde se usó un lote (órdenes, trabajos, pacientes y clientes, derivados del libro mayor) y
 // caso de recall persistido. Abrir el caso bloquea el lote en todos los almacenes; cerrarlo exige liberarlo o darlo de baja.
 const RecallLote = ({ onSelectLot }) => {
   const permisos = usePermisos();
@@ -74,7 +74,7 @@ const RecallLote = ({ onSelectLot }) => {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
         <ShieldAlert className="h-4 w-4 text-red-700" />
-        <h2 className="text-sm font-semibold">Recall por lote</h2>
+        <h2 className="text-sm font-semibold">Retiro de lote</h2>
         <span className="text-[11px] text-muted-foreground">· rastrea dónde se usó un lote</span>
         <div className="relative min-w-[160px] flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -85,17 +85,17 @@ const RecallLote = ({ onSelectLot }) => {
           <SelectTrigger aria-label="Lote a rastrear" className="h-8 w-[260px] text-xs" data-testid="inv-recall-lote"><SelectValue placeholder="Selecciona un lote" /></SelectTrigger>
           <SelectContent>
             {lotId && !seleccionado && d && <SelectItem value={lotId}>{d.lot.code} · {d.lot.sku_code}</SelectItem>}
-            {opcionesLote.map((l) => <SelectItem key={l.id} value={l.id}>{l.code} · {l.sku_code}{l.recall_open ? ' · recall' : l.held ? ' · retenido' : ''}</SelectItem>)}
+            {opcionesLote.map((l) => <SelectItem key={l.id} value={l.id}>{l.code} · {l.sku_code}{l.recall_open ? ' · retiro de lote' : l.held ? ' · retenido' : ''}</SelectItem>)}
           </SelectContent>
         </Select>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-        {/* Casos de recall */}
+        {/* Casos de retiro de lote */}
         <QueryState query={recalls}>
           {(rc) => (rc.items.length > 0 && (
             <div className="mb-4 rounded-xl border bg-card p-3">
-              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Casos de recall</h3>
+              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Casos de retiro de lote</h3>
               <div className="mt-2 divide-y">
                 {recallLista.map((r) => (
                   <div key={r.id} className={cn('flex flex-wrap items-center gap-2 py-1.5 text-[11px]', r.lot_id === lotId && 'bg-muted/30')} data-testid="inv-recall-caso">
@@ -184,7 +184,7 @@ const RecallLote = ({ onSelectLot }) => {
                         <table className="w-full text-xs">
                           <thead className="bg-muted/40 text-muted-foreground">
                             <tr>
-                              <th className="px-3 py-2 text-left font-medium">Orden / UP</th>
+                              <th className="px-3 py-2 text-left font-medium">Orden / trabajo</th>
                               {x.patients_visible && <th className="px-3 py-2 text-left font-medium">Paciente</th>}
                               <th className="px-3 py-2 text-left font-medium">Dentista</th>
                               <th className="px-3 py-2 text-left font-medium">Cliente</th>
@@ -224,12 +224,12 @@ const RecallLote = ({ onSelectLot }) => {
         )}
       </div>
 
-      <MotivoDialog open={iniciar} onOpenChange={setIniciar} busy={busy} destructive title="Iniciar recall del lote" confirmLabel="Iniciar recall y bloquear lote"
+      <MotivoDialog open={iniciar} onOpenChange={setIniciar} busy={busy} destructive title="Iniciar retiro del lote" confirmLabel="Iniciar retiro y bloquear lote"
         description={d ? `Lote ${d.lot.code} (${d.lot.sku_code}). Se bloquea en todos los almacenes y se avisa en el centro de avisos interno.` : ''} onConfirm={confirmarInicio}>
         <CampoSelect label="Severidad" value={severidad} onChange={setSeveridad} options={Object.entries(RECALL_SEVERITY).map(([k, v]) => ({ value: k, label: v.label }))} />
       </MotivoDialog>
 
-      <MotivoDialog open={!!cerrar} onOpenChange={(o) => !o && setCerrar(null)} busy={busy} disabled={resolucion === 'baja' && !motivo} title={`Cerrar ${cerrar?.folio ?? 'recall'}`}
+      <MotivoDialog open={!!cerrar} onOpenChange={(o) => !o && setCerrar(null)} busy={busy} disabled={resolucion === 'baja' && !motivo} title={`Cerrar ${cerrar?.folio ?? 'retiro de lote'}`}
         label="Nota de cierre" confirmLabel={resolucion === 'baja' ? 'Dar de baja y cerrar' : 'Liberar lote y cerrar'} destructive={resolucion === 'baja'}
         description="Cerrar exige una resolución: liberar el lote (vuelve a estar disponible) o darlo de baja (merma de toda su existencia)." onConfirm={confirmarCierre}>
         <div className="grid grid-cols-2 gap-2">

@@ -5,14 +5,13 @@ import {
   UserPlus, Pencil, CheckCircle2, ChevronDown,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
 import { Cajon } from '@/components/ui/cajon';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
 import { ESPECIALIDADES, DOCTOR_SEGMENTO, CANALES } from './catalogos';
 import {
-  SegmentoBadge, CanalBadge, EspecialidadBadge, Avatar, Field, money, QueryState, Badge, ClinicaEstadoBadge, EstadoGeneralBadge, Restringido,
+  SegmentoBadge, CanalBadge, EspecialidadBadge, Avatar, Field, money, QueryState, Badge, ClinicaEstadoBadge, EstadoGeneralBadge, Plegable,
 } from './shared';
 import { SeccionNotas, SeccionArchivos, severidadMeta, useResolverAlerta } from './Secciones';
 import { DoctorFormDialog, PreferenciasDialog, VincularDialog, CuentaIndependienteDialog, ConfirmarDialog, NotaDialog, useEnvio } from './Dialogos';
@@ -104,18 +103,15 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                     </dl>
                   </section>
 
-                  <Separator className="my-4" />
-
-                  <section>
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5"><Building2 className="h-3.5 w-3.5 text-muted-foreground" /><h4 className="text-sm font-semibold">Clínicas y cuenta propia</h4></div>
-                      {perms.gestionar && (
-                        <div className="flex items-center gap-2">
-                          <button type="button" onClick={() => setVincular(true)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"><Plus className="h-3 w-3" /> Asociar a clínica</button>
-                          {!d.cuenta_independiente && <button type="button" onClick={() => setCuenta(true)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"><UserPlus className="h-3 w-3" /> Cuenta independiente</button>}
-                        </div>
-                      )}
-                    </div>
+                  <div className="mt-4 space-y-2">
+                  <Plegable titulo="Clínicas y cuenta propia" icono={Building2} testId="ficha-seccion-clinicas"
+                    resumen={d.vinculos.length === 0 ? 'Sin vínculos' : `${clinicas.length} ${clinicas.length === 1 ? 'clínica' : 'clínicas'}${d.cuenta_independiente ? ' · cuenta propia' : ''}`}
+                    acciones={perms.gestionar && (
+                      <>
+                        <button type="button" onClick={() => setVincular(true)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"><Plus className="h-3 w-3" /> Asociar a clínica</button>
+                        {!d.cuenta_independiente && <button type="button" onClick={() => setCuenta(true)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"><UserPlus className="h-3 w-3" /> Cuenta independiente</button>}
+                      </>
+                    )}>
                     {d.vinculos.length === 0 ? (
                       <p className="mt-2 text-[11px] text-muted-foreground">Sin vínculos: el doctor no puede ser solicitante de órdenes hasta asociarse a una clínica o tener cuenta propia.</p>
                     ) : (
@@ -134,15 +130,11 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                         ))}
                       </div>
                     )}
-                  </section>
+                  </Plegable>
 
-                  <Separator className="my-4" />
-
-                  <section>
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5"><SlidersHorizontal className="h-3.5 w-3.5 text-muted-foreground" /><h4 className="text-sm font-semibold">Preferencias técnicas frecuentes</h4></div>
-                      {perms.gestionar && <button type="button" onClick={() => setPrefs(true)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"><Pencil className="h-3 w-3" /> Editar preferencias</button>}
-                    </div>
+                  <Plegable titulo="Preferencias técnicas" icono={SlidersHorizontal} testId="ficha-seccion-preferencias"
+                    resumen={(p.tecnicas ?? []).length === 0 ? 'Sin registrar' : `${p.tecnicas.length} ${p.tecnicas.length === 1 ? 'preferencia' : 'preferencias'}`}
+                    acciones={perms.gestionar && <button type="button" onClick={() => setPrefs(true)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"><Pencil className="h-3 w-3" /> Editar preferencias</button>}>
                     {(p.tecnicas ?? []).length === 0 ? (
                       <p className="mt-2 text-[11px] text-muted-foreground">Sin preferencias técnicas registradas.</p>
                     ) : (
@@ -154,44 +146,37 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                         ))}
                       </ul>
                     )}
-                  </section>
+                  </Plegable>
 
-                  <Separator className="my-4" />
-
-                  <section>
-                    <div className="flex items-center gap-1.5"><Truck className="h-3.5 w-3.5 text-muted-foreground" /><h4 className="text-sm font-semibold">Preferencias de entrega</h4></div>
+                  <Plegable titulo="Entrega" icono={Truck} testId="ficha-seccion-entrega"
+                    resumen={[p.entrega?.horario, p.entrega?.via].filter(Boolean).join(' · ') || 'Sin registrar'}>
                     <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
                       <Field label="Horario preferido" value={p.entrega?.horario} />
                       <Field label="Frecuencia" value={p.entrega?.frecuencia} />
                       <Field label="Vía" value={p.entrega?.via} />
                     </dl>
                     {p.entrega?.observaciones && <p className="mt-2 rounded-lg border bg-muted/20 px-3 py-2 text-[12px] text-foreground">{p.entrega.observaciones}</p>}
-                  </section>
+                  </Plegable>
 
-                  <Separator className="my-4" />
-
-                  <section>
-                    <div className="flex items-center gap-1.5"><MessageSquare className="h-3.5 w-3.5 text-muted-foreground" /><h4 className="text-sm font-semibold">Preferencias de comunicación</h4></div>
+                  <Plegable titulo="Comunicación" icono={MessageSquare} testId="ficha-seccion-comunicacion"
+                    resumen={[CANALES[d.canal]?.label, p.comunicacion?.horario].filter(Boolean).join(' · ') || 'Sin registrar'}>
                     <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
                       <Field label="Canal preferido" value={CANALES[d.canal]?.label} />
                       <Field label="Horario" value={p.comunicacion?.horario} />
                       <Field label="Reportes" value={p.comunicacion?.reportes} />
                       <Field label="Copia a" value={p.comunicacion?.copia} />
                     </dl>
-                    <p className="mt-2 text-[11px] text-muted-foreground">Envíos por WhatsApp, correo o llamada: no disponibles en este entorno (sin servicios externos).</p>
-                  </section>
+                  </Plegable>
 
-                  <Separator className="my-4" />
-
-                  <section>
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5"><History className="h-3.5 w-3.5 text-muted-foreground" /><h4 className="text-sm font-semibold">Historial de casos</h4></div>
-                      <div className="flex flex-wrap items-center gap-2">
+                  <Plegable titulo="Casos" icono={History} testId="ficha-seccion-casos"
+                    resumen={d.casos.length === 0 ? 'Sin órdenes' : `${est.casos_activos} ${est.casos_activos === 1 ? 'activo' : 'activos'} · ${d.casos.length} recientes`}
+                    acciones={(
+                      <>
                         {perms.ordenes && <button type="button" onClick={() => onOpenOrdenes?.({ doctorId: d.id, ...(clinicaUnica ? { clinicaId: clinicaUnica } : {}) })} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">Ver en Órdenes <ExternalLink className="h-3 w-3" /></button>}
                         {perms.produccion && <button type="button" onClick={() => onOpenProduccion?.({ doctorId: d.id })} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">Ver en Producción <ExternalLink className="h-3 w-3" /></button>}
                         <button type="button" onClick={() => { onClose(); onNavigateTab?.('historial', { dentista: d.id }); }} className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:underline">Historial</button>
-                      </div>
-                    </div>
+                      </>
+                    )}>
                     {d.casos.length === 0 ? (
                       <p className="mt-2 text-[11px] text-muted-foreground">Sin órdenes registradas como solicitante.</p>
                     ) : (
@@ -209,67 +194,49 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                         ))}
                       </div>
                     )}
-                  </section>
+                  </Plegable>
 
-                  <Separator className="my-4" />
-
-                  <section>
-                    <div className="flex items-center gap-1.5"><BarChart3 className="h-3.5 w-3.5 text-muted-foreground" /><h4 className="text-sm font-semibold">Estadísticas básicas</h4></div>
+                  <Plegable titulo="Cifras del doctor" icono={BarChart3} testId="ficha-seccion-cifras"
+                    resumen={`${est.ordenes_anio} ${est.ordenes_anio === 1 ? 'orden' : 'órdenes'} en el año · ${est.retrabajos} ${est.retrabajos === 1 ? 'retrabajo' : 'retrabajos'}`}>
                     <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
                       <Field label="Órdenes totales" value={`${est.ordenes_total}`} />
                       <Field label="Órdenes (año)" value={`${est.ordenes_anio}`} />
-                      <Field label="Facturación (año)" value={d.economia.visible ? money(d.economia.facturado_anio) : <Restringido />} />
-                      <Field label="Facturación histórica" value={d.economia.visible ? money(d.economia.facturado_total) : <Restringido />} />
-                      <Field label="Promedio por orden" value={d.economia.visible ? money(d.economia.promedio_orden) : <Restringido />} />
+                      {d.economia.visible && <Field label="Facturado en el año" value={money(d.economia.facturado_anio)} />}
+                      {d.economia.visible && <Field label="Facturado en total" value={money(d.economia.facturado_total)} />}
+                      {d.economia.visible && <Field label="Promedio por orden" value={money(d.economia.promedio_orden)} />}
                       <Field label="Tiempo entrega prom." value={est.entrega_promedio_dias ? `${est.entrega_promedio_dias} días` : '—'} />
                       <Field label="Entregas a tiempo" value={est.entregadas_con_compromiso ? `${est.entregadas_a_tiempo} de ${est.entregadas_con_compromiso}` : '—'} />
                       <Field label="Retrabajos" value={`${est.retrabajos}`} />
                       <Field label="Tasa de retrabajo" value={est.tasa_retrabajo !== null ? `${est.tasa_retrabajo}%` : '—'} />
                     </dl>
-                    <p className="mt-2 text-[10px] text-muted-foreground">
-                      Derivadas de las órdenes donde es solicitante. La facturación son cargos menos notas de crédito, cada uno en su fecha, sin órdenes canceladas antes de producción; promedio por orden =
-                      facturación histórica ÷ órdenes con cargo. Tasa de retrabajo = órdenes con retrabajo / órdenes incorporadas a producción.
-                    </p>
-                  </section>
+                  </Plegable>
 
-                  <Separator className="my-4" />
-
-                  <section>
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-sm font-semibold">Estado de cuenta (resumen)</h4>
-                      {/* AUD-90 (David, 2026-10-08): antes «Ir a Finanzas» (abría el Resumen). Hace lo mismo que el botón del pie, con
-                          sus reglas (AUD-65, AUD-75): una cuenta, directo a su estado de cuenta; varias, la lista para elegir. */}
-                      {perms.finanzas && (
+                  {/* SPEC-DENTISTAS RD-21: el saldo solo con permiso económico; el estado de cuenta vive en Finanzas (D-D2). AUD-90: una cuenta,
+                      directo a su estado de cuenta; varias, la lista para elegir (AUD-65, AUD-75). */}
+                  {d.economia.visible && (
+                    <Plegable titulo="Saldo" icono={Wallet} testId="ficha-seccion-saldo" resumen={`${money(d.economia.saldo_ordenes)} por cobrar de sus órdenes`}
+                      acciones={perms.finanzas && (
                         <AccesoEstadoCuenta cuentas={cuentas} onVer={verEstadoCuenta} boton={({ onClick, lista }) => (
-                          <button type="button" onClick={onClick} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">
-                            Ver estado de cuenta {lista ? <ChevronDown className="h-3 w-3" /> : <ExternalLink className="h-3 w-3" />}
+                          <button type="button" onClick={onClick} data-testid="ficha-ver-estado-cuenta" className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">
+                            Ver estado de cuenta en Finanzas {lista ? <ChevronDown className="h-3 w-3" /> : <ExternalLink className="h-3 w-3" />}
                           </button>
                         )} />
-                      )}
-                    </div>
-                    <div className="mt-2 rounded-lg border bg-card p-3">
-                      {d.economia.visible ? (
-                        <>
-                          <div className="flex items-center justify-between">
-                            <span className="text-[11px] text-muted-foreground">Facturación histórica</span>
-                            <span className="font-mono text-[13px] font-semibold tabular-nums">{money(d.economia.facturado_total)}</span>
-                          </div>
-                          <div className="mt-1 flex items-center justify-between">
-                            <span className="text-[11px] text-muted-foreground">Saldo de sus órdenes</span>
-                            <span className="font-mono text-[12px] tabular-nums">{money(d.economia.saldo_ordenes)}</span>
-                          </div>
-                        </>
-                      ) : (
-                        <div className="flex items-center justify-between"><span className="text-[11px] text-muted-foreground">Facturación y saldos</span><Restringido /></div>
-                      )}
-                      <p className="mt-1.5 text-[11px] text-muted-foreground">El saldo pertenece al cliente responsable de cada orden (clínica o cuenta propia). Pagos y crédito los gobierna Finanzas.</p>
-                    </div>
-                  </section>
+                      )}>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] text-muted-foreground">Facturado en total</span>
+                        <span className="font-mono text-[13px] font-semibold tabular-nums">{money(d.economia.facturado_total)}</span>
+                      </div>
+                      <div className="mt-1 flex items-center justify-between">
+                        <span className="text-[11px] text-muted-foreground">Saldo de sus órdenes</span>
+                        <span className="font-mono text-[12px] tabular-nums">{money(d.economia.saldo_ordenes)}</span>
+                      </div>
+                      <p className="mt-1.5 text-[11px] text-muted-foreground">El saldo es de quien responde por cada orden: la clínica o la cuenta propia del doctor.</p>
+                    </Plegable>
+                  )}
 
-                  <Separator className="my-4" />
                   <SeccionNotas entidad="dentista" entidadId={d.id} nombre={d.nombre} perms={perms} opciones={opciones} version={notasVersion} onChanged={refrescar} />
-                  <Separator className="my-4" />
                   <SeccionArchivos entidad="dentista" entidadId={d.id} nombre={d.nombre} perms={perms} opciones={opciones} onChanged={onChanged} />
+                  </div>
                 </div>
 
                 <div className="shrink-0 border-t px-4 py-3">

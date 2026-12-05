@@ -173,6 +173,7 @@ const Notas = ({ puede }) => {
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar folio, cliente, cargo o motivo…" className="h-8 pl-8 text-xs" aria-label="Buscar notas" />
         </div>
+        <span className="text-[11px] text-muted-foreground">Tipo:</span>
         <Select value={tipo} onValueChange={setTipo}>
           <SelectTrigger className="h-8 w-[190px] text-xs" aria-label="Tipo de nota"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -181,7 +182,7 @@ const Notas = ({ puede }) => {
             <SelectItem value="cargo">Notas de cargo</SelectItem>
           </SelectContent>
         </Select>
-        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={() => { setTipo('todas'); setSearch(''); }}><RotateCcw className="h-3 w-3" /> Limpiar</Button>}
+        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={() => { setTipo('todas'); setSearch(''); }}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>}
         {puede?.notas && (
           <>
             <Button size="sm" variant="outline" className="h-8 gap-1.5 bg-card" onClick={() => setDialogo('credito')}><FileMinus2 className="h-3.5 w-3.5" /> Nueva nota de crédito</Button>
@@ -232,7 +233,7 @@ const Notas = ({ puede }) => {
         </ApiEstado>
       </div>
       <div className="shrink-0 border-t bg-card px-4 py-2 sm:px-5">
-        <p className="text-[11px] text-muted-foreground">{items.length} nota(s){notas.data?.truncated ? ' · se muestran las 500 más recientes' : ''}</p>
+        <p className="text-[11px] text-muted-foreground">Mostrando {items.length} nota(s){notas.data?.truncated ? ' (las 500 más recientes)' : ''}</p>
       </div>
       <NotaCreditoDialog open={dialogo === 'credito'} onClose={() => setDialogo(null)} />
       <NotaCargoDialog open={dialogo === 'cargo'} onClose={() => setDialogo(null)} />

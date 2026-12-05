@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { useMemo, useState } from 'react';
 import { Search, RotateCcw, Cog, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,7 +11,7 @@ import { EquipoFormSheet } from './dialogos';
 import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import { EmptyState, StatusBadge, TipoBadge, EquipoIcon } from './shared';
 
-// Filtro con nombre visible: «Tipo: Todos». Los filtros con una sola opción no se muestran (p. ej. Sede).
+// Filtro con nombre visible: «Tipo: Todos». Los filtros con una sola opción no se muestran.
 const FiltroNombrado = ({ nombre, value, onChange, todos, children }) => (
   <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
     <span>{nombre}</span>
@@ -67,7 +68,7 @@ const Catalogo = ({ onOpenFicha }) => {
         <FiltroNombrado nombre="Estado" value={status} onChange={setStatus} todos="Todos">
           {EQUIPO_STATUS_ORDER.map((s) => <SelectItem key={s} value={s}>{EQUIPO_STATUS[s].label}</SelectItem>)}
         </FiltroNombrado>
-        {sedes.length > 1 && (
+        {SEDES_ACTIVAS && sedes.length > 1 && (
           <FiltroNombrado nombre="Sede" value={sede} onChange={setSede} todos="Todas">
             {sedes.map((s) => <SelectItem key={s.id} value={s.id}>{s.display_name}</SelectItem>)}
           </FiltroNombrado>
@@ -89,7 +90,7 @@ const Catalogo = ({ onOpenFicha }) => {
           {/* H-48 (AUD-19): el catálogo vacío de una instalación nueva dice que los equipos los da el laboratorio. */}
           <AvisoDatosLaboratorio className="mx-4 mt-4 sm:mx-6" testId="aviso-datos-equipos"
             mientras="no hay mantenimientos, bloqueos ni alertas de equipos que evaluar.">
-            Los equipos del laboratorio (código, tipo, sede, responsable y fechas de compra o instalación) los da el laboratorio.
+            Los equipos del laboratorio (código, tipo, {SEDES_ACTIVAS ? 'sede, ' : ''}responsable y fechas de compra o instalación) los da el laboratorio.
           </AvisoDatosLaboratorio>
           <EmptyState
             icon={Cog}

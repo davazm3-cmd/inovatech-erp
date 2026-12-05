@@ -107,8 +107,7 @@ const TopBar = ({ modules, activeModule, onModuleChange, onOpenMobileNav, onOpen
             <ToothMark className="h-[18px] w-[18px]" />
           </div>
           <div className="leading-tight">
-            <p className="max-w-[11rem] truncate text-sm font-bold tracking-tight" data-testid="nombre-laboratorio">{session?.laboratory_name || 'LAB INOVATECH'}</p>
-            <p className="text-[11px] font-semibold text-primary">LABDEN 2.0</p>
+            <p className="max-w-[11rem] truncate text-sm font-bold tracking-tight" data-testid="nombre-laboratorio">{session?.laboratory_name || 'Mancilla InovvaTech'}</p>
           </div>
         </div>
       )}

@@ -62,7 +62,7 @@ export default function ConceptosCapturaConfig(){
    const actuales=await reload(),item=actuales.find(i=>i.id===r.item_id);
    if(item)abrir(item);
    setAvisos([`Paso 2 de 2: «${p.body.concept.display_name}» quedó dado de alta y deshabilitado. Completa el resto aquí; nada viene precargado.`,...notas]);
-  }catch(e){setError(e.incierto?'No hubo respuesta definitiva del servidor. Vuelve a pulsar «Dar de alta y seguir» para comprobar el mismo alta.':mensajeError(e.message||e.code));}
+  }catch(e){setError(e.incierto?'No hubo una respuesta definitiva. Vuelve a pulsar «Dar de alta y seguir» para comprobar el mismo alta.':mensajeError(e.message||e.code));}
   finally{setAltaOcupada(false);}
  };
  const guardar=()=>{const p=cuerpoConcepto(c,item,motivo);if(p.error){setError(p.error);return;}setError('');action.start(p);};

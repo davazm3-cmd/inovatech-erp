@@ -482,7 +482,7 @@ const NominaProductiva = ({ canEdit }) => {
                 )}
               </>
             )}
-            {!presentar && <span className="inline-flex items-center gap-1 text-[11px] text-amber-700"><Lock className="h-3 w-3" /> Solo lectura</span>}
+            {!presentar && <span className="inline-flex items-center gap-1 text-[11px] text-amber-700"><Lock className="h-3 w-3" /> Tu sesión no presenta este periodo</span>}
           </div>
 
           {p.estado === 'cancelado' && (

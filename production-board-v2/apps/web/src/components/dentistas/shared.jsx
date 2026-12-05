@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   TONE_BADGE,
   TONE_DOT,
@@ -21,6 +21,7 @@ import {
   Stethoscope,
   UserRound,
   ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -98,7 +99,7 @@ export const Field = ({ label, value }) => (
 
 // Importe restringido: el servidor no lo envía sin permiso de economía.
 export const Restringido = ({ className }) => (
-  <span className={cn('inline-flex items-center gap-1 text-[11px] text-muted-foreground', className)} title="Requiere permiso de economía (ordenes.economia o finanzas.leer)">
+  <span className={cn('inline-flex items-center gap-1 text-[11px] text-muted-foreground', className)} title="Tu sesión no puede ver importes">
     <Lock className="h-3 w-3" /> Restringido
   </span>
 );
@@ -193,7 +194,7 @@ export const RestrictedState = ({ title = 'Acceso restringido', description }) =
     </div>
     <p className="mt-4 text-sm font-semibold">{title}</p>
     <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
-      {description || 'Tu perfil no tiene permiso para esta vista. Solicita el acceso al responsable del laboratorio.'}
+      {description || 'Tu perfil no puede ver esta vista. Pide el acceso al responsable del laboratorio.'}
     </p>
   </div>
 );
@@ -265,5 +266,28 @@ export const vinculoPrincipal = (vinculos = []) => {
   if (activos.some((v) => v.tipo === 'laboratorio')) return 'Laboratorio';
   return 'Sin vínculo activo';
 };
+
+// Sección plegable de las fichas (SPEC-DENTISTAS RD-20, D-D4): cerrada al abrir la ficha, con su título y un resumen de una
+// línea. El contenido se monta aunque esté cerrada (sus lecturas siguen igual) y solo se oculta. Las acciones de la sección
+// (p. ej. «Agregar contacto») quedan a la vista en el encabezado.
+export function Plegable({ titulo, icono: Icono, resumen, acciones, children, testId, abiertoInicial = false }) {
+  const [abierto, setAbierto] = useState(abiertoInicial);
+  const id = useId();
+  return (
+    <section className="rounded-lg border bg-card" data-testid={testId} data-abierto={abierto ? 'si' : 'no'}>
+      <div className="flex items-center gap-2 px-3 py-2">
+        <button type="button" aria-expanded={abierto} aria-controls={id} onClick={() => setAbierto((a) => !a)}
+          className="flex min-h-9 min-w-0 flex-1 items-center gap-2 text-left">
+          <ChevronRight className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform', abierto && 'rotate-90')} aria-hidden="true" />
+          {Icono && <Icono className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
+          <span className="shrink-0 text-sm font-semibold">{titulo}</span>
+          {resumen && <span className="min-w-0 truncate text-[11px] text-muted-foreground">· {resumen}</span>}
+        </button>
+        {acciones && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{acciones}</div>}
+      </div>
+      <div id={id} hidden={!abierto} className="border-t px-3 py-3">{children}</div>
+    </section>
+  );
+}
 
 export { UserRound };

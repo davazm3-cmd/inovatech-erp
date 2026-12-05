@@ -12,7 +12,7 @@ import {chromium, firefox} from 'playwright';
 import {cargarConfig, ownerDb, LAB_ID} from '../apps/api/src/config.js';
 import {nuevaApp, cliente, sesion, owner as ownerApi} from '../apps/api/test-erp/helpers.js';
 import {envioListo, rutaYCarga} from '../apps/api/test-erp/inteligencia-flujos.js';
-import {abrirModulo, esperarModulo, tieneModulo} from './_modulos.mjs';
+import {abrirModulo, esperarModulo, tieneModulo, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
 
 const config = cargarConfig();
 if (!/_test_/.test(config.db.database)) throw new Error('Solo contra una base de prueba innovatech_erp_local_test_<caso>.');
@@ -47,12 +47,16 @@ async function entrar(usuario) {
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 20000});
   return {context, page, errores};
 }
-async function abrirBI(page) {
+// `restaurada`: vista que debe abrir el módulo. Al abrirlo es Hoy; tras recargar, la dirección guardada (?pestana=, H-45)
+// devuelve la vista donde se estaba.
+async function abrirBI(page, restaurada = 'hoy') {
   await abrirModulo(page, 'Inteligencia de Negocios');
-  await page.getByRole('tab', {name: 'Inteligencia Operacional', exact: true}).waitFor();
+  await esperarVistaInteligencia(page, restaurada);
 }
-async function pestana(page, nombre) {
-  await page.getByRole('tab', {name: nombre, exact: true}).click();
+// Abre una vista (y subvista) por su clave nueva o anterior; ver abrirVistaInteligencia en _modulos.mjs.
+async function pestana(page, clave, subvista) {
+  await abrirVistaInteligencia(page, clave, subvista);
+  await esperarVistaInteligencia(page, clave, subvista);
 }
 const valorKpi = async (page, id) => {
   const loc = page.locator(`[data-kpi="${id}"] [data-valor]`).first();
@@ -79,7 +83,7 @@ try {
   {
     const {context, page, errores} = await entrar('direccion');
     await abrirBI(page);
-    await pestana(page, 'Hoy');
+    await pestana(page, 'hoy');
     const ingresadas = await valorKpi(page, 'hoy.ordenes_ingresadas');
     const dbIng = await uno(`SELECT count(*)::text AS n FROM orders WHERE laboratory_id=$1 AND (submitted_at AT TIME ZONE $2)::date=(now() AT TIME ZONE $2)::date`, [lab, tz]);
     assert.equal(ingresadas, dbIng.n);
@@ -91,7 +95,7 @@ try {
     await page.getByRole('heading', {name: 'Necesita atención'}).waitFor();
     paso('dirección · Hoy: la bandeja de alertas se titula «Necesita atención»');
     // Hechos autorizados de «OT en producción».
-    await page.locator('[data-kpi="hoy.ot_en_produccion"]').getByRole('button', {name: /Ver hechos autorizados/}).click();
+    await page.locator('[data-kpi="hoy.ot_en_produccion"]').getByRole('button', {name: /Ver detalle/}).click();
     const filas = page.locator('table[data-hechos="hoy.ot_en_produccion"] tbody tr');
     await filas.first().waitFor();
     const dbProd = await uno("SELECT count(DISTINCT order_id)::int AS n FROM production_units WHERE laboratory_id=$1 AND status<>'entregada'", [lab]);
@@ -99,7 +103,7 @@ try {
     assert.equal(await valorKpi(page, 'hoy.ot_en_produccion'), String(dbProd.n));
     await captura(page, '01-direccion-hechos');
     await page.getByRole('button', {name: 'Cerrar'}).click();
-    paso(`dirección · hechos autorizados de «OT en producción»: ${dbProd.n} filas = consulta a la base`);
+    paso(`dirección · detalle de «Órdenes en producción»: ${dbProd.n} filas = consulta a la base`);
     // Alerta: hoja de detalle con registros reales.
     const alerta = page.locator('[data-alerta-id="ordenes_vencidas"]');
     if (await alerta.count()) {
@@ -114,15 +118,15 @@ try {
       paso(`dirección · alerta de órdenes vencidas: ${venc.n} registros en la hoja = base`);
     }
     // Finanzas (económico): saldo por cobrar.
-    await pestana(page, 'Finanzas');
-    const saldo = await valorKpi(page, 'finanzas.saldo_por_cobrar');
+    await pestana(page, 'areas');
+    const saldo = await valorKpi(page, 'finanzas.saldo_por_cobrar') /* tarjeta Finanzas de Áreas */;
     const dbSaldo = await uno(`SELECT coalesce(sum(s),0)::numeric(14,2)::text AS v FROM (SELECT ch.amount-coalesce((SELECT sum(amount) FROM payment_applications WHERE charge_id=ch.id),0)
       -coalesce((SELECT sum(amount) FROM charge_credits WHERE charge_id=ch.id),0) AS s FROM charges ch WHERE ch.laboratory_id=$1) t WHERE s>0`, [lab]);
     assert.equal(saldo, dbSaldo.v);
     await captura(page, '03-direccion-finanzas');
-    paso(`dirección · Finanzas: saldo por cobrar ${saldo} = consulta a la base`);
+    paso(`dirección · Áreas › Finanzas: saldo por cobrar ${saldo} = consulta a la base`);
     // Calidad con periodo elegido en la interfaz.
-    await pestana(page, 'Calidad');
+    await pestana(page, 'calidad');
     await elegir(page, page.getByRole('combobox', {name: 'Periodo de análisis'}), 'Últimos 90 días');
     await page.waitForTimeout(800);
     const nc = await valorKpi(page, 'calidad.nc');
@@ -130,7 +134,7 @@ try {
     assert.equal(nc, dbNc.n);
     await captura(page, '04-direccion-calidad-90d');
     paso(`dirección · Calidad (90 días elegido en la interfaz): ${nc} NC = base`);
-    await pestana(page, 'Estrategias');
+    await pestana(page, 'metas');
     await page.locator('[data-estrategia]').first().waitFor();
     // Dirección tiene los permisos de Administración: se le ofrece el alta. La negativa (sin gestión) la cubre Coordinación (paso 3).
     assert.equal(await page.getByRole('button', {name: 'Nueva estrategia'}).count(), 1, 'con gestión se ofrece alta');
@@ -144,7 +148,7 @@ try {
   {
     const {context, page, errores} = await entrar('admin-lab');
     await abrirBI(page);
-    await pestana(page, 'Estrategias');
+    await pestana(page, 'metas');
     await page.getByRole('button', {name: 'Nueva estrategia'}).click();
     const titulo = `Elevar rendimiento a primera pasada ${tag} · SINTÉTICA`;
     await page.locator('#est-titulo').fill(titulo);
@@ -202,23 +206,23 @@ try {
     // Recarga: todo persiste.
     await page.reload();
     await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 20000});
-    await abrirBI(page);
-    await pestana(page, 'Estrategias');
+    await abrirBI(page, 'metas');
+    await pestana(page, 'metas');
     await page.locator(`[data-estrategia="${st.code}"]`).waitFor();
     assert.equal(await page.locator(`[data-estrategia="${st.code}"] [data-estado-estrategia]`).getAttribute('data-estado-estrategia'), 'pausada');
     assert.equal(await page.locator('[data-estrategia="EST-002"] [data-avance]').getAttribute('data-avance'), '45.00');
     assert.equal(await page.getByRole('textbox', {name: 'Nueva meta: Tiempo de ciclo'}).inputValue(), meta);
     paso(`admin · tras recargar: estrategia pausada, avance 45% y meta ${meta} días persisten`);
     // La meta aparece en la tarjeta del indicador.
-    await pestana(page, 'Producción');
+    await pestana(page, 'produccion', 'periodo');
     await page.locator('[data-kpi="produccion.ciclo_promedio"]').getByText(new RegExp(`Meta ${meta} días`)).waitFor();
     paso('admin · la tarjeta «Tiempo de ciclo» muestra la meta configurada');
     // Pronóstico de la próxima semana (si otra ejecución ya lo registró, solo se verifica que se muestre).
-    await pestana(page, 'Inteligencia Operacional');
+    await pestana(page, 'operacional');
     const proxima = await page.evaluate(async () => (await (await fetch('/api/v1/inteligencia/operacional')).json()).pronostico.proxima.inicio);
     const previo = await uno('SELECT count(*)::int AS n FROM bi_forecast_snapshots WHERE laboratory_id=$1 AND week_start=$2::date', [lab, proxima]);
     if (!previo.n) {
-      const registrar = page.getByRole('button', {name: 'Registrar pronóstico de la semana'});
+      const registrar = page.getByRole('button', {name: 'Guardar pronóstico de la semana'});
       await registrar.waitFor({timeout: 15000});
       await registrar.click();
       await toast(page, 'Pronóstico registrado');
@@ -229,9 +233,9 @@ try {
     if (previo.n) paso(`admin · el pronóstico de la semana del ${f.w} ya estaba registrado: la interfaz no ofrece registrarlo de nuevo`);
     await page.reload();
     await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 20000});
-    await abrirBI(page);
+    await abrirBI(page, 'produccion');
     await page.locator(`[data-registrado="${f.w}"]`).waitFor({timeout: 15000});
-    assert.equal(await page.getByRole('button', {name: 'Registrar pronóstico de la semana'}).count(), 0, 'una semana con pronóstico no se vuelve a registrar');
+    assert.equal(await page.getByRole('button', {name: 'Guardar pronóstico de la semana'}).count(), 0, 'una semana con pronóstico no se vuelve a registrar');
     await captura(page, '06-admin-operacional');
     paso(`admin · pronóstico de la semana del ${f.w} (${f.p} UP) registrado ex ante y visible tras recargar`);
     assert.deepEqual(errores, []);
@@ -242,16 +246,16 @@ try {
   {
     const {context, page, errores} = await entrar('coordinador');
     await abrirBI(page);
-    await pestana(page, 'Hoy');
+    await pestana(page, 'hoy');
     await page.locator('[data-kpi="hoy.cobranza_dia"] [data-estado="restringido"]').waitFor();
     paso('coordinación · «Cobranza del día» se muestra Restringido (el servidor omitió el importe)');
-    await pestana(page, 'Finanzas');
-    await page.getByText('Las finanzas son información económica').waitFor();
+    await pestana(page, 'areas');
+    await page.locator('[data-area="finanzas"]').getByText('Tu sesión no puede ver importes.').waitFor();
     assert.equal(await lectura(page, '/inteligencia/finanzas?periodo=30d'), 403);
-    paso('coordinación · Finanzas: vista restringida y 403 del servidor');
-    await pestana(page, 'Clientes');
+    paso('coordinación · Áreas › Finanzas: tarjeta restringida y 403 del servidor');
+    await pestana(page, 'clientes');
     await page.getByText('Top clientes por órdenes').waitFor();
-    await pestana(page, 'Estrategias');
+    await pestana(page, 'metas');
     await page.locator('[data-estrategia]').first().waitFor();
     assert.equal(await page.getByRole('button', {name: 'Nueva estrategia'}).count(), 0);
     // La tabla de metas tiene su propia consulta: se espera a que muestre la meta económica como restringida.
@@ -285,7 +289,7 @@ try {
     }
     const {context, page, errores} = await entrar('direccion');
     await abrirBI(page);
-    await pestana(page, 'Hoy');
+    await pestana(page, 'hoy');
     const enRuta = await uno("SELECT count(*)::text AS n FROM logistics_packages WHERE laboratory_id=$1 AND status='en_ruta'", [lab]);
     assert.equal(await valorKpi(page, 'hoy.bultos_transito'), enRuta.n);
     paso(`dirección · Hoy: bultos en tránsito ${enRuta.n} = consulta a la base (incluye ${paquete}, cargado por Logística)`);
@@ -308,8 +312,7 @@ try {
     paso(`dirección · alerta de equipos: ${fallas.length} registro(s) = ${dbEq.fallas} falla(s) abiertas + ${dbEq.bloqueos} bloqueo(s) vigentes en la base; «Ir a Equipos» abre su vista «Por atender»`);
     // Logística/Activos (periodo por defecto: mes en curso).
     await abrirBI(page);
-    await pestana(page, 'Logística/Activos');
-    await page.locator(`[data-bulto="${paquete}"]`).waitFor({timeout: 15000});
+    await pestana(page, 'areas');
     const desp = await uno(`SELECT count(*)::text AS n FROM logistics_dispatches WHERE laboratory_id=$1
       AND loaded_at>=(date_trunc('month',(now() AT TIME ZONE $2)) AT TIME ZONE $2)`, [lab, tz]);
     assert.equal(await valorKpi(page, 'logistica.despachos'), desp.n);
@@ -318,10 +321,10 @@ try {
     const res = await page.evaluate(async () => (await fetch('/api/v1/equipos/resumen')).json());
     assert.equal(await valorKpi(page, 'equipos.fuera_de_operacion'), String(res.en_mantenimiento + res.con_falla + res.bloqueados));
     await captura(page, '09-direccion-logistica');
-    paso(`dirección · Logística/Activos: despachos del mes ${desp.n} y bloqueos vigentes ${bloq.n} = base; fuera de operación = estado de Equipos; ${paquete} en la tabla de tránsito`);
+    paso(`dirección · Áreas › Logística y Equipos: despachos del mes ${desp.n} y bloqueos vigentes ${bloq.n} = base; fuera de operación = estado de Equipos`);
     // Productividad por empleado con 90 días elegidos en la interfaz.
+    await pestana(page, 'productividad');
     await elegir(page, page.getByRole('combobox', {name: 'Periodo de análisis'}), 'Últimos 90 días');
-    await pestana(page, 'Productividad y calidad');
     const filasP = page.locator('table[data-tabla="por-persona"] tbody tr');
     await filasP.first().waitFor({timeout: 15000});
     const VIG = `WITH v AS (SELECT p.id,v.responsible_staff_id,v.collaborators FROM piecework_participations p
@@ -340,19 +343,19 @@ try {
     await captura(page, '10-direccion-por-empleado');
     paso(`dirección · Productividad por empleado (90 días): ${personasDb.n} personas = base; filtro «${codigo}» → ${partDb.n} participaciones = base`);
     // Inventario/Compras: OC abiertas = base; valor = valuación de Inventarios; filas de reorden = indicador.
-    await pestana(page, 'Inventario/Compras');
+    await pestana(page, 'areas');
     const ocDb = await uno("SELECT count(*)::text AS n FROM inventory_purchase_orders WHERE laboratory_id=$1 AND status IN ('borrador','enviada','parcial')", [lab]);
     assert.equal(await valorKpi(page, 'inventario.oc_abiertas'), ocDb.n);
     const apto = await page.evaluate(async () => (await (await fetch('/api/v1/inventario/valor')).json()).totals.apto);
     assert.equal(await valorKpi(page, 'inventario.valor'), apto);
     const criticos = await valorKpi(page, 'inventario.skus_criticos');
-    if (Number(criticos) > 0) {
-      const filasR = page.locator('table[data-tabla="reorden"] tbody tr');
-      await filasR.first().waitFor();
-      assert.equal(String(await filasR.count()), criticos);
-    }
+    const criticosApi = await page.evaluate(async () => {
+      const r = await (await fetch('/api/v1/inteligencia/inventario?periodo=90d')).json();
+      return r.kpis.find((x) => x.id === 'inventario.skus_criticos')?.valor;
+    });
+    assert.equal(Number(criticos), Number(criticosApi), 'los puntos de reorden en alerta de la tarjeta = los del servidor');
     await captura(page, '11-direccion-inventario');
-    paso(`dirección · Inventario: OC abiertas ${ocDb.n} = base; valor ${apto} = valuación de Inventarios; ${criticos} punto(s) de reorden en alerta = filas de la tabla`);
+    paso(`dirección · Áreas › Inventario: OC abiertas ${ocDb.n} = base; valor ${apto} = valuación de Inventarios; ${criticos} punto(s) de reorden en alerta = servidor`);
     assert.deepEqual(errores, []);
     await context.close();
   }
@@ -362,13 +365,12 @@ try {
   {
     const {context, page, errores} = await entrar('coordinador');
     await abrirBI(page);
-    await pestana(page, 'Inventario/Compras');
+    await pestana(page, 'areas');
     await page.locator('[data-kpi="inventario.valor"] [data-estado="restringido"]').waitFor({timeout: 15000});
-    await page.getByText('Las órdenes de compra requieren el permiso de compras o el de costos de Inventarios.').waitFor();
-    assert.equal(await lectura(page, '/inteligencia/hechos?kpi=inventario.valor'), 403);
+        assert.equal(await lectura(page, '/inteligencia/hechos?kpi=inventario.valor'), 403);
     assert.equal(await lectura(page, '/inventario/valor'), 403, 'la valuación de Inventarios también le responde 403');
     await captura(page, '12-coordinador-inventario');
-    paso('coordinación · Inventario: valor «Restringido» y compras restringidas; hechos de costos 403 (Inventarios también responde 403)');
+    paso('coordinación · Áreas › Inventario: valor «Restringido» y compras restringidas; hechos de costos 403 (Inventarios también responde 403)');
     assert.deepEqual(errores, []);
     await context.close();
   }

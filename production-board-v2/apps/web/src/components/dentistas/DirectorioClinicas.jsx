@@ -52,14 +52,14 @@ const DirectorioClinicas = ({ perms, opciones, version, onChanged, onOpenClinica
             {CLINICA_ESTADO_ORDER.map((k) => <SelectItem key={k} value={k}>{CLINICA_ESTADO[k].label}</SelectItem>)}
           </SelectContent>
         </Select>
-        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Limpiar</Button>}
+        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>}
         {perms.gestionar && <Button size="sm" className="h-8 gap-1.5" onClick={() => setAltaOpen(true)}><Plus className="h-3.5 w-3.5" /> Nueva clínica</Button>}
       </div>
 
       <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
         <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
         <p className="text-[11px] text-muted-foreground">
-          {meta ? `${meta.filtrados} de ${meta.total} clínicas` : 'Clínicas'} · selecciona una para ver su ficha, contactos, doctores asociados y estado de cuenta.
+          {meta ? `Mostrando ${meta.filtrados} de ${meta.total} clínicas` : 'Clínicas'} · elige una para ver su ficha.
         </p>
       </div>
 
@@ -78,7 +78,7 @@ const DirectorioClinicas = ({ perms, opciones, version, onChanged, onOpenClinica
           )}
           <EmptyState icon={Building2} title={hasFilters ? 'Ninguna clínica coincide con los filtros' : 'Sin clínicas registradas'}
             description={hasFilters ? 'Ajusta la búsqueda o limpia los filtros para ver el directorio completo de clínicas.' : 'Registra la primera clínica con «Nueva clínica».'}
-            action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button> : null} />
+            action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Quitar filtros</Button> : null} />
         </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
@@ -106,7 +106,7 @@ const DirectorioClinicas = ({ perms, opciones, version, onChanged, onOpenClinica
                   <Field label="Doctores" value={`${c.doctores}`} />
                   <Field label="Órdenes activas" value={`${c.ordenes_activas}`} />
                   <Field label="Última orden" value={c.ultima_orden} />
-                  <Field label="Saldo (CxC)" value={c.economia.visible ? money(c.economia.saldo) : <Restringido />} />
+                  <Field label="Saldo por cobrar" value={c.economia.visible ? money(c.economia.saldo) : <Restringido />} />
                 </dl>
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
                   {c.canales.map((ch) => <CanalBadge key={ch} canal={ch} />)}

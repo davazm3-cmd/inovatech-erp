@@ -64,7 +64,7 @@ const Reportes = () => {
                   <div className="rounded-xl border bg-card p-4">
                     <div className="flex items-center gap-2 text-emerald-700"><Coins className="h-4 w-4" /><span className="text-[11px] font-medium">Valor apto (hoy)</span></div>
                     <p className="mt-2 text-xl font-bold tabular-nums text-foreground">{fmtMoney(d.valor.apto)}</p>
-                    <p className="text-[11px] text-muted-foreground">Disponible + reservado + cuarentena</p>
+                    <p className="text-[11px] text-muted-foreground">Existencia utilizable y en revisión</p>
                   </div>
                   <div className="rounded-xl border bg-card p-4">
                     <div className="flex items-center gap-2 text-amber-700"><Coins className="h-4 w-4" /><span className="text-[11px] font-medium">Pérdida potencial</span></div>
@@ -102,7 +102,7 @@ const Reportes = () => {
                 )}
                 <div className="rounded-xl border bg-card p-4">
                   <h3 className="text-sm font-semibold">Movimientos por tipo</h3>
-                  <p className="text-[11px] text-muted-foreground">Cantidad de movimientos del libro mayor en el periodo.</p>
+                  <p className="text-[11px] text-muted-foreground">Cantidad de movimientos en el periodo.</p>
                   <div className="mt-4 space-y-2.5">
                     {d.movimientos_por_tipo.length === 0 && <p className="text-[11px] text-muted-foreground">Sin movimientos en el periodo.</p>}
                     {d.movimientos_por_tipo.map((r) => (
@@ -142,7 +142,7 @@ const Reportes = () => {
                   <h3 className="text-sm font-semibold">Diferencias entre lo estimado y lo consumido</h3>
                   <p className="mt-0.5 text-[11px] text-muted-foreground">
                     Solicitudes del periodo por causa y estado (una aceptación cierra la planificación, no crea consumo ni cargos) y consumo superior a lo estimado por motivo.
-                    El detalle está en la pestaña «Diferencias de consumo».
+                    El detalle está en «Diferencias de consumo».
                   </p>
                   <div className="mt-3 grid gap-4 lg:grid-cols-2">
                     <div className="space-y-1 text-[11px]">

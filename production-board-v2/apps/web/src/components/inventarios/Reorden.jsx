@@ -189,7 +189,7 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
         </Select>
         <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Switch checked={inactivos} onCheckedChange={setInactivos} /> Inactivos</label>
         {hasFilters && (
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Limpiar</Button>
+          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>
         )}
       </div>
 
@@ -204,7 +204,7 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
         <RefreshCw className="h-3.5 w-3.5 text-muted-foreground" />
         <p className="text-[11px] text-muted-foreground">
           {d && !d.configurado
-            ? 'Configuración pendiente (inventario.reorden): sin ella no se clasifica «crítico» ni se calcula la cobertura en días. '
+            ? 'Configuración pendiente: sin ella no se clasifica «crítico» ni se calcula la cobertura en días. '
             : d?.settings ? `Crítico: libre ≤ ${d.settings.critico_pct_minimo} % del mínimo · cobertura con el consumo de los últimos ${d.settings.dias_historial_consumo} días. ` : ''}
           Estado con existencia libre (vigente, sin retenciones, menos reservas) más lo pedido en OC enviadas. La cobertura del artículo suma todos los almacenes y se compara con el tiempo de entrega del proveedor habitual (solo informa; no cambia la sugerencia). La compra se gestiona en Compras.
         </p>
@@ -219,7 +219,7 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
               {x.items.length === 0 ? (
                 <Vacio icon={RefreshCw} title={hasFilters ? 'Ningún punto de reorden coincide con los filtros' : 'Sin puntos de reorden'}
                   description="Define mínimos y máximos por artículo y almacén para calcular sugerencias de compra."
-                  action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button> : null} />
+                  action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Quitar filtros</Button> : null} />
               ) : (
                 <Table>
                   <TableHeader className="sticky top-0 bg-card">

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Info, Plus, Pencil, History, Gauge, Target, Lock, MoreHorizontal, Save } from 'lucide-react';
+import { Plus, Pencil, History, Gauge, Target, Lock, MoreHorizontal, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -111,7 +111,7 @@ const EstrategiaDialog = ({ open, onOpenChange, estrategia, kpis, onSaved }) => 
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{estrategia ? `Editar ${estrategia.codigo}` : 'Nueva estrategia'}</DialogTitle>
-          <DialogDescription>Iniciativa con responsable, plazo y avance medible. BI da seguimiento; la ejecución ocurre en los módulos operativos.</DialogDescription>
+          <DialogDescription>Iniciativa con responsable, plazo y avance medible. Aquí se da seguimiento; la ejecución ocurre en los módulos operativos.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3 text-sm">
           <div className="space-y-1.5">
@@ -416,15 +416,6 @@ const Estrategias = ({ gestionar }) => {
   const [historial, setHistorial] = useState(null);
   return (
     <div className="flex flex-col gap-6 px-4 py-5 sm:px-6">
-      <div className="flex items-start gap-2 rounded-lg border border-slate-200 bg-muted/40 p-3 text-[11px] leading-relaxed text-muted-foreground">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        <p>
-          BI <span className="font-medium text-foreground">no ejecuta decisiones automáticas</span>. Esta vista da seguimiento a iniciativas con avance medible y
-          a las metas de los indicadores. La ejecución ocurre en los módulos operativos.
-          {!gestionar && ' Tu perfil puede consultar; crear o actualizar requiere el permiso de gestión de Inteligencia.'}
-        </p>
-      </div>
-
       <VistaConsulta consulta={q}>
         {(data) => (
           <Section

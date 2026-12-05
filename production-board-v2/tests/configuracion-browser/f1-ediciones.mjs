@@ -9,16 +9,9 @@ try {
   await abrirModulo(page, 'Configuración');
   await irA(page, 'Laboratorio');
 
-  // Sede: editar nombre y dirección.
-  const sedes = page.getByRole('region', { name: 'Sedes' });
-  await sedes.getByRole('button', { name: 'Acciones de Sede Sur · SINTÉTICA' }).click();
-  await page.getByRole('menuitem', { name: 'Editar…' }).click();
-  const ds = page.getByRole('dialog');
-  await ds.getByLabel('Dirección (opcional)').fill(`Dirección de ensayo 3 (${sufijo})`);
-  await ds.getByRole('button', { name: 'Guardar sede' }).click();
-  await page.locator('[data-sonner-toast]').getByText('Sede actualizada').first().waitFor();
-  assert.equal(sql("SELECT address FROM sites WHERE code='sur'"), `Dirección de ensayo 3 (${sufijo})`);
-  ok('sede editada desde su diálogo (BD)');
+  // Sedes apagadas (lib/sedes.js): Laboratorio ya no ofrece la sección «Sedes».
+  assert.equal(await page.getByRole('region', { name: 'Sedes' }).count(), 0, 'sin sección de sedes');
+  ok('sin sección «Sedes» en Laboratorio (apagadas)');
 
   // Personal: editar puesto y vincular una cuenta libre (no concede permisos).
   const personal = page.getByRole('region', { name: 'Personal operativo' });
@@ -42,6 +35,22 @@ try {
   await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
   assert.equal(sql("SELECT coalesce(user_id::text,'sin cuenta') FROM staff_members WHERE employee_code='MEN-02'"), 'sin cuenta');
   ok('vínculo retirado (BD)');
+
+  // Sedes apagadas: la persona tiene sede asignada por SQL; editar OTRO campo (puesto) por la interfaz no la borra.
+  const sedeAntes = sql("UPDATE staff_members SET site_id=(SELECT id FROM sites WHERE code='centro'), revision=revision+1 WHERE employee_code='MEN-02' RETURNING site_id").split('\n')[0].trim();
+  assert.ok(sedeAntes, 'la persona quedó con sede asignada');
+  await page.reload();
+  await abrirModulo(page, 'Configuración');
+  await irA(page, 'Laboratorio');
+  await personal.getByRole('button', { name: 'Acciones de Raúl Pacheco · SINTÉTICO' }).click();
+  await page.getByRole('menuitem', { name: 'Editar…' }).click();
+  assert.equal(await page.getByRole('dialog').getByLabel('Sede').count(), 0, 'el diálogo de persona no muestra la sede');
+  await page.getByRole('dialog').getByLabel('Puesto').fill(`Mensajero de ruta ${sufijo} (sede)`);
+  await page.getByRole('dialog').getByRole('button', { name: 'Guardar cambios' }).click();
+  await page.getByText('Persona actualizada').first().waitFor();
+  await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
+  assert.equal(sql("SELECT position||' | '||site_id FROM staff_members WHERE employee_code='MEN-02'"), `Mensajero de ruta ${sufijo} (sede) | ${sedeAntes}`);
+  ok('editar el puesto conserva la sede de la persona (BD: site_id sin cambio)');
 
   // Catálogo: editar etiqueta.
   await irA(page, 'Catálogos técnicos');

@@ -1,5 +1,5 @@
 // ───────────────────────────────────────────────────────────────────────────
-// LABDEN 2.0 · Parámetros de flujo VIGENTES
+// Parámetros de flujo VIGENTES
 //
 // Ya no hay series ni parámetros de ejemplo en el código: todo se carga del servidor al abrir el tablero
 // (configuración versionada del laboratorio + hechos registrados) mediante aplicarParametrosFlujo(), que llama

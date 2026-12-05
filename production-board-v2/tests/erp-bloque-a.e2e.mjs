@@ -9,7 +9,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 
 import {abrirVistaProduccion, BUSCAR_ORDENES} from './_produccion.mjs';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaInventarios} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -148,7 +148,7 @@ test('A2 · unidad abierta: con remanente solo cierra quien ajusta inventario (c
   const filaDe = (page, folio) => page.locator('tr').filter({hasText: folio});
   const pestanaUnidades = async page => {
     await abrirModulo(page, 'Inventarios');
-    await page.getByTestId('inv-tab-unidades').click();
+    await abrirVistaInventarios(page, 'unidades');
   };
 
   // Técnico (consume, no ajusta): con remanente no ve «Cerrar» y el servidor responde 403 sin efectos.

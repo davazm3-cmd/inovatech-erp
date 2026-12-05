@@ -144,17 +144,21 @@ async function inventarios(permisos) {
   const { default: Pagina } = await vite.ssrLoadModule('/src/components/inventarios/InventariosPage.jsx');
   const html = renderToStaticMarkup(React.createElement(StaticRouter, { location: '/' }, React.createElement(SessionProvider, { initial: sesion(permisos) },
     React.createElement(Pagina, { volver: () => null, quickNav: null }))));
-  const perfil = html.match(/data-testid="inv-perfil"[^>]*>([\s\S]*?)<\/div>/)?.[1].replace(/<[^>]+>/g, '').trim();
-  return { pestanas: [...html.matchAll(/data-testid="inv-tab-([^"]+)"/g)].map((m) => m[1]), perfil };
+  // Solo la barra de vistas: las subvistas llevan también un `inv-tab-*`.
+  const barra = html.match(/data-testid="barra-pestanas-inventarios"[\s\S]*?<\/nav>/)?.[0] ?? '';
+  return { pestanas: [...barra.matchAll(/data-testid="inv-tab-([^"]+)"/g)].map((m) => m[1]), encabezado: html };
 }
 
 test('AUD-76 · InventariosPage muestra solo Compras a quien solo aprueba o solo compra; «cotizaciones y precios» solo a quien ve los precios', async () => {
-  assert.deepEqual(await inventarios(['inventario.aprobar_compras']), { pestanas: ['compras'], perfil: 'Solo Compras: cotizaciones y precios' });
-  assert.deepEqual(await inventarios(['inventario.comprar']), { pestanas: ['compras'], perfil: 'Solo Compras' }, 'AUD-03: quien solo compra no ve precios');
-  // «Pagos y costos» (AUD-21) no cambia.
-  assert.deepEqual(await inventarios(PAGOS_Y_COSTOS), { pestanas: ['compras'], perfil: 'Solo Compras: cotizaciones y precios' });
+  // La insignia «Solo Compras…» (inv-perfil) se quitó con el rediseño (SPEC-INVENTARIOS RI-01): queda la barra con solo Compras.
+  for (const permisos of [['inventario.aprobar_compras'], ['inventario.comprar'], PAGOS_Y_COSTOS]) {
+    const r = await inventarios(permisos);
+    // SPEC-FINANZAS D-F5: «Pagos y costos» (inventario.costos) abre además «Valor y reportes», con la subvista Valor.
+    assert.deepEqual(r.pestanas, permisos === PAGOS_Y_COSTOS ? ['compras', 'reportes'] : ['compras'], permisos.join(', '));
+    assert.doesNotMatch(r.encabezado, /inv-perfil/);
+  }
   // Con inventario.leer, las pestañas de siempre (Almacén: sin Valor, AUD-03).
   const almacen = await inventarios(ROLES.almacen.permisos);
   assert.ok(almacen.pestanas.length > 10 && almacen.pestanas.includes('compras') && !almacen.pestanas.includes('valor'), almacen.pestanas.join(', '));
-  assert.doesNotMatch(almacen.perfil, /Solo Compras/);
+  assert.doesNotMatch(almacen.encabezado, /Solo Compras/);
 });
