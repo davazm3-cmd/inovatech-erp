@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronsLeftRight, ChevronsRightLeft } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { fmtHours, fmtMin, scoreTone } from '@/lib/flow';
 import ProductionUnitCard from './ProductionUnitCard';
@@ -19,9 +19,32 @@ const Indicador = ({ label, value, tone }) => (
 
 const Insignia = InsigniaCuello;
 
-const StationColumn = ({ station, units, isConstraint, onComplete, onMove, onReturn, onOpenTimeline, onOpenStation, onStart, onDeliver, onInspect }) => {
+const StationColumn = ({ station, units, isConstraint, plegada = false, onPlegar, onComplete, onMove, onReturn, onOpenTimeline, onOpenStation, onStart, onDeliver, onInspect }) => {
   const [abierta, setAbierta] = useState(false);
   const total = station.unidadesEnEstacion ?? units.length;
+
+  // Plegada por la persona: franja angosta con el nombre en vertical y el total; un clic la despliega.
+  if (plegada) {
+    return (
+      <section aria-label={`Estación ${station.label}`} data-plegada="true"
+        className={cn('w-11 shrink-0 self-start rounded-xl border bg-card shadow-sm', isConstraint ? 'border-red-300 ring-2 ring-red-200/70' : 'border-border/70')}>
+        <button type="button" onClick={onPlegar} aria-label={`Desplegar estación ${station.label}`} title="Desplegar"
+          className="flex w-full flex-col items-center gap-2 rounded-xl px-1 py-2.5 text-sm font-semibold hover:bg-muted/60">
+          <ChevronsLeftRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+          <span className="max-h-[60vh] truncate [writing-mode:vertical-rl]">{station.label}</span>
+          {isConstraint && <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" role="img" aria-label="Cuello de botella" />}
+          <span className="rounded-full border bg-card px-1 font-mono text-[11px] font-semibold">{total}</span>
+        </button>
+      </section>
+    );
+  }
+
+  const plegar = onPlegar && (
+    <button type="button" onClick={onPlegar} aria-label={`Plegar estación ${station.label}`} title="Plegar"
+      className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground">
+      <ChevronsRightLeft className="h-3.5 w-3.5" aria-hidden="true" />
+    </button>
+  );
 
   if (units.length === 0) {
     return (
@@ -31,6 +54,7 @@ const StationColumn = ({ station, units, isConstraint, onComplete, onMove, onRet
         <span className="rounded-full border bg-card px-1.5 font-mono text-[11px] font-semibold">{total}</span>
         <span className="truncate">{station.label} · {total > 0 ? 'ninguna con este filtro' : 'sin unidades'}</span>
         {isConstraint && <Insignia />}
+        <span className="ml-auto">{plegar}</span>
       </section>
     );
   }
@@ -51,6 +75,7 @@ const StationColumn = ({ station, units, isConstraint, onComplete, onMove, onRet
             {isConstraint && <Insignia />}
           </button>
           <span className="shrink-0 rounded-full border bg-card px-2 py-0.5 font-mono text-xs font-semibold" aria-label={`${total} unidades`}>{total}</span>
+          {plegar}
         </div>
         <div className="mt-1 flex items-center justify-between gap-2 text-[11.5px] text-muted-foreground">
           <span>Espera promedio <strong className={cn('font-mono font-semibold', espera >= 3 ? 'text-red-700' : espera >= 1.5 ? 'text-amber-700' : 'text-foreground')}>{fmtHours(espera)}</strong></span>

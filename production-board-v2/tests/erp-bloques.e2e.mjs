@@ -667,6 +667,17 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
   const est2 = coord.page.locator('section[aria-label^="Estación"]').first();
   await est2.getByRole('button', {name: 'Ver indicadores'}).click();
   assert.match(await est2.locator('dt', {hasText: 'Índice de cuello de botella'}).locator('xpath=following-sibling::dd[1]').innerText(), /^\d+$/);
+  // Columnas plegables (David, 2026-12-05): la persona pliega una estación, sigue plegada al recargar y un clic la despliega.
+  const nombreEst = (await est2.getAttribute('aria-label')).replace(/^Estación /, '');
+  await est2.getByRole('button', {name: `Plegar estación ${nombreEst}`}).click();
+  const plegada = coord.page.locator(`section[aria-label="Estación ${nombreEst}"][data-plegada="true"]`);
+  await plegada.waitFor();
+  assert.equal(await plegada.getByRole('button', {name: 'Ver indicadores'}).count(), 0, 'plegada no muestra sus tarjetas ni indicadores');
+  await recargar(coord.page);
+  await abrirModulo(coord.page, 'Producción');
+  await plegada.waitFor();
+  await plegada.getByRole('button', {name: `Desplegar estación ${nombreEst}`}).click();
+  await coord.page.locator(`section[aria-label="Estación ${nombreEst}"]`).getByRole('button', {name: 'Ver indicadores'}).waitFor();
   assert.deepEqual(coord.errores, []);
   await coord.context.close();
 });
