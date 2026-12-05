@@ -46,7 +46,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      ERP_COMPOSE_PROJECT: labden-erp-ci
+      ERP_COMPOSE_PROJECT: inovatech-erp-ci
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -185,7 +185,7 @@ jobs:
         parte: [1, 2, 3, 4]
     timeout-minutes: 60
     env:
-      ERP_COMPOSE_PROJECT: labden-erp-ci
+      ERP_COMPOSE_PROJECT: inovatech-erp-ci
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -292,7 +292,7 @@ jobs:
         include: ${{ fromJSON(needs.navegador-modulo-plan.outputs.partes) }}
     timeout-minutes: 45
     env:
-      ERP_COMPOSE_PROJECT: labden-erp-ci
+      ERP_COMPOSE_PROJECT: inovatech-erp-ci
       SUITES: ${{ matrix.suites }}
     steps:
       - uses: actions/checkout@v5
@@ -369,7 +369,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
-      ERP_COMPOSE_PROJECT: labden-erp-ci
+      ERP_COMPOSE_PROJECT: inovatech-erp-ci
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

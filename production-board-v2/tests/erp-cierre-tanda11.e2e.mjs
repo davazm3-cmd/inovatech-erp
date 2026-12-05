@@ -9,7 +9,7 @@
 //  · AUD-128: en el teléfono (menos de 768 px) la barra ejecutiva va compacta en todos los módulos, también Órdenes y Producción, sin
 //    botón para desplegarla; a 800 px, Órdenes la muestra completa como antes.
 // MODIFICA datos (una compra, una factura y su pago sintéticos): solo contra una base de PRUEBA, con el arnés aislado:
-//   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
+//   env ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
 //     --web 3021 --api 3121 -- node --test --test-concurrency=1 tests/erp-cierre-tanda11.e2e.mjs
 //   (con NAVEGADOR=firefox, la misma suite en Firefox)
 import {test, before, after} from 'node:test';

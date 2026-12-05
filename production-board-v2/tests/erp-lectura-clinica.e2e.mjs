@@ -11,7 +11,7 @@
 // reales: vincularDentista (desactivar el vínculo cliente–dentista) y Configuración → cambiarEstadoUsuario (suspender, que
 // revoca las sesiones); ambos se restauran al terminar.
 // MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
-//   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso e2e_rec --web 3028 --api 3128 -- node --test --test-concurrency=1 tests/erp-lectura-clinica.e2e.mjs
+//   env ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso e2e_rec --web 3028 --api 3128 -- node --test --test-concurrency=1 tests/erp-lectura-clinica.e2e.mjs
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';

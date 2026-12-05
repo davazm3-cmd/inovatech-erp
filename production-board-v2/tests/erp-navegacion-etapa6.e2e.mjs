@@ -14,7 +14,7 @@
 //  · AUD-101: a 1366×768, barra completa en Producción y Órdenes; compacta y plegable en los demás, con la preferencia recordada;
 //    flechas cuando hay indicadores fuera de vista.
 // Solo lectura (no cambia datos: los casos de H-49 y H-113 simulan la respuesta del servidor). Con el arnés aislado:
-//   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
+//   env ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
 //     --web 3023 --api 3123 -- node --test --test-concurrency=1 tests/erp-navegacion-etapa6.e2e.mjs
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David).
 import {test, before, after} from 'node:test';

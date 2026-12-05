@@ -1,6 +1,6 @@
 # Inovatech ERP
 
-Sistema del laboratorio dental Inovatech (portal LABDEN 2.0). Cubre la captura y el flujo de órdenes de trabajo,
+Sistema del laboratorio dental Mancilla InovvaTech. Cubre la captura y el flujo de órdenes de trabajo,
 producción por estaciones y rutas, calidad, destajo y nómina, inventarios (recepción, surtido, custodia, consumo y
 compras), equipos, logística, finanzas (cuentas por cobrar y por pagar), clientes y dentistas, inteligencia de negocios y
 configuración.

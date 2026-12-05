@@ -10,7 +10,7 @@
 // decide su saldo y registra notas con los comandos reales (app en proceso sobre la misma base); con SQL de dueño en la base del
 // arnés lleva el cargo de la orden por decidir a un vencimiento antiguo (el primero de la lista). Solo corre con el arnés aislado. Uso
 // (desde production-board-v2):
-//   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
+//   env ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
 //     --web 3023 --api 3123 -- node --test --test-concurrency=1 tests/erp-pagos-por-decidir.e2e.mjs
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David); con CARTERA_CAPTURAS=<carpeta> guarda una captura de cada vista.
 import {test, before, after} from 'node:test';
