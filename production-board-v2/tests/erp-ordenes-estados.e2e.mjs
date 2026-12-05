@@ -8,7 +8,7 @@
 //    completo.
 // MODIFICA datos: captura, devuelve, aprueba e incorpora órdenes con los comandos reales (app en proceso sobre la misma base) y la
 // interfaz regresa a revisión y cancela. Solo con el arnés aislado (desde production-board-v2):
-//   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
+//   env ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
 //     --web 3023 --api 3123 -- node --test --test-concurrency=1 tests/erp-ordenes-estados.e2e.mjs
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David). Con ERP_CAPTURAS=<carpeta> deja capturas.
 import {test, before, after} from 'node:test';

@@ -10,7 +10,7 @@
 // Aserción nueva (R01): dentro del módulo Inventarios, confirmar una recepción vuelve a pedir /api/v1/inventario/resumen para la
 // cabecera y para el resumen lateral, sin recargar la página, y sus cifras cambian.
 // MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
-//   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso e2e_rec --web 3028 --api 3128 -- node --test --test-concurrency=1 tests/erp-recepcion.e2e.mjs
+//   env ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso e2e_rec --web 3028 --api 3128 -- node --test --test-concurrency=1 tests/erp-recepcion.e2e.mjs
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';

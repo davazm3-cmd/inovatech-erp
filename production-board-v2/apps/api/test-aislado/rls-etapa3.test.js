@@ -66,8 +66,9 @@ test('el rol runtime no se salta RLS: sin BYPASSRLS, sin superusuario, sin ser d
   assert.ok((await owner.query(`SELECT count(*)::int AS n FROM pg_class c WHERE ${TABLAS_LAB}`)).rows[0].n >= 297);
 });
 
-// La definición que escribió la 242, normalizada en blanco. Si alguien la cambia, esta prueba obliga a revisarla a propósito.
-const CUERPO_ESPERADO = "SELECT CASE WHEN pg_catalog.current_setting('innovatech.laboratory_id',true) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN pg_catalog.current_setting('innovatech.laboratory_id',true)::uuid END";
+// La definición vigente (la de la 253: la misma regla que la expresión regular de la 242, sin expresión regular, porque se evalúa
+// por fila en los Nested Loop), normalizada en blanco. Si alguien la cambia, esta prueba obliga a revisarla a propósito.
+const CUERPO_ESPERADO = "SELECT CASE WHEN pg_catalog.length(pg_catalog.current_setting('innovatech.laboratory_id',true))=36 AND pg_catalog.substr(pg_catalog.current_setting('innovatech.laboratory_id',true),9,1)='-' AND pg_catalog.substr(pg_catalog.current_setting('innovatech.laboratory_id',true),14,1)='-' AND pg_catalog.substr(pg_catalog.current_setting('innovatech.laboratory_id',true),19,1)='-' AND pg_catalog.substr(pg_catalog.current_setting('innovatech.laboratory_id',true),24,1)='-' AND pg_catalog.pg_input_is_valid(pg_catalog.current_setting('innovatech.laboratory_id',true),'pg_catalog.uuid') THEN pg_catalog.current_setting('innovatech.laboratory_id',true)::uuid END";
 const blanco = s => s.replace(/\s+/g, ' ').trim();
 
 test('laboratorio_sesion(): definición esperada, única, sin search_path propio y no sustituible por otro esquema ni por pg_temp', async () => {
@@ -124,6 +125,28 @@ test('laboratorio_sesion() falla cerrado: sin variable NULL, con UUID el UUID, c
     // Con la variable válida sí se ven las del laboratorio.
     await c.query("SELECT set_config('innovatech.laboratory_id',$1,false)", [lab]);
     assert.ok((await c.query('SELECT count(*)::int AS n FROM users')).rows[0].n > 0);
+  } finally {c.release();}
+});
+
+test('laboratorio_sesion() acepta exactamente lo mismo que la expresión regular de la 242 (253 sin expresión regular)', async () => {
+  const c = await runtime.connect();
+  try {
+    const u = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
+    const casos = [u, u.toUpperCase(), 'A0EEBC99-9c0b-4EF8-bb6d-6BB9BD380A11', '00000000-0000-0000-0000-000000000000',
+      'a0eebc999-c0b-4ef8-bb6d-6bb9bd380a11', 'a0eebc99-9c0b4-ef8-bb6d-6bb9bd380a11', 'a0eebc99-9c0b-4ef8b-b6d-6bb9bd380a11',
+      'a0eebc99-9c0b-4ef8-bb6d6-bb9bd380a11', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a1-', 'g0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+      'a0eebc99-9c0g-4ef8-bb6d-6bb9bd380a11', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a1g', 'a0eebc99 9c0b 4ef8 bb6d 6bb9bd380a11',
+      ' 0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a1 ', '{a0eebc999c0b4ef8-bb6d-6bb9bd380a11}',
+      `{${u}}`, u.replaceAll('-', ''), 'a0ee-bc99-9c0b-4ef8-bb6d-6bb9-bd38-0a11', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11a',
+      'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a1', '------------------------------------', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380ä11',
+      'Ａ0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', '٠0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380aı1', 'a0eebc99-9c0b-4ef8-Kb6d-6bb9bd380a11',
+      'a0eebc99\t9c0b-4ef8-bb6d-6bb9bd380a11'];
+    for (const x of casos) {
+      await c.query("SELECT set_config('innovatech.laboratory_id',$1,false)", [x]);
+      const {v, e} = (await c.query(`SELECT public.laboratorio_sesion()::text AS v,
+        CASE WHEN $1::text ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN $1::text::uuid::text END AS e`, [x])).rows[0];
+      assert.equal(v, e, `valor ${JSON.stringify(x)}`);
+    }
   } finally {c.release();}
 });
 

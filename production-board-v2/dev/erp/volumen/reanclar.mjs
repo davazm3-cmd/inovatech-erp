@@ -36,6 +36,9 @@ if(config.environment!=='desarrollo'||!/_test_/.test(config.db.database))throw E
 const MARGEN='1 hour';
 const c=new pg.Client(ownerDb(config));
 await c.connect();
+// Sin límite de tiempo en toda la sesión: con la copia recién clonada (fría) la consulta de densidadFrontera, que corre antes de la
+// transacción, pasaba de los 10 s del statement_timeout de la conexión y abortaba la preparación (Railway, 2026-12-04, dos veces).
+await c.query('SET statement_timeout = 0');
 try{
   const marca=(await c.query("SELECT coalesce(shobj_description(oid,'pg_database'),'') AS m FROM pg_database WHERE datname=current_database()")).rows[0].m;
   if(marca!=='entorno-prueba')throw Error(`la base ${config.db.database} no lleva la marca «entorno-prueba»: no se reancla`);

@@ -3,7 +3,7 @@
 // Interfaz → API → PostgreSQL con Keycloak real y usuarios sintéticos; cada valor mostrado se compara con un cálculo
 // INDEPENDIENTE sobre la base. No forma parte de `npm test` (nombre sin .test.mjs). Requiere una base de prueba RECIÉN
 // creada (el primer paso comprueba «sin historia → —»); el arnés aislado la recrea en cada corrida:
-//   ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 \
+//   ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 \
 //   node dev/erp/entorno-prueba.mjs --caso estimaciones_f3 --web 3025 --api 3125 -- node tests/estimaciones-browser.mjs [capturas]
 // Datos de preparación (todos SINTÉTICOS): instantáneas de pronóstico de semanas pasadas insertadas con el rol propietario
 // (el comando solo registra la próxima semana) y UP creadas, iniciadas y completadas con los comandos reales (app en proceso,

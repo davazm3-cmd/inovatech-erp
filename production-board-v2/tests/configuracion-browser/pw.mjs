@@ -1,6 +1,6 @@
 // Utilidades de los recorridos de navegador del módulo Configuración (Playwright + Keycloak real + PostgreSQL). Solo
 // tráfico local (127.0.0.1). ESCRIBEN datos sintéticos: exigen una base de PRUEBA.
-// Entorno: ERP_WEB_PORT (3020), ERP_COMPOSE_PROJECT (labden-erp-local), ERP_DB_NAME (innovatech_erp_local_test_<caso>),
+// Entorno: ERP_WEB_PORT (3020), ERP_COMPOSE_PROJECT (inovatech-erp-local), ERP_DB_NAME (innovatech_erp_local_test_<caso>),
 // CAPTURAS (carpeta de capturas; por omisión, una carpeta temporal del sistema).
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
@@ -22,7 +22,7 @@ if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
 export const DIR = env.CAPTURAS || join(tmpdir(), 'configuracion-browser');
 mkdirSync(DIR, { recursive: true });
 const compose = fileURLToPath(new URL('../../dev/compose.erp.yml', import.meta.url));
-const CONTENEDOR = execFileSync('docker', ['compose', '-p', env.ERP_COMPOSE_PROJECT || 'labden-erp-local', '-f', compose, 'ps', '-q', 'postgres'],
+const CONTENEDOR = execFileSync('docker', ['compose', '-p', env.ERP_COMPOSE_PROJECT || 'inovatech-erp-local', '-f', compose, 'ps', '-q', 'postgres'],
   { encoding: 'utf8' }).trim();
 if (!CONTENEDOR) throw new Error('No hay contenedor postgres del proyecto erp en ejecución (npm run erp:up).');
 export async function abrir(browser, usuario, { width = 1440, height = 1000 } = {}) {

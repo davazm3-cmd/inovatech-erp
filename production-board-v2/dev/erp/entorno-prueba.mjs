@@ -10,9 +10,9 @@
 // Puertos admitidos: web 3021–3029 (callbacks registrados en el realm; 3020 es la aplicación de trabajo) y API 3121–3129.
 // Keycloak propio de pruebas (David, 2026-11-11): el del portal (58091) lleva la contraseña de prueba del portal
 // (_privado/portal-local/keycloak-prueba.mjs), así que las pruebas usan otro, con el realm sintético: proyecto compose
-// labden-erp-e2e en 127.0.0.1:58092 (lo cambian ERP_PRUEBAS_OIDC_PORT o un ERP_OIDC_PORT distinto de 58091). Si no responde, el arnés genera su realm
+// inovatech-erp-e2e en 127.0.0.1:58092 (lo cambian ERP_PRUEBAS_OIDC_PORT o un ERP_OIDC_PORT distinto de 58091). Si no responde, el arnés genera su realm
 // (dev/erp/generado/innovatech-erp-realm-pruebas.json) y lo levanta; se queda arriba para las corridas siguientes.
-// Si cambian las identidades sintéticas: ERP_COMPOSE_PROJECT=labden-erp-e2e ERP_OIDC_PORT=58092
+// Si cambian las identidades sintéticas: ERP_COMPOSE_PROJECT=inovatech-erp-e2e ERP_OIDC_PORT=58092
 //   ERP_REALM_ARCHIVO=innovatech-erp-realm-pruebas.json node dev/erp/compose.mjs up -d --wait --force-recreate keycloak
 //
 // Uso (desde production-board-v2):
@@ -58,7 +58,7 @@ if (!sinServidores && !(web >= 3021 && web <= 3029)) throw new Error('--web debe
 if (!sinServidores && !(api >= 3121 && api <= 3129)) throw new Error('--api debe estar entre 3121 y 3129 (3120 es la API de trabajo)');
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const project = process.env.ERP_COMPOSE_PROJECT || 'labden-erp-local';
+const project = process.env.ERP_COMPOSE_PROJECT || 'inovatech-erp-local';
 if (!/^[a-z0-9][a-z0-9_-]{2,60}$/.test(project)) throw new Error('ERP_COMPOSE_PROJECT inválido');
 const db = `innovatech_erp_local_test_${caso}`;
 const base = {
@@ -127,13 +127,13 @@ for (const senal of ['SIGINT', 'SIGTERM']) process.on(senal, () => limpiar().the
 async function asegurarKeycloak() {
   const url = `http://127.0.0.1:${base.ERP_OIDC_PORT}/realms/innovatech-local/.well-known/openid-configuration`;
   try { if ((await fetch(url)).status === 200) return; } catch {}
-  const kc = {...base, ERP_COMPOSE_PROJECT: 'labden-erp-e2e', ERP_REALM_ARCHIVO: 'innovatech-erp-realm-pruebas.json'};
+  const kc = {...base, ERP_COMPOSE_PROJECT: 'inovatech-erp-e2e', ERP_REALM_ARCHIVO: 'innovatech-erp-realm-pruebas.json'};
   for (const args of [['dev/erp/preparar.mjs'], ['dev/erp/compose.mjs', 'up', '-d', '--wait', 'keycloak']]) {
     const r = spawnSync(process.execPath, args, {cwd: root, env: kc, encoding: 'utf8'});
     if (r.status !== 0) throw new Error(`no se pudo levantar el Keycloak de pruebas (${args[0]}):\n${r.stdout}${r.stderr}`);
   }
   await esperar(url, 200);
-  console.log(`[entorno] Keycloak de pruebas en http://127.0.0.1:${base.ERP_OIDC_PORT} (proyecto labden-erp-e2e)`);
+  console.log(`[entorno] Keycloak de pruebas en http://127.0.0.1:${base.ERP_OIDC_PORT} (proyecto inovatech-erp-e2e)`);
 }
 
 let codigo = 1;
