@@ -236,11 +236,21 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
     const o = lista.find((x) => x.id === id);
     if (o) abrir(o.code);
   };
-  // Se quita de la dirección solo si el servidor dice que la orden no existe o no hay acceso.
+  // La búsqueda por folio es por subcadena y de 50 en 50: si la exacta no está en la página, se recorren las siguientes hasta
+  // encontrarla o agotarlas.
+  const sigueBuscando = !!buscada.data?.next_cursor && !buscadaOrden;
+  useEffect(() => {
+    if (buscar && sigueBuscando && !buscada.loading) buscada.next();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buscar, sigueBuscando, buscada.loading, buscada.data]);
+  // Se quita de la dirección solo si el servidor dice que la orden no existe (lectura completa sin ella) o que no hay acceso
+  // (403/404); ante cualquier otro error (red, 503) se conserva y el reintento la vuelve a pedir.
   useEffect(() => {
     if (!registro || !buscar) return;
-    if (buscada.error || (buscada.data && !buscadaOrden)) escribir({ registro: null, vista: null });
-  }, [registro, buscar, buscada.error, buscada.data, buscadaOrden, escribir]);
+    const sinAcceso = [403, 404].includes(buscada.error?.status);
+    const noExiste = !!buscada.data && !buscada.loading && !buscadaOrden && !sigueBuscando && !buscada.error;
+    if (sinAcceso || noExiste) escribir({ registro: null, vista: null });
+  }, [registro, buscar, buscada.error, buscada.data, buscada.loading, buscadaOrden, sigueBuscando, escribir]);
   // `vista=completo` sin registro no abre nada: se quita.
   useEffect(() => { if (parametrosDir.vista && !registro) escribir({ vista: null }); }, [parametrosDir.vista, registro, escribir]);
   const selectedUnits = useApiQuery(selectedId ? `/produccion/ordenes/${selectedId}/unidades` : null, {keepPrevious:false});

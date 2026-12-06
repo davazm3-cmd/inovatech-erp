@@ -187,6 +187,23 @@ test('Con una pestaña de estado filtrada, una acción que cambia el estado no c
   await s.context.close();
 });
 
+test('Un rol sin acceso a las órdenes (mensajero) no ve la orden por enlace directo y el registro se quita de la dirección', async () => {
+  const c = await login('coordinador');
+  const folio = await primerFolio(c.page);
+  await c.context.close();
+  const s = await login('mensajero');
+  // `registro` es de la pantalla donde se abre: se pide la de Órdenes de trabajo, que este rol no ve.
+  await s.page.goto(`${BASE}/?modulo=ordenes&registro=${folio}&vista=completo`);
+  await s.page.waitForFunction(() => !new URL(location.href).searchParams.has('registro'), null, {timeout: 30000})
+    .catch(e => { throw new Error(`la dirección conservó el registro: ${s.page.url()} (${e.message})`); });
+  assert.equal(consulta(s.page).vista, undefined, 'se quita también la vista');
+  assert.equal(await pagina(s.page).count(), 0, 'la página de la orden no se muestra');
+  assert.equal(await panel(s.page).count(), 0, 'ni el panel');
+  assert.equal(await s.page.getByText(folio, {exact: true}).count(), 0, 'ni el folio en pantalla');
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
 test('Una acción funciona en la página: Notas internas muestra su cuerpo y «Atrás» después sigue regresando', async () => {
   const s = await login('coordinador');
   const folio = await primerFolio(s.page);
