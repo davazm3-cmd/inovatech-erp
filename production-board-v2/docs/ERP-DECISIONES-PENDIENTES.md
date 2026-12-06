@@ -955,7 +955,7 @@ minimizar el nombre del paciente (CLI-05).
 - **Filas:** :175.
 - **En parte decidida por David (2026-10-06), AUD-16:** el importe a pagar siempre va en centavos; «Sin redondeo» deja de ofrecerse para pagar. Por línea o por total sigue abierta.
 
-**DES-05 [M] · Unidades de pago** · **Superada (2026-12-06): se paga por la cantidad del trabajo (D-DES-05, anotada en `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261206-REGISTRO.md` §2; la referencia «10-30» que traía el registro no la contiene).**
+**DES-05 [M] · Unidades de pago** · **Aplicada por omisión, revisable (2026-12-06): se paga por la cantidad del trabajo (valor por omisión); el registro lo citaba como decidida en el archivo del 10-30, que no la contiene. Sin respuesta de David; confirmación en «Decide David» de `docs/PREGUNTAS-LABORATORIO.md`.**
 - **Pregunta:** ¿Se paga por la cantidad del trabajo de la UP o por las piezas que registra cada técnico?
 - **Hoy:** por defecto, la cantidad del trabajo (informe Destajo §6). R-DES-18 advierte riesgo de doble pago si se
   registran piezas además de UP.

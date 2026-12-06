@@ -2,7 +2,7 @@
 
 Al limpiar `docs/PREGUNTAS-LABORATORIO.md` el 2026-12-06 (David: las filas contestadas se borran del registro y su respuesta
 queda en un archivo de decisiones), se pasaron aquí las respuestas y decisiones que no constaban en ningún otro
-`docs/DECISIONES-RESPUESTAS-LABORATORIO-*.md` ni en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`. Tiene tres partes:
+`docs/DECISIONES-RESPUESTAS-LABORATORIO-*.md` ni en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`. Tiene cuatro partes:
 
 1. **Respuestas del laboratorio** (sección 1): las filas informativas de Inventario que citaban «Laboratorio · …» y la
    respuesta INV-54, que el laboratorio contestó el 2026-12-04.
@@ -10,7 +10,7 @@ queda en un archivo de decisiones), se pasaron aquí las respuestas y decisiones
    referencia que no existe. Se copian con su texto íntegro, tal como estaban (incluida su referencia original). Las
    respuestas de la sección 1 y las decisiones de David de la sección 2 tienen el valor que ya tenían en el registro; las
    notas sobre lo que hacía el sistema el 2026-11-19 son descripción de ese día, no reglas nuevas.
-3. **Lo que no se pasa** (sección 3): PRO-21 y D-DES-10 no tienen decisión conocida y volvieron a «Decide David».
+3. **Lo que no se pasa** (sección 3): PRO-21, D-DES-10, PRO-36, INV-24, REC-15/16/17/X6/X11, PRO-T5 y D-DES-05 citaban un archivo que no las contiene y volvieron a «Decide David» (D-DES-05 como valor aplicado por omisión).
 4. **Notas informativas y de estado** (sección 4): filas «informativo» de Producción, Finanzas y Logística que describían lo que hacía el sistema; no son decisiones, se guardan porque las SPEC las citan.
 
 ## 1. Respuestas del laboratorio
@@ -48,37 +48,30 @@ aparece en ese archivo, esta sección es su única constancia.
 
 | id | Qué se decidió | Dónde constaba | Estado |
 |---|---|---|---|
-| INV-01 | Dónde guardan el material: en una sola bodega (lo dijo el laboratorio; David, 2026-11-19). La instalación crea el almacén «Bodega»; el material en revisión se aparta con la retención por lote (cuarentena). | David, 2026-11-19 | resuelta en código |
-| INV-18 | Material devuelto o sobrante: espera retenido por lote en la bodega (INV-01); quién decide se asigna con roles (David, 2026-11-19). | David, 2026-11-19 | no aplica |
-| INV-25 | Quién hace qué en el almacén: no se pregunta (David, 2026-11-19). Lo asigna el administrador del laboratorio con los roles de Configuración; el rol «Almacén» ya recibe, ajusta, surte y resuelve, y quien contó no aprueba su propio conteo. Relacionadas: INV-15, INV-36, INV-28 | David, 2026-11-19 | no aplica |
-| SUP-1 | Unidad de cobro: la da su lista de precios (por pieza, por arcada, unilateral y bilateral) (David, 2026-11-19). | David, 2026-11-19 | no aplica |
-| SUP-14 | Pesar y medir: la equivalencia va en la plantilla de artículos; báscula y anotar a mano no configuran nada (David, 2026-11-19). | David, 2026-11-19 | no aplica |
-| INV-39 | Códigos y anaquel: pide funciones que no existen; el material está en una sola bodega (INV-01) (David, 2026-11-19). | David, 2026-11-19 | no aplica |
-| SUP-18 | Materiales especiales: pide funciones que no existen (vida útil de fresas, caducidad al abrir, material por máquina) (David, 2026-11-19). | David, 2026-11-19 | no aplica |
-| PRO-35 | Quién empaca y quién entrega: no se pregunta, se asigna con los roles de Configuración. Ya se sabe que todas las líneas pasan por la misma Área de logística (David, 2026-11-19). | David, 2026-11-19 | no aplica |
-| PRO-38 | Tablets, gafetes y wifi: no se pregunta, es compra e instalación del piloto. El sistema funciona con lector, cámara o tecleando el código y no tiene ajuste para esto (David, 2026-11-19). | David, 2026-11-19 | no aplica |
-| PRO-45 | Pantalla del tablero: no se pregunta, el tablero ya existe y no hay nada que configurar (David, 2026-11-19). | David, 2026-11-19 | no aplica |
-| PRO-15 | Hornos: la respuesta ya se tiene (sinterizado de 7 a 7.5 h, el horno trabaja solo de noche); contarlo como tiempo de máquina queda en «Decide David» (David, 2026-11-19). | David, 2026-11-19 | no aplica |
-| CAL-12 | Reclamos: construir el registro de reclamos es diseño del producto; pasó a «Decide David» (David, 2026-11-19). | David, 2026-11-19 | no aplica |
-| 3.3-01 | Foto de la etiqueta: «si caduca» ya es columna de la plantilla de artículos; temperatura y humedad no configuran nada (David, 2026-11-19). | David, 2026-11-19 | no aplica |
-| BAR-05 | Barra metálica con acrílico: la pregunta BAR-02 ya pide cómo casa cada nombre de la lista con el flujo (David, 2026-11-19). | David, 2026-11-19 | no aplica |
-| ESC-C1 | Etiquetas: no se pregunta (David, 2026-11-19). La impresora la maneja el sistema operativo de cada equipo y el sistema solo arma la etiqueta e imprime con el cuadro del navegador; impresora, papel y lugar donde se pega no cambian nada que el sistema configure. El laboratorio tiene impresora de tickets y de inyección a color. Relacionadas: ESC-C2, ESC-C3, LOG-05 | David, 2026-11-19 | no aplica |
+| INV-01 | Dónde guardan el material: en una sola bodega (lo dijo el laboratorio; David, 2026-11-19). La instalación crea el almacén «Bodega»; el material en revisión se aparta con la retención por lote (cuarentena). | registro, David 2026-11-19 | resuelta en código |
+| INV-18 | Material devuelto o sobrante: espera retenido por lote en la bodega (INV-01); quién decide se asigna con roles (David, 2026-11-19). | registro, David 2026-11-19 | no aplica |
+| INV-25 | Quién hace qué en el almacén: no se pregunta (David, 2026-11-19). Lo asigna el administrador del laboratorio con los roles de Configuración; el rol «Almacén» ya recibe, ajusta, surte y resuelve, y quien contó no aprueba su propio conteo. Relacionadas: INV-15, INV-36, INV-28 | registro, David 2026-11-19 | no aplica |
+| SUP-1 | Unidad de cobro: la da su lista de precios (por pieza, por arcada, unilateral y bilateral) (David, 2026-11-19). | registro, David 2026-11-19 | no aplica |
+| SUP-14 | Pesar y medir: la equivalencia va en la plantilla de artículos; báscula y anotar a mano no configuran nada (David, 2026-11-19). | registro, David 2026-11-19 | no aplica |
+| INV-39 | Códigos y anaquel: pide funciones que no existen; el material está en una sola bodega (INV-01) (David, 2026-11-19). | registro, David 2026-11-19 | no aplica |
+| SUP-18 | Materiales especiales: pide funciones que no existen (vida útil de fresas, caducidad al abrir, material por máquina) (David, 2026-11-19). | registro, David 2026-11-19 | no aplica |
+| PRO-35 | Quién empaca y quién entrega: no se pregunta, se asigna con los roles de Configuración. Ya se sabe que todas las líneas pasan por la misma Área de logística (David, 2026-11-19). | registro, David 2026-11-19 | no aplica |
+| PRO-38 | Tablets, gafetes y wifi: no se pregunta, es compra e instalación del piloto. El sistema funciona con lector, cámara o tecleando el código y no tiene ajuste para esto (David, 2026-11-19). | registro, David 2026-11-19 | no aplica |
+| PRO-45 | Pantalla del tablero: no se pregunta, el tablero ya existe y no hay nada que configurar (David, 2026-11-19). | registro, David 2026-11-19 | no aplica |
+| PRO-15 | Hornos: la respuesta ya se tiene (sinterizado de 7 a 7.5 h, el horno trabaja solo de noche); contarlo como tiempo de máquina queda en «Decide David» (David, 2026-11-19). | registro, David 2026-11-19 | no aplica |
+| CAL-12 | Reclamos: construir el registro de reclamos es diseño del producto; pasó a «Decide David» (David, 2026-11-19). | registro, David 2026-11-19 | no aplica |
+| 3.3-01 | Foto de la etiqueta: «si caduca» ya es columna de la plantilla de artículos; temperatura y humedad no configuran nada (David, 2026-11-19). | registro, David 2026-11-19 | no aplica |
+| BAR-05 | Barra metálica con acrílico: la pregunta BAR-02 ya pide cómo casa cada nombre de la lista con el flujo (David, 2026-11-19). | registro, David 2026-11-19 | no aplica |
+| ESC-C1 | Etiquetas: no se pregunta (David, 2026-11-19). La impresora la maneja el sistema operativo de cada equipo y el sistema solo arma la etiqueta e imprime con el cuadro del navegador; impresora, papel y lugar donde se pega no cambian nada que el sistema configure. El laboratorio tiene impresora de tickets y de inyección a color. Relacionadas: ESC-C2, ESC-C3, LOG-05 | registro, David 2026-11-19 | no aplica |
 | ESC-C4 | Colores por día y por ruta: ya los dio el laboratorio (Notion A1–A4, 2026-10-19, y foto de su calendario de reparto, `_privado/Calendario de zonas y colores de reparto (laboratorio, foto 2026-11-19).png`). Días: lunes naranja, martes rosa, miércoles azul cielo, jueves verde, viernes morado. Zonas por día: lunes Atlacomulco/Ixtlahuaca, Jilotepec, Metepec, CDMX, Ixtapan y Centro; martes Santiago, Lerma, Metepec, Centro, Valle y Zina; miércoles Atlacomulco/Ixtlahuaca, Jilotepec, Metepec, CDMX, Tenancingo, Centro y Zumpango; jueves Santiago, Lerma, Metepec, Centro, Xona y Zina; viernes Atlacomulco/Ixtlahuaca, Jilotepec, Metepec, CDMX, Tenancingo y Centro. Color por zona: Atlacomulco/Ixtlahuaca y Jilotepec rojo; Santiago y Lerma naranja; Metepec morado; CDMX rosa; Centro verde; Ixtapan y Tenancingo azul marino; Valle, Xona y Zumpango amarillo; Zina gris. Se construye el color por día y la etiqueta por ruta (David, 2026-11-19: «Constrúyelo»). Construido el 2026-11-19: las 13 zonas con su color y sus días quedan de fábrica (editables en Configuración › Zonas de entrega) y Empaque imprime la etiqueta del bulto con el color del día y el de la zona. Dónde y en qué se imprime no lo configura el sistema (como ESC-C1). La última fila, cortada en la foto, es Zumpango (solo miércoles; David, 2026-11-19); su color se toma de la franja amarilla visible y se cambia en Configuración si no es. Relacionadas: LOG-05, LOG-21, ESC-C1 | Notion A1–A4 (2026-10-19); foto 2026-11-19; David, 2026-11-19 | construido |
 | ESC-G1 | El escáner se prueba al final, cuando ya pasaron todas las demás pruebas; es un piloto aparte del de Diseño (HR-5) (David, 2026-11-10). Técnico, acompañante y fecha se fijan cuando llegue ese momento. Relacionadas: ESC-G2, ESC-G3 | David, 2026-11-10 | por construir |
-| INV-24 | Construido (D8) | 10-30 §3 | hecho |
-| REC-15, REC-16, REC-17, X6, X11 | No aplican (migración 218) | 10-30 §3 | no aplica |
 | PRO-T3 | Decidido (HR-4) | ERP-DECISIONES-PENDIENTES.md | hecho |
 | PRO-T4 | Se aplica el turno de 9.5 h (N9) | 11-09 §12 | por construir |
-| PRO-T5 | Sin hora de corte; cerrada | 11-09 | hecho |
 | FIN-03 | Anulada por C3, C4 y C5 | 11-09 §3 | hecho |
-| D-DES-05 | Se paga por la cantidad del trabajo | 10-30 | hecho |
-| PRO-36 | Decidida (ver `ActualizadoHace.jsx`; el valor de 15 minutos del informe no se encontró en el código, parcial) | 10-30 | hecho |
 
-## 3. Sin decisión conocida (volvieron a «Decide David»)
+## 3. Lo que no se pasa (volvió a «Decide David»)
 
-PRO-21 y D-DES-10 constaban como «Decididas» con referencia a `DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §6, pero ese
-archivo no las tiene ni se sabe qué se decidió (`specs/14-produccion/spec.md` D-18; `specs/10-nomina/spec.md` PEND-10-010).
-No se copian como decisiones: están en la tabla «Decide David» de `docs/PREGUNTAS-LABORATORIO.md`.
+Estas filas constaban como decididas con referencia a `DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` o `…20261109.md`, pero el id no está en ese archivo y no se sabe qué se decidió, así que no se copian como decisiones: PRO-21, D-DES-10, PRO-36, INV-24 (D8), REC-15/16/17/X6/X11 (migración 218), PRO-T5 y D-DES-05 (cantidad del trabajo, valor por omisión). Están en la tabla «Decide David» de `docs/PREGUNTAS-LABORATORIO.md`. En la sección 2 quedan las filas cuyo origen sí es una decisión de David de la fecha que dice la fila, y PRO-T3 (HR-4 consta en `DECISIONES-HOJA-RUTA-20261021.md`), PRO-T4 (N9 consta en `DECISIONES-RESPUESTAS-LABORATORIO-20261109.md`) y FIN-03 (C3, C4 y C5 constan en `DECISIONES-RESPUESTAS-LABORATORIO-20261109.md` §3).
 
 ## 4. Notas informativas y de estado que traía el registro
 
