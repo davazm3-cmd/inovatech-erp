@@ -91,6 +91,8 @@ for (const ancho of [1144, 1444]) {
     assert.equal(await pagina(s.page).count(), 0);
 
     // Amplio: 50 % de la ventana, de 720 a 900 px; el tablero sigue visible a su izquierda.
+    // Se mide con el panel ya asentado (termina su animación de entrada por la derecha).
+    await s.page.waitForFunction(w => Math.abs(document.querySelector('[data-testid="up-panel"]').getBoundingClientRect().right - w) < 1, ancho, {timeout: 10000});
     const caja = await panel(s.page).boundingBox();
     assert.ok(caja.width >= 719 && caja.width <= 901, `ancho amplio (${caja.width})`);
     const tarj = await tarjeta(s.page, up.code).boundingBox();
@@ -212,7 +214,6 @@ test('Iniciar y «Completar estación» desde la página: la UP se inicia y avan
   assert.equal(await pagina(s.page).count(), 1, 'la página sigue abierta tras completar');
   assert.equal(consulta(s.page).vista, 'detalle');
   await s.page.getByTestId('up-pagina-seccion-estaciones').click();
-  await pagina(s.page).getByRole('listitem', {name: /./}).first().waitFor().catch(() => {});
   await pagina(s.page).locator('[aria-current="step"]').getByText(String(despues.node_ordinal), {exact: true}).waitFor({timeout: 15000});
   assert.deepEqual(s.errores, []);
   await s.context.close();
@@ -230,6 +231,42 @@ test('«Completar estación» también funciona desde el panel (cierra el panel 
   const despues = await estadoUp(otra.code);
   assert.ok(despues.node_ordinal > otra.node_ordinal, `avanzó de paso (${otra.node_ordinal} → ${despues.node_ordinal})`);
   await panel(s.page).waitFor({state: 'detached', timeout: 15000});
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
+test('«Iniciar» también funciona desde el panel (cierra el panel y la UP queda iniciada)', async () => {
+  const [otra] = await q(`SELECT pu.code FROM production_units pu JOIN stations s ON s.id=pu.station_id
+    WHERE pu.status='en_flujo' AND s.kind='operativa' AND pu.quality_status<>'rechazada' AND pu.started_at IS NULL AND pu.code<>$1
+      AND NOT EXISTS(SELECT 1 FROM reworks r WHERE r.unit_id=pu.id AND r.status<>'completado') ORDER BY pu.unit_number LIMIT 1`, [up.code]);
+  assert.ok(otra, 'hay otra UP sin iniciar para iniciar desde el panel');
+  const s = await login();
+  await abrirPanel(s.page, otra.code);
+  await s.page.getByTestId('up-panel-iniciar').click();
+  await s.page.waitForSelector(`text=${otra.code} iniciada`, {timeout: 15000});
+  assert.equal((await estadoUp(otra.code)).iniciada, true, 'la UP quedó iniciada');
+  await panel(s.page).waitFor({state: 'detached', timeout: 15000});
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
+test('rol de solo operación (técnico, sin supervisar ni inspeccionar): no aparece el menú «⋯» ni sus opciones, en el panel ni en la página', async () => {
+  const [u] = await q(`SELECT pu.code FROM production_units pu JOIN stations s ON s.id=pu.station_id
+    WHERE pu.status='en_flujo' AND s.kind='operativa' AND pu.quality_status<>'rechazada' ORDER BY pu.unit_number LIMIT 1`);
+  assert.ok(u, 'hay una UP en flujo');
+  const s = await login('tecnico');
+  await abrirPanel(s.page, u.code);
+  await s.page.getByTestId('up-panel-pie').waitFor();
+  await s.page.getByTestId('up-panel-principal').waitFor();
+  assert.equal(await s.page.getByTestId('up-panel-mas').count(), 0, 'el panel no ofrece «⋯»');
+  assert.equal(await s.page.getByRole('menuitem').count(), 0);
+  await s.page.getByTestId('detalle-completo').click();
+  await pagina(s.page).waitFor({timeout: 20000});
+  await s.page.getByTestId('up-pagina-principal').waitFor();
+  assert.equal(await s.page.getByTestId('up-pagina-mas').count(), 0, 'la página no ofrece «⋯»');
+  assert.equal(await s.page.getByRole('menuitem').count(), 0);
+  assert.equal(await s.page.getByText('Adelantar a…').count(), 0);
+  assert.equal(await s.page.getByText('Abrir inspección').count(), 0);
   assert.deepEqual(s.errores, []);
   await s.context.close();
 });
