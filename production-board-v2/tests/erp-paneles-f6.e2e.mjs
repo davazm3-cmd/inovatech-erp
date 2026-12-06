@@ -126,12 +126,36 @@ test('Logística: «Ver orden» abre la orden relacionada en la dirección y «A
   await s.page.waitForFunction(f => { const p = new URL(location.href).searchParams; return p.get('modulo') === 'ordenes' && p.get('registro') === f && p.get('vista') === 'completo'; }, folio, {timeout: 20000});
   const q = consulta(s.page);
   assert.equal(q.pestana, undefined, 'sin pestaña de Logística en la dirección de Órdenes');
-  await s.page.getByRole('dialog').filter({hasText: folio}).first().waitFor({timeout: 30000});
+  // Es la PÁGINA completa de la orden (Fase 3), con su folio.
+  const pagina = s.page.getByTestId('orden-pagina');
+  await pagina.waitFor({timeout: 30000});
+  assert.ok(await pagina.getByText(folio).first().isVisible(), 'la página muestra el folio pedido');
   await s.page.goBack();
   await s.page.getByTestId('centro-panel').waitFor({timeout: 30000});
   assert.equal(consulta(s.page).modulo, 'logistica');
   assert.equal(consulta(s.page).registro, registro);
   assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
+test('Logística: «Ver orden» abre la página de una orden que la lista activa no trae (estado de la dirección que la excluye)', async () => {
+  const s = await login('coordinador', {ruta: '/?modulo=logistica&pestana=tablero'});
+  const {panel} = await abrirTarjeta(s.page);
+  const folio = await panel.getByTestId('centro-ver-orden').first().getAttribute('data-folio');
+  // La dirección pide una pestaña de estado en la que esa orden no está (Canceladas): el servidor la busca por folio.
+  await s.page.goto(`${BASE}/?modulo=ordenes&estado=cancelada&registro=${folio}&vista=completo`);
+  await s.page.getByTestId('orden-pagina').waitFor({timeout: 30000});
+  assert.ok(await s.page.getByTestId('orden-pagina').getByText(folio).first().isVisible());
+  assert.equal(consulta(s.page).registro, folio);
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
+test('Logística: sin acceso a Órdenes la tarjeta no ofrece «Ver orden»', async () => {
+  const s = await login('coordinador', {ruta: '/?modulo=logistica&pestana=tablero', quitarPermisos: ['ordenes.leer', 'ordenes.revisar', 'ordenes.gestionar']});
+  const {panel} = await abrirTarjeta(s.page);
+  assert.equal(await panel.getByTestId('centro-ver-orden').count(), 0);
+  assert.ok(await panel.getByTestId('centro-cerrar').isVisible(), 'el panel sí abre');
   await s.context.close();
 });
 
