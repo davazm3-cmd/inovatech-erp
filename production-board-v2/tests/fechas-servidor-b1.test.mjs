@@ -16,12 +16,16 @@ const MENSAJE = /\b(fail\(|throw\b|message\s*:|text\s*:|detail\s*:|detalle\s*:|t
 const IDENT_FECHA = /(^|_)(date|fecha|until|hasta|desde|hoy|ayer|expires|vence|vencimiento|caducidad|inicio|phasta|primero|antiguo)(_|$)|_(on|at)$|date$|^fecha/i;
 const FORMATEADO = /fechaDiaTexto|fechaLargaCaptura|fechaCortaB1|textoFechaCaptura|\blocal\(/;
 const SQL = /\b(SELECT|FROM|WHERE|INSERT|UPDATE|JOIN|CASE WHEN)\b|\$\d|::/;
-// «archivo:fragmento de la línea» → motivo por el que no se formatea.
+// Carpeta o archivo completo → motivo por el que no se revisa.
 const EXCEPCIONES = [
   ['shared/flujo/', 'plantillas de la pantalla de flujo (cálculos de fechas internas y etiquetas ya formateadas con fechaCortaB1)'],
   ['apps/api/src/semillas/', 'datos de ejemplo del laboratorio sintético, no llegan a ningún mensaje'],
-  ['apps/api/src/modulos/tablero-ordenes.js', 'solo decide «cancelada» o «entregada» con cancelled_at; no imprime la fecha'],
   ['apps/api/src/dominio/captura-duplicados.js', 'date_label ya llega como texto «DD/MM/YYYY HH:MM» de la consulta'],
+];
+
+// Una expresión concreta de un archivo que no imprime la fecha (revisor F4 R6, M-2: excepciones por expresión, no por archivo).
+const EXPRESIONES_PERMITIDAS = [
+  ['apps/api/src/modulos/tablero-ordenes.js', "row.cancelled_at ? 'cancelada' : 'entregada'", 'solo decide «cancelada» o «entregada»; no imprime la fecha'],
 ];
 
 function archivos(dir) {
@@ -43,7 +47,7 @@ test('B1: los mensajes del servidor y de shared/ no interpolan fechas sin fechaD
         if (!MENSAJE.test(linea) || !linea.includes('`') || SQL.test(linea)) return;
         for (const plantilla of linea.match(/`[^`]*\$\{[^`]*`/g) ?? []) {
           for (const [, expr] of plantilla.matchAll(/\$\{([^{}]*)\}/g)) {
-            if (FORMATEADO.test(expr)) continue;
+            if (FORMATEADO.test(expr) || EXPRESIONES_PERMITIDAS.some(([f, e]) => f === rel && e === expr.trim())) continue;
             const ids = expr.replace(/'[^']*'|"[^"]*"/g, '').match(/[A-Za-z_]\w*/g) ?? [];
             if (ids.some((id) => IDENT_FECHA.test(id))) hallazgos.push(`${rel}:${i + 1}: \${${expr}} en ${plantilla.slice(0, 100)}`);
           }
@@ -61,8 +65,7 @@ test('B1: fechaDiaTextoSql arma el mismo texto que fechaDiaTexto', () => {
   assert.match(sql, /'ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'/);
 });
 
-test('fechaDiaTexto acepta el Date que entrega node-pg (date y timestamptz), nunca el texto en inglés', () => {
+test('fechaDiaTexto acepta el Date que node-pg entrega para una columna date, nunca el texto en inglés', () => {
   assert.equal(fechaDiaTexto(new Date(2026, 11, 5)), '5 dic 2026');
-  assert.equal(fechaDiaTexto(new Date(2026, 0, 31, 18, 30)), '31 ene 2026');
   assert.equal(fechaDiaTexto(new Date('x')), '');
 });

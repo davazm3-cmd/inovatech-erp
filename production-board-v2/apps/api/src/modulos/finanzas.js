@@ -806,9 +806,10 @@ export async function registrar({app, pool, config}) {
       if (dec.decision !== 'se_cobra') {
         fail(409, 'NO_REVERSIBLE', `${dec.folio}: una decisión «se acredita» no se revierte: ya emitió su nota de crédito ${dec.credit_folio}`);
       }
-      const ya = (await c.query(`SELECT ${isoText('reversed_at')} AS reversed_at FROM collection_decision_reversals WHERE laboratory_id=$1 AND decision_id=$2`,
-        [config.labId, dec.id])).rows[0];
-      if (ya) fail(409, 'YA_REVERTIDA', `${dec.folio}: esa decisión «se cobra» ya se revirtió (${fechaDiaTexto(ya.reversed_at)})`);
+      // B1: el día y la hora del laboratorio (no los de UTC: de 18:00 a 24:00 en México ya sería el día siguiente).
+      const ya = (await c.query(`SELECT to_char(reversed_at AT TIME ZONE $3,'YYYY-MM-DD') AS dia,to_char(reversed_at AT TIME ZONE $3,'HH24:MI') AS hora
+        FROM collection_decision_reversals WHERE laboratory_id=$1 AND decision_id=$2`, [config.labId, dec.id, config.laboratoryTimezone])).rows[0];
+      if (ya) fail(409, 'YA_REVERTIDA', `${dec.folio}: esa decisión «se cobra» ya se revirtió (${fechaDiaTexto(ya.dia)}, ${ya.hora})`);
       const posteriores = (await c.query(`SELECT ${MOVIMIENTOS_POSTERIORES_SQL('cd.charge_id', 'cd.decided_at')} AS hay FROM collection_decisions cd
         WHERE cd.laboratory_id=$1 AND cd.id=$2`, [config.labId, dec.id])).rows[0].hay;
       if (posteriores) fail(409, 'MOVIMIENTOS_POSTERIORES', `${dec.folio}: Ya tiene pagos o notas después de la decisión; corrígelos primero`);

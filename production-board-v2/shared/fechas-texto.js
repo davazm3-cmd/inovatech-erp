@@ -2,8 +2,9 @@
 // (servidor y shared/), con el mismo formato que apps/web/src/lib/fechas.js: «24 oct 2026»; con `anioActual`, sin el
 // año cuando coincide («24 oct»). tests/fechas-b1.test.mjs comprueba que ambos coinciden.
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-// Acepta también un Date: node-pg entrega así las columnas date (medianoche local) y timestamptz; se toma el día local del
-// proceso, el mismo que usa node-pg al leer un date. Sin esto saldría «Sat Dec 05 2026 …» en inglés.
+// Acepta también el Date que entrega node-pg para una columna date (medianoche local del proceso): se toma ese mismo día.
+// Sin esto saldría «Sat Dec 05 2026 …» en inglés. NO sirve para un instante (timestamptz): su día depende de la zona; un
+// instante se convierte en SQL con `AT TIME ZONE` y la zona del laboratorio antes de pasarlo aquí.
 export function fechaDiaTexto(valor, { anioActual } = {}) {
   if (valor instanceof Date) {
     if (Number.isNaN(valor.getTime())) return '';
