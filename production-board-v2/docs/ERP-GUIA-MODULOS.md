@@ -282,6 +282,18 @@ revisión». El tablero no la usa.
   - El pie de botones va en `PiePanel` (`@/components/ui/pie-panel`), que pasa los botones a otra fila si no caben.
   - «Detalle completo» es `BotonDetalleCompleto`, con el mismo texto, ícono y lugar (encabezado del panel) en todos lados.
   - Pestañas subrayadas = secciones de un registro; pastillas = solo filtros o subvistas.
+  - Fase 6 (David, 2026-12-06): en Logística la tarjeta del Tablero abre un panel angosto cuyo pie lleva «Ver orden» (a la orden
+    relacionada: `?modulo=ordenes&registro=<folio>&vista=detalle` (`VISTA_PAGINA`), con `escribirDireccion` y entrada nueva); su registro vive en
+    la dirección (`registro=` el código del envío o, sin envío, el id de la tarjeta). En Inteligencia el detalle de un indicador es
+    un panel amplio y el pie ofrece «Ver en [módulo]» solo si el módulo de origen ya muestra exactamente ese conjunto con parámetros
+    de dirección que acepta (`lib/inteligenciaEnlaces.js`); sin filtro exacto no se pone un enlace aproximado. Con enlace:
+    «Bloqueos vigentes» → Equipos › Bloqueos (abre en «Vigentes»). Sin enlace (todos los demás con detalle): los de periodo
+    (órdenes ingresadas o entregadas, entregas, ciclo, NC, FPY, UP, costos, margen, cobrado, productividad, consumo) porque ningún
+    destino acepta `desde`/`hasta` de ese periodo; «OT en producción» (incluye UP listas y no se parece a ningún `estado` de Órdenes);
+    «Saldo por cobrar» y «Vencido» (el destino no filtra por vencimiento ni excluye lo por decidir); inventario (faltantes, caducados,
+    críticos, OC abiertas), «Bultos en tránsito», acuses, equipos fuera de operación, fallas y mantenimientos vencidos, clientes y
+    salud del dato (el destino no acepta un filtro de dirección que dé ese mismo conjunto). Un indicador entra a la lista cuando su
+    destino acepte el filtro; agregarlo es una línea en `ENLACES_ORIGEN` más su aserción en `tests/erp-paneles-f6.e2e.mjs`.
   - Órdenes de trabajo (Fase 3): clic en una orden abre un panel angosto (`registro=<folio>`, reemplaza la entrada) y «Detalle completo» abre la página completa con `FichaRegistro` (`registro=<folio>&vista=detalle`, agrega entrada; el mismo valor que Producción, `VISTA_PAGINA` de `@/lib/useRegistro`); `OrdenDetalle` con `pagina` es esa página.
   - Dentistas (Fase 4, 2026-12-06): clínica y doctor abren un panel angosto con lo esencial (datos generales, contacto principal y
     saldo) en `registro=<id>`; «Detalle completo» pasa a `registro=<id>&vista=detalle` (`FichaClinica` y `FichaDoctor` con `pagina`),

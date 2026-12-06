@@ -161,7 +161,8 @@ const InteligenciaPage = ({ volver, quickNav, flowModel, onNavigateModule }) => 
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto" key={`${tab}-${subActual ?? ''}-${version}`}>{renderVista()}</div>
 
-      <DrilldownPanel kpi={drill.kpi} open={drill.open} filtros={drill.filtros} periodo={periodoActual} onClose={() => setDrill((d) => ({ ...d, open: false }))} />
+      <DrilldownPanel kpi={drill.kpi} open={drill.open} filtros={drill.filtros} periodo={periodoActual} onNavigateModule={onNavigateModule}
+        onClose={() => setDrill((d) => ({ ...d, open: false }))} />
     </div>
   );
 };

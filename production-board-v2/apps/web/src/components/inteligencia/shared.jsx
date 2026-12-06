@@ -1,4 +1,5 @@
 import {
+  ExternalLink,
   SearchX,
   Loader2,
   AlertTriangle,
@@ -17,6 +18,10 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Cajon } from '@/components/ui/cajon';
+import { PiePanel } from '@/components/ui/pie-panel';
+import { useSession } from '@/lib/session';
+import { puedeAbrir } from '@/lib/orderConfig';
+import { enlaceDeIndicador } from '@/lib/inteligenciaEnlaces';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
@@ -337,19 +342,22 @@ const celda = (v, tipo) => {
   if (tipo === 'fecha') return fechaCorta(v);
   return String(v);
 };
-export const DrilldownPanel = ({ kpi, open, onClose, periodo, filtros }) => {
+export const DrilldownPanel = ({ kpi, open, onClose, periodo, filtros, onNavigateModule }) => {
+  const { can } = useSession();
   const consultar = open && kpi && kpi.hechos && !kpi.filasLocales;
   const params = new URLSearchParams({ kpi: kpi?.id ?? '' });
   if (periodo) params.set('periodo', periodo);
   for (const [k, v] of Object.entries(filtros || {})) if (v) params.set(k, v);
   const hechos = useApiQuery(consultar ? `/inteligencia/hechos?${params}` : null, { keepPrevious: false });
   if (!kpi) return null;
+  const origen = enlaceDeIndicador(kpi.id);
+  const enlace = origen && onNavigateModule && puedeAbrir(origen.modulo, origen.pestana, can) ? origen : null;
   const local = kpi.filasLocales;
   const data = local ? { columnas: local.columnas, filas: local.filas, total: local.filas.length, truncado: false, modulo: local.modulo } : hechos.data;
   return (
     // H-52: cajón de Radix (components/ui/cajon.jsx): Escape lo cierra, el foco entra y vuelve al indicador, y cerrado se
     // desmonta (antes seguía montado, transparente, y su botón «Cerrar» recibía el foco).
-    <Cajon open={open} onClose={onClose} etiqueta={`Detalle de ${kpi.label}`} className="max-w-2xl">
+    <Cajon open={open} onClose={onClose} etiqueta={`Detalle de ${kpi.label}`} tamano="amplio" testId="drilldown-panel">
         <div className="flex items-start justify-between gap-3 border-b p-4">
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Detalle</p>
@@ -416,6 +424,14 @@ export const DrilldownPanel = ({ kpi, open, onClose, periodo, filtros }) => {
             </div>
           </div>
         </div>
+        {enlace && (
+          <PiePanel>
+            <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5 text-xs" data-testid="drilldown-ver-en"
+              onClick={() => { onClose?.(); onNavigateModule(enlace.modulo, enlace.pestana); }}>
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /> Ver en {enlace.nombre}
+            </Button>
+          </PiePanel>
+        )}
     </Cajon>
   );
 };

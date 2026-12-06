@@ -181,7 +181,7 @@ const AlertaSheet = ({ alerta, open, onOpenChange, onNavigateModule }) => {
   const items = data?.items ?? [];
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl">
+      <SheetContent side="right" tamano="amplio" className="flex flex-col gap-0 p-0">
         <SheetHeader className="border-b px-5 py-4 text-left">
           <SheetTitle className="text-base font-semibold">{hoja.titulo}</SheetTitle>
           <SheetDescription className="text-[12px] leading-relaxed">{hoja.descripcion}</SheetDescription>

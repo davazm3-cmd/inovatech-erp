@@ -65,7 +65,11 @@ const LogisticaCompleta = ({ volver, quickNav }) => {
   useEffect(() => {
     if (quickNav && quickNav.module === 'logistica') {
       const vista = vistaLogistica(quickNav.key);
-      if (vista && pestanaVisible('logistica', vista, can)) { setTab(vista); cerrarRegistro(); }
+      if (vista && pestanaVisible('logistica', vista, can)) {
+        setTab(vista);
+        // Una pestaña que llega por la dirección (recargar, enlace) conserva su registro; un salto desde otro módulo lo descarta.
+        if (!quickNav.desdeDireccion) cerrarRegistro();
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quickNav?.nonce]);
