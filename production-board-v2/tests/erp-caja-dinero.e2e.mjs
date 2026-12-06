@@ -156,15 +156,25 @@ test('AUD-02: Pagos no deja reversar un pago que concilia efectivo; Caja reabre 
   await fin.context.close();
 });
 
-test('AUD-15: la ayuda de Notas de crédito y cargo explica el prefijo NCR- y los huecos de los folios internos', async () => {
+// AUD-15 (David, 2026-10-06) con B5 (David, 2026-11-28): la pantalla ya no explica el prefijo con una nota; se comprueba que la
+// nota de crédito registrada aparece en la lista con su folio NCR- (el prefijo y los huecos los cubre finanzas-folios-aplicaciones).
+test('AUD-15: la nota de crédito registrada aparece en Notas con folio NCR-, distinto del NC- de Calidad', async () => {
+  const c = await cuenta();
+  const cargo = (c.cargos_abiertos || []).find(x => Number(x.balance) >= 1);
+  assert.ok(cargo, 'la semilla tiene un cargo con saldo de CLN-004');
+  const nota = ok(await http.post(S.finanzas, '/api/v1/finanzas/notas-credito', {charge_id: cargo.id, amount: '0.50',
+    reason: 'Prueba AUD-15 en pantalla · SINTÉTICO', expected_account_revision: c.revision}), 201);
+  assert.match(nota.folio, /^NCR-\d{5}$/);
   const fin = await login('finanzas');
   const {page} = fin;
   await abrirModulo(page, 'Finanzas');
   await abrirVistaFinanzas(page, 'notas');
-  const ayuda = page.getByText(/Las notas de crédito llevan el folio NCR-/);
-  await ayuda.waitFor();
-  assert.match(await texto(ayuda), /pueden saltarse números cuando una operación se rechaza o se reintenta: son internos, no fiscales/);
-  await captura(page, '04-notas-ayuda');
+  await page.getByLabel('Buscar notas').fill(nota.folio);
+  const filaNota = page.getByTestId(`fin-nota-${nota.folio}`);
+  await filaNota.waitFor();
+  assert.match(await texto(filaNota), new RegExp(`^${nota.folio}`));
+  assert.ok(!/\bNC-\d/.test(await texto(filaNota)), 'el folio no usa el prefijo NC- de Calidad');
+  await captura(page, '04-notas-folio');
   assert.deepEqual(fin.errores, []);
   await fin.context.close();
 });

@@ -17,7 +17,7 @@ import { fecha as fechaLab } from '@/lib/fechas';
 // Notas de crédito (reducen el saldo de un cargo) y notas de cargo (cargo sin orden). Documentos INTERNOS: no son
 // CFDI ni tienen efecto fiscal (sin facturación fiscal en este sistema). Permiso: finanzas.facturar.
 // AUD-15 (David, 2026-10-06): las notas de crédito llevan el prefijo propio NCR- (073), distinto del NC- de Calidad, y se
-// aceptan los huecos de los folios internos; la ayuda de la lista lo explica.
+// aceptan los huecos de los folios internos. Sin nota en pantalla (B5, 2026-11-28): la lista muestra el folio.
 
 // Nota de crédito sobre un cargo. `cargo` preseleccionado (desde Cuentas por cobrar) o selección libre (open).
 export function NotaCreditoDialog({ cargo = null, open = Boolean(cargo), onClose }) {
