@@ -65,7 +65,7 @@ const OwnershipBanner = () => (
   <div className="flex shrink-0 items-start gap-2 border-b bg-muted/30 px-4 py-2.5 sm:px-5">
     <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
     <p className="text-xs leading-relaxed text-muted-foreground">
-      Registra quién participó en cada estación de cada unidad. El pago se aprueba en <span className="font-medium">Finanzas → Nómina productiva</span>.
+      Registra quién participó en cada estación de cada unidad. La estimación es solo referencia; el pago se aprueba en <span className="font-medium">Finanzas → Nómina productiva</span>.
     </p>
   </div>
 );

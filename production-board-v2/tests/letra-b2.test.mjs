@@ -30,6 +30,7 @@ const REGLAS = [
   [/text-\[(\d+(?:\.\d+)?)px\]/g, (n) => n < 12, 'clase de letra'],
   [/text-\[(0?\.\d+)r?em\]/g, (n) => n * 16 < 12, 'clase de letra en rem'],
   [/fontSize: ?['"]?(\d+(?:\.\d+)?)(?:px)?['"]?(?=[ ,}])/g, (n) => n < 12, 'eje, leyenda o estilo'],
+  [/fontSize=\{(\d+(?:\.\d+)?)\}/g, (n) => n < 12, 'atributo fontSize'],
   [/font-size: ?(\d+(?:\.\d+)?)px/g, (n) => n < 12, 'CSS'],
   [/font-size: ?(0?\.\d+)r?em/g, (n) => n * 16 < 12, 'CSS en rem'],
 ];
@@ -48,7 +49,7 @@ test('B2 · Producción, Órdenes y lo común: ninguna letra por debajo de 12 px
 });
 
 test('B2 · la prueba detecta letra chica (negativo)', () => {
-  const muestra = 'className="text-[11px]" style={{ fontSize: 10 }} .a{font-size:.7rem} text-[0.65rem]';
+  const muestra = 'className="text-[11px]" style={{ fontSize: 10 }} .a{font-size:.7rem} text-[0.65rem] <text fontSize={11}>';
   const vistos = REGLAS.flatMap(([re, chica]) => [...muestra.matchAll(re)].filter((m) => chica(Number(m[1]))).map((m) => m[0]));
-  assert.equal(vistos.length, 4, vistos.join(' | '));
+  assert.equal(vistos.length, 5, vistos.join(' | '));
 });
