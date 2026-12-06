@@ -154,6 +154,21 @@ test('H-47 · negativo y B7: en la captura, una persona del laboratorio ve la ba
   assert.match(await barra.locator('[aria-current="page"]').innerText(), /Órdenes de trabajo/);
   assert.equal(await s.page.getByRole('heading', {name: 'Mancilla InovvaTech · Órdenes'}).count(), 0, 'sin la cabecera del dentista');
   assert.equal(await s.page.getByRole('link', {name: 'Tablero del laboratorio', exact: true}).count(), 0);
+  // M-4 (revisor F4): con cambios sin guardar, cambiar de módulo desde la barra pregunta antes de salir de la captura.
+  const paciente = s.page.getByRole('textbox', {name: /^Nombre o referencia del paciente/});
+  await paciente.fill('Paciente B7 SINTÉTICO');
+  const irAProduccion = () => barra.getByRole('button', {name: 'Producción', exact: true}).click();
+  const salida = s.page.getByRole('dialog', {name: 'Salir de captura', exact: true});
+  await irAProduccion();
+  await salida.waitFor();
+  await salida.getByRole('button', {name: 'Quedarme aquí', exact: true}).click();
+  assert.equal(new URL(s.page.url()).pathname, '/ordenes', 'se queda en la captura');
+  assert.equal(await paciente.inputValue(), 'Paciente B7 SINTÉTICO', 'conserva lo capturado');
+  await irAProduccion();
+  await salida.getByRole('button', {name: 'Descartar cambios y salir', exact: true}).click();
+  await s.page.waitForURL(u => new URL(u).pathname === '/' && new URL(u).searchParams.get('modulo') === 'produccion', {timeout: 30000});
+  await s.page.goto(`${BASE}/ordenes`);
+  await barra.waitFor({timeout: 30000});
   await s.page.getByTestId('logo-inicio').click();
   await s.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   assert.equal(new URL(s.page.url()).pathname, '/');
