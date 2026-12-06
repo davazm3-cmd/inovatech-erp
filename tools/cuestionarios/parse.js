@@ -68,6 +68,7 @@ function abiertas(lines) {
   });
 }
 const AREAS = {
+  captura: { n: 2, area: 'Captura', titulo: 'Captura de la orden: pruebas del dentista', intro: 'Dudas sobre las pruebas que lleva cada trabajo. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
   produccion: { n: 3, area: 'Producción', intro: 'Productos, rutas, áreas, tiempos, pruebas, calidad y pago al personal. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
   inventario: { n: 4, area: 'Inventario', intro: 'Almacenes, valuación, recetas de consumo, conteos, mermas y alertas. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
   logistica: { n: 6, area: 'Logística', intro: 'Devoluciones y avisos de paquetes. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
@@ -98,4 +99,38 @@ for (const [slug, a] of Object.entries(AREAS)) {
   if (ab.length !== esperado[slug]) throw new Error(slug + ': ' + ab.length + ' != ' + esperado[slug]);
   fs.writeFileSync(path.join(D, 'json', slug + '.json'), JSON.stringify(out, null, 1));
   console.log(slug, 'abiertas', ab.length, 'incisos en', ab.filter(x => x.incisos.length).map(x => x.id + ':' + x.incisos.length).join(','), 'entregas', out.entregas.length);
+}
+
+// «Decide David» (David, 2026-12-06): cuestionario aparte para David, con las filas tal como están en el registro.
+// Cada tabla de la sección es un grupo; cada fila, una pregunta con sus opciones y un campo libre.
+{
+  const i = md.findIndex(l => l.startsWith('## Decide David'));
+  const j = md.findIndex((l, k) => k > i && l.startsWith('## '));
+  const s = md.slice(i, j); const grupos = []; const abiertas = [];
+  s.forEach((l, k) => {
+    if (!l.startsWith('### ')) return;
+    const titulo = clean(l.slice(4)).replace(/ de ERP-DECISIONES-PENDIENTES\.md/, '');
+    const clave = 'G' + (grupos.length + 1);
+    const todas = tablas(s.slice(k), l);
+    const malas = todas.filter(r => r.length !== 5);
+    if (malas.length) throw new Error('Decide David, «' + titulo + '»: filas con columnas de más o de menos: ' + malas.map(r => r[0]).join(', '));
+    const filas = todas;
+    if (!filas.length) return;
+    grupos.push({ clave, titulo, explica: '' });
+    for (const [id, tema, hoy, op, ficha] of filas) {
+      const o = opciones(op);
+      const docId = clean(id).replace(/[^A-Za-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+      abiertas.push({ id: clean(id), docId, prioridad: clave, titulo: clean(tema), explica: [], pregunta: '', incisos: [], hoy: clean(hoy),
+        opciones: o.ops.map(x => ({ ...x, titulo: x.titulo.replace(' de la columna «Hoy»', ' que hoy trae el sistema') })), notaOpciones: o.nota, ficha: ficha === '' ? '' : clean(ficha) });
+    }
+  });
+  const ids = abiertas.map(q => q.docId); const dup = ids.filter((x, n) => ids.indexOf(x) !== n);
+  if (dup.length) throw new Error('Decide David: ids repetidos ' + dup.join(','));
+  const sinOp = abiertas.filter(q => q.opciones.length < 2).map(q => q.id);
+  if (sinOp.length) throw new Error('Decide David sin dos opciones: ' + sinOp.join(','));
+  const out = { slug: 'decide-david', area: 'Decide David', rol: 'david', tecnico: true, grupos,
+    titulo: 'Decide David: lo que falta decidir', generado: '2026-12-06', abiertas, entregas: [],
+    intro: 'Cada ficha dice qué hace hoy el sistema y trae dos salidas. Elige una o escribe tu propia opción en el campo libre; todo se guarda solo y desde aquí se pasa al repo.' };
+  fs.writeFileSync(path.join(D, 'json', 'decide-david.json'), JSON.stringify(out, null, 1));
+  console.log('decide-david', abiertas.length, 'en', grupos.length, 'grupos');
 }

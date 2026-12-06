@@ -98,7 +98,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
 <script>
 (function(){
   const DATA = JSON.parse(document.getElementById('datos').textContent);
-  const ROL = 'laboratorio';
+  const ROL = DATA.rol || 'laboratorio';
   const $ = s => document.querySelector(s);
   const el = (tag, attrs = {}, ...hijos) => {
     const n = document.createElement(tag);
@@ -155,7 +155,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     const programar = () => { sucio = true; estado.className = 'estado'; estado.textContent = 'Escribiendo…'; clearTimeout(temp); temp = setTimeout(guardar, 900); pintarCuenta(); };
 
     const art = el('article', {class: 'ficha', id: 'p-' + key});
-    art.append(el('div', {class: 'meta'}, el('span', {class: 'chip', text: q.id}), el('span', {class: 'chip', text: 'Prioridad ' + q.prioridad})));
+    art.append(el('div', {class: 'meta'}, el('span', {class: 'chip', text: q.id}), DATA.grupos ? (q.ficha ? el('span', {class: 'chip', text: 'Ficha: ' + q.ficha}) : null) : el('span', {class: 'chip', text: 'Prioridad ' + q.prioridad})));
     art.append(el('h3', {text: q.titulo}));
     if (q.explica && q.explica.length) art.append(el('div', {class: 'explica'}, el('h4', {text: 'Para entender la pregunta'}), ...q.explica.map(t => { const m = t.match(/^\*\*(.+?)\*\*\s*/); return m ? el('p', {}, el('b', {text: m[1]}), ' ' + t.slice(m[0].length)) : el('p', {text: t}); })));
     if (q.pregunta) art.append(el('p', {class: 'pregunta', text: q.pregunta}));
@@ -176,7 +176,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     const botones = [];
     if (q.opciones.length){
       const cont = el('div', {class: 'opciones', role: 'radiogroup', 'aria-label': 'Opciones para ' + q.id});
-      cont.append(el('h4', {text: 'Elija una opción'}));
+      cont.append(el('h4', {text: DATA.rol === 'david' ? 'Elige una' : 'Elija una opción'}));
       for (const o of q.opciones){
         const b = el('button', {type: 'button', class: 'op', role: 'radio', 'aria-checked': 'false', 'data-k': o.clave},
           el('span', {class: 'letra', 'aria-hidden': 'true'}),
@@ -189,10 +189,10 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     }
     const marcar = () => botones.forEach(b => b.setAttribute('aria-checked', String(b.dataset.k === est.opcion)));
     const cid = 'c-' + key;
-    const com = el('textarea', {id: cid, placeholder: 'Escriba aquí su propia respuesta, excepciones o lo que falte.'});
+    const com = el('textarea', {id: cid, placeholder: DATA.rol === 'david' ? 'Tu propia opción, o lo que quieras agregar.' : 'Escriba aquí su propia respuesta, excepciones o lo que falte.'});
     com.addEventListener('input', () => { est.comentario = com.value; programar(); });
     com.addEventListener('blur', () => { if (sucio) guardar(); });
-    art.append(el('div', {class: 'comentario'}, el('label', {for: cid, text: 'Otra / comentario'}), com));
+    art.append(el('div', {class: 'comentario'}, el('label', {for: cid, text: DATA.rol === 'david' ? 'Otra opción / comentario' : 'Otra / comentario'}), com));
     art.append(el('div', {class: 'pie-ficha'}, estado));
 
     const contada = () => !!(est.opcion || est.comentario.trim() || Object.values(est.incisos).some(v => v.trim()));
@@ -244,13 +244,13 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
   }
 
   // ---------- Pintar ----------
-  const GRUPOS = [['P1', 'Necesarias para arrancar', 'Sin estas respuestas el sistema no puede arrancar.'],
+  const GRUPOS = DATA.grupos ? DATA.grupos.map(g => [g.clave, g.titulo, g.explica]) : [['P1', 'Necesarias para arrancar', 'Sin estas respuestas el sistema no puede arrancar.'],
                   ['P2', 'Después del arranque', 'Mejoras que se pueden contestar con más calma.'],
                   ['P3', 'Si da tiempo', 'Deseables; no detienen nada.']];
   const porContestar = $('#panel-contestar');
   for (const [p, tit, expl] of GRUPOS){
     const qs = DATA.abiertas.filter(q => q.prioridad === p); if (!qs.length) continue;
-    const g = el('section', {class: 'grupo', 'aria-label': tit}, el('div', {class: 'rotulo'}, el('h2', {text: tit}), el('p', {text: expl + ' (' + qs.length + ')'})));
+    const g = el('section', {class: 'grupo', 'aria-label': tit}, el('div', {class: 'rotulo'}, el('h2', {text: tit}), el('p', {text: (expl ? expl + ' ' : '') + '(' + qs.length + ')'})));
     for (const q of qs) g.append(fichaPregunta(q));
     porContestar.append(g);
   }
