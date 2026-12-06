@@ -258,8 +258,8 @@ try {
   await foto(p, 'c01-bulto-editado');
   await p.reload();
   await modulo(p, 'Logística');
-  await tab(p, 'envios');
-  await p.getByTestId(`fila-envio-${E.code}`).click();
+  // Recargar conserva el envío abierto (registro= en la dirección): la página del envío vuelve sola, sin pasar por la lista.
+  await p.getByTestId(`envio-${E.code}`).waitFor();
   await filaB2().getByText('Corona de zirconia · estuche 2 (prueba UI) · 0.350 kg').waitFor();
   log('Recarga: el Consolidador muestra el contenido y el peso guardados');
 

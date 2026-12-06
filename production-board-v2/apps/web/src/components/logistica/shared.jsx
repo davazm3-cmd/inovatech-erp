@@ -165,7 +165,7 @@ export const VistaApi = ({ query, label, restrictedTitle, restrictedDescription,
 export const Field = ({ label, value }) => (
   <div className="min-w-0">
     <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
-    <dd className="mt-0.5 truncate text-[13px] text-foreground">{typeof value === 'string' ? conFechas(value) : value}</dd>
+    <dd className="mt-0.5 break-words text-[13px] text-foreground">{typeof value === 'string' ? conFechas(value) : value}</dd>
   </div>
 );
 

@@ -36,11 +36,11 @@ export const MODULOS = {
   inventarios: /^(erp-(b8-vistas|recepcion|conteo|compras|material|inventario|surtido|reservas|recetas|diferencias|paginacion-consumo|excedente|custodia)|ordenes-resumen-material$)/,
   cuarentena: /^erp-cuarentena/,
   finanzas: /^erp-(b8-vistas|finanzas|caja|cartera|ingreso|pagos|concesiones|vencidos|nomina|precio|avisos-cxp|equipos-costos)/,
-  logistica: /^(erp-(b8-vistas|custodia|bloques|reservas)|logistica-)/,
+  logistica: /^(erp-(b8-vistas|custodia|bloques|reservas|paneles-f6)|logistica-)/,
   configuracion: /^(configuracion-|cambios-sin-guardar|erp-(invitacion|nombre-visible|instalacion-datos|formularios|arranque)|dentistas-permisos)/,
   dentistas: /^(dentistas-|erp-(captura-s5|vencidos-dentistas)|captura-(s4-precios-dentistas|usuarios-portal))/,
   equipos: /^erp-equipos/,
-  inteligencia: /^(erp-(arranque|bloques|pantallas)|inteligencia-browser$|estimaciones-browser$)/,
+  inteligencia: /^(erp-(arranque|bloques|pantallas|paneles-f6)|inteligencia-browser$|estimaciones-browser$)/,
   instalacion: /^(instalacion|erp-instalacion)/,
 };
 
