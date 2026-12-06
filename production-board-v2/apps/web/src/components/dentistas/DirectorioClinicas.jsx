@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { describeError } from '@/lib/api';
 import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import { CLINICA_ESTADO, CLINICA_ESTADO_ORDER } from './catalogos';
+import { fecha as fechaLab } from '@/lib/fechas';
 import {
   EmptyState, ErrorState, LoadingState, RestrictedState, ClinicaEstadoBadge, CanalBadge, ClinicaIcon, Field, money, useDebounced, useListaPaginada, CargarMas,
   Restringido, EstadoCobroBadge, Badge,
@@ -114,7 +115,7 @@ const DirectorioClinicas = ({ perms, opciones, version, onChanged, onOpenClinica
                 <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t pt-3">
                   <Field label="Doctores" value={`${c.doctores}`} />
                   <Field label="Órdenes activas" value={`${c.ordenes_activas}`} />
-                  <Field label="Última orden" value={c.ultima_orden} />
+                  <Field label="Última orden" value={fechaLab(c.ultima_orden)} />
                   <Field label="Saldo por cobrar" value={c.economia.visible ? money(c.economia.saldo) : <Restringido />} />
                 </dl>
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">

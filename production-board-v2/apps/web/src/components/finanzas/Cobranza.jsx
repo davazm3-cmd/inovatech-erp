@@ -282,7 +282,7 @@ const Cobranza = ({ puede }) => {
                     </div>
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[11px] text-muted-foreground">
-                        Último contacto: {c.ultimo_contacto ? `${c.ultimo_contacto} · ${c.ultima_gestion_tipo_label || c.ultima_gestion_tipo}` : 'sin gestiones'}{c.gestiones ? ` · ${c.gestiones} gestión(es)` : ''}
+                        Último contacto: {c.ultimo_contacto ? `${fechaLab(c.ultimo_contacto)} · ${c.ultima_gestion_tipo_label || c.ultima_gestion_tipo}` : 'sin gestiones'}{c.gestiones ? ` · ${c.gestiones} gestión(es)` : ''}
                       </span>
                       <div className="flex gap-1.5">
                         {c.case_id && <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px]" onClick={() => setHistorial(c)}><History className="h-3.5 w-3.5" /> Historial</Button>}

@@ -14,7 +14,7 @@ const unidadMaterial = (x) => x.unit;
 import { useInventarios } from './InventariosContext';
 import { isQuantity, sumText } from '@/lib/decimal4';
 import { forgetReceptionIntent, recalledReceptionIntent, rememberReceptionIntent } from '@/lib/operations';
-import { fecha, fechaHora } from '@/lib/fechas';
+import { fecha, fechaHora, conFechas } from '@/lib/fechas';
 
 // Recepción de materiales persistente (Fase 3.3): consultar material → almacén → lote existente o
 // nuevo → cantidad y referencia → resumen → confirmación → comprobante → historial. La pantalla
@@ -52,7 +52,7 @@ function explain(failure) {
   return {
     kind: failure.status === 403 ? 'permiso' : failure.code === 'LOTE_INCOMPATIBLE' ? 'lote' : failure.code === 'CAPACIDAD_EXCEDIDA' ? 'capacidad' : 'rechazo',
     // AUD-123: el código queda en data-code (soporte y pruebas), no en el texto visible.
-    code: failure.code || null, text: REASONS[failure.code] || failure.message || 'El servidor rechazó la operación.', detail: REASONS[failure.code] ? failure.message : null,
+    code: failure.code || null, text: REASONS[failure.code] || conFechas(failure.message) || 'El servidor rechazó la operación.', detail: REASONS[failure.code] ? conFechas(failure.message) : null,
   };
 }
 
@@ -430,7 +430,7 @@ function Reception({ session }) {
         <Button variant="outline" disabled={!sku} onClick={() => loadHistory(false)}>Consultar historial</Button>
       </div>
       {history && history.key === histKey && <>
-        <p className="text-sm" data-field="history-filters">Mostrando: {history.label.code} · {history.label.warehouse}{history.label.desde || history.label.hasta ? ` · días ${history.label.desde || 'inicio'} a ${history.label.hasta || 'hoy'}` : ''}</p>
+        <p className="text-sm" data-field="history-filters">Mostrando: {history.label.code} · {history.label.warehouse}{history.label.desde || history.label.hasta ? ` · días ${history.label.desde ? fecha(history.label.desde) : 'inicio'} a ${history.label.hasta ? fecha(history.label.hasta) : 'hoy'}` : ''}</p>
         {!history.items.length ? <p>Sin movimientos en este filtro.</p> : <table className="w-full text-sm" aria-label="Movimientos"><thead><tr className="text-left"><th>Fecha</th><th>Tipo</th><th>Sentido</th><th>Lote</th><th>Almacén</th><th>Cantidad</th><th>Referencia u orden</th></tr></thead>
           <tbody>{history.items.map((m) => <tr key={m.movement_id} className="border-t" data-direction={m.direction} data-movement-id={m.movement_id}><td>{when(m.occurred_at)}</td><td>{m.movement_type}</td><td>{m.direction === 'entrada' ? 'Entrada' : 'Salida'}</td><td>{m.lot_code}</td><td>{m.warehouse_code}</td><td>{m.quantity} {m.unit}</td><td className="break-all text-xs">{m.reference || m.order_id || ''}</td></tr>)}</tbody></table>}
         {history.next_cursor && <Button variant="outline" data-paginator="historial" disabled={histLoadingKey === histKey} aria-busy={histLoadingKey === histKey} onClick={() => loadHistory(true)}>{histLoadingKey === histKey ? 'Cargando movimientos…' : 'Cargar movimientos anteriores'}</Button>}

@@ -113,7 +113,7 @@ const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
           'demanda-pendiente': 'Demanda en proceso o en cuarentena (Inventarios aún no la reserva)', reservado: 'Reservado', incompleto: 'Faltante',
           surtido: 'Entregado a producción', consumido: 'Consumido' }[d.materials_status]} />
         {economia && <Field label="Importe" value={economia.amount != null ? `${formatCurrency(Number(economia.amount))}${economia.charge_folio ? ` · ${economia.charge_folio}` : ''}` : 'Se congela al aprobar'} />}
-        {economia && <Field label="Saldo" value={economia.balance != null ? `${formatCurrency(Number(economia.balance))} · vence ${economia.due_date || '—'}` : '—'} />}
+        {economia && <Field label="Saldo" value={economia.balance != null ? `${formatCurrency(Number(economia.balance))} · vence ${economia.due_date ? fmtFecha(economia.due_date) : '—'}` : '—'} />}
       </dl>
 
       {d.cancellation && (

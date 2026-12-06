@@ -11,6 +11,7 @@ import {registrarTareaPlanificador} from '../planificador.js';
 import {FACTURAS_CTE, RECEPCIONES_CTE} from '../dominio/finanzas-cxp.js';
 import {SALDOS_CTE, PAGOS_CTE, ESTADO_PAGO_SQL, ESTADO_CARGO_SQL, DIAS_VENCIDO_SQL, TRAMO_SQL, patronBusqueda, revisionEsperada, avanzarCuenta,
   comprobarSaldos, clienteExiste, validarAplicaciones, insertarAplicaciones, estadoPago, tramosAging} from '../dominio/finanzas.js';
+import {fechaDiaTexto} from '../../../../shared/fechas-texto.js';
 import {porDecidir, ETIQUETA_POR_DECIDIR, ETIQUETA_SE_COBRA} from '../dominio/ingreso-neto.js';
 
 // Finanzas (fase 1): resumen, cuentas por cobrar, antigüedad de saldos, estados de cuenta, pagos (registrar, aplicar,
@@ -564,7 +565,7 @@ export async function registrar({app, pool, config}) {
         AND (created_at AT TIME ZONE $3)::date=$4::date LIMIT 1`, [config.labId, x.customer_id, config.laboratoryTimezone, today])).rowCount;
       if (ya) continue;
       const id = await notify(c, config, {kind: 'finanzas.vencido', severity: 'advertencia', module: 'finanzas', title: `Saldo vencido: ${x.name}`.slice(0, 200),
-        body: `${x.vencidos} cargo(s) vencido(s); el más antiguo venció el ${x.mas_antiguo}.`, entity: 'cliente', entityId: x.customer_id, audience: 'finanzas.leer'});
+        body: `${x.vencidos} cargo(s) vencido(s); el más antiguo venció el ${fechaDiaTexto(x.mas_antiguo)}.`, entity: 'cliente', entityId: x.customer_id, audience: 'finanzas.leer'});
       if (id) n += 1;
     }
     await audit(c, config, {actor, operation: key, module: 'finanzas', entity: 'aviso', action: 'vencidos_evaluados',
@@ -807,7 +808,7 @@ export async function registrar({app, pool, config}) {
       }
       const ya = (await c.query(`SELECT ${isoText('reversed_at')} AS reversed_at FROM collection_decision_reversals WHERE laboratory_id=$1 AND decision_id=$2`,
         [config.labId, dec.id])).rows[0];
-      if (ya) fail(409, 'YA_REVERTIDA', `${dec.folio}: esa decisión «se cobra» ya se revirtió (${ya.reversed_at})`);
+      if (ya) fail(409, 'YA_REVERTIDA', `${dec.folio}: esa decisión «se cobra» ya se revirtió (${fechaDiaTexto(ya.reversed_at)})`);
       const posteriores = (await c.query(`SELECT ${MOVIMIENTOS_POSTERIORES_SQL('cd.charge_id', 'cd.decided_at')} AS hay FROM collection_decisions cd
         WHERE cd.laboratory_id=$1 AND cd.id=$2`, [config.labId, dec.id])).rows[0].hay;
       if (posteriores) fail(409, 'MOVIMIENTOS_POSTERIORES', `${dec.folio}: Ya tiene pagos o notas después de la decisión; corrígelos primero`);

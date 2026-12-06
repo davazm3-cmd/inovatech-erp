@@ -25,7 +25,7 @@ import { ORDEN_ESTADO, ORDEN_KIND, ORDEN_ORIGEN, frecuenciaTexto, money, fechaCo
 import { useEquipos, useComandoEquipos, useConsultaEquipos } from './datos';
 import { PlanSheet, ReprogramarDialog, OrdenDialog, CierreSheet, CostoDialog, MotivoDialog, LineaCosto, EquipoSelect } from './dialogos';
 import { EmptyState, StatusBadge, Field, Badge, SoloLectura, EstadoConsulta } from './shared';
-import { fecha } from '@/lib/fechas';
+import { fecha, conFechas } from '@/lib/fechas';
 
 const abierta = (w) => w.status === 'abierta' || w.status === 'en_proceso';
 
@@ -400,7 +400,7 @@ export const MantenimientoEquipo = ({ equipo }) => {
                     <span className="ml-auto inline-flex items-center gap-1 text-[10px] text-muted-foreground"><Paperclip className="h-3 w-3" /> {w.evidence_count}</span>
                   </div>
                   <p className="mt-1.5 text-[12px] font-medium text-foreground">{w.title}</p>
-                  {w.description && <p className="mt-0.5 text-[11px] text-muted-foreground">{w.description}</p>}
+                  {w.description && <p className="mt-0.5 text-[11px] text-muted-foreground">{conFechas(w.description)}</p>}
                   <p className="mt-1 text-[10px] text-muted-foreground">
                     Abierta {fecha(w.created_at)} por {w.opened_by_name}{w.scheduled_for && ` · programada ${fecha(w.scheduled_for)}`}{w.assigned_name && ` · asignada a ${w.assigned_name}`}
                     {w.closed_on && ` · cerrada ${fecha(w.closed_on)} por ${w.closed_by_name}`}{w.cancel_reason && ` · cancelada: ${w.cancel_reason}`}

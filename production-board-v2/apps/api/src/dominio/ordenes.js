@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {fail, currentSettings, requireSettings, labToday} from '../comun.js';
 import {porDecidir} from './ingreso-neto.js';
+import {fechaDiaTexto} from '../../../../shared/fechas-texto.js';
 
 // Estado general de la orden para el tablero, DERIVADO (SPEC-02:412-457): revisión → aprobación → UP en flujo →
 // todas listas (liberadas por Calidad y en Entrega) → entrega registrada. `u` es el agregado lateral de sus UP.
@@ -32,11 +33,11 @@ export async function validarFechasCabecera(c, config, {requestedDueDate, receiv
   if (requestedDueDate == null && receivedAt == null) return;
   const hoy = await labToday(c, config);
   if (requestedDueDate != null && requestedDueDate < hoy) {
-    fail(422, 'FECHA_DESEADA_PASADA', `La fecha deseada (${requestedDueDate}) ya pasó. Elige hoy o una fecha posterior.`);
+    fail(422, 'FECHA_DESEADA_PASADA', `La fecha deseada (${fechaDiaTexto(requestedDueDate)}) ya pasó. Elige hoy o una fecha posterior.`);
   }
   if (receivedAt != null) {
     const dia = (await c.query('SELECT ($1::timestamptz AT TIME ZONE $2)::date::text AS d', [receivedAt, config.laboratoryTimezone])).rows[0].d;
-    if (dia > hoy) fail(422, 'FECHA_FUTURA', `La fecha de recepción no puede ser posterior a hoy (${hoy}).`);
+    if (dia > hoy) fail(422, 'FECHA_FUTURA', `La fecha de recepción no puede ser posterior a hoy (${fechaDiaTexto(hoy)}).`);
   }
 }
 

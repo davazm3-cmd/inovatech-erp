@@ -4,6 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {owner,config,USERS,nuevaApp,cliente,sesion} from './helpers.js';
 import {instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
+import {fechaDiaTexto} from '../../../shared/fechas-texto.js';
 
 let app,http,orderId,workId,customerId,dentistId,itemId,contexts={},sessions={};
 before(async()=>{
@@ -70,7 +71,7 @@ test('CA-127 V-330: registrar la recepción de un pedido aceptado sin ella muest
  const pone=await post('administracion',{kind:'fechas',expected_revision:v.revision,expected_admin_revision:v.admin_revision,received_at:new Date().toISOString(),reason:'Llegó el trabajo SINTÉTICO'});
  assert.equal(pone.status,200,JSON.stringify(pone.body));assert.ok(pone.body.avisos?.length>=1,JSON.stringify(pone.body));
  const a=pone.body.avisos[0];assert.equal(a.work_id,workId);assert.equal(a.committed_due_date,antes);
- assert.equal(a.message,`Llegó el trabajo. La propuesta del trabajo ${a.n} es el ${a.proposed_due_date}; su fecha compromiso es el ${antes}. Déjala o cámbiala con su motivo.`);
+ assert.equal(a.message,`Llegó el trabajo. La propuesta del trabajo ${a.n} es el ${fechaDiaTexto(a.proposed_due_date)}; su fecha compromiso es el ${fechaDiaTexto(antes)}. Déjala o cámbiala con su motivo.`);
  assert.equal((await owner.query('SELECT committed_due_date::text AS d FROM work_admin WHERE laboratory_id=$1 AND work_id=$2',[config.labId,workId])).rows[0].d,antes);
  const repetida=await post('administracion',{kind:'fechas',expected_revision:(await vista()).revision,expected_admin_revision:(await vista()).admin_revision,requested_due_date:null,reason:'Sin cambio de recepción'});
  assert.notEqual(repetida.body.avisos?.length>0,true,'una edición que no registra la llegada no repite V-330');

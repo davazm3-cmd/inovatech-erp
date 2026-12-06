@@ -1,6 +1,7 @@
 import { TONE_BADGE, TONE_DOT, TIPO_TONE, EQUIPO_STATUS } from './meta';
 import { describeError } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { conFechas } from '@/lib/fechas';
 import {
   SearchX,
   Loader2,
@@ -58,7 +59,7 @@ export const TipoBadge = ({ tipo }) => {
 export const Field = ({ label, value }) => (
   <div className="min-w-0">
     <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
-    <dd className="mt-0.5 truncate text-[13px] text-foreground" title={typeof value === 'string' ? value : undefined}>{value ?? '—'}</dd>
+    <dd className="mt-0.5 truncate text-[13px] text-foreground" title={typeof value === 'string' ? value : undefined}>{typeof value === 'string' ? conFechas(value) : value ?? '—'}</dd>
   </div>
 );
 

@@ -83,7 +83,7 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                     <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
                       <Field label="Nombre comercial" value={c.nombre} />
                       <Field label="Razón social" value={c.razon_social} />
-                      <Field label="Última orden" value={c.ordenes.ultima} />
+                      <Field label="Última orden" value={fechaLab(c.ordenes.ultima)} />
                       <Field label="Órdenes activas" value={`${c.ordenes.activas}`} />
                       <Field label="Órdenes (90 días)" value={`${c.ordenes.ultimos_90_dias}`} />
                       <Field label="Órdenes totales" value={`${c.ordenes.total}`} />
@@ -153,7 +153,7 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                             <div key={d.id} className={cn('flex items-center justify-between gap-2 px-3 py-2.5', !d.vinculo_activo && 'opacity-60')}>
                               <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onOpenDoctor?.(d.id)}>
                                 <p className="truncate text-[12px] font-medium text-foreground hover:underline">{d.nombre}</p>
-                                <p className="text-[11px] text-muted-foreground">{ESPECIALIDADES[d.especialidad] ?? 'Sin especialidad'}{d.vinculo_activo ? '' : ' · vínculo inactivo'}{d.ultima_orden ? ` · última ${d.ultima_orden}` : ''}</p>
+                                <p className="text-[11px] text-muted-foreground">{ESPECIALIDADES[d.especialidad] ?? 'Sin especialidad'}{d.vinculo_activo ? '' : ' · vínculo inactivo'}{d.ultima_orden ? ` · última ${fechaLab(d.ultima_orden)}` : ''}</p>
                               </button>
                               {perms.ordenes ? (
                                 <button type="button" onClick={() => onOpenOrdenes?.({ doctorId: d.id, clinicaId: c.id })} className="shrink-0 text-[11px] font-medium text-primary hover:underline">

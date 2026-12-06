@@ -2,8 +2,17 @@
 // (servidor y shared/), con el mismo formato que apps/web/src/lib/fechas.js: «24 oct 2026»; con `anioActual`, sin el
 // año cuando coincide («24 oct»). tests/fechas-b1.test.mjs comprueba que ambos coinciden.
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+// Acepta también un Date: node-pg entrega así las columnas date (medianoche local) y timestamptz; se toma el día local del
+// proceso, el mismo que usa node-pg al leer un date. Sin esto saldría «Sat Dec 05 2026 …» en inglés.
 export function fechaDiaTexto(valor, { anioActual } = {}) {
+  if (valor instanceof Date) {
+    if (Number.isNaN(valor.getTime())) return '';
+    valor = `${valor.getFullYear()}-${String(valor.getMonth() + 1).padStart(2, '0')}-${String(valor.getDate()).padStart(2, '0')}`;
+  }
   const [a, m, d] = String(valor).slice(0, 10).split('-').map(Number);
   if (!a || !m || !d) return String(valor ?? '');
   return `${d} ${MESES[m - 1]}${anioActual != null && String(a) === String(anioActual) ? '' : ` ${a}`}`;
 }
+// Mismo texto que fechaDiaTexto (sin `anioActual`), armado en SQL para razones que salen de una consulta
+// («vencido el 1 ene 2020»). `col` es una columna o expresión de tipo date, nunca un dato del usuario.
+export const fechaDiaTextoSql = (col) => `(extract(day FROM (${col})::date)::int||' '||(ARRAY['${MESES.join("','")}'])[extract(month FROM (${col})::date)::int]||' '||extract(year FROM (${col})::date)::int)`;

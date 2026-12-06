@@ -138,7 +138,7 @@ export default function OrdenesAutorizadas({ session }) {
         <div><dt>Dentista solicitante</dt><dd>{shownDetail.header.requesting_dentist_id}</dd></div>
         <div><dt>Estado</dt><dd data-testid="detalle-estado-orden">{estadoOrden(shownDetail.aggregate_state)}</dd></div>
         <div><dt>Número de revisión de orden / cabecera</dt><dd>{shownDetail.revision} / {shownDetail.header_revision}</dd></div>
-        <div><dt>Fecha deseada</dt><dd>{shownDetail.header.requested_due_date || 'Sin fecha'}</dd></div>
+        <div><dt>Fecha deseada</dt><dd>{shownDetail.header.requested_due_date ? fecha(shownDetail.header.requested_due_date) : 'Sin fecha'}</dd></div>
         <div><dt>Instrucciones comunes</dt><dd>Contenido libre no incluido en esta proyección de acceso.</dd></div>
       </dl>
       <h3 className="font-semibold">Trabajos de la misma orden ({shownDetail.works.length})</h3>

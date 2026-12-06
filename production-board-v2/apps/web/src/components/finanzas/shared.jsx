@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { formatCurrency } from '@/lib/format';
 import { describeError } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { conFechas } from '@/lib/fechas';
 
 // Piezas visuales compartidas del módulo Finanzas. Los datos vienen del servidor (importes como texto decimal); aquí
 // solo se presentan. Los catálogos de etiquetas y tonos son de presentación, no reglas de negocio.
@@ -222,7 +223,7 @@ export const EstadoVista = ({ sim, onRetry, restrictedDescription, children }) =
 export const Field = ({ label, value }) => (
   <div className="min-w-0">
     <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
-    <dd className="mt-0.5 truncate text-[13px] text-foreground">{value}</dd>
+    <dd className="mt-0.5 truncate text-[13px] text-foreground">{typeof value === 'string' ? conFechas(value) : value}</dd>
   </div>
 );
 
@@ -242,5 +243,5 @@ export function useAlCambiarFinanzas(fn) {
 // (red o 5xx) lleva el aviso de describeError: pudo quedar registrado y reintentar con los mismos datos no lo duplica.
 export const mensajeServidor = (e) => {
   const original = String(e?.body?.message || '');
-  return !e?.incierto && e?.code && original.startsWith(`${e.code}: `) ? e.message : describeError(e);
+  return !e?.incierto && e?.code && original.startsWith(`${e.code}: `) ? conFechas(e.message) : describeError(e);
 };

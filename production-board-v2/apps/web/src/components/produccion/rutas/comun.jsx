@@ -5,6 +5,7 @@ import { ApiError, describeError } from '@/lib/api';
 import { useCommand } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
+import { conFechas } from '@/lib/fechas';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,7 +33,7 @@ export function usePermisosRutas() {
 // quita ApiError, lib/mensajesError.js).
 export function mensajeError(error) {
   if (error instanceof ApiError && [400, 404, 409, 422].includes(error.status)) {
-    return error.message || describeError(error);
+    return conFechas(error.message) || describeError(error);
   }
   return describeError(error);
 }

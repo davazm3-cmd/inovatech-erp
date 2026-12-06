@@ -229,7 +229,7 @@ const Tablero = () => {
                       <Field label="Ventana" value={ventanaTexto(selected.ventana)} />
                       <Field label="Bultos" value={`${selected.bultos}`} />
                       <Field label="Ubicación" value={selected.ubicacion || 'Sin ubicar'} />
-                      <Field label="Fecha compromiso" value={selected.committed_due_date || '—'} />
+                      <Field label="Fecha compromiso" value={selected.committed_due_date ? fechaLab(selected.committed_due_date) : '—'} />
                       <Field label="Ruta" value={selected.route ? `${selected.route.code} · ${selected.route.courier}` : '—'} />
                     </dl>
                     <div className="rounded-lg border p-3">

@@ -19,6 +19,7 @@ import {almacenPredeterminado} from '../almacen.js';
 import {porDecidir} from './ingreso-neto.js';
 import {eventoOrden} from './ordenes.js';
 import {avisarCambioCaptura} from './captura-avisos-cambio.js';
+import {fechaDiaTexto} from '../../../../shared/fechas-texto.js';
 const fail=(code,status=409,message=code)=>{throw new ApiError(status,code,message);};
 const PREFIJO_CELDA={unilateral:'U',bilateral:'B',sin_separar:'S'};
 // R-75 / V-155: la celda se nombra como el laboratorio la configura, por extensión y rango de piezas («U 4–7», «B 1–3», «B 8 o más»).
@@ -79,7 +80,7 @@ async function preciosPendientesV080(c,config,auth,{orderId,quoteRevision}){
 async function solicitudAbiertaFaltante(c,config,orderId){
  const row=(await c.query(`SELECT u.display_name,((r.requested_at AT TIME ZONE $3)::date)::text AS fecha FROM order_change_requests r LEFT JOIN users u ON(u.laboratory_id,u.id)=(r.laboratory_id,r.requested_by)
   WHERE r.laboratory_id=$1 AND r.order_id=$2 AND r.status='abierta' ORDER BY r.requested_at,r.id LIMIT 1`,[config.labId,orderId,config.laboratoryTimezone])).rows[0];
- return row?`Hay una solicitud de cambio abierta de ${row.display_name??'la clínica'}, del ${row.fecha}. Respóndela antes de aceptar.`:null;
+ return row?`Hay una solicitud de cambio abierta de ${row.display_name??'la clínica'}, del ${fechaDiaTexto(row.fecha)}. Respóndela antes de aceptar.`:null;
 }
 // soloFaltantes: no lanza ACEPTACION_INCOMPLETA ni DUPLICADO; devuelve la lista completa (la misma que usa aceptar) para la vista de revisión (R-168, §10.21).
 export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,quoteRevision,commitments,reconciliationKey=null,soloFaltantes=false}){

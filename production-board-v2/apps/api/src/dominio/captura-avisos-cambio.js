@@ -1,3 +1,4 @@
+import {fechaDiaTexto} from '../../../../shared/fechas-texto.js';
 import {verImportes} from '../order-access.js';
 import {ApiError} from '../security.js';
 import {notify} from '../comun.js';
@@ -26,7 +27,7 @@ export async function avisarCambioCaptura(c,config,{auth,key,orderId,side='labor
   const amount=v=>v===null?'Sin cotizar':importeEnPesos(v);// punto 17: siempre $1,900.00
   financialBody=`Cotización anterior y nueva: ${amount(quotes[1].total)} → ${amount(quotes[0].total)}. No requiere aprobación de la clínica.`;
  }
- const compromisoBody=compromiso?`Trabajo ${compromiso.n}: la fecha compromiso pasó del ${compromiso.antes??'sin fecha'} al ${compromiso.despues}.${compromiso.motivo?` Motivo: ${compromiso.texto??compromiso.motivo}.`:compromiso.texto?` Motivo: ${compromiso.texto}.`:''}`:null;
+ const compromisoBody=compromiso?`Trabajo ${compromiso.n}: la fecha compromiso pasó del ${compromiso.antes?fechaDiaTexto(compromiso.antes):'sin fecha'} al ${fechaDiaTexto(compromiso.despues)}.${compromiso.motivo?` Motivo: ${compromiso.texto??compromiso.motivo}.`:compromiso.texto?` Motivo: ${compromiso.texto}.`:''}`:null;
  let acceptanceBody=null;
  if(intent.command==='aceptarPedidoCaptura'){
   const accepted=(await c.query(`SELECT w.position,v.description FROM order_reviews r

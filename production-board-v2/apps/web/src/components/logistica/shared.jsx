@@ -33,7 +33,7 @@ import {
   COBRO_ESTADOS,
   PRIORIDADES,
 } from './constantes';
-import { fecha as fechaLab, fechaHora as fechaHoraLab, hora as horaLab, fijarZonaLaboratorio } from '@/lib/fechas';
+import { fecha as fechaLab, fechaHora as fechaHoraLab, hora as horaLab, fijarZonaLaboratorio, conFechas } from '@/lib/fechas';
 
 // ── Contexto del módulo: opciones del servidor (catálogos, configuración vigente, permisos de presentación),
 // navegación entre pestañas y aviso de cambios (recarga de conteos y del resumen lateral).
@@ -165,7 +165,7 @@ export const VistaApi = ({ query, label, restrictedTitle, restrictedDescription,
 export const Field = ({ label, value }) => (
   <div className="min-w-0">
     <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
-    <dd className="mt-0.5 truncate text-[13px] text-foreground">{value}</dd>
+    <dd className="mt-0.5 truncate text-[13px] text-foreground">{typeof value === 'string' ? conFechas(value) : value}</dd>
   </div>
 );
 

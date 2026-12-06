@@ -37,7 +37,7 @@ test('CA-121: Órdenes, detalle e impresión exigen los términos literales', ()
   assert.match(r, /label="Fecha deseada" value=\{d\.requested_due_date \? .+ : 'Sin fecha'\}/);
   assert.match(r, /label="Fecha compromiso"/);
   // El detalle de seguimiento de /ordenes (lo que quedó de la alta local retirada el 2026-10-18).
-  assert.match(leer('components/ordenes/OrdenesAutorizadas.jsx'), /<dt>Fecha deseada<\/dt><dd>\{shownDetail\.header\.requested_due_date \|\| 'Sin fecha'\}/);
+  assert.match(leer('components/ordenes/OrdenesAutorizadas.jsx'), /<dt>Fecha deseada<\/dt><dd>\{shownDetail\.header\.requested_due_date \? fecha\(shownDetail\.header\.requested_due_date\) : 'Sin fecha'\}/);
   assert.match(leer('lib/mensajesError.js'), /requested_due_date: 'Fecha deseada'/);
 });
 

@@ -200,8 +200,8 @@ const DatosEquipo = ({ equipo, onIrVista, puedeGestionar, verEconomia }) => {
         <h3 className="text-sm font-semibold">Compra y garantía</h3>
         <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
           <Field label="Proveedor" value={equipo.supplier} />
-          <Field label="Fecha de compra" value={equipo.purchase_date} />
-          <Field label="Instalación" value={equipo.installation_date} />
+          <Field label="Fecha de compra" value={equipo.purchase_date ? fechaLab(equipo.purchase_date) : null} />
+          <Field label="Instalación" value={equipo.installation_date ? fechaLab(equipo.installation_date) : null} />
           {verEconomia && <Field label="Costo de adquisición" value={money(equipo.acquisition_cost)} />}
         </dl>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">

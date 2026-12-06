@@ -24,8 +24,9 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 const raiz = fileURLToPath(new URL('../../', import.meta.url));
 export const TAMANO_PARTE = 12;
 export const MAX_SUITES = 24;
-// Humo cuando no se puede acotar: alta nativa de Captura, estados de órdenes, el recorrido general y la navegación.
-export const HUMO = ['erp-browser', 'erp-captura-nativa', 'erp-ordenes-estados', 'erp-navegacion-etapa6'];
+// Humo cuando no se puede acotar: alta nativa de Captura, estados de órdenes, el recorrido general, la navegación y el barrido de
+// fechas visibles en todas las pantallas (B1, David 2026-12-05).
+export const HUMO = ['erp-browser', 'erp-captura-nativa', 'erp-ordenes-estados', 'erp-navegacion-etapa6', 'erp-fechas-visibles'];
 
 // Módulo → expresión sobre el nombre de la suite (sin `tests/` ni `.e2e.mjs`).
 export const MODULOS = {
@@ -49,7 +50,7 @@ const WEB_COMPONENTES = {captura: 'captura', dental: 'captura', ordenes: 'ordene
   destajo: 'finanzas', logistica: 'logistica', configuracion: 'configuracion', dentistas: 'dentistas', equipos: 'equipos',
   inteligencia: 'inteligencia'};
 const WEB_PAGINAS = {CapturaOrdenPage: 'captura', OrdenesCapturaPage: 'captura', BandejaPorAceptarPage: 'captura',
-  RecepcionLocalPage: 'captura', 'captura-orden': 'captura', CuarentenaPage: 'cuarentena', EstacionPage: 'produccion',
+  'captura-orden': 'captura', CuarentenaPage: 'cuarentena', EstacionPage: 'produccion',
   DashboardPage: 'produccion'};
 const API_MODULOS = [[/^captura-|^clientes-importacion$|^correccion-ordenes$/, 'captura'], [/^tablero-ordenes$|^rutas$/, 'ordenes'],
   [/^(produccion|tablero-produccion|calidad|tiempos|escaneo)$/, 'produccion'], [/^(inventarios|recetas)$/, 'inventarios'],

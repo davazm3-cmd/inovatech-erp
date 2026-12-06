@@ -1,6 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {owner, sesion, nuevaApp, cliente, config} from './helpers.js';
+import {fechaDiaTexto} from '../../../shared/fechas-texto.js';
 
 // Bloque F (docs/ERP-PENDIENTES.md, IMP-06): aviso de saldo vencido (regla «Saldo vencido», finanzas.vencido) evaluado bajo
 // demanda (POST /api/v1/finanzas/avisos-vencidos/evaluacion, `evaluarSaldosVencidos`) sobre PostgreSQL real.
@@ -60,7 +61,7 @@ test('saldo vencido bajo demanda: con finanzas.cobranza; un aviso por cliente y 
   const previos = new Set(antes.map(a => a.id));
   const emitidos = (await avisos()).filter(a => !previos.has(a.id));
   assert.deepEqual(emitidos.map(a => [a.entity, a.entity_id, a.title, a.body, a.severity, a.audience_permission]).sort(),
-    nuevos.map(v => ['cliente', v.customer_id, `Saldo vencido: ${v.display_name}`, `${v.n} cargo(s) vencido(s); el más antiguo venció el ${v.primero}.`,
+    nuevos.map(v => ['cliente', v.customer_id, `Saldo vencido: ${v.display_name}`, `${v.n} cargo(s) vencido(s); el más antiguo venció el ${fechaDiaTexto(v.primero)}.`,
       'advertencia', 'finanzas.leer']).sort());
   assert.ok(emitidos.every(a => !/\$|\d+\.\d{2}/.test(a.body)), 'el aviso no lleva importes');
   const [aud] = (await owner.query("SELECT data FROM audit_entries WHERE laboratory_id=$1 AND operation_id=$2 AND action='vencidos_evaluados'", [lab, r.key])).rows;

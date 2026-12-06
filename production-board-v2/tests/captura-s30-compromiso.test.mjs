@@ -5,14 +5,14 @@ const base=()=>({hoy:'2026-09-10',received_date:'2026-09-19',propuesta:'2026-09-
 const rechaza=(i,code,message,status=422)=>assert.throws(()=>validarCompromisoCaptura(i),e=>{assert.equal(e.code,code);assert.equal(e.message,message);assert.equal(e.status,status);return true;});
 test('V-055 CASO-064: compromiso anterior a la recepción se bloquea con su texto',()=>{
  const i={...base(),nueva:'2026-09-14'};
- rechaza(i,'COMPROMISO_ANTES_DE_RECEPCION','La fecha compromiso (2026-09-14) es anterior a la recepción (2026-09-19). Revisa las dos fechas.');
+ rechaza(i,'COMPROMISO_ANTES_DE_RECEPCION','La fecha compromiso (14 sep 2026) es anterior a la recepción (19 sep 2026). Revisa las dos fechas.');
 });
 test('V-054: fecha pasada usa FECHA_COMPROMISO_PASADA',()=>{
- rechaza({...base(),received_date:null,nueva:'2026-09-09',propuesta:null},'FECHA_COMPROMISO_PASADA','La fecha compromiso no puede ser anterior a hoy (2026-09-10).');
+ rechaza({...base(),received_date:null,nueva:'2026-09-09',propuesta:null},'FECHA_COMPROMISO_PASADA','La fecha compromiso no puede ser anterior a hoy (10 sep 2026).');
 });
 test('V-056 y V-057: distinta de la propuesta sin motivo es AVISO_SIN_MOTIVO',()=>{
- rechaza({...base(),nueva:'2026-09-25'},'AVISO_SIN_MOTIVO','La fecha compromiso (2026-09-25) es más corta que la propuesta (2026-09-29: 7 días hábiles de «Corona SINTÉTICA» desde la recepción). Elige el motivo.');
- rechaza({...base(),nueva:'2026-10-02'},'AVISO_SIN_MOTIVO','La fecha compromiso (2026-10-02) es posterior a la propuesta (2026-09-29). Elige el motivo.');
+ rechaza({...base(),nueva:'2026-09-25'},'AVISO_SIN_MOTIVO','La fecha compromiso (25 sep 2026) es más corta que la propuesta (29 sep 2026: 7 días hábiles de «Corona SINTÉTICA» desde la recepción). Elige el motivo.');
+ rechaza({...base(),nueva:'2026-10-02'},'AVISO_SIN_MOTIVO','La fecha compromiso (2 oct 2026) es posterior a la propuesta (29 sep 2026). Elige el motivo.');
  assert.equal(validarCompromisoCaptura({...base(),nueva:'2026-10-02',motivo:{code:'urgencia'}}).motivo.text,null);
 });
 test('V-327: sin propuesta y sin motivo es MOTIVO_REQUERIDO',()=>{

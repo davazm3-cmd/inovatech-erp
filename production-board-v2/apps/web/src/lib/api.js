@@ -2,6 +2,7 @@
 // HttpOnly), el token CSRF y la clave de idempotencia de cada comando.
 import { MENSAJE_INCIERTO } from '@/lib/intentos';
 import { mensajeVisible } from '@/lib/mensajesError';
+import { conFechas } from '@/lib/fechas';
 // Cada escritura (método distinto de GET/HEAD, comando o subida) se cuenta mientras está en curso: con alguna pendiente no hay
 // recarga automática al faltar una parte del portal (lib/recargaSegura.js).
 import { iniciarEscritura } from '@/lib/recargaSegura';
@@ -166,5 +167,5 @@ export function describeError(error) {
   if (error.status === 429) return 'Demasiadas subidas seguidas; espera un minuto e intenta de nuevo.';
   if (error.status === 403) return 'No tienes permiso para esta acción.';
   if (error.status === 503) return `Servicio no disponible${error.requestId ? ` (ref. ${error.requestId})` : ''}.`;
-  return error.message || `Error ${error.status}`;
+  return conFechas(error.message || `Error ${error.status}`);
 }

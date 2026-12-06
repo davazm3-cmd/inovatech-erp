@@ -102,7 +102,7 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                       <Field label="Correo" value={d.email} />
                       <Field label="Frecuencia (90 días)" value={`${est.ordenes_90_dias} ${est.ordenes_90_dias === 1 ? 'orden' : 'órdenes'}`} />
                       <Field label="Casos activos" value={`${est.casos_activos}`} />
-                      <Field label="Última orden" value={est.ultima_orden} />
+                      <Field label="Última orden" value={fechaLab(est.ultima_orden)} />
                     </dl>
                   </section>
 

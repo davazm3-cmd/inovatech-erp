@@ -7,6 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
 import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
+import { fecha as fechaLab } from '@/lib/fechas';
 import { Aviso, Campo, CompactTable, Consulta, fechaHora, mensajeError } from './shared';
 
 // Planificador de tareas periódicas (AUD-100, David, 2026-10-08; migración 076). Corre DENTRO de la API, sin cron ni servicios
@@ -38,7 +39,7 @@ function resumenTarea(t, etiquetas) {
   if (t.estado !== 'ok') return `${nombre}: ${ESTADO_TAREA[t.estado] ?? t.estado}${t.codigo ? ` (${MOTIVO_OMISION[t.codigo] ?? t.codigo})` : ''}`;
   const r = t.resultado ?? {};
   if (r.registrado) {
-    return r.registrado === 'si' ? `${nombre}: registrado para la semana del ${r.semana_inicio}` : `${nombre}: la semana del ${r.semana_inicio} ya tenía pronóstico`;
+    return r.registrado === 'si' ? `${nombre}: registrado para la semana del ${fechaLab(r.semana_inicio)}` : `${nombre}: la semana del ${fechaLab(r.semana_inicio)} ya tenía pronóstico`;
   }
   const evaluados = r.evaluados ?? r.evaluadas ?? '0';
   const avisos = r.notificados ?? r.notificadas ?? r.nuevas ?? '0';

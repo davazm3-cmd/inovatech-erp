@@ -3,7 +3,8 @@ import { AlertTriangle, ChevronDown, ChevronRight, Clock, History, UserRound } f
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 import { CAPACITY_HEATMAP, WEEK_DAYS, TODAY_WEEK_INDEX } from '@/data/flow';
 import { STATIONS } from '@/lib/orderConfig';
-import { constraintTrend, fmtHours, stationLabel } from '@/lib/flow';
+import { constraintTrend, flowTrends, fmtHours, stationLabel } from '@/lib/flow';
+import { fecha as fechaLab } from '@/lib/fechas';
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
 import { textoUtilizacion, sinCapacidad, AJUSTE_CAPACIDAD } from '@/lib/utilizacion';
@@ -47,7 +48,9 @@ const Hoy = ({ model, onOpenTimeline, onConfigurar }) => {
     .filter((s) => s.estandar > 0 && s.wip > 0 && s.processMin > s.estandar * MARGEN_ESTANDAR);
   const filas = useMemo(() => [...stations].sort((a, b) => (b.id === constraint?.id) - (a.id === constraint?.id) || b.constraintScore - a.constraintScore),
     [stations, constraint]);
-  const trend = constraintTrend();
+  // B1: la etiqueta «05 dic» del motor no lleva año; el día sale del formato único con la fecha ISO de ese día.
+  const isoPorDia = Object.fromEntries(flowTrends().map((d) => [d.day, d.iso]));
+  const trend = constraintTrend().map((d) => ({ ...d, fechaTxt: fechaLab(isoPorDia[d.day] ?? null, { tabla: true }) }));
   const trendCounts = trend.reduce((acc, d) => ({ ...acc, [d.station]: (acc[d.station] || 0) + 1 }), {});
   const sinCap = sinCapacidad(capacity.total);
 
@@ -190,9 +193,9 @@ const Hoy = ({ model, onOpenTimeline, onConfigurar }) => {
           <>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {trend.map((d) => (
-                <span key={d.day} title={`${d.day} · ${d.label}`} className="inline-flex flex-col items-center gap-1 rounded-md border bg-muted/30 px-2 py-1.5 text-[10px]">
+                <span key={d.day} title={`${d.fechaTxt} · ${d.label}`} className="inline-flex flex-col items-center gap-1 rounded-md border bg-muted/30 px-2 py-1.5 text-[10px]">
                   <span className={cn('h-2 w-8 rounded-full', STATION_BAR[d.station] || 'bg-slate-400')} />
-                  <span className="text-muted-foreground">{d.day}</span>
+                  <span className="text-muted-foreground">{d.fechaTxt}</span>
                 </span>
               ))}
             </div>

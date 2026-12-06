@@ -23,6 +23,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { conFechas } from '@/lib/fechas';
 import { HOLD_KINDS, fmtQty, fmtMoney, fmtSigned, fmtDateTime, fmtVence } from './meta';
 import { StateBadge, MovementBadge, Field, SkuPhoto, toneBadge, Pill } from './shared';
 import { QueryState, MotivoDialog, CampoSelect } from './ui';
@@ -111,7 +112,7 @@ const LoteDetalle = ({ lotId, open, onOpenChange, onSelectSku }) => {
                           const Icon = meta.icon;
                           return (
                             <div key={a.kind} className={cn('flex items-center gap-2 rounded-lg border p-2.5 text-[11px]', toneBadge(meta.tone))}>
-                              <Icon className="h-3.5 w-3.5 shrink-0" /> {a.text}
+                              <Icon className="h-3.5 w-3.5 shrink-0" /> {conFechas(a.text)}
                             </div>
                           );
                         })}

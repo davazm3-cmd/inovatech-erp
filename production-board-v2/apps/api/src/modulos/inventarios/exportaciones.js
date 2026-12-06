@@ -4,6 +4,7 @@ import {cursorFor, page, cursorParam, limitParam, isoText, KEY, fail} from '../.
 import {LEER, COSTOS, fechaLaboratorio, metodoCosteo, POSICIONES_SQL, POSICION_COLS, ocultosPorConteo} from '../../dominio/inventarios.js';
 import {EXISTENCIAS_FILTROS, existenciasConsulta, KARDEX_FILTROS, kardexConsulta, valorPorArticuloSql, costeoDe} from './lecturas.js';
 import {NO_CADUCA} from '../../dominio/caducidad.js';
+import {fechaDiaTexto} from '../../../../../shared/fechas-texto.js';
 
 // Exportaciones CSV de Inventarios (seguimiento de la auditoría, C11.15) y saldo por posición a una fecha (C11.03).
 // Mismo formato que la exportación de órdenes: UTF-8 con BOM, coma como separador y CRLF (Excel la abre directamente).
@@ -57,7 +58,7 @@ const SALDOS_SQL = `SELECT * FROM (SELECT m.sku_id,s.code AS sku_code,s.display_
   GROUP BY m.sku_id,s.code,s.display_name,s.unit,m.lot_id,l.code,l.expires_at,m.warehouse_id,w.code,w.display_name HAVING sum(m.quantity)<>0) x`;
 async function saldosConsulta(c, config, q) {
   const hoy = await fechaLaboratorio(c, config);
-  if (q.fecha > hoy) fail(400, 'DATOS_INVALIDOS', `la fecha no puede ser posterior a hoy (${hoy})`);
+  if (q.fecha > hoy) fail(400, 'DATOS_INVALIDOS', `la fecha no puede ser posterior a hoy (${fechaDiaTexto(hoy)})`);
   return {hoy, args: [config.labId, q.fecha, config.laboratoryTimezone, q.warehouse_id ?? null, q.sku_id ?? null, q.lot_id ?? null, q.q ? `%${q.q}%` : null]};
 }
 

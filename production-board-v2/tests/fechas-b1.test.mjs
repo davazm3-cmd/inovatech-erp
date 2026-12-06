@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { fecha, fechaHora, hora, hoyLaboratorio, fijarZonaLaboratorio, zonaLaboratorio } from '../apps/web/src/lib/fechas.js';
+import { fecha, fechaHora, hora, mes, hoyLaboratorio, fijarZonaLaboratorio, zonaLaboratorio } from '../apps/web/src/lib/fechas.js';
 
 // B1 (auditoría de UX, David, 2026-12-05): un solo formato, 24 h, zona del laboratorio.
 fijarZonaLaboratorio('America/Mexico_City');
@@ -15,6 +15,14 @@ test('B1: fecha «12 nov 2026», fecha y hora «12 nov 2026, 18:33» en 24 h y e
   assert.equal(hora('2026-11-13T00:33:00Z'), '18:33');
   assert.equal(fechaHora('2026-03-01T06:05:00Z'), '1 mar 2026, 00:05');
   assert.equal(fecha(new Date('2026-09-15T17:00:00Z')), '15 sep 2026');
+});
+
+test('B1: mes «nov 2026» desde AAAA-MM, fecha o instante', () => {
+  assert.equal(mes('2026-11'), 'nov 2026');
+  assert.equal(mes('2026-01-15'), 'ene 2026');
+  assert.equal(mes('2026-11-13T00:33:00Z'), 'nov 2026');
+  assert.equal(mes('2026-13'), '—');
+  assert.equal(mes(null), '—');
 });
 
 test('B1: en tablas se omite el año en curso', () => {
@@ -47,10 +55,10 @@ test('B1: «hoy» es el día del laboratorio, no el UTC', () => {
 // `Intl.DateTimeFormat`): todo pasa por lib/fechas.js. Cada excepción lleva su motivo; si una deja de hacer falta, se quita.
 const EXCEPCIONES = {
   'lib/fechas.js': 'es el formateador único',
-  'components/inteligencia/Calidad.jsx': 'etiqueta de eje semanal de una gráfica («02 mar»); David decide si se unifica',
-  'components/finanzas/ResumenFinanzas.jsx': 'nombre de mes abreviado en el eje de una gráfica; David decide',
-  'components/equipos/PorAtender.jsx': 'fecha larga con día de la semana («lunes 5 dic»); David decide',
-  'components/layout/summaries/shared.jsx': 'encabezado «martes, 5 de diciembre» (día de la semana); David decide',
+  'components/inteligencia/Calidad.jsx': 'etiqueta de eje semanal de una gráfica («02 mar»); se queda (David, 2026-12-05)',
+  'components/finanzas/ResumenFinanzas.jsx': 'nombre de mes abreviado en el eje de una gráfica; se queda (David, 2026-12-05)',
+  'components/equipos/PorAtender.jsx': 'fecha larga con día de la semana («lunes 5 dic»); se queda (David, 2026-12-05)',
+  'components/layout/summaries/shared.jsx': 'encabezado «martes, 5 de diciembre» (día de la semana); se queda (David, 2026-12-05)',
   'components/finanzas/EstadosCuenta.jsx': 'sv-SE solo arma el AAAA-MM-DD de los parámetros de consulta; no se muestra',
 };
 const DIR_WEB = fileURLToPath(new URL('../apps/web/src/', import.meta.url));
@@ -95,6 +103,25 @@ test('B1: ninguna pantalla pinta una fecha del servidor sin formato', () => {
   assert.deepEqual([...crudas].sort(), Object.keys(CRUDAS_PERMITIDAS).sort());
 });
 
+// B1 (revisor, ronda 4): tampoco con respaldo (`{x.fecha_campo || 'Sin fecha'}`, `?? '…'`) ni como `value=`/`valor=` de un
+// campo de solo lectura. Se omiten las líneas de formularios (`type="date"`, `<Input`, `onChange`) y `<Instante>`, que formatea.
+const CAMPO_DATO = String.raw`[A-Za-z_?.]*?\.(?:[a-z_]+_(?:date|on|at|el|until|desde|hasta)|[a-z]+(?:Date|DueDate|At))`;
+const PATRONES_RESPALDO = [
+  new RegExp(String.raw`\$?\{\s*(${CAMPO_DATO})\s*(?:\?\?|\|\|)\s*['"\x60]`, 'g'),
+  new RegExp(String.raw`(?:value|valor)=\{\s*(${CAMPO_DATO})\s*(?:(?:\?\?|\|\|)\s*['"\x60][^}]*)?\}`, 'g'),
+];
+test('B1: ni con respaldo ni como valor de un campo de solo lectura', () => {
+  const crudas = [];
+  for (const a of archivosWeb(DIR_WEB)) {
+    if (a === 'lib/fechas.js') continue;
+    readFileSync(DIR_WEB + a, 'utf8').split('\n').forEach((l, i) => {
+      if (/type=["']date|<Input|<input|onChange|<Instante/.test(l)) return;
+      for (const p of PATRONES_RESPALDO) for (const m of l.matchAll(p)) crudas.push(`${a}:${i + 1} ${m[0]}`);
+    });
+  }
+  assert.deepEqual(crudas, []);
+});
+
 // El texto de ingreso de Órdenes se arma en shared/ (no puede importar apps/web): debe coincidir con lib/fechas.js.
 test('B1: el ingreso de Órdenes usa el mismo formato que lib/fechas.js', async () => {
   const { ordenDesdeApi } = await import('../shared/flujo/operacion.js');
@@ -114,3 +141,13 @@ test('B1: shared/fechas-texto.js coincide con lib/fechas.js', async () => {
     assert.equal(fechaDiaTexto(f, { anioActual: hoyLaboratorio().slice(0, 4) }), fecha(f, { tabla: true }));
   }
 });
+
+test('B1: conFechas pasa al formato único las fechas sueltas de un texto ya guardado, sin tocar horas ni folios', async () => {
+  const { conFechas } = await import('../apps/web/src/lib/fechas.js');
+  assert.equal(conFechas('Mantenimiento «Mensual» reprogramado: 2026-10-24 → 2026-11-02'), `Mantenimiento «Mensual» reprogramado: ${fecha('2026-10-24')} → ${fecha('2026-11-02')}`);
+  assert.equal(conFechas('Compromiso 2026-12-01'), `Compromiso ${fecha('2026-12-01')}`);
+  assert.equal(conFechas('instante 2026-12-01T10:00:00Z y folio OT-2026-0001'), 'instante 2026-12-01T10:00:00Z y folio OT-2026-0001');
+  assert.equal(conFechas('código 2026-13-45'), 'código 2026-13-45');
+  assert.equal(conFechas(null), null);
+});
+

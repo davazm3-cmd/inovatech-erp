@@ -14,7 +14,7 @@ test('R163: papelera solo del autor y solo borrador; restaurar exige descartado'
 test('R165/166: publicación laboratorio, envío no regresa a borrador ni convierte vencido',()=>{
  assert.doesNotThrow(()=>validarAccionCiclo(draft,'publicar',options));
  assert.throws(()=>validarAccionCiclo(draft,'publicar',{...options,side:'clinica'}),e=>e.status===403);
- assert.throws(()=>validarAccionCiclo({...draft,published_at:'2026-10-01',quote_valid_until:'2026-10-10'},'enviar',options),e=>e.status===409&&e.code==='TRANSICION_INVALIDA'&&/venció el 10 de octubre de 2026:/.test(e.message));
+ assert.throws(()=>validarAccionCiclo({...draft,published_at:'2026-10-01',quote_valid_until:'2026-10-10'},'enviar',options),e=>e.status===409&&e.code==='TRANSICION_INVALIDA'&&/venció el 10 oct 2026:/.test(e.message));
  assert.doesNotThrow(()=>validarAccionCiclo({...draft,published_at:'2026-10-01',quote_valid_until:'2026-10-11'},'enviar',options));
  assert.throws(()=>validarAccionCiclo({...draft,review_status:'en_revision'},'enviar',options),e=>e.status===409);
 });

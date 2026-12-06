@@ -24,7 +24,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { fechaHora as fechaHoraLab } from '@/lib/fechas';
+import { fechaHora as fechaHoraLab, conFechas } from '@/lib/fechas';
 
 export const toneBadge = (tone) => TONE_BADGE[tone] || TONE_BADGE.slate;
 export const toneDot = (tone) => TONE_DOT[tone] || TONE_DOT.slate;
@@ -87,7 +87,7 @@ export const EstadoCobroBadge = ({ estado }) => {
 export const Field = ({ label, value }) => (
   <div className="min-w-0">
     <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
-    <dd className="mt-0.5 truncate text-[13px] text-foreground">{value === 0 ? '0' : value || '—'}</dd>
+    <dd className="mt-0.5 truncate text-[13px] text-foreground">{value === 0 ? '0' : (typeof value === 'string' ? conFechas(value) : value) || '—'}</dd>
   </div>
 );
 

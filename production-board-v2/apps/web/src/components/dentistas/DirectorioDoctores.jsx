@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { describeError } from '@/lib/api';
+import { fecha as fechaLab } from '@/lib/fechas';
 import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import { DOCTOR_SEGMENTO, SEGMENTO_ORDER, ESPECIALIDADES, ESPECIALIDAD_ORDER } from './catalogos';
 import {
@@ -128,7 +129,7 @@ const DirectorioDoctores = ({ perms, opciones, version, onChanged, onOpenDoctor 
                 </div>
                 <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t pt-3">
                   <Field label="Casos activos" value={`${d.casos_activos}`} />
-                  <Field label="Última orden" value={d.ultima_orden} />
+                  <Field label="Última orden" value={fechaLab(d.ultima_orden)} />
                   <Field label="Frecuencia (90 días)" value={`${d.ordenes_90_dias} ${d.ordenes_90_dias === 1 ? 'orden' : 'órdenes'}`} />
                   <Field label="Facturación año" value={d.economia.visible ? money(d.economia.facturado_anio) : <Restringido />} />
                 </dl>

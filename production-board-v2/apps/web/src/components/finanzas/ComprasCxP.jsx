@@ -334,7 +334,7 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
                 </div>
                 <div className="grid gap-1.5">
                   <Label className="text-xs">Vencimiento (vista previa)</Label>
-                  <p className="flex h-9 items-center rounded-md border bg-muted/30 px-3 text-xs" data-testid="cxp-vence">{vence || '—'}</p>
+                  <p className="flex h-9 items-center rounded-md border bg-muted/30 px-3 text-xs" data-testid="cxp-vence">{vence ? fechaLab(vence) : '—'}</p>
                 </div>
               </div>
               {diferencia !== null && (
@@ -1026,7 +1026,7 @@ function Antiguedad({ onConfigurar }) {
         return (
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
             <p className="rounded-lg border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
-              Al {a.corte} · tramos de {a.limites_dias.join(', ')} días · saldo por pagar <span className="font-mono font-medium text-foreground">{money(a.total)}</span>.
+              Al {fechaLab(a.corte)} · tramos de {a.limites_dias.join(', ')} días · saldo por pagar <span className="font-mono font-medium text-foreground">{money(a.total)}</span>.
             </p>
             <div className={cn('mt-4 grid gap-3', n <= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4')}>
               {a.tramos.map((t) => {

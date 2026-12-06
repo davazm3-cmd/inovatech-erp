@@ -42,6 +42,7 @@ import {
   dinero, cantidad, fecha, toneBadge, toneDot, COMPLEJIDAD_LABEL, MARCA_LABEL, MOTIVO_LABEL,
 } from '@/components/destajo/formato';
 import { EmptyState, LoadingState, ErrorState, RestrictedState } from './StateViews';
+import { conFechas } from '@/lib/fechas';
 
 // Producción → Destajo. La evidencia de participación vive en el servidor (una participación por visita de la UP a
 // una estación, materializada al completar la estación en el tablero o registrada después con motivo). La estimación
@@ -161,13 +162,13 @@ const ParticipacionCard = ({ visita, canEdit, onAccion }) => {
         <p className={cn('mt-2 flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[10px]', calc?.resultado === 'incidencia' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700')}>
           <ShieldAlert className="h-3 w-3 shrink-0" />
           {calc?.resultado === 'incidencia' ? 'Incidencia: ' : 'No genera pago: '}
-          {calc?.detalle || MOTIVO_LABEL[calc?.motivo] || 'sin cálculo'}
+          {calc?.detalle ? conFechas(calc.detalle) : MOTIVO_LABEL[calc?.motivo] || 'sin cálculo'}
         </p>
       )}
       {p.advertencias.length > 0 && (
         <ul className="mt-1.5 space-y-0.5">
           {p.advertencias.map((a, i) => (
-            <li key={i} className="flex items-center gap-1 text-[10px] text-amber-700"><AlertCircle className="h-3 w-3 shrink-0" /> {a.mensaje}</li>
+            <li key={i} className="flex items-center gap-1 text-[10px] text-amber-700"><AlertCircle className="h-3 w-3 shrink-0" /> {conFechas(a.mensaje)}</li>
           ))}
         </ul>
       )}

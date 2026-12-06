@@ -1311,7 +1311,7 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
             <Fila icon={Wallet} label="Monto" value={order.monto != null ? formatCurrency(order.monto) : 'Se congela al aprobar'} mono />
             <Fila icon={Wallet} label="Saldo por cobrar" value={order.saldo > 0 ? formatCurrency(order.saldo) : 'Sin saldo'} mono
               valueClass={order.saldo > 0 ? saldoClase(order, 'text-red-700 font-semibold') : undefined} />
-            <Fila icon={Wallet} label="Cobranza" value={`${ad.label}${order.chargeFolio ? ` · ${order.chargeFolio}` : ''}${order.dueDate ? ` · vence ${order.dueDate}` : ''}`} />
+            <Fila icon={Wallet} label="Cobranza" value={`${ad.label}${order.chargeFolio ? ` · ${order.chargeFolio}` : ''}${order.dueDate ? ` · vence ${fecha(order.dueDate)}` : ''}`} />
           </dl>
         )}
 

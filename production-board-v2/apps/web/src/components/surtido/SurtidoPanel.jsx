@@ -6,7 +6,7 @@ import { mensajeVisible } from '@/lib/mensajesError';
 import { urlInicioSesion } from '@/lib/session';
 import { exceeds, isQuantity, sumText } from '@/lib/decimal4';
 import { forgetIntent, recalledIntent, rememberIntent } from '@/lib/operations';
-import { fecha, fechaHora } from '@/lib/fechas';
+import { fecha, fechaHora, conFechas } from '@/lib/fechas';
 
 // D18: «no caduca» llega como 'infinity'; sin dato, como null.
 const caducidad = (x) => (x === 'infinity' ? 'No caduca' : x ? fecha(x) : 'Sin fecha');
@@ -51,8 +51,8 @@ function explain(failure) {
   return {
     kind: failure.status === 403 ? 'permiso' : 'rechazo', code: failure.code || null,
     // AUD-123: el código queda en data-code (soporte y pruebas), no en el texto visible.
-    text: known || failure.message || 'El servidor rechazó la operación.',
-    detail: known ? failure.message : null,
+    text: known || conFechas(failure.message) || 'El servidor rechazó la operación.',
+    detail: known ? conFechas(failure.message) : null,
   };
 }
 

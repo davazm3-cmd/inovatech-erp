@@ -69,6 +69,17 @@ export function fechaHora(valor, opciones) {
   return `${textoFecha(p, opciones)}, ${dos(p.hora)}:${dos(p.minuto)}`;
 }
 
+// Mes de calendario: «nov 2026». Acepta «2026-11» (AAAA-MM), una fecha de calendario o un instante.
+const SOLO_MES = /^(\d{4})-(\d{2})$/;
+export function mes(valor) {
+  if (typeof valor === 'string') {
+    const m = SOLO_MES.exec(valor);
+    if (m) return Number(m[2]) >= 1 && Number(m[2]) <= 12 ? `${MESES[Number(m[2]) - 1]} ${m[1]}` : '—';
+  }
+  const p = partes(valor);
+  return p ? `${MESES[p.mes - 1]} ${p.anio}` : '—';
+}
+
 export function hora(valor) {
   const p = partes(valor);
   return p && p.hora !== null ? `${dos(p.hora)}:${dos(p.minuto)}` : '—';
@@ -78,4 +89,13 @@ export function hora(valor) {
 export function hoyLaboratorio(ahora = new Date()) {
   const p = partes(ahora);
   return `${p.anio}-${dos(p.mes)}-${dos(p.dia)}`;
+}
+
+// Textos que el servidor ya guardó con la fecha como «2026-10-24» (bitácora, avisos, historial de equipos, incidencias de
+// destajo): al mostrarlos, cada fecha de calendario suelta pasa al formato único (David, 2026-12-05). No cambia lo
+// guardado; los textos nuevos ya llegan con el formato (shared/fechas-texto.js).
+const FECHA_SUELTA = /(?<![\d-])(\d{4})-(\d{2})-(\d{2})(?![\d:T-])/g;
+export function conFechas(texto) {
+  if (texto == null) return texto;
+  return String(texto).replace(FECHA_SUELTA, (s, a, m, d) => (Number(m) >= 1 && Number(m) <= 12 && Number(d) >= 1 && Number(d) <= 31 ? fecha(s) : s));
 }

@@ -126,7 +126,7 @@ test('CA-165/V-311: convertir un presupuesto vencido responde 409 TRANSICION_INV
 test('V-311: el texto para la clínica nombra la fecha y no cita folio; vence el día siguiente a la vigencia',()=>{
  const item={capture_schema:'captura-v1',revision:'3',review_status:'borrador',published_at:'2026-10-01T00:00:00Z',quote_valid_until:'2026-10-11',folio:'PRE-1',discarded_at:null,cancelled_at:null,delivered_at:null};
  const input={expectedRevision:'3',today:'2026-10-12',confirmed:true,side:'clinica',channel:null,confirmedBy:null};
- assert.throws(()=>validarConversionPresupuesto(item,input),e=>e.status===409&&e.code==='TRANSICION_INVALIDA'&&e.message==='Este presupuesto venció el 11 de octubre de 2026. Pide al laboratorio uno nuevo.');
+ assert.throws(()=>validarConversionPresupuesto(item,input),e=>e.status===409&&e.code==='TRANSICION_INVALIDA'&&e.message==='Este presupuesto venció el 11 oct 2026. Pide al laboratorio uno nuevo.');
 });
 test('CA-166: sin permiso de pedir, 403; revisión vieja, REVISION_CAMBIO; ya convertido, TRANSICION_INVALIDA',async()=>{
  const f=await preparar(),r=await publicar(f);assert.equal(r.status,200,JSON.stringify(r.body));

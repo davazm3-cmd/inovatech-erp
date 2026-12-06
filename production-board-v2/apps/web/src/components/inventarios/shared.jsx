@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { conFechas } from '@/lib/fechas';
 import {
   Boxes,
   Gem,
@@ -70,6 +71,6 @@ export const SkuPhoto = ({ photo, name, size = 'md' }) => {
 export const Field = ({ label, value }) => (
   <div className="min-w-0">
     <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
-    <dd className="mt-0.5 truncate text-[13px] text-foreground">{value ?? '—'}</dd>
+    <dd className="mt-0.5 truncate text-[13px] text-foreground">{typeof value === 'string' ? conFechas(value) : value ?? '—'}</dd>
   </div>
 );

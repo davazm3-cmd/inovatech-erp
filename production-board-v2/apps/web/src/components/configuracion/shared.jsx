@@ -38,7 +38,7 @@ import { puedeAbrir } from '@/lib/orderConfig';
 import { MODULO_LABELS } from './estructura';
 import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import { CLASE_OBLIGATORIO, useControlAsociado } from '@/components/ui/campo';
-import { fecha as fechaLab, fechaHora as fechaHoraLab } from '@/lib/fechas';
+import { fecha as fechaLab, fechaHora as fechaHoraLab, conFechas } from '@/lib/fechas';
 
 // ── Estados visuales ────────────────────────────────────────────────────────────────────────────────────────────────
 export const EmptyState = ({ icon: Icon = SearchX, title, description, action, compact }) => (
@@ -116,10 +116,10 @@ export const Consulta = ({ query, children, label, restricted, compact = true })
 // se conserva en error.code y en la respuesta para soporte, nunca a la vista.
 export function mensajeError(error) {
   if (error instanceof ApiError && error.status >= 400 && error.status < 500 && ![401, 403].includes(error.status)) {
-    return error.message || describeError(error);
+    return conFechas(error.message) || describeError(error);
   }
   if (error instanceof ApiError && error.status === 403 && error.code && error.code !== 'NO_AUTORIZADO') {
-    return error.message || describeError(error);
+    return conFechas(error.message) || describeError(error);
   }
   return describeError(error);
 }

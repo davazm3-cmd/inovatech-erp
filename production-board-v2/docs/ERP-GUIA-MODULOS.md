@@ -317,8 +317,14 @@ Auditoría de UX, decisiones de David del 2026-12-05. Toda pantalla nueva o que 
   `fecha` «12 nov 2026», `fechaHora` «12 nov 2026, 18:33» y `hora` «18:33», de `@/lib/fechas`. En tablas, con
   `{ tabla: true }`, se omite el año si es el año en curso. Una fecha de calendario («2026-11-12») se muestra tal cual,
   sin pasar por la zona. «Hoy» es `hoyLaboratorio()`, nunca `toISOString().slice(0, 10)` (da el día UTC: a partir de
-  las 18:00 de México ya es mañana). No se escribe otro formateador ni se llama a `toLocaleDateString` en un módulo; los que ya existen pasan a
-  `@/lib/fechas` en la Fase 4 de la auditoría.
+  las 18:00 de México ya es mañana). No se escribe otro formateador ni se llama a `toLocaleDateString` en un módulo. Lo que se arma
+  fuera de `apps/web` (textos del servidor, `shared/`, la Captura) usa `shared/fechas-texto.js`, con el mismo formato.
+  Se quedan como excepciones (David, 2026-12-05): el eje semanal y los meses de las gráficas, y las fechas con día de la
+  semana («lunes 5 dic»). Un mes se escribe con `mes` («nov 2026»), no «2026-11». Los textos que llegan del servidor
+  pasan por `conFechas` en los puntos de salida comunes (`describeError`, `Field` de cada módulo, los `mensajeError`), y
+  `fechaDiaTexto` acepta el `Date` que entrega node-pg. `tests/fechas-b1.test.mjs` y `tests/fechas-servidor-b1.test.mjs`
+  revisan el código; `tests/erp-fechas-visibles.e2e.mjs` (en el humo del CI) abre cada pestaña de cada módulo y falla si
+  ve una fecha «2026-12-01» o un mes «2026-11» en pantalla (David, 2026-12-05).
 - **B2. Letra.** Texto normal de 14 px y secundario de 12 px como mínimo; nada por debajo de 12 px. Se aplica en una fase
   aparte, módulo por módulo y con capturas (Producción y Órdenes primero). Mientras un módulo no pasa por esa fase, sigue
   el mínimo de 10 px de H-109; uno que ya pasó no vuelve a bajar.

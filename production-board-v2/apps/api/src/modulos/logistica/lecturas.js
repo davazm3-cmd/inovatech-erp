@@ -34,8 +34,12 @@ const UP_SQL = `SELECT pu.id AS unit_id,pu.code AS unit_code,pu.status AS unit_s
  LEFT JOIN sites csi ON (csi.laboratory_id,csi.id)=(cp.laboratory_id,cp.site_id)`;
 
 // Fecha y hora legibles en la zona del laboratorio (los instantes viajan en UTC; los textos se muestran en hora local).
-const local = (iso, tz) => (iso ? new Intl.DateTimeFormat('sv-SE', {timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'})
-  .format(new Date(iso)) : '');
+const local = (iso, tz) => {
+  if (!iso) return '';
+  const [dia, hora] = new Intl.DateTimeFormat('sv-SE', {timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'})
+    .format(new Date(iso)).split(' ');
+  return `${fechaDiaTexto(dia)}, ${hora}`;
+};
 
 function maxPrioridad(list) {
   return list.reduce((acc, p) => (PRIORIDAD[p] > PRIORIDAD[acc] ? p : acc), 'normal');
@@ -126,7 +130,7 @@ export async function calcularAlertas(c, config, auth, opciones = {}) {
     WHERE pu.laboratory_id=$1 AND pu.status='lista' AND oa.committed_due_date<$2::date
     GROUP BY oa.order_id,oa.folio,oa.committed_due_date,cu.display_name ORDER BY oa.committed_due_date`, [config.labId, today])).rows;
   for (const r of atrasadas) add({id: `atraso:${r.order_id}`, kind: 'logistica.entrega_atrasada', severidad: 'critica', notificable: true,
-    titulo: `${r.folio} · entrega atrasada`, detalle: `Compromiso ${r.due} vencido · ${r.customer ?? 'sin cliente'} · ${r.units.join(', ')} lista(s) sin entregar`,
+    titulo: `${r.folio} · entrega atrasada`, detalle: `Compromiso ${fechaDiaTexto(r.due)} vencido · ${r.customer ?? 'sin cliente'} · ${r.units.join(', ')} lista(s) sin entregar`,
     accion: {label: 'Ver en el Centro', tab: 'centro'}, entity: 'orden', entity_id: r.order_id});
   const regresadas = (await c.query(`SELECT s.id,s.code,array_agg(pu.code ORDER BY pu.unit_number) FILTER (WHERE pu.status='en_flujo') AS regresadas,
       array_agg(pu.code ORDER BY pu.unit_number) FILTER (WHERE pu.status='entregada') AS entregadas FROM logistics_shipments s

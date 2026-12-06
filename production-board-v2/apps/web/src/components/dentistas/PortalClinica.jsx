@@ -14,7 +14,7 @@ import { PORTAL_ORDEN_ESTADO, PORTAL_ORDEN_ESTADO_ORDER, CATEGORIA_TRABAJO, cate
 import { Badge, DotBadge, ClinicaEstadoBadge, ClinicaIcon, money, EmptyState, QueryState } from './shared';
 import { PortalConfigDialog } from './Dialogos';
 
-import { fecha as fechaLab } from '@/lib/fechas';
+import { fecha as fechaLab, fechaHora as fechaHoraLab } from '@/lib/fechas';
 // Vistas de la vista previa del portal (SPEC-DENTISTAS RD-30, D-D5): Inicio une «Dashboard» y «Alertas»; Órdenes une «Por
 // doctor», «Por paciente», «Tipos de trabajo» e «Historial»; «Permisos» pasó al botón «Qué ve la clínica».
 const TABS = [
@@ -466,7 +466,7 @@ const OrdenesTable = ({ d, ordenes, hasFilters, onClear }) => {
                 <td className="px-3 py-2 text-muted-foreground">{o.dentist_name}</td>
                 <td className="px-3 py-2"><TipoBadges categorias={o.categorias} /></td>
                 <td className="px-3 py-2"><DotBadge tone={PORTAL_ORDEN_ESTADO[o.estado_externo]?.tone}>{PORTAL_ORDEN_ESTADO[o.estado_externo]?.label}</DotBadge></td>
-                <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{o.ingreso}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{fechaHoraLab(o.ingreso)}</td>
                 {eco && <td className="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums">{money(o.monto)}</td>}
                 {eco && <td className={cn('whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums', Number(o.saldo) > 0 ? 'text-amber-700' : 'text-emerald-700')}>{o.saldo === null ? '—' : money(o.saldo)}
                   {/* AUD-73: saldo de una orden cancelada que el laboratorio está revisando (por decidir): no es vencido. AUD-89: dice

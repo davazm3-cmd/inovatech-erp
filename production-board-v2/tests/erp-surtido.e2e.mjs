@@ -468,7 +468,7 @@ test('B07 un lote vencido o retenido no puede seleccionarse; una petición manip
   assert.equal(await cantidad(page, retenido, 1).isDisabled(), true);
   assert.equal(await cantidad(page, bueno, 1).isDisabled(), false);
   const texto = await lots.innerText();
-  assert.match(texto, /No elegible: vencido el 2020-01-01/);
+  assert.match(texto, /No elegible: vencido el 1 ene 2020/);
   assert.match(texto, /No elegible: retenido \(cuarentena, bloqueo o recall\)/);
   assert.equal(await lots.locator('[data-field="usable"]').innerText(), '25.0000 g', 'los lotes no elegibles no cuentan en E');
   for (const code of [viejo, retenido]) {

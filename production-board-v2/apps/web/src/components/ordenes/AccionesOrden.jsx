@@ -31,6 +31,7 @@ import { useContextosCaptura } from '@/lib/contextosCaptura';
 import { RutasTrabajos, ajustesValidos, rutasParaEnviar, tieneAlternas } from './RutasTrabajos';
 import { longitudTexto } from '../../../../../shared/captura-textos.mjs';
 import { textoPreciosFaltantes } from '../../../../../shared/captura-textos-cotizacion.mjs';
+import { fecha as fechaLab } from '@/lib/fechas';
 
 // Ámbitos de configuración sin los que la orden no se aprueba (H-26): el servidor los informa en la cotización.
 const AJUSTES_PENDIENTES = { 'comercial.precios': 'Reglas de precio', 'clientes.estados': 'Estados de clínica', 'finanzas.credito': 'Política de crédito' };
@@ -225,7 +226,7 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
                   <div className="grid gap-1.5">
                     <Label className="text-xs">Fecha compromiso</Label>
                     <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-9" />
-                    <span className="text-[10px] text-muted-foreground">Sugerida: {c.suggested_committed_due_date || '—'} (plazos configurados)</span>
+                    <span className="text-[10px] text-muted-foreground">Sugerida: {c.suggested_committed_due_date ? fechaLab(c.suggested_committed_due_date) : '—'} (plazos configurados)</span>
                   </div>
                 </div>
                 {economia ? (

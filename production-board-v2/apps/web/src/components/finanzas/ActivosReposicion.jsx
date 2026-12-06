@@ -132,7 +132,7 @@ function Contenido({ a, vida, financiero, onConfigurar, onNavigateModule, canNav
                   <tr key={i.id} data-testid={`activos-plan-${i.code}`}>
                     <td className="px-3 py-2 font-medium">{i.name}<span className="block font-mono text-[10px] font-normal text-muted-foreground">{i.code}</span></td>
                     <td className="px-3 py-2"><Meta meta={RECOMENDACION[i.vida?.recommendation]} />{i.vida?.motivos?.length > 0 && <span className="mt-0.5 block max-w-xs text-[10px] text-muted-foreground">{i.vida.motivos.join(' ')}</span>}</td>
-                    <td className="px-3 py-2 text-[11px]">{i.fin_vida || '—'}{i.meses_restantes !== null && <span className="block text-[10px] text-muted-foreground">restan {mesesTexto(i.meses_restantes)}</span>}</td>
+                    <td className="px-3 py-2 text-[11px]">{i.fin_vida ? fechaLab(i.fin_vida) : '—'}{i.meses_restantes !== null && <span className="block text-[10px] text-muted-foreground">restan {mesesTexto(i.meses_restantes)}</span>}</td>
                     <td className="px-3 py-2 text-right font-mono tabular-nums">{money(i.valor_libros)}</td>
                     <td className="px-3 py-2 text-right font-mono tabular-nums">{i.mant ? money(i.mant.costo_periodo) : '—'}</td>
                     <td className="px-3 py-2 text-right font-mono tabular-nums">{money(i.acquisition_cost)}</td>

@@ -212,7 +212,7 @@ const Aging = ({ onConfigurar }) => {
         return (
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
             <p className="text-[11px] text-muted-foreground" data-testid="fin-aging-total">
-              Al {a.corte} · saldo total por cobrar <span className="font-mono font-medium text-foreground">{money(a.total)}</span>
+              Al {fechaLab(a.corte)} · saldo total por cobrar <span className="font-mono font-medium text-foreground">{money(a.total)}</span>
               {conPorDecidir && <>, incluidos <span className="font-mono font-medium text-foreground">{money(pd.monto)}</span> de órdenes canceladas por decidir</>}.
             </p>
 

@@ -325,7 +325,7 @@ test('R04 cantidades inválidas y campos no admitidos se rechazan antes de escri
 test('R05 vencimiento: solo lotes vigentes con fecha; reutilización del código y rechazo de un vencimiento distinto', async () => {
   const s = await articulo();
   const expired = await loteSinExistencia(s.skuId, '2020-01-01'), undated = await loteSinExistencia(s.skuId, null);
-  for (const [lot, re] of [[expired, /vencido el 2020-01-01/], [undated, /sin fecha de vencimiento/]]) {
+  for (const [lot, re] of [[expired, /vencido el 1 ene 2020/], [undated, /sin fecha de vencimiento/]]) {
     const r = await recibir(S.rec, randomUUID(), {lines: [oldLot(s, lot, '1')]});
     assert.equal(r.statusCode, 409, r.body); assert.equal(r.json().code, 'LOTE_NO_ELEGIBLE'); assert.match(r.json().message, re); assert.equal(await onHand(lot.id), 'none');
   }
@@ -346,7 +346,7 @@ test('R05 vencimiento: solo lotes vigentes con fecha; reutilización del código
   const reuse = await recibir(S.rec, randomUUID(), {lines: [newLot(s, 'REUSO-1', '2099-01-01', '3')]});
   assert.equal(reuse.statusCode, 201); assert.equal(reuse.json().lines[0].lot_created, false);
   const clash = await recibir(S.rec, randomUUID(), {lines: [newLot(s, 'REUSO-1', '2098-01-01', '4')]});
-  assert.equal(clash.statusCode, 409); assert.equal(clash.json().code, 'LOTE_INCOMPATIBLE'); assert.match(clash.json().message, /2099-01-01/);
+  assert.equal(clash.statusCode, 409); assert.equal(clash.json().code, 'LOTE_INCOMPATIBLE'); assert.match(clash.json().message, /vencimiento 1 ene 2099, no 1 ene 2098/);
   const lots = await lotByCode(s.skuId, 'REUSO-1');
   assert.equal(lots.length, 1); assert.equal(lots[0].expires_at, '2099-01-01'); assert.equal(await onHand(lots[0].id), '5.0000');
 });
@@ -572,7 +572,7 @@ test('Q1-Q5 consultas: autorización, filtros estrictos, lotes recibibles, lista
   assert.equal(lots.statusCode, 200, lots.body);
   const by = Object.fromEntries(lots.json().lots.map(l => [l.lot_id, l]));
   assert.deepEqual([by[good.id].receivable, by[good.id].on_hand, by[old.id].receivable, by[old.id].not_receivable_reason, by[nodate.id].receivable, by[nodate.id].not_receivable_reason],
-    [true, '6.0000', false, 'vencido el 2020-01-01', false, 'sin fecha de vencimiento']);
+    [true, '6.0000', false, 'vencido el 1 ene 2020', false, 'sin fecha de vencimiento']);
   assert.equal(lots.json().timezone, 'America/Mexico_City');
   assert.equal((await get(S.rec, `/api/v1/inventario/recepcion/lotes?sku_id=${s.skuId}&warehouse_id=${randomUUID()}`)).statusCode, 422);
   assert.equal((await get(S.rec, `/api/v1/inventario/recepcion/lotes?sku_id=${s.skuId}&warehouse_id=${W}&laboratory_id=${lab}`)).statusCode, 400);
@@ -699,7 +699,7 @@ test('H4 lotes paginados y estables: 200 vencidos no ocultan el vigente; el curs
   } while (cursor);
   const byId = Object.fromEntries(all.map(l => [l.lot_id, l]));
   assert.deepEqual([byId[valid].receivable, byId[undated].receivable, byId[undated].not_receivable_reason, all[0].receivable, all[0].not_receivable_reason],
-    [true, false, 'sin fecha de vencimiento', false, 'vencido el 2000-01-02']);
+    [true, false, 'sin fecha de vencimiento', false, 'vencido el 2 ene 2000']);
   const cur = first.json().next_cursor;
   for (const q of [`sku_id=${s.skuId}&warehouse_id=${w2}`, `sku_id=${other.skuId}&warehouse_id=${W}`]) {
     const r = await get(S.rec, `/api/v1/inventario/recepcion/lotes?${q}&cursor=${cur}`);

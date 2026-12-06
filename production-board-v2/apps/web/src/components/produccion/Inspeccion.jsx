@@ -35,7 +35,7 @@ import { describeError } from '@/lib/api';
 import { partidaDesdeUnidad, stationLabel, eventoDeUnidad } from '@/lib/flow';
 import { PRODUCTION_STATUS, QUALITY_STATUS, DELIVERY_STATUS, TONE_BADGE, TONE_DOT, SEVERIDAD_NC, fmtFechaHora } from '@/lib/calidad';
 import { EmptyState, LoadingState, ErrorState } from './StateViews';
-import { hoyLaboratorio } from '@/lib/fechas';
+import { hoyLaboratorio, fechaHora as fechaHoraLab } from '@/lib/fechas';
 
 const toneBadge = (tone) => TONE_BADGE[tone] || TONE_BADGE.slate;
 const toneDot = (tone) => TONE_DOT[tone] || TONE_DOT.slate;
@@ -369,7 +369,7 @@ const InspeccionDetalle = ({ partida, checklist, categorias, onBack, canInspect,
           <Field label="Doctor" value={partida.doctor} />
           <Field label="Último técnico" value={partida.operator} />
           <Field label="Estación anterior" value={partida.lastStation} />
-          <Field label="Llegó a Calidad" value={partida.completedAt} />
+          <Field label="Llegó a Calidad" value={partida.completedAt ? fechaHoraLab(partida.completedAt) : null} />
         </div>
 
         {!partida.materialsComplete && (

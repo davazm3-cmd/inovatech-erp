@@ -808,7 +808,7 @@ export async function sembrar(c, config) {
   // 7. Configuración de EJEMPLO SINTÉTICA (el laboratorio la confirma o cambia en Configuración).
   const motivo = 'Valores de EJEMPLO SINTÉTICOS; decisión pendiente del laboratorio (ver informe del módulo Inventarios)';
   await ajuste(c, config, 'inventario.costeo', {metodo: 'promedio_ponderado', moneda: 'MXN'},
-    'Valor inicial aprobado por David (D11, 2026-10-04): promedio ponderado; el laboratorio puede elegir otro método');
+    'Valor inicial: promedio ponderado; el laboratorio puede elegir otro método');
   await ajuste(c, config, 'inventario.caducidad', {categorias_sin_caducidad: ['aleaciones', 'repuestos']}, motivo);
   await ajuste(c, config, 'inventario.reorden', {dias_historial_consumo: 30, critico_pct_minimo: 50}, motivo);
   await ajuste(c, config, 'inventario.conteos', {requiere_aprobacion: true, aprobador_distinto: false, tolerancia_pct: 0, conteo_ciego: false}, motivo);
