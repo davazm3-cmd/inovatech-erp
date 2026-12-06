@@ -175,7 +175,7 @@ Se cambian en el mismo trabajo que la implementación (D-P11). Solo cambian text
 
 **Ajustes del laboratorio.** Ninguno queda sin uso: los pesos ordenan las estaciones para elegir el cuello de botella,
 el costo por hora lo usa Finanzas y las acciones sugeridas alimentan la columna de Capacidad y las recomendaciones de
-Inteligencia. La fila informativa D-PRO-03 de `docs/PREGUNTAS-LABORATORIO.md` no cambia.
+Inteligencia. La nota informativa D-PRO-03 (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261206-REGISTRO.md` §4) no cambia.
 
 **SPECs y documentos.** La SPEC de Captura no menciona pestañas ni textos de Producción afectados: no cambia. En el mismo
 PR de la implementación se actualizan `production-board-v2/docs/ERP-MATRIZ-COBERTURA.md`, `ERP-ESTIMACIONES.md`,

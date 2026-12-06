@@ -18,9 +18,8 @@ seguridad). La regla completa está en `REVIEW.md`, §Discrepancias SPEC–códi
 ## Cierre de un punto pendiente del laboratorio
 Cuando el laboratorio contesta un punto que quedó pendiente con fila en `docs/PREGUNTAS-LABORATORIO.md`:
 1. La respuesta se anota en el archivo de decisiones del laboratorio (`docs/DECISIONES-RESPUESTAS-LABORATORIO-<fecha>.md`).
-2. La fila de `docs/PREGUNTAS-LABORATORIO.md` pasa de las abiertas a «Ya resuelto» de su área, con la fecha y, en
-   «Dónde consta», la referencia a esa respuesta (convención del propio archivo, «Cómo se actualiza»). En «Estado», los
-   valores que el archivo ya usa: «por construir» hasta que la SPEC y el código se ajusten, y «hecho» después.
+2. La fila de `docs/PREGUNTAS-LABORATORIO.md` se borra de las abiertas de su área (David, 2026-12-06): la respuesta
+   queda en el archivo de decisiones del laboratorio del paso 1, que es su única constancia.
 3. Se agrega aquí una fila nueva con la salida «manda el levantamiento» y la respuesta del laboratorio como regla dictada.
    La fila de esta tabla que dejó el punto pendiente (no la de `PREGUNTAS-LABORATORIO.md`) se conserva sin editar, como registro de cuándo se abrió (David, 2026-11-24).
 4. La SPEC y el código se ajustan en un PR.

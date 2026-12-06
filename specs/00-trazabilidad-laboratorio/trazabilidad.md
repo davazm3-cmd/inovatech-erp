@@ -1,5 +1,7 @@
 # Trazabilidad de las respuestas del laboratorio
 
+> **Nota del 2026-12-06:** desde esa fecha `docs/PREGUNTAS-LABORATORIO.md` ya no tiene tablas «Ya resuelto» ni las filas contestadas (David, 2026-12-06). Las respuestas están en los `docs/DECISIONES-RESPUESTAS-LABORATORIO-*.md`; lo que solo constaba en el registro se pasó a `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261206-REGISTRO.md`. PRO-21 y D-DES-10 volvieron a «Decide David». Las citas de este documento a líneas y filas del registro describen su versión del 2026-11-28 (`git show origin/dev~:docs/PREGUNTAS-LABORATORIO.md` antes del 2026-12-06) y no se reescribieron.
+
 Auditoría de solo lectura, 2026-11-28. Base: `dev` en el commit `b52b470`; `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md` (ya en dev); el PR #253 (`feat/barras-conceptos`) ya está fusionado en dev (`92cf7ac`) y sus fuentes se citan como `<ruta>`; SPEC `docs/specs/SPEC-CAPTURA-ORDEN.md`; specs brownfield 08 a 20 de este repositorio de especificaciones. No se editó código ni `docs/`, no se abrió `_privado/` ni `ops/incidents/dumps`, y ninguna duda abierta se resolvió ni se tomó la opción «propuesta» como respuesta. El personal figura por puesto.
 
 ## 1. Cómo leer este documento

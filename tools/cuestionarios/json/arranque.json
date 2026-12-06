@@ -2,7 +2,7 @@
  "slug": "arranque",
  "area": "Arranque",
  "intro": "Lo necesario para arrancar el sistema: la lista y la lista de archivos y datos que el laboratorio debe mandar. Marque «Ya lo mandé» cuando envíe cada uno; se guarda solo.",
- "generado": "2026-11-27",
+ "generado": "2026-12-06",
  "abiertas": [
   {
    "id": "COB-06",
@@ -56,128 +56,6 @@
    "key": "ENT-INV-03",
    "id": "INV-03 (+INV-04, INV-06, INV-07, INV-08, INV-13, INV-20, INV-21, INV-31, SUP-11, SUP-15, 3.3-02, X9)",
    "texto": "Lista de artículos en una sola plantilla de Excel, un renglón por artículo y por variante (tono, translucidez, espesor; polímero, monómero, acrílico claro, nylon y composite por separado; los de uso general como fresas, abrasivos, separadores y agua destilada solo si quieren controlarlos). Columnas: nombre y marca; familia; unidad de uso; presentación de compra y cuántas unidades de uso trae (caja de 5 discos, bolsa de 1 kg); proveedor principal y alternos; último costo de factura con fecha; si caduca; si Calidad lo revisa al recibirlo; si siempre se usa como pieza entera; si no puede faltar nunca. Las facturas recientes sirven en lugar de las marcas"
-  }
- ],
- "resueltas": [
-  {
-   "id": "ARR-01",
-   "decision": "Saldos de clientes: no se cargan los adeudos anteriores (laboratorio, 2026-11-23); todo lo demás que manden se carga.",
-   "estado": "decide David"
-  },
-  {
-   "id": "ARR-02",
-   "decision": "Saldos a favor y anticipos: no se cargan los anteriores (laboratorio, 2026-11-23). Clientes nuevos pagan contra entrega. Promociones solo para odontólogos sin adeudo. Única promoción: 10 % por pago anticipado. El odontólogo que manda trabajos por 45 mil al mes puede pagar en un cobro mensual, que incluye trabajos ingresados aunque no estén terminados. Lista de precios sin IVA con pago en efectivo; con transferencia, más IVA. El doctor puede sacar su propia factura. Anticipos: no hay porcentaje mínimo; sin anticipo, contra entrega.",
-   "estado": "por construir"
-  },
-  {
-   "id": "ARR-03",
-   "decision": "Trabajos en proceso el día de arranque: se terminan como hasta hoy; solo las órdenes nuevas entran al sistema.",
-   "estado": "hecho"
-  },
-  {
-   "id": "ARR-04",
-   "decision": "Catálogo y precios: la lista de precios llegó en PDF (2026-11-23). Faltan los precios con IVA de la maquila de cromo-cobalto y de los diseños digitales.",
-   "estado": "falta un dato"
-  },
-  {
-   "id": "ARR-05",
-   "decision": "Existencias del almacén: se cuentan el día del arranque (laboratorio, 2026-11-24). Falta el costo de cada artículo a la última compra.",
-   "estado": "falta un dato"
-  },
-  {
-   "id": "ARR-06",
-   "decision": "Dentistas: se cargan poco a poco, día a día y por ruta (laboratorio, 2026-11-23). La importación en Excel ya existe.",
-   "estado": "decide David"
-  },
-  {
-   "id": "ARR-07",
-   "decision": "Proveedor de facturación: se decide después, aún no hay proveedor elegido (2026-11-10).",
-   "estado": "pendiente (después)"
-  },
-  {
-   "id": "ARR-08",
-   "decision": "Datos fiscales de los clientes: llegaron en un Excel de ASPEL.",
-   "estado": "archivo recibido"
-  },
-  {
-   "id": "ARR-09",
-   "decision": "Aviso de privacidad: Inovatech lo redacta conforme a la normatividad mexicana vigente. Falta que el laboratorio mande razón social, domicilio y un contacto (ver la pregunta ARR-09).",
-   "estado": "por redactar"
-  },
-  {
-   "id": "ARR-10",
-   "decision": "Tarifas de destajo: llegaron por pieza (2026-11-24). Faltan el salario de garantía, desde cuándo rigen y cada cuánto se paga.",
-   "estado": "falta un dato"
-  },
-  {
-   "id": "PAG-01",
-   "decision": "Laboratorio, 2026-11-24: sueldo base para todos por horario y días; destajo solo en producción; dos horarios (8:00 a 18:30 y 9:00 a 19:30); sin bonos de producción; sin responsables por área",
-   "estado": "choque C-3: decide David"
-  },
-  {
-   "id": "COM-01, COM-02, COM-03",
-   "decision": "Laboratorio, 2026-11-24: diez proveedores, todos entregan en más de un día, con crédito a 30 días, pago antes del envío o contra entrega; el material de depósito no tiene proveedor fijo; el director 1 hace las compras directas y la asistente de dirección las de depósito y las no dentales",
-   "estado": "por construir"
-  },
-  {
-   "id": "COB-01",
-   "decision": "Laboratorio, 2026-11-24: los retrabajos son del 3 al 5 % de las órdenes nuevas",
-   "estado": "dato de referencia"
-  },
-  {
-   "id": "COB-03",
-   "decision": "Laboratorio, 2026-11-24: un solo precio para todos; quieren distinguir clientes odontólogos de laboratorios de maquila (hay odontólogos con fresadora que solo piden el diseño). Mandaron 4 imágenes de listas de precios (no se versionan)",
-   "estado": "choque C-5: decide David"
-  },
-  {
-   "id": "ACC-01, ACC-02",
-   "decision": "Laboratorio, 2026-11-24: accesos por puesto de hoy (producción no entra al sistema); no usan la nube, los comprobantes de pago van por WhatsApp",
-   "estado": "choque C-7: decide David"
-  },
-  {
-   "id": "TIE-01, PRO-09, SUP-03",
-   "decision": "Laboratorio, 2026-11-24 (TIE-01, PRO-09) y 2026-11-26 (SUP-03): tiempos de horno, fresado, impresión y procesos; capacidad y personas por área; consumo de material por trabajo. Texto literal en 11-27E §4",
-   "estado": "recibidos; por cargar (ERP-CARGA-LABORATORIO.md)"
-  },
-  {
-   "id": "DES-20",
-   "decision": "Laboratorio, 2026-11-24: describen su hoja de cobro de Diseño (folio, doctor, tipo de trabajo, material, color, unidades y total) y que la revisan folio por folio al pagar. Mandaron una foto (no se versiona)",
-   "estado": "por construir"
-  },
-  {
-   "id": "3.3-01",
-   "decision": "Foto de la etiqueta: «si caduca» ya es columna de la plantilla de artículos; temperatura y humedad no configuran nada (2026-11-19).",
-   "estado": "no aplica"
-  },
-  {
-   "id": "COB-04",
-   "decision": "Laboratorio, 2026-11-10: el pago anticipado cubre la orden completa. «Sin adeudo» = sin ningún saldo pendiente, vencido o no (C10; 2026-11-10: «No debe deber NADA»)",
-   "estado": "por construir con C2"
-  },
-  {
-   "id": "COB-05",
-   "decision": "2026-11-19: grupos de pago asignados en Configuración por Dirección o Administración. «Volumen» (las dos clínicas de cobro mensual de C4): cobro mensual y descuento fijo aunque tengan adeudo, con el mismo % del pronto pago. «Pago semanal» (los dos doctores de COB-02): sin descuento fijo. Sin grupo: la regla general (lista; descuento solo con pronto pago). Un solo grupo a la vez; nunca dos descuentos. Excepción a ARR-02 y C10 para «Volumen»; completa C4 y COB-02",
-   "estado": "por construir"
-  },
-  {
-   "id": "ACC-05",
-   "decision": "Laboratorio, 2026-11-10: opción A. Director 2 = Dirección; asistente de dirección = Finanzas + Atención a clientes; jefa de producción = Coordinación de producción; mensajero = Logística, solo sus envíos",
-   "estado": "por construir"
-  },
-  {
-   "id": "FIN-06",
-   "decision": "Costo por minuto y gastos fijos: 2026-11-10: no se pide por ahora (el laboratorio no lo sabe; no hace falta para arrancar porque la nómina es solo destajo)",
-   "estado": "pendiente (después)"
-  },
-  {
-   "id": "C1 a C9",
-   "decision": "Lista única de precios; 10 % de pago anticipado como única promoción; retrabajo 30 % al trabajador que lo causó; Calidad decide el retrabajo sobre el monto de la orden; una semana de vacaciones",
-   "estado": "por construir"
-  },
-  {
-   "id": "N1, N3, N5 a N9",
-   "decision": "Urgencia solo por casilla «Urgencia por cliente»; sin lote genérico; roles nuevos; turno de 9.5 h (8.5 efectivas)",
-   "estado": "por construir"
   }
  ]
 }

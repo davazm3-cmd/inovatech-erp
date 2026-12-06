@@ -39,9 +39,9 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   si no se sabe, va una fila a `docs/PREGUNTAS-LABORATORIO.md`, el punto queda pendiente y no se cambia la SPEC ni el
   código mientras tanto. Cada respuesta de David se anota en `docs/DECISIONES-DISCREPANCIAS-SPEC.md` (fecha, PR, qué
   chocaba, salida elegida, regla dictada) y, si cambia la SPEC, se actualiza en el mismo PR. Cuando el laboratorio
-  contesta un pendiente: la respuesta va al archivo de decisiones del laboratorio, su fila de
-  `docs/PREGUNTAS-LABORATORIO.md` pasa a «Ya resuelto» con su referencia, se agrega la fila en el archivo de
-  discrepancias, y la SPEC y el código se ajustan en un PR.
+  contesta un pendiente: la respuesta va al archivo de decisiones del laboratorio, su fila se borra de
+  `docs/PREGUNTAS-LABORATORIO.md` (la respuesta queda en el archivo de decisiones del laboratorio; David, 2026-12-06),
+  se agrega la fila en el archivo de discrepancias, y la SPEC y el código se ajustan en un PR.
 - `docs/PREGUNTAS-LABORATORIO.md` es el registro único de preguntas al laboratorio: ninguna pregunta nueva sin fila ahí; los cuestionarios web se generan desde ese archivo. Lo que el laboratorio escribió en el comentario o en los incisos prevalece sobre la letra que eligió (David, 2026-11-26). Si la letra contradice lo escrito, manda lo escrito y no se abre una duda nueva. Solo se abre una duda cuando lo escrito no contesta lo que se preguntó o le falta un dato. Las dudas abiertas las contesta el laboratorio, nadie más (David, 2026-11-26). Ninguna sesión las resuelve por su cuenta ni toma la opción «propuesta» como respuesta. Lo que depende de ellas no se construye: queda como «espera respuesta» o como configuración sin valor de fábrica. Cuando el laboratorio conteste, su respuesta pasa al repo con el procedimiento de AGENTS.md antes de construir nada, y manda sobre la SPEC, el código, las semillas y las pruebas.
 - No crear reglas fiscales, comerciales ni clínicas sin información confirmada por el laboratorio: lo que falta queda
   como configuración sin valor de fábrica o como decisión pendiente.
