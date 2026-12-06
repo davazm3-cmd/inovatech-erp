@@ -3,6 +3,7 @@ import {api,describeError} from '@/lib/api';
 import {dineroCaptura} from './cotizacion-ui.mjs';
 import {agruparCuentaPorDentista} from './cuentaPortal.mjs';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 export default function CuentaPortalCaptura({contextId}){
  const [account,setAccount]=useState(null),[error,setError]=useState(''),[forbidden,setForbidden]=useState(false),[refresh,setRefresh]=useState(0);
  useEffect(()=>{
@@ -26,7 +27,7 @@ export default function CuentaPortalCaptura({contextId}){
     </tbody>)}
    </table>:<p data-capture-id="captura.cuenta-portal-captura.mensaje-03" data-capture-kind="mensaje">Sin órdenes con cargos.</p>}
    <h3>Pagos recientes</h3>
-   {account.payments.length?<ul>{account.payments.map(row=><li key={row.folio}>{row.fecha} · {row.folio} · {dineroCaptura(row.monto)} · {row.metodo}</li>)}</ul>:<p data-capture-id="captura.cuenta-portal-captura.mensaje-04" data-capture-kind="mensaje">Sin pagos registrados.</p>}
+   {account.payments.length?<ul>{account.payments.map(row=><li key={row.folio}>{fechaLab(row.fecha)} · {row.folio} · {dineroCaptura(row.monto)} · {row.metodo}</li>)}</ul>:<p data-capture-id="captura.cuenta-portal-captura.mensaje-04" data-capture-kind="mensaje">Sin pagos registrados.</p>}
   </>:error?<p data-capture-id="captura.cuenta-portal-captura.error-01" role="alert">{error}</p>:<p data-capture-id="captura.cuenta-portal-captura.mensaje-05" data-capture-kind="mensaje">Consultando cuenta…</p>}
   <button type="button" onClick={()=>setRefresh(n=>n+1)}>Actualizar cuenta</button>
  </section>;

@@ -114,6 +114,13 @@ test('AUD-81: revertir «se cobra» devuelve el saldo a «por decidir» (fuera d
   assert.deepEqual([again.status, again.body.reversal_id], [201, r.reversal_id], 'reintento con la misma clave');
   const otra = await revertir(S.finanzas, o.decision.decision_id, {reason: motivo, expected_account_revision: r.account_revision});
   assert.deepEqual([otra.status, otra.body.code], [409, 'YA_REVERTIDA']);
+  // B1 (revisor F4 R6, I-1): el mensaje da el día y la hora del LABORATORIO del instante guardado (no el día UTC: de 18:00 a
+  // 24:00 en México ya sería el día siguiente). La reversión es inmutable, así que se compara con su instante real.
+  const {t: instante} = await uno('SELECT reversed_at AS t FROM collection_decision_reversals WHERE laboratory_id=$1 AND decision_id=$2', [lab, o.decision.decision_id]);
+  const local = new Intl.DateTimeFormat('en-CA', {timeZone: config.laboratoryTimezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'})
+    .formatToParts(instante).reduce((a, p) => ({...a, [p.type]: p.value}), {});
+  const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  assert.match(otra.body.message, new RegExp(`ya se revirtió \\(${Number(local.day)} ${MESES[Number(local.month) - 1]} ${local.year}, ${local.hour}:${local.minute}\\)`));
   assert.equal((await uno('SELECT count(*)::int AS n FROM collection_decision_reversals WHERE laboratory_id=$1 AND decision_id=$2', [lab, o.decision.decision_id])).n, 1);
   // Efecto: otra vez por decidir, aparte de los tramos y fuera de los vencidos y corrientes; dice cuándo se revirtió.
   a = await enAging(o.cargo.folio);

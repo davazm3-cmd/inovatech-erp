@@ -17,6 +17,7 @@ import {crearTrazaFases} from '../../dominio/p7-phase-trace.js';
 import {unidadesConsumoSql} from '../../dominio/consumo-unidades.js';
 import {guardarConsulta,paginaConsulta} from '../../consultas-lectura.js';
 import {compactarBloqueOrdenes,expandirBloqueOrdenes} from '../../dominio/corte-ordenes.js';
+import {fechaDiaTexto, fechaDiaTextoSql} from '../../../../../shared/fechas-texto.js';
 
 // Operaciones que mueven existencia (transferencia, merma/baja, consumo y devolución por UP, unidades abiertas) o la
 // retienen (cuarentena, bloqueo, dañado), y las acciones sobre reservas heredadas. Protocolo de cada comando:
@@ -70,7 +71,7 @@ async function aplicarConsumo(c, config, {up, warehouse, lineas, auth, key, extr
     if (!r.sku_active) fail(409, 'ARTICULO_INACTIVO', `el artículo ${r.sku_code} está inactivo`);
     if (r.en_cuarentena) fail(409, 'MATERIAL_EN_EVALUACION', `el lote ${r.code} está en un almacén de cuarentena: solo sale por la evaluación de Calidad o la baja de lo no apto`);
     if (r.retenido) fail(409, 'LOTE_RETENIDO', `el lote ${r.code} tiene una retención activa (${r.retenciones})`);
-    if (!r.vigente) fail(409, 'LOTE_NO_ELEGIBLE', `el lote ${r.code} ${r.expires_at ? `venció el ${r.expires_at}` : 'no tiene fecha de vencimiento'} (fecha del laboratorio ${fecha})`);
+    if (!r.vigente) fail(409, 'LOTE_NO_ELEGIBLE', `el lote ${r.code} ${r.expires_at ? `venció el ${fechaDiaTexto(r.expires_at)}` : 'no tiene fecha de vencimiento'} (fecha del laboratorio ${fechaDiaTexto(fecha)})`);
     if (!(await compara(c, l.quantity, '<=', r.on_hand))) fail(409, 'EXISTENCIA_INSUFICIENTE', `lote ${r.code}: solicitado ${l.quantity}, existencia ${r.on_hand}`);
     info.set(l.lot_id, r);
   }
@@ -698,7 +699,7 @@ export function registrarOperaciones({read, command, config, app}) {
     if (!sku || !wh) throw new ApiError(404, 'NO_ENCONTRADO');
     const lots = (await c.query(`SELECT l.id AS lot_id,l.code,l.expires_at::text AS expires_at,CASE WHEN isfinite(l.expires_at) THEN (l.expires_at-$4::date) END AS days_to_expiry,b.on_hand::text AS on_hand,
         (l.expires_at IS NOT NULL AND l.expires_at>=$4::date AND NOT ${heldSql('b.laboratory_id', 'b.lot_id', 'b.warehouse_id')}) AS eligible,
-        CASE WHEN l.expires_at IS NULL THEN 'sin fecha de vencimiento' WHEN l.expires_at<$4::date THEN 'vencido el '||l.expires_at::text
+        CASE WHEN l.expires_at IS NULL THEN 'sin fecha de vencimiento' WHEN l.expires_at<$4::date THEN 'vencido el '||${fechaDiaTextoSql('l.expires_at')}
           WHEN ${enCuarentenaSql('b.laboratory_id', 'b.warehouse_id')} THEN 'en evaluación (almacén de cuarentena)'
           ELSE (SELECT 'retenido ('||string_agg(DISTINCT h.kind,', ')||')' FROM inventory_lot_holds h WHERE h.laboratory_id=b.laboratory_id AND h.lot_id=b.lot_id
             AND h.released_at IS NULL AND (h.warehouse_id IS NULL OR h.warehouse_id=b.warehouse_id)) END AS ineligible_reason

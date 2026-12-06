@@ -32,7 +32,7 @@ const ProductionUnitCard = ({ unit, onComplete, onMove, onOpenTimeline, onReturn
   const alta = unit.priority && unit.priority !== 'normal' ? PRIORITIES[unit.priority] : null;
   const breached = unit.sla === 'incumplido';
   const risk = unit.sla === 'en-riesgo';
-  const waitTone = unit.waitingHours >= 4 ? 'text-red-700' : unit.waitingHours >= 2 ? 'text-amber-700' : 'text-muted-foreground';
+  const waitTone = unit.waitingHours >= 4 ? 'text-orange-700' : unit.waitingHours >= 2 ? 'text-amber-700' : 'text-muted-foreground';
   const estado = unit.estadoCodigo ? TONE[UP_ESTADOS[unit.estadoCodigo]?.tone || 'slate'] : null;
   const supervisar = can('produccion.supervisar');
   const inspeccionar = can('calidad.inspeccionar');
@@ -42,7 +42,7 @@ const ProductionUnitCard = ({ unit, onComplete, onMove, onOpenTimeline, onReturn
       className={cn(
         'rounded-xl border bg-card p-3 shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-colors hover:border-primary/40',
         risk && 'border-l-[3px] border-l-amber-500',
-        breached && 'border-l-[3px] border-l-red-600',
+        breached && 'border-l-[3px] border-l-orange-600',
       )}
       aria-label={`Unidad de Producción ${unit.id}`}
     >

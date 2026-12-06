@@ -118,13 +118,13 @@ const Proveedores = () => {
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar proveedor o contacto…" className="h-8 pl-8 text-xs" />
         </div>
-        <Select value={category} onValueChange={setCategory}>
+        {(catalogos.data?.categorias ?? []).length > 0 && <Select value={category} onValueChange={setCategory}>
           <SelectTrigger aria-label="Filtrar por categoría" className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todas las categorías</SelectItem>
             {(catalogos.data?.categorias ?? []).map((c) => <SelectItem key={c.code} value={c.code}>{c.label}</SelectItem>)}
           </SelectContent>
-        </Select>
+        </Select>}
         <Select value={active} onValueChange={setActive}>
           <SelectTrigger aria-label="Filtrar por estado" className="h-8 w-[140px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -148,7 +148,7 @@ const Proveedores = () => {
 
       <div className="min-h-0 flex-1 overflow-auto">
         <QueryState query={query}>
-          {(d) => (d.items.length === 0 ? (
+          {(d) => { const conCategoria = d.items.some((p) => p.category_label); return (d.items.length === 0 ? (
             <div>
               {/* H-48 (AUD-19): el directorio vacío de una instalación nueva dice que los proveedores los da el laboratorio. */}
               {!hasFilters && (
@@ -167,7 +167,7 @@ const Proveedores = () => {
                 <TableRow>
                   <TableHead className="text-xs">Código</TableHead>
                   <TableHead className="text-xs">Proveedor</TableHead>
-                  <TableHead className="text-xs">Categoría</TableHead>
+                  {conCategoria && <TableHead className="text-xs">Categoría</TableHead>}
                   <TableHead className="text-xs">Contacto</TableHead>
                   <TableHead className="text-xs">Plazo</TableHead>
                   <TableHead className="text-xs">Calificación</TableHead>
@@ -181,7 +181,7 @@ const Proveedores = () => {
                   <TableRow key={p.id} data-testid="inv-prov-fila">
                     <TableCell className="font-mono text-[11px] text-muted-foreground">{p.code}</TableCell>
                     <TableCell className="text-[12px] font-medium text-foreground">{p.name}</TableCell>
-                    <TableCell className="text-[11px] text-foreground/80">{p.category_label ?? '—'}</TableCell>
+                    {conCategoria && <TableCell className="text-[11px] text-foreground/80">{p.category_label ?? '—'}</TableCell>}
                     <TableCell className="text-[11px] text-muted-foreground">
                       {p.contact_name ?? '—'}
                       {(p.email || p.phone) && <div className="font-mono text-[10px]">{[p.email, p.phone].filter(Boolean).join(' · ')}</div>}
@@ -199,7 +199,7 @@ const Proveedores = () => {
                 ))}
               </TableBody>
             </Table>
-          ))}
+          )); }}
         </QueryState>
       </div>
 

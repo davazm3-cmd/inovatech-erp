@@ -36,6 +36,7 @@ import { DotBadge, VistaApi, FormDialog, Campo, EmptyState, useLogistica, useAcc
 import { RUTA_ESTADOS } from './constantes';
 import { textoTrabajosEnviado } from '../../../../../shared/captura-textos-elementos.mjs';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 const SOL_ESTADO = {
   pendiente: { label: 'Sin ruta', tone: 'amber' },
   asignada: { label: 'Asignada (borrador)', tone: 'sky' },
@@ -154,7 +155,7 @@ const Rutas = () => {
                       <p className="mt-1 truncate text-[12px] text-foreground">{s.destino}</p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
                         <span className="inline-flex items-center gap-1"><Package className="h-3 w-3" /> {s.bultos} bulto(s)</span>
-                        <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" /> {s.ventana ? `${s.window_date} ${s.ventana}` : 'sin ventana'}</span>
+                        <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" /> {s.ventana ? `${fechaLab(s.window_date, { tabla: true })} ${s.ventana}` : 'sin ventana'}</span>
                         <span className="font-mono">{(s.folios ?? []).join(', ')}</span>
                         {s.cobro && <span className="inline-flex items-center gap-1 text-amber-700"><Banknote className="h-3 w-3" /> Cobro en entrega</span>}
                       </div>
@@ -220,7 +221,7 @@ const Rutas = () => {
             <div className="flex min-h-0 min-w-0 flex-col">
               <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-muted/20 px-4 py-2.5 sm:px-5">
                 <RouteIcon className="h-4 w-4 text-primary" />
-                <span className="text-[12px] font-semibold">Rutas del {d.fecha}</span>
+                <span className="text-[12px] font-semibold">Rutas del {fechaLab(d.fecha)}</span>
                 <Select value={selRuta ?? ''} onValueChange={setSelRuta} disabled={!rutas.length}>
                   <SelectTrigger aria-label="Ruta seleccionada" className="h-9 w-full min-w-0 text-[12px] sm:h-7 sm:w-[180px] sm:text-[11px]" data-testid="ruta-selector"><SelectValue placeholder="Sin rutas" /></SelectTrigger>
                   <SelectContent>{rutas.map((r) => <SelectItem key={r.id} value={r.id}>{r.code} · {RUTA_ESTADOS[r.status]?.label}</SelectItem>)}</SelectContent>
@@ -250,7 +251,7 @@ const Rutas = () => {
                         <span>Capacidad</span><span className="font-mono">{rutaSel.carga_bultos}/{rutaSel.capacity_bultos} bultos</span>
                       </div>
                       <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
-                        <div className={cn('h-full rounded-full', rutaSel.carga_bultos > rutaSel.capacity_bultos ? 'bg-red-500' : 'bg-primary')}
+                        <div className={cn('h-full rounded-full', rutaSel.carga_bultos > rutaSel.capacity_bultos ? 'bg-orange-500' : 'bg-primary')}
                           style={{ width: `${Math.min(100, (rutaSel.carga_bultos / rutaSel.capacity_bultos) * 100)}%` }} />
                       </div>
                     </div>
@@ -331,7 +332,7 @@ const Rutas = () => {
           </div>
 
           <FormDialog open={dialog === 'nueva'} onOpenChange={(o) => !o && setDialog(null)} title="Nueva ruta de reparto" busy={busy} submitLabel="Crear ruta"
-            description={`Fecha ${d.fecha}.`} disabled={!form.courier}
+            description={`Fecha ${fechaLab(d.fecha)}.`} disabled={!form.courier}
             onSubmit={async () => cerrar(await ejecutar('/logistica/rutas', { route_date: d.fecha, courier_staff_id: form.courier,
               ...(form.zona && form.zona !== 'ninguna' ? { zone_code: form.zona } : {}), ...(form.capacidad ? { capacity_bultos: Number(form.capacidad) } : {}),
               ...(form.inicio && form.fin ? { window_start: form.inicio, window_end: form.fin } : {}), notes: form.notas?.trim() || null },

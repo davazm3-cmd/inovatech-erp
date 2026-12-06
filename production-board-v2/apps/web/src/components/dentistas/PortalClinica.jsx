@@ -14,6 +14,7 @@ import { PORTAL_ORDEN_ESTADO, PORTAL_ORDEN_ESTADO_ORDER, CATEGORIA_TRABAJO, cate
 import { Badge, DotBadge, ClinicaEstadoBadge, ClinicaIcon, money, EmptyState, QueryState } from './shared';
 import { PortalConfigDialog } from './Dialogos';
 
+import { fecha as fechaLab, fechaHora as fechaHoraLab } from '@/lib/fechas';
 // Vistas de la vista previa del portal (SPEC-DENTISTAS RD-30, D-D5): Inicio une «Dashboard» y «Alertas»; Órdenes une «Por
 // doctor», «Por paciente», «Tipos de trabajo» e «Historial»; «Permisos» pasó al botón «Qué ve la clínica».
 const TABS = [
@@ -116,7 +117,7 @@ const InicioTab = ({ d, onIr }) => {
     { label: 'Órdenes activas', value: d.ve.ordenes ? activas.length : '—', icon: Clock, tone: 'blue' },
     { label: 'Requieren corrección', value: d.ve.ordenes ? correcciones.length : '—', icon: AlertTriangle, tone: correcciones.length ? 'amber' : 'slate', sub: 'Observaciones del laboratorio' },
     { label: 'Trabajos entregados', value: d.ve.historial ? entregadas.length : '—', icon: PackageCheck, tone: 'emerald' },
-    { label: 'Saldo con el laboratorio', value: d.cuenta ? money(d.cuenta.saldo) : 'No visible', icon: Wallet, tone: vencido ? 'red' : 'blue', testId: 'portal-kpi-saldo',
+    { label: 'Saldo con el laboratorio', value: d.cuenta ? money(d.cuenta.saldo) : 'No visible', icon: Wallet, tone: vencido ? 'orange' : 'blue', testId: 'portal-kpi-saldo',
       sub: d.cuenta ? `Cargos autorizados por pagar${enRevision ? ` · ${enRevision}` : ''}` : !d.ve.estado_cuenta ? 'La clínica no tiene habilitado el estado de cuenta' : 'Tu sesión no puede ver importes' },
   ];
   const destinoAlerta = { correccion: ['ordenes'], lista: ['ordenes'], revision: ['ordenes'], entregada: ['ordenes', { segmento: 'historial' }], vencido: ['cuenta'], saldo: ['cuenta'] };
@@ -235,7 +236,7 @@ const InicioTab = ({ d, onIr }) => {
             <CuentaCard label="Cargos del mes" value={money(d.cuenta.cargos_mes)} tone="slate" sub="Cargos que el laboratorio le emitió este mes" testId="portal-cargos-mes" />
             <CuentaCard label="Notas de crédito del mes" value={money(d.cuenta.notas_credito_mes)} tone="emerald" sub="Registradas este mes; se descuentan del saldo"
               testId="portal-notas-mes" />
-            <CuentaCard label="Saldo pendiente con el laboratorio" value={money(d.cuenta.saldo)} tone={vencido ? 'red' : 'blue'} testId="portal-saldo"
+            <CuentaCard label="Saldo pendiente con el laboratorio" value={money(d.cuenta.saldo)} tone={vencido ? 'orange' : 'blue'} testId="portal-saldo"
               sub={enRevisionTexto(d.cuenta, 'Incluye')} />
             <CuentaCard label="Límite de crédito" value={d.cuenta.limite_credito ? money(d.cuenta.limite_credito) : 'Sin límite registrado'} tone="slate" />
           </div>
@@ -339,15 +340,15 @@ const EstadoCuentaTab = ({ d, perms, onNavigateModule }) => {
           {enRevision && <> <strong>Saldo en revisión</strong>: el de una orden cancelada que el laboratorio está revisando; no cuenta como vencido.</>}</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
-        <CuentaCard label="Saldo pendiente con el laboratorio" value={money(c.saldo)} tone={vencido ? 'red' : 'blue'} testId="portal-cuenta-saldo"
+        <CuentaCard label="Saldo pendiente con el laboratorio" value={money(c.saldo)} tone={vencido ? 'orange' : 'blue'} testId="portal-cuenta-saldo"
           sub={enRevisionTexto(c, 'Incluye')} />
-        <CuentaCard label="Vencido" value={money(c.vencido)} tone={vencido ? 'red' : 'slate'} testId="portal-cuenta-vencido" />
+        <CuentaCard label="Vencido" value={money(c.vencido)} tone={vencido ? 'orange' : 'slate'} testId="portal-cuenta-vencido" />
         <CuentaCard label="Límite de crédito" value={c.limite_credito ? money(c.limite_credito) : 'Sin límite registrado'} tone="slate" />
       </div>
       {c.ultimo_pago && (
         <div className="mt-4 rounded-lg border bg-card p-3">
           <p className="text-[11px] text-muted-foreground">Último pago registrado</p>
-          <p className="mt-1 font-mono text-[13px] font-semibold tabular-nums">{money(c.ultimo_pago.monto)} · {c.ultimo_pago.fecha}</p>
+          <p className="mt-1 font-mono text-[13px] font-semibold tabular-nums">{money(c.ultimo_pago.monto)} · {fechaLab(c.ultimo_pago.fecha)}</p>
           <p className="text-[11px] text-muted-foreground">{c.ultimo_pago.folio} · {c.ultimo_pago.metodo}</p>
         </div>
       )}
@@ -359,7 +360,7 @@ const EstadoCuentaTab = ({ d, perms, onNavigateModule }) => {
             <tbody className="divide-y">
               {c.movimientos.map((m, i) => (
                 <tr key={`${m.folio}-${m.tipo}-${i}`} className="bg-card">
-                  <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{m.fecha}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{fechaLab(m.fecha, { tabla: true })}</td>
                   <td className="px-3 py-2"><span className="text-foreground">{m.concepto}</span>
                     <span className={cn('ml-2 rounded-full border px-1.5 py-0.5 text-[10px]', m.tipo === 'cargo' ? 'border-blue-200 bg-blue-50 text-blue-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700')}>{MOV[m.tipo] ?? m.tipo}</span></td>
                   <td className={cn('whitespace-nowrap px-3 py-2 text-right font-mono font-semibold tabular-nums', Number(m.monto) < 0 ? 'text-emerald-700' : 'text-foreground')}>{money(m.monto)}</td>
@@ -465,7 +466,7 @@ const OrdenesTable = ({ d, ordenes, hasFilters, onClear }) => {
                 <td className="px-3 py-2 text-muted-foreground">{o.dentist_name}</td>
                 <td className="px-3 py-2"><TipoBadges categorias={o.categorias} /></td>
                 <td className="px-3 py-2"><DotBadge tone={PORTAL_ORDEN_ESTADO[o.estado_externo]?.tone}>{PORTAL_ORDEN_ESTADO[o.estado_externo]?.label}</DotBadge></td>
-                <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{o.ingreso}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{fechaHoraLab(o.ingreso)}</td>
                 {eco && <td className="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums">{money(o.monto)}</td>}
                 {eco && <td className={cn('whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums', Number(o.saldo) > 0 ? 'text-amber-700' : 'text-emerald-700')}>{o.saldo === null ? '—' : money(o.saldo)}
                   {/* AUD-73: saldo de una orden cancelada que el laboratorio está revisando (por decidir): no es vencido. AUD-89: dice
@@ -523,6 +524,6 @@ const PermRow = ({ label, value }) => (
 // AUD-73: el texto de lo por decidir si la cuenta (o la alerta, o el saldo de un doctor) trae saldo en revisión; si no, null.
 // AUD-89 (David, 2026-10-08): «incluye $Y de saldo en revisión» (antes «incluye $Y en revisión»), distinto del estado de orden.
 const enRevisionTexto = (x, inicio = 'incluye') => (x && Number(x.saldo_en_revision) > 0 ? `${inicio} ${money(x.saldo_en_revision)} de saldo en revisión` : null);
-const toneText = (t) => ({ blue: 'text-blue-600', teal: 'text-teal-700', amber: 'text-amber-700', red: 'text-red-700', emerald: 'text-emerald-700', slate: 'text-foreground', violet: 'text-violet-600' }[t] || 'text-foreground');
+const toneText = (t) => ({ blue: 'text-blue-600', teal: 'text-teal-700', amber: 'text-amber-700', red: 'text-red-700', orange: 'text-orange-700', emerald: 'text-emerald-700', slate: 'text-foreground', violet: 'text-violet-600' }[t] || 'text-foreground');
 
 export default PortalClinica;

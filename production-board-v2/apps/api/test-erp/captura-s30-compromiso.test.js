@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {owner,config,USERS,nuevaApp,cliente,sesion} from './helpers.js';
+import {fechaDiaTexto} from '../../../shared/fechas-texto.js';
 
 let app,http,orderId,workId,contexts={},sessions={};
 before(async()=>{
@@ -68,12 +69,12 @@ test('CA-127 V-054/V-055: fecha pasada o anterior a la recepción se bloquea con
  const ayer=(await owner.query('SELECT ($1::date-1)::text AS d',[v.laboratory_today])).rows[0].d;
  const r=await post('administracion',await cuerpo({committed_due_date:ayer,reason_code:'urgencia',reason:'x'}));
  assert.equal(r.status,422,JSON.stringify(r.body));
- if(rec&&ayer<rec){assert.equal(r.body.code,'COMPROMISO_ANTES_DE_RECEPCION');assert.equal(r.body.message,`La fecha compromiso (${ayer}) es anterior a la recepción (${rec}). Revisa las dos fechas.`);}
- else{assert.equal(r.body.code,'FECHA_COMPROMISO_PASADA');assert.equal(r.body.message,`La fecha compromiso no puede ser anterior a hoy (${v.laboratory_today}).`);}
+ if(rec&&ayer<rec){assert.equal(r.body.code,'COMPROMISO_ANTES_DE_RECEPCION');assert.equal(r.body.message,`La fecha compromiso (${fechaDiaTexto(ayer)}) es anterior a la recepción (${fechaDiaTexto(rec)}). Revisa las dos fechas.`);}
+ else{assert.equal(r.body.code,'FECHA_COMPROMISO_PASADA');assert.equal(r.body.message,`La fecha compromiso no puede ser anterior a hoy (${fechaDiaTexto(v.laboratory_today)}).`);}
  if(rec){const antesRec=(await owner.query('SELECT ($1::date-1)::text AS d',[rec])).rows[0].d;
   const r2=await post('administracion',await cuerpo({committed_due_date:antesRec,reason_code:'urgencia',reason:'x'}));
   assert.equal(r2.status,422,JSON.stringify(r2.body));assert.equal(r2.body.code,'COMPROMISO_ANTES_DE_RECEPCION');
-  assert.equal(r2.body.message,`La fecha compromiso (${antesRec}) es anterior a la recepción (${rec}). Revisa las dos fechas.`);}
+  assert.equal(r2.body.message,`La fecha compromiso (${fechaDiaTexto(antesRec)}) es anterior a la recepción (${fechaDiaTexto(rec)}). Revisa las dos fechas.`);}
  assert.deepEqual(await snapshot(),antes);
 });
 test('CA-127: cambio con motivo de la lista y texto opcional guarda anterior, nueva, propuesta y autor',async()=>{

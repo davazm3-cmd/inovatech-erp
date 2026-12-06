@@ -21,6 +21,7 @@ import {
 } from './shared';
 import { aCentavos, deCentavos, esMonto, sumaCentavos } from './dinero';
 import { useComando } from './useComando';
+import { fecha as fechaLab, fechaHora } from '@/lib/fechas';
 
 // Compras y cuentas por pagar (fase 2). Las compras (OC, recepciones con costo, proveedores) son de Inventarios y aquí
 // solo se leen; Finanzas captura la factura del proveedor contra la OC o sus recepciones (folio, fecha e importe del
@@ -50,7 +51,7 @@ const Mostrando = ({ query, que }) => (query.data ? (
 
 const ESTADO_FACTURA = {
   abierta: { label: 'Abierta', tone: 'sky' },
-  vencida: { label: 'Vencida', tone: 'red' },
+  vencida: { label: 'Vencida', tone: 'orange' },
   pagada: { label: 'Pagada', tone: 'emerald' },
   anulada: { label: 'Anulada', tone: 'slate' },
 };
@@ -63,7 +64,7 @@ const ESTADO_PAGO_PROV = {
   aplicado: { label: 'Aplicado', tone: 'emerald' },
   parcial: { label: 'Aplicación parcial', tone: 'sky' },
   sin_aplicar: { label: 'Anticipo sin aplicar', tone: 'amber' },
-  reversado: { label: 'Reversado', tone: 'red' },
+  reversado: { label: 'Reversado', tone: 'orange' },
 };
 const ESTADO_OC = {
   borrador: { label: 'Borrador', tone: 'slate' },
@@ -71,7 +72,7 @@ const ESTADO_OC = {
   parcial: { label: 'Recibida en parte', tone: 'amber' },
   recibida: { label: 'Recibida', tone: 'emerald' },
   cerrada: { label: 'Cerrada', tone: 'violet' },
-  cancelada: { label: 'Cancelada', tone: 'red' },
+  cancelada: { label: 'Cancelada', tone: 'orange' },
 };
 const Meta = ({ meta }) => (meta ? <DotBadge tone={meta.tone}>{meta.label}</DotBadge> : null);
 const SUBTABS = [
@@ -151,7 +152,7 @@ function TablaAplicacionFacturas({ facturas, a, montoTexto, loading, vacioTexto 
               <div key={f.id} className="flex items-center gap-2 px-3 py-2">
                 <div className="min-w-0 flex-1">
                   <p className="font-mono text-[11px] font-medium">{f.folio} · {f.supplier_folio}</p>
-                  <p className="truncate text-[10px] text-muted-foreground">vence {f.due_date}{f.dias_vencida > 0 ? ` (${f.dias_vencida} d vencida)` : ''} · saldo {money(f.balance)}</p>
+                  <p className="truncate text-[10px] text-muted-foreground">vence {fechaLab(f.due_date)}{f.dias_vencida > 0 ? ` (${f.dias_vencida} d vencida)` : ''} · saldo {money(f.balance)}</p>
                   {a.errores[f.id] && <p className="text-[10px] text-red-700">{a.errores[f.id]}</p>}
                 </div>
                 <Input value={a.apl[f.id] ?? ''} onChange={(e) => a.setApl((p) => ({ ...p, [f.id]: e.target.value }))} placeholder="0.00" inputMode="decimal"
@@ -217,7 +218,7 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
     if (!res.ok) return;
     setResultado(res.r);
     setStep('exito');
-    toast.success(`Factura ${res.r.folio} registrada`, { description: `${o.supplier_name} · vence ${res.r.due_date}` });
+    toast.success(`Factura ${res.r.folio} registrada`, { description: `${o.supplier_name} · vence ${fechaLab(res.r.due_date)}` });
     if (archivo) {
       setSubida({ estado: 'subiendo' });
       try {
@@ -238,7 +239,7 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700"><CheckCircle2 className="h-7 w-7" /></div>
             <p className="mt-4 text-sm font-semibold">Factura {resultado.folio} registrada</p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
-              {money(resultado.amount)} · {resultado.credit_days} días de crédito · vence {resultado.due_date}.
+              {money(resultado.amount)} · {resultado.credit_days} días de crédito · vence {fechaLab(resultado.due_date)}.
               {resultado.received_value !== null && resultado.received_value !== undefined
                 ? ` Recibido amparado ${money(resultado.received_value)}; diferencia ${money(resultado.difference)} (informativa: puede incluir impuestos que este sistema no calcula).`
                 : ' Sin recepción amparada: queda por conciliar cuando llegue la mercancía.'}
@@ -305,7 +306,7 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
                         <label key={r.id} className={cn('flex items-center gap-2 px-3 py-2 text-[11px]', r.invoice_folio && 'opacity-60')}>
                           <input type="checkbox" className="h-3.5 w-3.5 accent-primary" disabled={Boolean(r.invoice_folio)} checked={recepciones.includes(r.id)}
                             onChange={(e) => setRecepciones((p) => (e.target.checked ? [...p, r.id] : p.filter((x) => x !== r.id)))} aria-label={`Recepción ${r.reference || r.id.slice(0, 8)}`} />
-                          <span className="min-w-0 flex-1 truncate">{new Date(r.created_at).toLocaleDateString('es-MX')} · {r.reference || 'sin referencia'} · {(r.lines || []).map((l) => `${l.sku_code} × ${l.quantity}`).join(', ')}</span>
+                          <span className="min-w-0 flex-1 truncate">{fechaLab(r.created_at)} · {r.reference || 'sin referencia'} · {(r.lines || []).map((l) => `${l.sku_code} × ${l.quantity}`).join(', ')}</span>
                           <span className="font-mono tabular-nums">{money(r.value)}</span>
                           {r.invoice_folio && <Badge tone="slate">en {r.invoice_folio}</Badge>}
                         </label>
@@ -322,7 +323,7 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
                 <div className="grid gap-1.5">
                   <Label className="text-xs" htmlFor="fp-fecha">Fecha de la factura</Label>
                   <Input id="fp-fecha" type="date" value={fecha} max={hoy || undefined} onChange={(e) => setFecha(e.target.value)} className="h-9 text-xs" />
-                  {fechaFutura && <p className="text-[11px] text-red-700">No puede ser posterior a hoy ({hoy}).</p>}
+                  {fechaFutura && <p className="text-[11px] text-red-700">No puede ser posterior a hoy ({fechaLab(hoy)}).</p>}
                 </div>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -333,7 +334,7 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
                 </div>
                 <div className="grid gap-1.5">
                   <Label className="text-xs">Vencimiento (vista previa)</Label>
-                  <p className="flex h-9 items-center rounded-md border bg-muted/30 px-3 text-xs" data-testid="cxp-vence">{vence || '—'}</p>
+                  <p className="flex h-9 items-center rounded-md border bg-muted/30 px-3 text-xs" data-testid="cxp-vence">{vence ? fechaLab(vence) : '—'}</p>
                 </div>
               </div>
               {diferencia !== null && (
@@ -423,7 +424,7 @@ function RegistrarPagoProveedorSheet({ open, inicial, onClose, hoy }) {
             <div className="grid gap-1.5">
               <Label className="text-xs" htmlFor="pp-fecha">Fecha del pago</Label>
               <Input id="pp-fecha" type="date" value={fecha} max={hoy || undefined} onChange={(e) => setFecha(e.target.value)} className="h-9 text-xs" />
-              {fechaFutura && <p className="text-[11px] text-red-700">No puede ser posterior a hoy ({hoy}).</p>}
+              {fechaFutura && <p className="text-[11px] text-red-700">No puede ser posterior a hoy ({fechaLab(hoy)}).</p>}
             </div>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -540,7 +541,7 @@ function AmpararRecepcionesSheet({ factura, onClose }) {
                     <label key={r.id} className="flex items-center gap-2 px-3 py-2 text-[11px]">
                       <input type="checkbox" className="h-3.5 w-3.5 accent-primary" checked={sel.includes(r.id)}
                         onChange={(e) => setSel((x) => (e.target.checked ? [...x, r.id] : x.filter((y) => y !== r.id)))} aria-label={`Amparar recepción ${r.reference || r.id.slice(0, 8)}`} />
-                      <span className="min-w-0 flex-1 truncate">{new Date(r.created_at).toLocaleDateString('es-MX')} · {r.reference || 'sin referencia'} · {(r.lines || []).map((l) => `${l.sku_code} × ${l.quantity}`).join(', ')}</span>
+                      <span className="min-w-0 flex-1 truncate">{fechaLab(r.created_at)} · {r.reference || 'sin referencia'} · {(r.lines || []).map((l) => `${l.sku_code} × ${l.quantity}`).join(', ')}</span>
                       <span className="font-mono tabular-nums">{money(r.value)}</span>
                     </label>
                   ))}
@@ -601,15 +602,15 @@ function DetallePagoProveedorSheet({ pago, onClose }) {
             {(p) => (
               <>
                 <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
-                  <div><dt className="text-[10px] uppercase text-muted-foreground">Fecha</dt><dd>{p.paid_on}</dd></div>
+                  <div><dt className="text-[10px] uppercase text-muted-foreground">Fecha</dt><dd>{fechaLab(p.paid_on)}</dd></div>
                   <div><dt className="text-[10px] uppercase text-muted-foreground">Método</dt><dd>{METODO_PAGO[p.method] || p.method}{p.reference ? ` · ${p.reference}` : ''}</dd></div>
                   <div><dt className="text-[10px] uppercase text-muted-foreground">Monto</dt><dd className="font-mono">{money(p.amount)}</dd></div>
                   <div><dt className="text-[10px] uppercase text-muted-foreground">Estado</dt><dd><Meta meta={ESTADO_PAGO_PROV[p.status]} /></dd></div>
                   <div><dt className="text-[10px] uppercase text-muted-foreground">Aplicado neto</dt><dd className="font-mono">{money(p.applied)}</dd></div>
                   <div><dt className="text-[10px] uppercase text-muted-foreground">Anticipo</dt><dd className="font-mono">{money(p.unapplied)}</dd></div>
-                  <div className="col-span-2"><dt className="text-[10px] uppercase text-muted-foreground">Registró</dt><dd>{p.recorded_by} · {new Date(p.created_at).toLocaleString('es-MX')}</dd></div>
+                  <div className="col-span-2"><dt className="text-[10px] uppercase text-muted-foreground">Registró</dt><dd>{p.recorded_by} · {fechaHora(p.created_at)}</dd></div>
                   {p.notes && <div className="col-span-2"><dt className="text-[10px] uppercase text-muted-foreground">Notas</dt><dd className="whitespace-pre-wrap">{p.notes}</dd></div>}
-                  {p.reversed_at && <div className="col-span-2 rounded-md border border-red-200 bg-red-50 px-2 py-1.5 text-red-800">Reversado por {p.reversed_by} el {new Date(p.reversed_at).toLocaleString('es-MX')}: {p.reversal_reason}</div>}
+                  {p.reversed_at && <div className="col-span-2 rounded-md border border-orange-200 bg-orange-50 px-2 py-1.5 text-orange-800">Reversado por {p.reversed_by} el {fechaHora(p.reversed_at)}: {p.reversal_reason}</div>}
                 </dl>
                 <div>
                   <p className="mb-1 text-[11px] font-semibold">Aplicaciones (con signo; el reverso agrega negativas)</p>
@@ -664,13 +665,13 @@ function DocumentosFacturaSheet({ factura, puede, onClose }) {
         <div className="grid gap-3 px-4 py-4 text-[12px]">
           <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
             <div><dt className="text-[10px] uppercase text-muted-foreground">Orden de compra</dt><dd>{factura?.purchase_order_folio}</dd></div>
-            <div><dt className="text-[10px] uppercase text-muted-foreground">Fecha · vence</dt><dd>{factura?.invoice_date} · {factura?.due_date}</dd></div>
+            <div><dt className="text-[10px] uppercase text-muted-foreground">Fecha · vence</dt><dd>{fechaLab(factura?.invoice_date)} · {fechaLab(factura?.due_date)}</dd></div>
             <div><dt className="text-[10px] uppercase text-muted-foreground">Importe</dt><dd className="font-mono">{money(factura?.amount)}</dd></div>
             <div><dt className="text-[10px] uppercase text-muted-foreground">Saldo</dt><dd className="font-mono">{money(factura?.balance)}</dd></div>
             <div><dt className="text-[10px] uppercase text-muted-foreground">Recibido amparado</dt><dd className="font-mono">{factura?.conciliacion === null ? 'Restringido' : money(factura?.received_value)}</dd></div>
             <div><dt className="text-[10px] uppercase text-muted-foreground">Capturó</dt><dd>{factura?.created_by}</dd></div>
             {factura?.notes && <div className="col-span-2"><dt className="text-[10px] uppercase text-muted-foreground">Notas</dt><dd className="whitespace-pre-wrap">{factura.notes}</dd></div>}
-            {factura?.cancelled_at && <div className="col-span-2 rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5">Anulada el {new Date(factura.cancelled_at).toLocaleString('es-MX')}: {factura.cancel_reason}</div>}
+            {factura?.cancelled_at && <div className="col-span-2 rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5">Anulada el {fechaHora(factura.cancelled_at)}: {factura.cancel_reason}</div>}
           </dl>
           <div>
             <p className="mb-1 text-[11px] font-semibold">Documentos</p>
@@ -844,13 +845,13 @@ function Facturas({ puede, onPagar }) {
                   <TableRow key={f.id} data-testid={`cxp-factura-${f.folio}`}>
                     <TableCell className="font-mono text-[11px]">{f.folio}<span className="block text-[10px] text-muted-foreground">{f.supplier_folio} · {f.purchase_order_folio}</span></TableCell>
                     <TableCell className="text-[12px] font-medium">{f.supplier_name}<span className="block font-mono text-[10px] font-normal text-muted-foreground">{f.supplier_code} · {f.credit_days} d crédito</span></TableCell>
-                    <TableCell className="text-[11px]">{f.invoice_date}<span className={cn('block text-[10px]', f.dias_vencida > 0 ? 'text-red-700' : 'text-muted-foreground')}>vence {f.due_date}{f.dias_vencida > 0 ? ` · ${f.dias_vencida} d vencida` : ''}</span></TableCell>
+                    <TableCell className="text-[11px]">{fechaLab(f.invoice_date, { tabla: true })}<span className={cn('block text-[10px]', f.dias_vencida > 0 ? 'text-orange-700' : 'text-muted-foreground')}>vence {fechaLab(f.due_date)}{f.dias_vencida > 0 ? ` · ${f.dias_vencida} d vencida` : ''}</span></TableCell>
                     <TableCell>
                       <Meta meta={ESTADO_FACTURA[f.estado]} />
                       {/* AUD-127: el excedente subió después de pagarla. No se revierte ningún pago; con «lo autoriza otra persona» encendida
                           pide una autorización posterior; apagada, solo queda la marca. Sin importes: la ve quien lee Finanzas. */}
                       {f.pagada_sobre_autorizado && (
-                        <span className="mt-0.5 block max-w-[220px] text-[10px] font-medium leading-snug text-red-800" data-testid={`cxp-pagada-sobre-autorizado-${f.folio}`}
+                        <span className="mt-0.5 block max-w-[220px] text-[10px] font-medium leading-snug text-orange-800" data-testid={`cxp-pagada-sobre-autorizado-${f.folio}`}
                           data-autorizacion={f.autorizacion_posterior || 'no_requerida'}>
                           Pagada por encima de lo autorizado
                           {f.autorizacion_posterior === 'pendiente' ? ': pide una autorización posterior de otra persona con cuentas por pagar.'
@@ -983,7 +984,7 @@ function PagosProveedor({ puede, onRegistrar }) {
                 {d.items.map((p) => (
                   <TableRow key={p.id} data-testid={`cxp-pago-${p.folio}`}>
                     <TableCell className="font-mono text-[11px]">{p.folio}</TableCell>
-                    <TableCell className="text-[11px]">{p.paid_on}</TableCell>
+                    <TableCell className="text-[11px]">{fechaLab(p.paid_on, { tabla: true })}</TableCell>
                     <TableCell className="text-[12px] font-medium">{p.supplier_name}<span className="block text-[10px] font-normal text-muted-foreground">{p.facturas ? `Aplicado a ${p.facturas}` : 'Sin aplicación'}</span></TableCell>
                     <TableCell className="text-[11px]">{METODO_PAGO[p.method] || p.method}{p.reference && <span className="block text-[10px] text-muted-foreground">{p.reference}</span>}</TableCell>
                     <TableCell><Meta meta={ESTADO_PAGO_PROV[p.status]} /></TableCell>
@@ -1025,7 +1026,7 @@ function Antiguedad({ onConfigurar }) {
         return (
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
             <p className="rounded-lg border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
-              Al {a.corte} · tramos de {a.limites_dias.join(', ')} días · saldo por pagar <span className="font-mono font-medium text-foreground">{money(a.total)}</span>.
+              Al {fechaLab(a.corte)} · tramos de {a.limites_dias.join(', ')} días · saldo por pagar <span className="font-mono font-medium text-foreground">{money(a.total)}</span>.
             </p>
             <div className={cn('mt-4 grid gap-3', n <= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4')}>
               {a.tramos.map((t) => {
@@ -1059,13 +1060,13 @@ function Antiguedad({ onConfigurar }) {
                         <Fragment key={p.supplier_id}>
                           <tr className="cursor-pointer hover:bg-muted/30" onClick={() => setAbierto(abierto === p.supplier_id ? null : p.supplier_id)}>
                             <td className="px-3 py-2"><span className="inline-flex items-center gap-1.5 font-medium"><ChevronRight className={cn('h-3 w-3 transition-transform', abierto === p.supplier_id && 'rotate-90')} />{p.name}</span><span className="ms-5 block font-mono text-[10px] text-muted-foreground">{p.code}</span></td>
-                            {p.por_tramo.map((m, i) => <td key={i} className={cn('px-3 py-2 text-right font-mono tabular-nums', Number(m) > 0 ? (i > 0 ? 'text-red-700' : '') : 'text-muted-foreground')}>{Number(m) > 0 ? money(m) : '—'}</td>)}
-                            <td className="px-3 py-2 text-right font-mono tabular-nums text-red-700">{Number(p.vencido) > 0 ? money(p.vencido) : '—'}</td>
+                            {p.por_tramo.map((m, i) => <td key={i} className={cn('px-3 py-2 text-right font-mono tabular-nums', Number(m) > 0 ? (i > 0 ? 'text-orange-700' : '') : 'text-muted-foreground')}>{Number(m) > 0 ? money(m) : '—'}</td>)}
+                            <td className="px-3 py-2 text-right font-mono tabular-nums text-orange-700">{Number(p.vencido) > 0 ? money(p.vencido) : '—'}</td>
                             <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">{money(p.total)}</td>
                           </tr>
                           {abierto === p.supplier_id && (
                             <tr className="bg-muted/10"><td colSpan={n + 3} className="px-6 py-2">
-                              {p.facturas.map((f) => <p key={f.id} className="font-mono text-[11px] text-muted-foreground">{f.folio} ({f.supplier_folio}) · vence {f.due_date} · {f.dias > 0 ? `${f.dias} d vencida` : 'corriente'} · <span className="text-foreground">{money(f.balance)}</span></p>)}
+                              {p.facturas.map((f) => <p key={f.id} className="font-mono text-[11px] text-muted-foreground">{f.folio} ({f.supplier_folio}) · vence {fechaLab(f.due_date)} · {f.dias > 0 ? `${f.dias} d vencida` : 'corriente'} · <span className="text-foreground">{money(f.balance)}</span></p>)}
                             </td></tr>
                           )}
                         </Fragment>

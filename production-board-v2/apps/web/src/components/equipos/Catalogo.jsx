@@ -11,6 +11,7 @@ import { useEquipos } from './datos';
 import { EquipoFormSheet } from './dialogos';
 import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import { EmptyState, StatusBadge, TipoBadge, EquipoIcon } from './shared';
+import { fecha as fechaLab } from '@/lib/fechas';
 
 // Filtro con nombre visible: «Tipo: Todos». Los filtros con una sola opción no se muestran.
 const FiltroNombrado = ({ nombre, value, onChange, todos, children }) => (
@@ -137,7 +138,7 @@ const Catalogo = ({ onOpenFicha }) => {
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                     <StatusBadge status={e.status} />
                     <span className="text-[11px] text-muted-foreground">
-                      {e.status === 'retirado' ? 'Dado de baja' : `Próximo servicio: ${e.next_due_on ?? 'sin plan'}`}
+                      {e.status === 'retirado' ? 'Dado de baja' : `Próximo servicio: ${e.next_due_on ? fechaLab(e.next_due_on) : 'sin plan'}`}
                     </span>
                   </div>
                   {e.station_label && <p className="mt-2 text-[11px] text-muted-foreground">Estación: {e.station_label}</p>}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { useCommand } from '@/lib/useApi';
+import { fechaHora } from '@/lib/fechas';
 
 const permission = 'payments.manual.record';
 const storageKey = 'innovatech.manual-payment-grant.operation';
@@ -39,7 +40,7 @@ function ReglaAutoconcesion({ onChange }) {
   return <div className="space-y-2 rounded border p-3" data-testid="regla-autoconcesion">
     <p><span className="font-medium">Regla:</span> {regla.regla}. <span className={regla.activa ? 'text-emerald-700' : 'text-amber-700'}>{regla.activa ? 'Encendida' : 'Apagada'}</span> · revisión {regla.revision}</p>
     {!regla.activa && <p className="text-amber-800">Con la regla apagada, quien administra puede cambiar su propia facultad; cada cambio así queda en la bitácora como excepción.</p>}
-    {regla.versiones?.[0] && <p className="text-muted-foreground">Último cambio: {regla.versiones[0].actor} · {new Date(regla.versiones[0].created_at).toLocaleString('es-MX')} · {regla.versiones[0].reason}</p>}
+    {regla.versiones?.[0] && <p className="text-muted-foreground">Último cambio: {regla.versiones[0].actor} · {fechaHora(regla.versiones[0].created_at)} · {regla.versiones[0].reason}</p>}
     {regla.puede_editar && !editando && !sinPermisoParaApagar && <Button variant="outline" disabled={busy} onClick={() => setEditando(true)}>{regla.activa ? 'Apagar regla' : 'Encender regla'}</Button>}
     {regla.puede_editar && sinPermisoParaApagar && <p className="text-muted-foreground" data-testid="regla-autoconcesion-sin-permiso">Apagar esta regla exige el permiso «{regla.apagar_exige.etiqueta}» ({regla.apagar_exige.permiso}), que asigna Administración en Configuración › Roles y permisos.</p>}
     {editando && <div className="space-y-2">
@@ -207,7 +208,7 @@ export default function ManualPaymentGrants() {
     {detail && <div className="space-y-2 border-t pt-3"><h4 className="font-semibold">Historial de {detail.display_name}</h4>
       <p>Estado consultado: {detail.enabled ? 'Concedida' : 'No concedida'} · revisión {detail.revision}</p>
       {!detail.history?.length && <p>Sin cambios registrados.</p>}
-      {detail.history?.map((entry) => <p key={entry.operation_id}>{entry.occurred_at} · {entry.actor_name || entry.actor_id} ({entry.actor_id}) · {entry.before ? 'Concedida' : 'No concedida'} → {entry.after ? 'Concedida' : 'No concedida'} · revisión {entry.revision} · operación {entry.operation_id}</p>)}
+      {detail.history?.map((entry) => <p key={entry.operation_id}>{fechaHora(entry.occurred_at)} · {entry.actor_name || entry.actor_id} ({entry.actor_id}) · {entry.before ? 'Concedida' : 'No concedida'} → {entry.after ? 'Concedida' : 'No concedida'} · revisión {entry.revision} · operación {entry.operation_id}</p>)}
     </div>}
   </section>;
 }

@@ -27,7 +27,7 @@ test('CA-164 navegador: columnas de §10.21 visibles y un filtro de urgencia apl
   const tabla=page.getByRole('table');await tabla.waitFor().catch(async e=>{throw new Error(e.message+' | pantalla: '+(await page.locator('main').innerText()).slice(0,300));});
   for(const col of['Folio','Enviado','Canal','Cliente','Dentista','Paciente','Trabajos','Urgentes','Fecha deseada','Estado'])await tabla.getByRole('columnheader',{name:col,exact:true}).waitFor();
   const r1=tabla.getByRole('row').filter({hasText:'ORD-90001'});
-  await r1.getByText('Paciente SINTÉTICO 1').waitFor();await r1.getByText('Fija ×1 y Removible ×1').waitFor();await r1.getByText('Ninguno').waitFor();await r1.getByText('20 de marzo de 2031').waitFor();
+  await r1.getByText('Paciente SINTÉTICO 1').waitFor();await r1.getByText('Fija ×1 y Removible ×1').waitFor();await r1.getByText('Ninguno').waitFor();await r1.getByText('20 mar 2031').waitFor();
   const r2=tabla.getByRole('row').filter({hasText:'ORD-90002'});await r2.getByText('1 de 2').waitFor();
   // Filtro de urgencia: solo queda la fila con urgentes y la consulta lleva el parámetro.
   await page.getByLabel('Urgencia').selectOption('si');await page.getByRole('button',{name:'Filtrar',exact:true}).click();

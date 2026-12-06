@@ -22,7 +22,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { REORDER_STATUS, fmtQty, isQty } from './meta';
+import { REORDER_STATUS, reorderMeta, fmtQty, isQty } from './meta';
 import { toneBadge, toneDot } from './shared';
 import { AvisoConteoCiego, QueryState, Vacio, CampoSelect, CampoTexto } from './ui';
 import { useDebounced, useInvCommand, useInvQuery, usePermisos } from './useInventario';
@@ -189,9 +189,9 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
       </div>
 
       {d?.counts?.critico > 0 && (
-        <div className="flex shrink-0 items-center gap-2 border-b border-red-200 bg-red-50 px-4 py-2 sm:px-5">
-          <AlertTriangle className="h-3.5 w-3.5 text-red-700" />
-          <p className="text-[11px] text-red-700">{d.counts.critico} artículo(s) con existencia libre crítica. Revisa las sugerencias de compra urgentes.</p>
+        <div className="flex shrink-0 items-center gap-2 border-b border-orange-200 bg-orange-50 px-4 py-2 sm:px-5">
+          <AlertTriangle className="h-3.5 w-3.5 text-orange-700" />
+          <p className="text-[11px] text-orange-700">{d.counts.critico} artículo(s) con existencia libre crítica. Revisa las sugerencias de compra urgentes.</p>
         </div>
       )}
 
@@ -230,7 +230,7 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
                   </TableHeader>
                   <TableBody>
                     {x.items.map((r) => {
-                      const meta = REORDER_STATUS[r.status] ?? REORDER_STATUS.ok;
+                      const meta = reorderMeta(r.status, r.l);
                       const pct = Number(r.max) > 0 ? Math.min(100, Math.round((Number(r.l) / Number(r.max)) * 100)) : 0;
                       const puedeSugerir = permisos.comprar && ['critico', 'reorden'].includes(r.status) && Number(r.suggestion) > 0 && r.open_requests === 0;
                       return (

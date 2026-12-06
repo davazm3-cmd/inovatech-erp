@@ -20,6 +20,7 @@ import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, procesarEventos,
 
 import {abrirModulo, abrirVistaFinanzas, abrirVistaInteligencia, esperarVistaInteligencia, esperarEmergenteListo} from './_modulos.mjs';
 import {poolRuntime} from '../apps/api/src/conexiones.js';
+import { fecha } from '../apps/web/src/lib/fechas.js';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -171,10 +172,11 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
   const prod = await texto(page.getByTestId('rent-canceladas-produccion'));
   const p = fin.canceladas_en_produccion;
   assert.ok(prod.includes(`Canceladas en producción en el periodo: ${p.ordenes} orden(es) · ${dinero(p.neto)} neto`), prod);
-  assert.ok(prod.includes('cuenta como venta por lo que Finanzas no acredite'), prod);
+  // B5 (David, 2026-12-05): sin notas con fórmulas.
+  assert.ok(!prod.includes('cuenta como venta'), prod);
   assert.ok((await page.getByTestId(`rent-cancelada-produccion-${enProduccion.folio}`).innerText()).includes(dinero(enProduccion.importe)));
   await page.getByTestId(`rent-orden-${enProduccion.folio}`).waitFor({timeout: 15000});
-  assert.match(await page.getByTestId(`rent-orden-cancelada-${enProduccion.folio}`).innerText(), /cancelada en producción el \d{4}-\d{2}-\d{2}/);
+  assert.match(await page.getByTestId(`rent-orden-cancelada-${enProduccion.folio}`).innerText(), /cancelada en producción el \d{1,2} (ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic) \d{4}/);
   // AUD-38: el costo de las canceladas que no son filas, aparte, con el material de la cancelada antes de producción.
   const costo = await texto(page.getByTestId('rent-costo-canceladas'));
   const c = fin.costo_canceladas;
@@ -216,7 +218,7 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
   await page.getByTestId('dent-tab-estadisticas').click();
   await page.getByRole('group', {name: 'Periodo'}).getByRole('button', {name: '30 días'}).click();
   await page.getByTestId('dent-canceladas').waitFor({timeout: 20000});
-  await page.getByText(`Periodo: ${dent.desde} a ${dent.hasta}`).waitFor({timeout: 20000});
+  await page.getByText(`Periodo: ${fecha(dent.desde)} a ${fecha(dent.hasta)}`).waitFor({timeout: 20000});
   const facturado = await page.getByText('Facturado', { exact: true }).locator('xpath=preceding-sibling::p[1]').innerText();
   assert.equal(facturado.trim(), dinero(kpi), 'Dentistas muestra el mismo ingreso neto');
   assert.ok((await texto(page.getByTestId('dent-canceladas')))

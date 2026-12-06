@@ -102,7 +102,7 @@ export default function ResumenDentistas({ query, perms, onElegir, onOpenClinica
                     <span className="block text-[10px] text-muted-foreground">Dentro: {eco.canceladas_en_produccion_anio.ordenes} cancelada(s) en producción, {money(eco.canceladas_en_produccion_anio.neto)} neto</span>
                   </div>
                   <div className="rounded-xl border p-3">
-                    <span className={cn('block truncate font-mono text-lg font-semibold', Number(eco.vencido) > 0 && 'text-red-700')}>{money(eco.saldo)}</span>
+                    <span className={cn('block truncate font-mono text-lg font-semibold', Number(eco.vencido) > 0 && 'text-orange-700')}>{money(eco.saldo)}</span>
                     <span className="block text-xs text-muted-foreground">Saldo por cobrar</span>
                     <span className="block text-[10px] text-muted-foreground">Vencido {money(eco.vencido)}</span>
                     {/* AUD-73: lo por decidir no es vencido; su parte vencida va aparte, como en Finanzas. */}

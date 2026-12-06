@@ -1,5 +1,5 @@
 // Recepción de materiales en el perfil erp (apps/web/src/components/inventarios/RecepcionPanel.jsx, montada en
-// Inventarios › Recepción y en /inventario/recepcion). Reescribe para el perfil erp los escenarios de las pruebas de navegador
+// Inventarios › Recepción; la antigua página suelta /inventario/recepcion se retiró el 2026-12-05 y lleva ahí). Reescribe para el perfil erp los escenarios de las pruebas de navegador
 // heredadas (h021): tests/recepcion-browser.test.mjs (N01–N07), tests/recepcion-repair-browser.test.mjs (H1–H4 y P1–P5),
 // tests/recepcion-catalogo-browser.test.mjs (D1-J) y tests/recepcion-oidc-browser.test.mjs (N05). Inicio de sesión real en
 // Keycloak con los usuarios sintéticos del realm erp: almacen (recibe y lee), tecnico y calidad (solo leen), recepcion (sin
@@ -82,17 +82,21 @@ async function hasta(condicion, mensaje, ms = 15000) {
 
 // ── Pantalla ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 const region = page => page.getByRole('region', {name: 'Recepción de materiales', exact: true});
-async function abrirPagina(page) {await page.goto(`${BASE}/inventario/recepcion`); await region(page).waitFor(); return region(page);}
+// La dirección del módulo (Inventarios › Recepción) abre el panel sin pasar por la barra; la página suelta ya no existe.
+const DIRECCION_RECEPCION = '/?modulo=inventarios&pestana=recepcion';
+async function abrirPagina(page) {await page.goto(`${BASE}${DIRECCION_RECEPCION}`); await region(page).waitFor(); return region(page);}
 async function abrirPestana(page) {
   await abrirModulo(page, 'Inventarios');
   await abrirVistaInventarios(page, 'recepcion');
   await region(page).waitFor();
   return region(page);
 }
+// B7 (2026-12-05): el material se elige con el buscador con sugerencias (SelectorBusqueda), no con botones «Elegir».
 async function buscar(page, code) {
-  await page.getByLabel('Buscar material', {exact: true}).fill(code);
-  await page.getByRole('button', {name: 'Buscar', exact: true}).click();
-  await page.getByRole('button', {name: `Elegir ${code}`, exact: true}).click();
+  const campo = page.getByRole('combobox', {name: 'Buscar material', exact: true});
+  await campo.click();
+  await campo.fill(code);
+  await page.getByRole('listbox', {name: 'Buscar material'}).getByRole('option').filter({hasText: `${code} · `}).first().click();
 }
 async function elegirMaterial(page, warehouseId, code) {
   await page.getByLabel('Almacén de recepción', {exact: true}).selectOption(warehouseId);
@@ -208,7 +212,7 @@ test('R01 (N01) Inventarios › Recepción: lote nuevo y existente, comprobante,
   await loteExistente(page, viejo.code, '7');
   await revisar(page, 'REMISIÓN N01 ERP');
   const resumen = await page.getByRole('region', {name: 'Resumen de la recepción'}).innerText();
-  assert.match(resumen, new RegExp(`lote ${code} \\(nuevo\\) · vence 2099-12-31: 12\\.5 g`));
+  assert.match(resumen, new RegExp(`lote ${code} \\(nuevo\\) · vence 31 dic 2099: 12\\.5 g`));
   assert.match(resumen, new RegExp(`Total ${sku.code}: 19\\.5000 g`));
 
   // Peticiones del resumen del inventario posteriores a la confirmación del servidor.
@@ -282,9 +286,14 @@ test('R01 (N01) Inventarios › Recepción: lote nuevo y existente, comprobante,
   assert.equal(await filas.filter({hasText: viejo.code}).count(), 1, 'una entrada del lote existente');
   assert.equal(await page.evaluate(() => window.__sinRecarga), 'R01', 'sin recargar la página');
 
-  // La ruta /inventario/recepcion monta el mismo panel.
-  await abrirPagina(page);
-  await page.getByRole('heading', {name: 'Mancilla InovvaTech · Recepción de materiales'}).waitFor();
+  // La página suelta /inventario/recepcion se retiró (David, 2026-12-05): la dirección lleva a Inventarios › Recepción del ERP.
+  await page.goto(`${BASE}/inventario/recepcion`);
+  await region(page).waitFor();
+  const destino = new URL(page.url());
+  assert.equal(destino.pathname, '/');
+  assert.equal(destino.searchParams.get('modulo'), 'inventarios');
+  assert.equal(destino.searchParams.get('pestana'), 'recepcion');
+  assert.equal(await page.getByRole('heading', {name: 'Mancilla InovvaTech · Recepción de materiales'}).count(), 0, 'sin la cabecera de la página suelta');
   await page.getByRole('button', {name: 'Ver recepción REMISIÓN N01 ERP', exact: true}).first().waitFor();
   assert.deepEqual(alm.errores, []);
   await alm.context.close();
@@ -293,9 +302,15 @@ test('R01 (N01) Inventarios › Recepción: lote nuevo y existente, comprobante,
 test('R02 (N02) permisos: sin permiso no hay recepción; quien solo lee no registra; la petición manipulada se rechaza; Configuración da y quita «Almacén»', async () => {
   const sku = await articulo();
   // Recepción (Atención a clientes): sin inventario.recibir ni inventario.leer.
+  // Sin la página suelta, quien no tiene permisos de inventario ni ve el panel aunque escriba la dirección.
   const rec = await login('recepcion');
-  await abrirPagina(rec.page);
-  await rec.page.getByText(/no incluye permisos de recepción/).waitFor();
+  await rec.page.goto(`${BASE}${DIRECCION_RECEPCION}`);
+  await rec.page.getByTestId('aviso-entorno').waitFor();
+  await rec.page.waitForLoadState('networkidle');
+  assert.equal(await region(rec.page).count(), 0, 'sin permiso no aparece Recepción de materiales');
+  // Lo que sí ve (revisor F4 R6, M-3): Inventarios con las vistas de su perfil, sin la de Recepción; la dirección no la abre.
+  await rec.page.getByTestId('barra-pestanas-inventarios').waitFor();
+  assert.equal(await rec.page.getByTestId('inv-tab-recepcion').count(), 0, 'sin la vista Recepción en la barra de Inventarios');
   assert.equal(await rec.page.getByLabel('Almacén de recepción').count(), 0);
   // Técnico: solo inventario.leer, desde Inventarios › Recepción.
   const tec = await login('tecnico');
@@ -482,14 +497,14 @@ test('R05 (N06) reglas de lote y vencimiento en pantalla y en el servidor; D18: 
   assert.equal(await page.getByRole('radio', {name: `Lote ${sinFecha.code}`, exact: true}).isDisabled(), true);
   assert.equal(await page.getByRole('radio', {name: `Lote ${bueno.code}`, exact: true}).isDisabled(), false);
   const texto = await lotes.innerText();
-  assert.match(texto, /No se puede recibir: vencido el 2020-01-01/);
+  assert.match(texto, /No se puede recibir: vencido el 1 ene 2020/);
   assert.match(texto, /No se puede recibir: sin fecha de vencimiento/);
   // Material sin categoría «no caduca»: no se ofrece la casilla.
   await page.getByRole('radio', {name: 'Lote nuevo', exact: true}).check();
   assert.equal(await page.getByLabel('El lote no caduca').count(), 0);
   // Mismo código con otro vencimiento: la pantalla lo detiene sin corregir.
   await loteNuevo(page, bueno.code, '2098-01-01', '1');
-  await region(page).locator('[data-kind="lote"]').getByText(/ya existe con vencimiento 2099-03-03/).waitFor();
+  await region(page).locator('[data-kind="lote"]').getByText(/ya existe con vencimiento 3 mar 2099/).waitFor();
   // Lote nuevo vencido: lo rechaza el servidor y se conservan las líneas.
   const pasado = `N06-${randomUUID().slice(0, 8)}`;
   await loteNuevo(page, pasado, '2021-01-01', '1');
@@ -619,43 +634,26 @@ test('R07 (D1-J) catálogo de recepción paginado más allá de un código largo
   const alm = await login('almacen');
   const {page} = alm;
   const reg = await abrirPagina(page);
-  await page.getByLabel('Buscar material', {exact: true}).fill(tag);
+  // B7: el buscador pide la primera página al servidor; la paginación por cursor del servidor se sigue comprobando aquí.
   const busqueda = page.waitForResponse(r => {const u = new URL(r.url()); return u.pathname === '/api/v1/inventario/recepcion/catalogo' && u.searchParams.get('q') === tag;});
-  await page.getByRole('button', {name: 'Buscar', exact: true}).click();
+  const campo = page.getByRole('combobox', {name: 'Buscar material', exact: true});
+  await campo.click();
+  await campo.fill(tag);
   const primera = await busqueda;
   assert.equal(primera.status(), 200);
-  assert.deepEqual((await primera.json()).skus.map(s => s.sku_id), esperado.slice(0, 20), 'la primera página del servidor');
-  const lista = page.getByRole('list', {name: 'Materiales'});
-  const filas = () => lista.locator('li[data-sku-id]').evaluateAll(r => r.map(x => x.getAttribute('data-sku-id')));
-  await lista.locator(`li[data-sku-id="${codes[19].id}"]`).waitFor();
-  assert.deepEqual(await filas(), esperado.slice(0, 20));
-  const held = [], requests = [];
-  const handler = async route => {
-    const u = new URL(route.request().url());
-    if (!u.searchParams.has('cursor')) return route.fallback();
-    requests.push(u.searchParams.get('cursor'));
-    const r = await route.fetch();
-    await new Promise(o => held.push(o));
-    await route.fulfill({response: r});
-  };
-  await page.route('**/api/v1/inventario/recepcion/catalogo*', handler);
-  let estado = null;
-  page.on('response', r => {if (r.url().includes('/recepcion/catalogo') && new URL(r.url()).searchParams.has('cursor')) estado = r.status();});
-  try {
-    const mas = reg.locator('[data-paginator="materiales"]');
-    await dobleActivacion(mas);
-    await until(() => held.length > 0, 'página siguiente retenida', 20000);
-    assert.equal(await mas.getAttribute('aria-busy'), 'true');
-    held.forEach(o => o());
-    await lista.locator(`li[data-sku-id="${codes[25].id}"]`).waitFor();
-  } finally {held.forEach(o => o()); await page.unroute('**/api/v1/inventario/recepcion/catalogo*', handler);}
-  assert.equal(requests.length, 1, 'una sola petición de la página siguiente');
-  assert.equal(estado, 200, 'el cursor emitido fue aceptado');
-  const todas = await filas();
+  const p1 = await primera.json();
+  assert.deepEqual(p1.skus.map(s => s.sku_id), esperado.slice(0, 20), 'la primera página del servidor');
+  const opciones = page.getByRole('listbox', {name: 'Buscar material'}).getByRole('option');
+  await opciones.filter({hasText: codes[19].code.slice(0, 20)}).first().waitFor();
+  assert.equal(await opciones.count(), 20, 'el buscador muestra la primera página');
+  assert.ok(p1.next_cursor, 'hay página siguiente');
+  const p2 = await lectura(page, `/inventario/recepcion/catalogo?limit=20&q=${encodeURIComponent(tag)}&cursor=${encodeURIComponent(p1.next_cursor)}`);
+  assert.equal(p2.status, 200, 'el cursor emitido fue aceptado');
+  const todas = [...p1.skus, ...p2.body.skus].map(s => s.sku_id);
   assert.deepEqual(todas, esperado);
   assert.equal(new Set(todas).size, 26, 'sin filas duplicadas');
-  assert.equal(await reg.locator('[data-paginator="materiales"]').count(), 0, 'fin del catálogo');
-  await page.getByRole('button', {name: `Elegir ${codes[22].code}`, exact: true}).click();
+  assert.equal(p2.body.next_cursor ?? null, null, 'fin del catálogo');
+  await buscar(page, codes[22].code);
   assert.match(await reg.locator('[data-field="material"]').innerText(), new RegExp(codes[22].code));
   assert.deepEqual(alm.errores, []);
   await alm.context.close();
@@ -829,7 +827,7 @@ test('R11 (H4) un lote vigente detrás de 200 vencidos se alcanza paginando y se
     await lotes.locator('tbody tr').nth(antes).waitFor();
   }
   assert.deepEqual(await filasLote(lotes), esperado);
-  assert.match(await lotes.innerText(), /No se puede recibir: vencido el 2000-01-02/);
+  assert.match(await lotes.innerText(), /No se puede recibir: vencido el 2 ene 2000/);
   assert.match(await lotes.innerText(), /No se puede recibir: sin fecha de vencimiento/);
   await loteExistente(page, 'VIGENTE-H4', '3');
   await revisar(page, 'REMISIÓN H4');
@@ -1045,9 +1043,10 @@ test('R14 (N05) material en faltante: la recepción no convierte la faltante en 
   await page.getByRole('button', {name: 'Ver recepción REMISIÓN N05 ERP', exact: true}).first().click();
   await comprobante(page).waitFor();
   assert.match(await comprobante(page).innerText(), new RegExp(code));
-  // Cierre de sesión real desde la página de recepción.
-  // Como las demás pantallas: cierra la sesión local y sigue al proveedor de identidad, que pide confirmar y regresa al inicio.
-  await page.getByRole('button', {name: 'Cerrar sesión'}).click();
+  // Cierre de sesión real desde Inventarios › Recepción, con el menú Cuenta del ERP (la página suelta se retiró el 2026-12-05):
+  // cierra la sesión local y sigue al proveedor de identidad, que pide confirmar y regresa al inicio.
+  await page.getByRole('button', {name: 'Cuenta'}).click();
+  await page.getByRole('menuitem', {name: 'Cerrar sesión'}).click();
   await page.waitForURL(u => new URL(u).port === OIDC_PORT, {timeout: 15000});
   await page.locator('#kc-logout').click();
   await page.waitForURL(u => u.toString().startsWith(BASE), {timeout: 15000});

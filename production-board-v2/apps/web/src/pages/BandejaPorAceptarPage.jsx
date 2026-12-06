@@ -2,12 +2,13 @@ import {useCallback,useEffect,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {api,describeError} from '@/lib/api';
 import {fechaLargaCaptura,listaConY} from '../../../../shared/captura-formato.mjs';
+import { fechaHora } from '@/lib/fechas';
 import './captura-orden.css';
 
 // origin_channel lo fija el servidor al registrar (captura-ordenes.js): la etiqueta evita mostrar la clave interna.
 export const CANALES_ORIGEN=Object.freeze({captura_laboratorio:'Captura del laboratorio',pedido_portal:'Pedido del portal'});
 const etiquetaCanal=c=>c?CANALES_ORIGEN[c]??c:'Sin canal';
-const fecha=v=>v?new Date(v).toLocaleString('es-MX'):'';
+const fecha=v=>v?fechaHora(v):'';
 const TIPOS={fija:'Fija',removible:'Removible',implante:'Implante',barras:'Barras'};
 // §10.21: trabajos «tipo y cuántos» («Fija ×2 y Removible ×1»).
 export const textoTrabajos=tipos=>listaConY((tipos??[]).map(t=>`${TIPOS[t.type]??t.type} ×${t.count}`));

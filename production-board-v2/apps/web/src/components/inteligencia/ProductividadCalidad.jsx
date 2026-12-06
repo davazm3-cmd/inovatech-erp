@@ -65,7 +65,7 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
         const tonoTasa = (t) => {
           if (t == null || !umbral) return 'bg-slate-400';
           const v = Number(t);
-          return v > umbral.critico ? 'bg-red-500' : v > umbral.advertencia ? 'bg-amber-500' : 'bg-emerald-500';
+          return v > umbral.critico ? 'bg-orange-500' : v > umbral.advertencia ? 'bg-amber-500' : 'bg-emerald-500';
         };
         const maxTasa = Math.max(...data.por_linea.map((x) => Number(x.tasa_retrabajo ?? 0)), 1);
         return (
@@ -128,7 +128,7 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
                             <span className="font-medium text-foreground">{e.label}</span>
                             {masProd?.estacion === e.estacion && <span className="rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">+ pasos</span>}
                             {menosProd?.estacion === e.estacion && <span className="rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">− pasos</span>}
-                            {masRet?.estacion === e.estacion && e.retrabajos > 0 && <span className="rounded-full border border-red-200 bg-red-50 px-1.5 py-0.5 text-[10px] font-medium text-red-700">+ retrabajos</span>}
+                            {masRet?.estacion === e.estacion && e.retrabajos > 0 && <span className="rounded-full border border-orange-200 bg-orange-50 px-1.5 py-0.5 text-[10px] font-medium text-orange-700">+ retrabajos</span>}
                             {masNc?.estacion === e.estacion && e.nc_detectadas > 0 && <span className="rounded-full border border-orange-200 bg-orange-50 px-1.5 py-0.5 text-[10px] font-medium text-orange-700">+ no conformidades</span>}
                           </div>
                         </td>

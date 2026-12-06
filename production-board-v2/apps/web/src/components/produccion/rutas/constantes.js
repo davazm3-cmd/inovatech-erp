@@ -1,3 +1,4 @@
+import { fecha as fechaLab, fechaHora as fechaHoraLab } from '@/lib/fechas';
 // Constantes de presentación del módulo Rutas de producción (sin datos: todo lo operativo viene del API).
 
 export const TIPOS_NODO = {
@@ -64,17 +65,8 @@ export const toneDot = (tone) => TONE_DOT[tone] || TONE_DOT.slate;
 export const categoriaDeLinea = (code) => ({ fija: 'fija', removible: 'removible', implanto: 'implantologia', barras: 'barras' }[code] || 'otros');
 
 // Instantes ISO del servidor presentados en la zona del laboratorio (la sesión la informa; nunca la del navegador).
-export const fechaHora = (iso, timeZone) => {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('es-MX', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', ...(timeZone ? { timeZone } : {}) });
-};
-export const fecha = (iso, timeZone) => {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('es-MX', { year: 'numeric', month: '2-digit', day: '2-digit', ...(timeZone ? { timeZone } : {}) });
-};
+export const fechaHora = (iso) => fechaHoraLab(iso);
+export const fecha = (iso) => fechaLab(iso);
 
 // Cantidad decimal que llega como texto (numeric de PostgreSQL): solo se recortan ceros a la derecha para mostrarla.
 export const cantidad = (texto) => {

@@ -317,18 +317,25 @@ Auditoría de UX, decisiones de David del 2026-12-05. Toda pantalla nueva o que 
   `fecha` «12 nov 2026», `fechaHora` «12 nov 2026, 18:33» y `hora` «18:33», de `@/lib/fechas`. En tablas, con
   `{ tabla: true }`, se omite el año si es el año en curso. Una fecha de calendario («2026-11-12») se muestra tal cual,
   sin pasar por la zona. «Hoy» es `hoyLaboratorio()`, nunca `toISOString().slice(0, 10)` (da el día UTC: a partir de
-  las 18:00 de México ya es mañana). No se escribe otro formateador ni se llama a `toLocaleDateString` en un módulo; los que ya existen pasan a
-  `@/lib/fechas` en la Fase 4 de la auditoría.
+  las 18:00 de México ya es mañana). No se escribe otro formateador ni se llama a `toLocaleDateString` en un módulo. Lo que se arma
+  fuera de `apps/web` (textos del servidor, `shared/`, la Captura) usa `shared/fechas-texto.js`, con el mismo formato.
+  Se quedan como excepciones (David, 2026-12-05): el eje semanal y los meses de las gráficas, y las fechas con día de la
+  semana («lunes 5 dic»). Un mes se escribe con `mes` («nov 2026»), no «2026-11». Los textos que llegan del servidor
+  pasan por `conFechas` en los puntos de salida comunes (`describeError`, `Field` de cada módulo, los `mensajeError`), y
+  `fechaDiaTexto` acepta el `Date` que entrega node-pg. `tests/fechas-b1.test.mjs` y `tests/fechas-servidor-b1.test.mjs`
+  revisan el código; `tests/erp-fechas-visibles.e2e.mjs` (en el humo del CI) abre cada pestaña de cada módulo y falla si
+  ve una fecha «2026-12-01» o un mes «2026-11» en pantalla (David, 2026-12-05).
 - **B2. Letra.** Texto normal de 14 px y secundario de 12 px como mínimo; nada por debajo de 12 px. Se aplica en una fase
   aparte, módulo por módulo y con capturas (Producción y Órdenes primero). Mientras un módulo no pasa por esa fase, sigue
   el mínimo de 10 px de H-109; uno que ya pasó no vuelve a bajar.
 - **B3. Colores de estado y alarmas** (`TONO_ESTADO` y `tonoDeSeveridad`, `@/components/ui/tono-estado`):
-  - **Rojo (`bloqueo`)**: solo lo que impide producir o entregar hoy: bloqueo de equipo, cuarentena, retiro de lote e
-    incidencia de entrega. También el reorden crítico cuando lo disponible es 0 y la no conformidad que bloquea la unidad
+  - **Rojo (`bloqueo`)**: solo lo que impide producir o entregar hoy: bloqueo de equipo, cuarentena, retiro de lote,
+    incidencia de entrega y entrega atrasada de Logística («ponla en rojo», David, 2026-12-05). También el reorden crítico cuando lo disponible es 0 y la no conformidad que bloquea la unidad
     (todo rechazo en inspección la bloquea, así que su aviso siempre es crítico).
   - **Naranja (`riesgo`)**: atención próxima: el reorden crítico con existencia, la no conformidad que no bloquea, la
     alerta alta de mantenimiento o de uso de un equipo y la falla de equipo, aunque sea de severidad alta (su bloqueo sí
-    es rojo).
+    es rojo). También los vencidos (cobranza, cuentas por pagar, mantenimiento, lotes), los atrasos y el riesgo de
+    entrega en Producción, la capacidad excedida, las diferencias, las mermas, el crédito excedido y la prioridad «Alta».
   - **Gris (`neutro`)**: informativo. **Verde (`bien`)**: terminado o en regla.
   - La severidad de un aviso la pone el servidor (`critica`, `advertencia`, `info`) y la pantalla solo la traduce. La
     campana va en rojo solo si hay un aviso crítico sin leer; si no, en naranja.
@@ -349,6 +356,17 @@ Auditoría de UX, decisiones de David del 2026-12-05. Toda pantalla nueva o que 
 - **B6. Tres niveles de navegación como máximo.** Barra principal (módulos) → pestañas subrayadas (secciones del módulo
   o del registro) → pastillas (solo filtros o subvistas). El «Más» va en la barra de pestañas, nunca dentro de las
   pastillas, y no hay un cuarto nivel.
+- **B7. Un solo estilo en Captura y Recepción** (David, 2026-12-05, «Barra del ERP solo al lab»). En la Captura de orden
+  (`/ordenes`), el personal del laboratorio ve la barra común del ERP (`TopBar`, con Órdenes activo); el dentista conserva
+  su cabecera sencilla («Mancilla InovvaTech · Órdenes», Mi cuenta, Cerrar sesión). Para elegir un registro de un catálogo
+  largo (por ejemplo el material en Recepción) se usa el buscador con sugerencias `SelectorBusqueda`, no una lista de
+  botones «Elegir».
+- **B8. Detalles de consistencia** (David, 2026-12-05):
+  - Una columna o filtro de algo que no se usa no se muestra: sin categorías, no hay columna ni filtro de «Categoría».
+  - El contador describe lo que se ve: «19 cargos de 4 clientes», no «Mostrando 19 cargo(s)» sobre 4 filas de clientes.
+  - La paginación va abajo de la lista, en todas las pantallas.
+  - Si una pantalla tiene dos cajas vacías seguidas, se muestra un solo mensaje.
+  - Un botón va solo en la pestaña donde actúa: «Nuevo plan» solo en Planes.
 
 ### Sedes apagadas
 Regla (INV-26, el laboratorio trabaja en un solo local): las sedes no se muestran en ningún módulo; se conservan el

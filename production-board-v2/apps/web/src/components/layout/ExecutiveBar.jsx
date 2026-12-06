@@ -80,11 +80,11 @@ const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
       <span className={cn('flex items-center gap-3 border-l pl-3 text-muted-foreground', t.border, compact ? 'text-[10px]' : 'text-[11px]')}>
         {conCapacidad && (
           <span className="whitespace-nowrap">
-            Utilización <span className={cn('font-mono font-semibold', over ? 'text-red-700' : 'text-foreground')}>{constraint.utilization}%</span>
+            Utilización <span className={cn('font-mono font-semibold', over ? 'text-orange-700' : 'text-foreground')}>{constraint.utilization}%</span>
           </span>
         )}
         {over && (
-          <span className="whitespace-nowrap rounded-full border border-red-200 bg-white/70 px-1.5 py-px font-semibold text-red-700">
+          <span className="whitespace-nowrap rounded-full border border-orange-200 bg-white/70 px-1.5 py-px font-semibold text-orange-700">
             Sobrecapacidad +{constraint.sobrecapacidad} UP
           </span>
         )}
@@ -130,7 +130,7 @@ const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact: compactPedid
                 {k.label}
               </span>
               <span className="flex items-center gap-2">
-                <span className={cn('whitespace-nowrap font-mono font-semibold leading-none tabular-nums tracking-tight', compact ? 'text-[13px]' : 'text-[16px]', danger && 'text-red-700')}>
+                <span className={cn('whitespace-nowrap font-mono font-semibold leading-none tabular-nums tracking-tight', compact ? 'text-[13px]' : 'text-[16px]', danger && 'text-orange-700')}>
                   {k.display}
                 </span>
                 {!compact && data && <Sparkline data={data} height={16} stroke={danger ? CHART.bad : CHART.s1} />}

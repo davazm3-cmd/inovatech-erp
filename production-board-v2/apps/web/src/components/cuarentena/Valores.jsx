@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button';
+import { fechaHora } from '@/lib/fechas';
 
 // Presentación de valores de las consultas de cuarentena. Todo se renderiza como TEXTO (JSX escapa);
 // nunca como HTML. Se distinguen explícitamente: valor, sin valor (null del contrato), valor
@@ -9,8 +10,7 @@ export function Valor({ value, field, invalid = [], ooc = [], empty = 'Sin valor
   if (value === null || value === undefined) return <span data-value-state="nulo" className="text-muted-foreground">{empty}</span>;
   return <span data-value-state="valor">{String(value)}</span>;
 }
-const fechaHora = new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
-const legible = (v) => { const d = new Date(v); return Number.isNaN(d.getTime()) ? String(v) : fechaHora.format(d); };
+const legible = (v) => { const t = fechaHora(v); return t === '—' ? String(v) : t; };
 export const Instante = ({ value, empty = 'Sin valor' }) => (value ? <span data-value-state="valor"><time dateTime={value} title={value}>{legible(value)}</time></span> : <Valor value={null} empty={empty} />);
 export const ErrorProyectado = ({ error }) => (error ? <span title={`Código técnico: ${error.code}`}>{error.message}</span> : <Valor value={null} empty="Sin error registrado" />);
 export const Naturaleza = ({ children }) => <p className="text-xs uppercase tracking-wide text-muted-foreground">{children}</p>;

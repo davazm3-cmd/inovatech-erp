@@ -16,7 +16,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { STOCK_STATES, STOCK_STATE_ORDER, REORDER_STATUS, PO_STATUS, fmtQty, fmtMoney, fmtSigned, fmtDateTime, fmtVence } from './meta';
+import { STOCK_STATES, STOCK_STATE_ORDER, reorderMeta, PO_STATUS, fmtQty, fmtMoney, fmtSigned, fmtDateTime, fmtVence } from './meta';
 import { StateBadge, MovementBadge, Field, SkuPhoto, toneDot, Pill } from './shared';
 import { QueryState, MotivoDialog } from './ui';
 import { useInvCommand, useInvQuery, usePermisos } from './useInventario';
@@ -136,7 +136,7 @@ const ArticuloDetalle = ({ skuId, onVolver, onSelectLot }) => {
                                 <div className="font-medium text-foreground">{p.warehouse_name}</div>
                                 <div className="text-muted-foreground">Mín. {fmtQty(p.min)} · Máx. {fmtQty(p.max)} · libre {fmtQty(p.l)} · en pedido {fmtQty(p.on_order)}</div>
                               </div>
-                              <Pill meta={REORDER_STATUS[p.status]} />
+                              <Pill meta={reorderMeta(p.status, p.l)} />
                             </div>
                           ))}
                         </div>

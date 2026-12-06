@@ -10,6 +10,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import {useConsultaLista} from '@/lib/useConsultaLista';
+import { fecha } from '@/lib/fechas';
 import Paginacion from './Paginacion';
 import { describeError } from '@/lib/api';
 import { fmtFechaHora } from '@/lib/calidad';
@@ -82,7 +83,7 @@ const Trazabilidad = () => {
                     <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">{r.folio}</td>
                     <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">{r.sku_code}</td>
                     <td className="px-3 py-2 text-foreground">{r.sku_name}</td>
-                    <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">{r.lot_code}{r.lot_expires ? ` · cad. ${r.lot_expires}` : ''}</td>
+                    <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">{r.lot_code}{r.lot_expires ? ` · cad. ${fecha(r.lot_expires)}` : ''}</td>
                     <td className="px-3 py-2 text-muted-foreground">{TIPO[r.movement_type] || r.movement_type}</td>
                     <td className="px-3 py-2 font-mono text-muted-foreground">{r.quantity} {r.unit}</td>
                     <td className="px-3 py-2 text-muted-foreground">{fmtFechaHora(r.created_at)} · {r.actor}</td>

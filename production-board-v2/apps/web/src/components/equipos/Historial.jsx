@@ -16,6 +16,7 @@ import { HISTORIAL_TIPO, HISTORIAL_TIPO_ORDER, ORDEN_ESTADO, fechaCorta } from '
 import { useEquipos, useConsultaEquipos } from './datos';
 import { EmptyState, toneBadge, toneDot, EstadoConsulta } from './shared';
 
+import { fecha as fechaLab, conFechas } from '@/lib/fechas';
 const ESTADOS = [['abierta', 'Abierta'], ['en_proceso', 'En proceso'], ['resuelta', 'Resuelta'], ['cancelada', 'Cancelada']];
 
 // Todo lo que ha pasado con los equipos. Con `equipoId` se limita a ese equipo (la ficha) y no muestra el filtro «Equipo».
@@ -129,10 +130,10 @@ const Historial = ({ equipoId, onOpenFicha }) => {
                         ) : !equipoId && <span className="font-mono text-xs text-muted-foreground">{h.equipment_code}</span>}
                         {h.work_order_code && <span className="font-mono text-[11px] text-muted-foreground">· {h.work_order_code}</span>}
                         {h.block_code && <span className="font-mono text-[11px] text-muted-foreground">· {h.block_code}</span>}
-                        <span className="ml-auto text-xs text-muted-foreground" title={fechaCorta(h.at)}>{h.fecha}</span>
+                        <span className="ml-auto text-xs text-muted-foreground" title={fechaCorta(h.at)}>{fechaLab(h.fecha)}</span>
                       </div>
-                      <p className="mt-2 text-[13px] font-semibold text-foreground">{h.title}</p>
-                      {h.description && <p className="mt-1 text-xs leading-relaxed text-foreground/80">{h.description}</p>}
+                      <p className="mt-2 text-[13px] font-semibold text-foreground">{conFechas(h.title)}</p>
+                      {h.description && <p className="mt-1 text-xs leading-relaxed text-foreground/80">{conFechas(h.description)}</p>}
                       {(quien || h.repuestos?.length > 0) && (
                         <p className="mt-1 text-xs text-muted-foreground">
                           {quien}{quien && h.repuestos?.length > 0 && ' · '}{h.repuestos?.length > 0 && `Repuestos: ${h.repuestos.join(', ')}`}

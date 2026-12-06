@@ -7,6 +7,7 @@ import DentalWorkEditor from '@/components/dental/DentalWorkEditor';
 import { dentalVariant, emptyDental, dentalErrors } from '../../../../../shared/dental-model.mjs';
 import { CANTIDAD_TRABAJO_AYUDA, CANTIDAD_TRABAJO_PATRON, errorCantidadTrabajo } from '@/lib/cantidadTrabajo';
 import { longitudTexto } from '../../../../../shared/captura-textos.mjs';
+import { fechaHora } from '@/lib/fechas';
 
 // Corregir y reenviar una orden devuelta con «requiere corrección» (SPEC-02 §9.5.2; PATCH /orders/:id, `corregirOrden`).
 // Se eligen los trabajos que se corrigen, los que se retiran y los que se agregan. Retirar conserva la historia del trabajo
@@ -160,7 +161,7 @@ export default function CorreccionOrden({ orderId, context, session, catalog, so
     {observacion && <section className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950" aria-label="Observaciones de la revisión">
       <p className="font-semibold">Observaciones de la revisión</p>
       <p className="whitespace-pre-wrap" data-testid="correccion-observaciones">{observacion.observations}</p>
-      <p className="text-xs">{observacion.actor} · {new Date(observacion.at).toLocaleString('es-MX')}</p>
+      <p className="text-xs">{observacion.actor} · {fechaHora(observacion.at)}</p>
     </section>}
     {error && <p role="alert" className="rounded-md border border-red-300 p-3 text-red-700">{error}</p>}
     <fieldset disabled={busy} className="space-y-4">

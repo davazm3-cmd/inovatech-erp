@@ -37,6 +37,7 @@ import {porDecidir} from '../dominio/ingreso-neto.js';
 import {crearCacheLectura,frescuraDeLista,congelarLectura} from '../dominio/salud-cache.js';
 import {opcionesLista} from '../dominio/marca-autor.js';
 import {crearTrazaFases} from '../dominio/p7-phase-trace.js';
+import {fechaDiaTexto} from '../../../../shared/fechas-texto.js';
 
 // Órdenes en el tablero (personal del laboratorio, alcance laboratorio). La captura sigue en /ordenes (contrato v2,
 // contextos comerciales); aquí se revisa, aprueba, incorpora, entrega y gestiona. El detalle clínico (`details`,
@@ -696,7 +697,7 @@ export async function registrar({app, pool, config}) {
       // D1 (David, 2026-10-04): la reserva de material nace al aprobar. Lo que Inventarios aún procesa lo reservará al procesarlo.
       const reservas = await reservarAlAprobar(c, config, {orderId: params.id});
       await eventoOrden(c, config, {orderId: params.id, actor: auth.user_id, type: 'orden_aprobada', title: 'Orden aprobada (revisión conforme)',
-        detail: `Compromiso ${body.committed_due_date} · prioridad ${body.priority}`, data: {amount_source: source, ...(cargo ? {charge: cargo.folio} : {}),
+        detail: `Compromiso ${fechaDiaTexto(body.committed_due_date)} · prioridad ${body.priority}`, data: {amount_source: source, ...(cargo ? {charge: cargo.folio} : {}),
           reservas: {reservadas: reservas.reservadas, faltantes: reservas.faltantes, en_curso: reservas.en_curso}}});
       // AUD-28: con importe manual, la bitácora guarda también su motivo y qué conceptos no tenían precio (el importe, `amount`,
       // solo lo ve quien tiene la economía de las órdenes; el motivo ya se lee en las revisiones de la orden).
@@ -704,7 +705,7 @@ export async function registrar({app, pool, config}) {
         data: {amount, amount_source: source, charge: cargo?.folio ?? null, priority: body.priority, committed_due_date: body.committed_due_date,
           ...(source === 'manual' ? {manual_reason: body.manual_reason, sin_precio: conceptosSinPrecio(quote.missing_prices)} : {}),
           reservas: {reservadas: String(reservas.reservadas), faltantes: String(reservas.faltantes), en_curso: String(reservas.en_curso)}}});
-      await notify(c, config, {kind: 'orden.aprobada', module: 'orden', title: `Orden ${order.folio} aprobada`, body: `Compromiso ${body.committed_due_date}`,
+      await notify(c, config, {kind: 'orden.aprobada', module: 'orden', title: `Orden ${order.folio} aprobada`, body: `Compromiso ${fechaDiaTexto(body.committed_due_date)}`,
         entity: 'orden', entityId: params.id, audience: 'produccion.leer'});
       await resolverRegresoARevision(c, params.id);
       let units = [];

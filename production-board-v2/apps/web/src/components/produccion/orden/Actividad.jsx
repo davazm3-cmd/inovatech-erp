@@ -6,6 +6,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
 import { fmtFechaHora } from '@/lib/calidad';
 import { LoadingState, ErrorState, EmptyState } from '../StateViews';
+import { conFechas } from '@/lib/fechas';
 
 const TONO = (type) => {
   if (/rechaz|regres|correccion|nc_|ajustad/.test(type)) return 'border-amber-300 bg-amber-50 text-amber-700';
@@ -40,8 +41,8 @@ const Actividad = ({ ordenId }) => {
           {lista.map((e) => (
             <li key={e.id} className="relative">
               <span className={cn('absolute -left-[27px] top-0.5 flex h-4 w-4 items-center justify-center rounded-full border', TONO(e.type))}><CircleDot className="h-2.5 w-2.5" /></span>
-              <p className="text-[13px] font-medium text-foreground">{e.title}</p>
-              {e.detail && <p className="mt-0.5 text-xs text-muted-foreground">{e.detail}</p>}
+              <p className="text-[13px] font-medium text-foreground">{conFechas(e.title)}</p>
+              {e.detail && <p className="mt-0.5 text-xs text-muted-foreground">{conFechas(e.detail)}</p>}
               <p className="mt-0.5 text-[10px] text-muted-foreground">{e.actor || 'Sistema'} · {fmtFechaHora(e.at)}{e.station ? ` · ${e.station}` : ''}</p>
             </li>
           ))}

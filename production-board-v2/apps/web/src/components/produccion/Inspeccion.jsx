@@ -35,6 +35,7 @@ import { describeError } from '@/lib/api';
 import { partidaDesdeUnidad, stationLabel, eventoDeUnidad } from '@/lib/flow';
 import { PRODUCTION_STATUS, QUALITY_STATUS, DELIVERY_STATUS, TONE_BADGE, TONE_DOT, SEVERIDAD_NC, fmtFechaHora } from '@/lib/calidad';
 import { EmptyState, LoadingState, ErrorState } from './StateViews';
+import { hoyLaboratorio, fechaHora as fechaHoraLab } from '@/lib/fechas';
 
 const toneBadge = (tone) => TONE_BADGE[tone] || TONE_BADGE.slate;
 const toneDot = (tone) => TONE_DOT[tone] || TONE_DOT.slate;
@@ -368,7 +369,7 @@ const InspeccionDetalle = ({ partida, checklist, categorias, onBack, canInspect,
           <Field label="Doctor" value={partida.doctor} />
           <Field label="Último técnico" value={partida.operator} />
           <Field label="Estación anterior" value={partida.lastStation} />
-          <Field label="Llegó a Calidad" value={partida.completedAt} />
+          <Field label="Llegó a Calidad" value={partida.completedAt ? fechaHoraLab(partida.completedAt) : null} />
         </div>
 
         {!partida.materialsComplete && (
@@ -494,12 +495,12 @@ const Inspeccion = ({ model, canInspect, canReturn, listFilter = 'pendiente', fi
   const checklists = useApiQuery('/calidad/checklists');
   const cats = useApiQuery('/catalogos-tecnicos/categorias_nc');
   const partidas = useMemo(() => (model?.units || []).filter((u) => !u.pendiente && !u.delivered).map(partidaDesdeUnidad), [model]);
-  const hoy = new Date().toLocaleDateString('sv-SE');
+  const hoy = hoyLaboratorio();
 
   const list = useMemo(() => {
     switch (listFilter) {
       case 'hoy':
-        return partidas.filter((p) => p.enCalidad && new Date(model.units.find((u) => u.id === p.id)?.enteredTs).toLocaleDateString('sv-SE') === hoy);
+        return partidas.filter((p) => p.enCalidad && (() => { const ts = model.units.find((u) => u.id === p.id)?.enteredTs; return ts != null && !Number.isNaN(new Date(ts).getTime()) && hoyLaboratorio(new Date(ts)) === hoy; })());
       case 'alta':
         return partidas.filter((p) => p.enCalidad && p.qualityStatus !== 'liberada' && p.qualityStatus !== 'rechazada' && p.priority === 'alta');
       case 'bloqueados':

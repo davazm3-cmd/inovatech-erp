@@ -13,6 +13,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { useEquipos, useConsultaEquipos } from './datos';
 import { UsoDialog } from './dialogos';
 import { fechaCorta } from './meta';
+import { fecha as fechaLab } from '@/lib/fechas';
 import {
   EmptyState,
   StatusBadge,
@@ -127,7 +128,7 @@ const UsoReal = ({ onOpenFicha }) => {
                       <td className="hidden px-3 py-2.5 text-right font-mono tabular-nums md:table-cell">{e.hours_total}</td>
                       <td className="hidden px-3 py-2.5 text-muted-foreground lg:table-cell">{e.last_operator ?? e.ultimo_tecnico ?? '—'}</td>
                       <td className="px-3 py-2.5 text-[11px] text-muted-foreground">
-                        {e.last_used_on ? <>Uso {e.last_used_on}</> : '—'}
+                        {e.last_used_on ? <>Uso {fechaLab(e.last_used_on)}</> : '—'}
                         {e.ultima_salida_at && <span className="block text-[10px]">Último trabajo {fechaCorta(e.ultima_salida_at)}</span>}
                       </td>
                       <td className="px-3 py-2.5 text-right">
@@ -171,7 +172,7 @@ const ListaRegistros = ({ q }) => (
         {q.data.items.map((r) => (
           <div key={r.id} className="px-3 py-2 text-[12px]">
             <div className="flex justify-between">
-              <span className="font-medium">{r.used_on}{r.kind === 'ajuste' && <span className="ml-1 text-amber-700">(ajuste)</span>}</span>
+              <span className="font-medium">{fechaLab(r.used_on)}{r.kind === 'ajuste' && <span className="ml-1 text-amber-700">(ajuste)</span>}</span>
               <span className="font-mono tabular-nums">{r.hours} h · {r.cycles} ciclos</span>
             </div>
             <p className="text-[10px] text-muted-foreground">{r.operator ? `Operador: ${r.operator} · ` : ''}registró {r.recorded_by}{r.note ? ` · ${r.note}` : ''}</p>

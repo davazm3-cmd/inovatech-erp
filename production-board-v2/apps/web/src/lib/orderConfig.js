@@ -108,8 +108,8 @@ export const PRIORITIES = {
   },
   alta: {
     label: 'Alta',
-    chip: 'border-red-200 bg-red-50 text-red-700',
-    dot: 'bg-red-500',
+    chip: 'border-orange-200 bg-orange-50 text-orange-700',
+    dot: 'bg-orange-500',
   },
 };
 
@@ -185,7 +185,7 @@ export const ESTADO_GENERAL_TABS = [
 export const ESTADOS_ADMIN = {
   pagado: { label: 'Pagado', chip: 'border-emerald-200 bg-emerald-50 text-emerald-700', dot: 'bg-emerald-500' },
   pendiente: { label: 'Por cobrar', chip: 'border-amber-200 bg-amber-50 text-amber-700', dot: 'bg-amber-500' },
-  vencido: { label: 'Vencido', chip: 'border-red-200 bg-red-50 text-red-700', dot: 'bg-red-500' },
+  vencido: { label: 'Vencido', chip: 'border-orange-200 bg-orange-50 text-orange-700', dot: 'bg-orange-500' },
   // AUD-87 (David, 2026-10-08): orden cancelada antes de producción con saldo sin decidir (sin «se cobra»). Ámbar, no rojo: no es
   // vencida ni entra en el filtro ni en el contador de vencidas; tiene su propio filtro. Tras «se cobra» vuelve a su estado normal.
   // AUD-99 (David, 2026-10-08): para distinguirlo de «Por cobrar» (que no cambia), ámbar con borde punteado de 2 px y un icono de

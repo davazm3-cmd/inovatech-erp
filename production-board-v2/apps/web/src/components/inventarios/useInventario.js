@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { conFechas } from '@/lib/fechas';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { api, describeError, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -35,7 +36,7 @@ export function useInvConsultaLista(path, filters) {
 // Mensaje para la interfaz a partir de un error del API (sin el prefijo técnico del código). Un resultado incierto (red o
 // 5xx en un comando) dice que pudo quedar hecho y que reintentar no lo duplica (describeError).
 export function mensajeError(error) {
-  if (!error?.incierto && error instanceof ApiError && error.status && ![401, 403, 503].includes(error.status)) return error.message || describeError(error);
+  if (!error?.incierto && error instanceof ApiError && error.status && ![401, 403, 503].includes(error.status)) return conFechas(error.message) || describeError(error);
   return describeError(error);
 }
 

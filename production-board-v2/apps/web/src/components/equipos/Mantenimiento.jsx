@@ -25,6 +25,7 @@ import { ORDEN_ESTADO, ORDEN_KIND, ORDEN_ORIGEN, frecuenciaTexto, money, fechaCo
 import { useEquipos, useComandoEquipos, useConsultaEquipos } from './datos';
 import { PlanSheet, ReprogramarDialog, OrdenDialog, CierreSheet, CostoDialog, MotivoDialog, LineaCosto, EquipoSelect } from './dialogos';
 import { EmptyState, StatusBadge, Field, Badge, SoloLectura, EstadoConsulta } from './shared';
+import { fecha, conFechas } from '@/lib/fechas';
 
 const abierta = (w) => w.status === 'abierta' || w.status === 'en_proceso';
 
@@ -116,7 +117,8 @@ const Mantenimiento = ({ onOpenFicha }) => {
               <RotateCcw className="h-3 w-3" /> Quitar filtros
             </Button>
           )}
-          {puedeGestionar && <Button size="sm" className="h-9 gap-1.5" onClick={() => setNuevoPlan({ equipoId: null, paso: 'elegir' })}><Plus className="h-3.5 w-3.5" /> Nuevo plan</Button>}
+          {/* B8 (David, 2026-12-05): «Nuevo plan» solo en la pestaña Planes. */}
+          {puedeGestionar && seg === 'planes' && <Button size="sm" className="h-9 gap-1.5" onClick={() => setNuevoPlan({ equipoId: null, paso: 'elegir' })}><Plus className="h-3.5 w-3.5" /> Nuevo plan</Button>}
         </div>
       </div>
 
@@ -269,13 +271,13 @@ const ProximosLista = ({ planes, aviso, equipoDe, onOpenFicha, puedeProgramar, o
             </button>
             <div className="min-w-[180px] flex-1">
               <p className="font-medium text-foreground">{p.name}</p>
-              {!compacto && <p className="text-[11px] text-muted-foreground">{frecuenciaTexto(p)} · último: {p.last_done_on ?? 'sin registro'}</p>}
+              {!compacto && <p className="text-[11px] text-muted-foreground">{frecuenciaTexto(p)} · último: {p.last_done_on ? fecha(p.last_done_on) : 'sin registro'}</p>}
             </div>
             <div className="text-[11px] text-muted-foreground">
               {p.open_work_order ? <Badge tone="blue">En curso · {p.open_work_order.code}</Badge>
                 : !p.active ? <Badge tone="slate">Inactivo</Badge>
-                  : p.days_to_due < 0 ? <Badge tone="red">Vencido hace {-p.days_to_due} día(s)</Badge>
-                    : <span>Próximo: {p.next_due_on}</span>}
+                  : p.days_to_due < 0 ? <Badge tone="orange">Vencido hace {-p.days_to_due} día(s)</Badge>
+                    : <span>Próximo: {fecha(p.next_due_on)}</span>}
               {(horas || ciclos) && <span className={cn('ml-2 font-mono tabular-nums', cerca && 'font-semibold text-amber-700')}>{[horas, ciclos].filter(Boolean).join(' · ')}</span>}
             </div>
             {puedeProgramar && p.active && !p.open_work_order && eq?.status !== 'retirado' && (
@@ -341,13 +343,13 @@ export const MantenimientoEquipo = ({ equipo }) => {
             <section>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold">{p.name} {!p.active && <Badge tone="slate">Inactivo</Badge>}</h3>
-                {p.calendar_status === 'vencido' && <Badge tone="red">Vencido hace {-p.days_to_due} día(s)</Badge>}
+                {p.calendar_status === 'vencido' && <Badge tone="orange">Vencido hace {-p.days_to_due} día(s)</Badge>}
                 {p.calendar_status === 'proximo' && <Badge tone="amber">Próximo en {p.days_to_due} día(s)</Badge>}
               </div>
               <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
                 <Field label="Frecuencia" value={frecuenciaTexto(p)} />
-                <Field label="Último servicio" value={p.last_done_on ?? 'Sin registro'} />
-                <Field label="Próximo servicio" value={p.next_due_on} />
+                <Field label="Último servicio" value={p.last_done_on ? fecha(p.last_done_on) : 'Sin registro'} />
+                <Field label="Próximo servicio" value={fecha(p.next_due_on)} />
               </dl>
               <div className="mt-3 space-y-3">
                 {p.cycles_threshold && <UsoBar icon={Gauge} label="Ciclos desde el último servicio" actual={p.cycles_since} umbral={p.cycles_threshold} pct={p.cycles_pct} aviso={avisoPct} suffix=" ciclos" />}
@@ -394,14 +396,14 @@ export const MantenimientoEquipo = ({ equipo }) => {
                     <span className="font-mono text-[11px] font-medium">{w.code}</span>
                     <Badge tone={st.tone}>{st.label}</Badge>
                     <Badge tone={w.kind === 'preventivo' ? 'blue' : 'orange'}>{ORDEN_KIND[w.kind]} · {ORDEN_ORIGEN[w.origin]}</Badge>
-                    {w.severity && <Badge tone={w.severity === 'alta' ? 'red' : w.severity === 'media' ? 'amber' : 'slate'}>Severidad {w.severity}</Badge>}
+                    {w.severity && <Badge tone={w.severity === 'alta' ? 'orange' : w.severity === 'media' ? 'amber' : 'slate'}>Severidad {w.severity}</Badge>}
                     <span className="ml-auto inline-flex items-center gap-1 text-[10px] text-muted-foreground"><Paperclip className="h-3 w-3" /> {w.evidence_count}</span>
                   </div>
                   <p className="mt-1.5 text-[12px] font-medium text-foreground">{w.title}</p>
-                  {w.description && <p className="mt-0.5 text-[11px] text-muted-foreground">{w.description}</p>}
+                  {w.description && <p className="mt-0.5 text-[11px] text-muted-foreground">{conFechas(w.description)}</p>}
                   <p className="mt-1 text-[10px] text-muted-foreground">
-                    Abierta {w.created_at?.slice(0, 10)} por {w.opened_by_name}{w.scheduled_for && ` · programada ${w.scheduled_for}`}{w.assigned_name && ` · asignada a ${w.assigned_name}`}
-                    {w.closed_on && ` · cerrada ${w.closed_on} por ${w.closed_by_name}`}{w.cancel_reason && ` · cancelada: ${w.cancel_reason}`}
+                    Abierta {fecha(w.created_at)} por {w.opened_by_name}{w.scheduled_for && ` · programada ${fecha(w.scheduled_for)}`}{w.assigned_name && ` · asignada a ${w.assigned_name}`}
+                    {w.closed_on && ` · cerrada ${fecha(w.closed_on)} por ${w.closed_by_name}`}{w.cancel_reason && ` · cancelada: ${w.cancel_reason}`}
                   </p>
                   {w.resolution && <p className="mt-1.5 rounded-md bg-emerald-50 px-2 py-1 text-[11px] text-emerald-800"><span className="font-semibold">Resolución: </span>{w.resolution}</p>}
                   {w.lines.length > 0 && (
@@ -436,7 +438,7 @@ export const MantenimientoEquipo = ({ equipo }) => {
 // Barra de uso: «460 de 500 h»; el color avisa (verde, ámbar cerca del límite, rojo al llegar).
 const UsoBar = ({ icon: Icon, label, actual, umbral, pct, aviso, suffix = '' }) => {
   const nivel = pct >= 100 ? 'umbral' : aviso !== null && pct >= aviso ? 'aviso' : 'ok';
-  const bar = nivel === 'umbral' ? 'bg-red-400' : nivel === 'aviso' ? 'bg-amber-400' : 'bg-emerald-400';
+  const bar = nivel === 'umbral' ? 'bg-orange-400' : nivel === 'aviso' ? 'bg-amber-400' : 'bg-emerald-400';
   return (
     <div className="rounded-lg border bg-card p-3">
       <div className="flex items-center justify-between">

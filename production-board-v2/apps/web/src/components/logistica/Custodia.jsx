@@ -20,6 +20,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
 import { VistaApi, EmptyState, PrioridadBadge, fechaHora } from './shared';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 // Pasos de la cadena (orden lógico). Logística custodia el producto terminado; NO modifica saldos de Inventarios.
 const PASOS = [
   { key: 'liberacion', label: 'Liberación técnica', icon: ShieldCheck, tone: 'slate' },
@@ -83,7 +84,7 @@ const CadenaCard = ({ cadena }) => {
           <div className="flex items-center gap-2">
             <span className="font-mono text-[13px] font-bold text-foreground">{cadena.folio}</span>
             <PrioridadBadge prioridad={cadena.priority} />
-            {cadena.atrasada && <span className="inline-flex items-center gap-1 text-[10px] text-red-700"><CalendarClock className="h-3 w-3" /> fecha compromiso {cadena.committed_due_date} vencido</span>}
+            {cadena.atrasada && <span className="inline-flex items-center gap-1 text-[10px] text-red-700"><CalendarClock className="h-3 w-3" /> fecha compromiso {fechaLab(cadena.committed_due_date)} vencido</span>}
           </div>
           <p className="mt-0.5 truncate text-[12px] text-muted-foreground">{cadena.concepto || '—'} · {cadena.customer_name || '—'}</p>
         </div>

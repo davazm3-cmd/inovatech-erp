@@ -31,6 +31,7 @@ import { useContextosCaptura } from '@/lib/contextosCaptura';
 import { RutasTrabajos, ajustesValidos, rutasParaEnviar, tieneAlternas } from './RutasTrabajos';
 import { longitudTexto } from '../../../../../shared/captura-textos.mjs';
 import { textoPreciosFaltantes } from '../../../../../shared/captura-textos-cotizacion.mjs';
+import { fecha as fechaLab } from '@/lib/fechas';
 
 // Ámbitos de configuración sin los que la orden no se aprueba (H-26): el servidor los informa en la cotización.
 const AJUSTES_PENDIENTES = { 'comercial.precios': 'Reglas de precio', 'clientes.estados': 'Estados de clínica', 'finanzas.credito': 'Política de crédito' };
@@ -190,7 +191,7 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
               <div className="rounded-lg border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground" data-testid="aprobacion-cliente">
                 Cliente en estado <b className="text-foreground">{c.customer.status}</b> · {c.customer.credit_days ?? '—'} días de crédito
                 {c.customer.balance != null && <> · saldo {formatCurrency(Number(c.customer.balance))}</>}
-                {c.customer.overdue_charges > 0 && <span className="ml-1 font-semibold text-red-700">· {c.customer.overdue_charges} cargo(s) vencido(s)</span>}
+                {c.customer.overdue_charges > 0 && <span className="ml-1 font-semibold text-orange-700">· {c.customer.overdue_charges} cargo(s) vencido(s)</span>}
                 {/* AUD-88 (David, 2026-10-08): el saldo por decidir (orden cancelada antes de producción sin «se cobra») en gris; no
                     bloquea ni cambia la política de crédito. El servidor solo lo manda a quien ve importes. */}
                 {Number(c.customer.por_decidir) > 0 && (
@@ -225,7 +226,7 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
                   <div className="grid gap-1.5">
                     <Label className="text-xs">Fecha compromiso</Label>
                     <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-9" />
-                    <span className="text-[10px] text-muted-foreground">Sugerida: {c.suggested_committed_due_date || '—'} (plazos configurados)</span>
+                    <span className="text-[10px] text-muted-foreground">Sugerida: {c.suggested_committed_due_date ? fechaLab(c.suggested_committed_due_date) : '—'} (plazos configurados)</span>
                   </div>
                 </div>
                 {economia ? (

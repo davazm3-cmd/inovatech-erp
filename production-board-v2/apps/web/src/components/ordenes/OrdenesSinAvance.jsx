@@ -6,8 +6,9 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { describeError } from '@/lib/api';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
+import { fecha as fechaLab } from '@/lib/fechas';
 
-const fecha = (iso) => new Date(iso).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
+const fecha = (iso) => fechaLab(iso, { tabla: true });
 
 // D2 (b) (David, 2026-10-04): órdenes aprobadas con material reservado que llevan los días configurados sin avance
 // (Configuración → Inventarios). Nada se libera solo: la lista y el aviso son para que Coordinación decida si cancela.
@@ -65,7 +66,7 @@ export function OrdenesSinAvance({ open, onOpenChange, onAbrir }) {
                     </div>
                     <p className="mt-1 text-[11px] text-muted-foreground">
                       Último avance: {fecha(o.ultimo_avance)}{o.ultimo_evento ? ` · ${o.ultimo_evento}` : ' · movimiento de material'}
-                      {o.committed_due_date ? ` · fecha compromiso ${o.committed_due_date}` : ''}
+                      {o.committed_due_date ? ` · fecha compromiso ${fechaLab(o.committed_due_date)}` : ''}
                     </p>
                     <p className="mt-0.5 text-[11px]">
                       {o.abiertas} reserva(s) abierta(s){o.faltantes ? `, ${o.faltantes} faltante(s)` : ''}: <span className="font-mono">{o.articulos}</span>

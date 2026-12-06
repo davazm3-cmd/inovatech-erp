@@ -17,6 +17,7 @@ import { useControlAsociado, ErrorCampo } from '@/components/ui/campo';
 import { useEquipos, useComandoEquipos, personalActivo } from './datos';
 import { CONCEPTO_COSTO, FRECUENCIA_UNIDAD, ORDEN_KIND, money } from './meta';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 // ── Primitivas de formulario ──────────────────────────────────────────────────────────────────────
 const NONE = '__ninguno__';
 const vacioANull = (v) => (typeof v === 'string' && v.trim() === '' ? null : typeof v === 'string' ? v.trim() : v);
@@ -321,7 +322,7 @@ export const ReprogramarDialog = ({ open, onOpenChange, plan }) => {
     ev.stopPropagation();
     if (marcar({ fecha: !fechaNueva && 'Elige la nueva fecha.', motivo: !motivo.trim() && 'Escribe el motivo.' })) return;
     const r = await ejecutar(`/equipos/planes/${plan.id}/reprogramacion`, { expected_revision: plan.revision, next_due_on: fechaNueva, reason: motivo.trim() },
-      { success: (x) => `Servicio reprogramado para ${x.next_due_on}` });
+      { success: (x) => `Servicio reprogramado para ${fechaLab(x.next_due_on)}` });
     if (r) onOpenChange(false);
   };
   return (
@@ -330,7 +331,7 @@ export const ReprogramarDialog = ({ open, onOpenChange, plan }) => {
         <form onSubmit={submit} className="grid gap-4" ref={ref} noValidate>
           <DialogHeader>
             <DialogTitle className="text-base">Reprogramar servicio</DialogTitle>
-            <DialogDescription className="text-xs">{plan?.name} · próximo actual {plan?.next_due_on}</DialogDescription>
+            <DialogDescription className="text-xs">{plan?.name} · próximo actual {fechaLab(plan?.next_due_on)}</DialogDescription>
           </DialogHeader>
           <Campo label="Nueva fecha" required error={errores.fecha}><Input type="date" value={fechaNueva} onChange={(e) => setFechaNueva(e.target.value)} className="h-9 text-xs" /></Campo>
           <Campo label="Motivo" required error={errores.motivo}><Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} className="min-h-[70px] text-xs" maxLength={500} /></Campo>
@@ -377,7 +378,7 @@ export const OrdenDialog = ({ open, onOpenChange, equipoId, planId, kind = 'prev
             <Campo label="Tipo" required><Selector value={f.kind} onChange={set('kind')} options={Object.entries(ORDEN_KIND).map(([v, l]) => ({ value: v, label: l }))} ariaLabel="Tipo de orden" /></Campo>
             {f.kind === 'preventivo' && (
               <Campo label="Plan preventivo" hint={planes.loading ? 'Cargando planes…' : activos.length ? 'Sin plan, el preventivo es manual.' : 'El equipo no tiene planes activos.'}>
-                <Selector value={f.plan} onChange={set('plan')} ninguno="Sin plan" options={activos.map((p) => ({ value: p.id, label: `${p.name} · próximo ${p.next_due_on}${p.open_work_order ? ` (ya tiene ${p.open_work_order.code})` : ''}` }))} ariaLabel="Plan" />
+                <Selector value={f.plan} onChange={set('plan')} ninguno="Sin plan" options={activos.map((p) => ({ value: p.id, label: `${p.name} · próximo ${fechaLab(p.next_due_on)}${p.open_work_order ? ` (ya tiene ${p.open_work_order.code})` : ''}` }))} ariaLabel="Plan" />
               </Campo>
             )}
             <Campo label="Título" required className="col-span-2" error={errores.title}><Input value={f.title ?? ''} onChange={set('title')} className="h-9 text-xs" maxLength={200} /></Campo>
@@ -423,7 +424,7 @@ export const FallaDialog = ({ open, onOpenChange, equipoId, onCreated }) => {
           <div className="grid grid-cols-2 gap-3">
             <Campo label="Equipo" required className="col-span-2" error={errores.equipo}><EquipoSelect value={f.equipo} onChange={set('equipo')} disabled={Boolean(equipoId)} /></Campo>
             <Campo label="Tipo" required><Selector value={f.origin} onChange={set('origin')} options={[{ value: 'falla', label: 'Falla (equipo no opera bien)' }, { value: 'incidencia', label: 'Incidencia' }]} ariaLabel="Tipo de registro" /></Campo>
-            <Campo label="Severidad" required><Selector value={f.severity} onChange={set('severity')} options={[{ value: 'alta', label: 'Alta (crítica)' }, { value: 'media', label: 'Media' }, { value: 'baja', label: 'Baja' }]} ariaLabel="Severidad" /></Campo>
+            <Campo label="Severidad" required><Selector value={f.severity} onChange={set('severity')} options={[{ value: 'alta', label: 'Alta' }, { value: 'media', label: 'Media' }, { value: 'baja', label: 'Baja' }]} ariaLabel="Severidad" /></Campo>
             <Campo label="Título" required className="col-span-2" error={errores.title}><Input value={f.title ?? ''} onChange={set('title')} className="h-9 text-xs" maxLength={200} /></Campo>
             <Campo label="Descripción" className="col-span-2"><Textarea value={f.description ?? ''} onChange={set('description')} className="min-h-[60px] text-xs" maxLength={4000} /></Campo>
             <Campo label="Reportado por"><Selector value={f.reported} onChange={set('reported')} ninguno="No indicado" options={opcionesPersonal(personal, f.reported)} ariaLabel="Reportado por" /></Campo>
@@ -733,7 +734,7 @@ export const CierreSheet = ({ open, onOpenChange, orden, liberarPorDefecto = fal
     try { body = lineasBody(lineas); } catch (e) { toast.error(e.message); return; }
     const r = await ejecutar(`/equipos/ordenes/${orden.id}/cierre`, { expected_revision: orden.revision, resolution: resolucion.trim(),
       checklist_results: (orden.checklist ?? []).map((i) => ({ id: i.id, checked: Boolean(checks[i.id]) })), lineas: body, liberar_bloqueos: liberar },
-    { success: (x) => `Orden ${x.work_order_code} cerrada${x.next_due_on ? ` · próximo servicio ${x.next_due_on}` : ''}${Number(x.blocks_released) ? ` · ${x.blocks_released} bloqueo(s) liberado(s)` : ''}` });
+    { success: (x) => `Orden ${x.work_order_code} cerrada${x.next_due_on ? ` · próximo servicio ${fechaLab(x.next_due_on)}` : ''}${Number(x.blocks_released) ? ` · ${x.blocks_released} bloqueo(s) liberado(s)` : ''}` });
     if (r) { onOpenChange(false); onClosed?.(r); }
   };
   if (!orden) return null;

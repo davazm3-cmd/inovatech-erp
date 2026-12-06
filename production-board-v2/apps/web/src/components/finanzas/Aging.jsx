@@ -9,6 +9,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { money, ApiEstado, toneDot, TONE_BAR, toneTramo, EmptyState, useAlCambiarFinanzas } from './shared';
 import { useComando } from './useComando';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 // AUD-71: rótulo con que se muestra aparte lo que cobranza decide cobrar de una cancelada (el mismo del servidor).
 export const ETIQUETA_SE_COBRA = 'Cancelada · se cobra (decisión de cobranza)';
 // AUD-84 (David, 2026-10-08): por qué «Revertir decisión» está deshabilitado cuando el servidor dice que la decisión ya no se puede
@@ -77,12 +78,12 @@ export function DecisionPorDecidirDialog({ cargo, onClose, puedeAcreditar = fals
         <DialogHeader>
           <DialogTitle>Decisión de cobranza</DialogTitle>
           <DialogDescription className="text-xs">
-            {cargo?.order_folio} · {cargo?.name}: orden cancelada el {cargo?.cancelada_el} antes de producción, con un pago aplicado. Su saldo está por decidir.
+            {cargo?.order_folio} · {cargo?.name}: orden cancelada el {fechaLab(cargo?.cancelada_el)} antes de producción, con un pago aplicado. Su saldo está por decidir.
           </DialogDescription>
         </DialogHeader>
         <div className="grid min-w-0 grid-cols-1 gap-3">
           <p className="rounded-md border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
-            Cargo <span className="font-mono text-foreground">{cargo?.folio}</span> · vence {cargo?.due_date} · saldo vigente{' '}
+            Cargo <span className="font-mono text-foreground">{cargo?.folio}</span> · vence {fechaLab(cargo?.due_date)} · saldo vigente{' '}
             <span className="font-mono font-semibold text-foreground" data-testid="fin-decision-saldo">
               {/* Hasta leer la cuenta no hay saldo vigente que mostrar: el de la línea puede estar viejo (en el primer dibujo
                   `loading` aún es false porque la consulta arranca en el efecto). Si la lectura falla, no se inventa uno. */}
@@ -153,7 +154,7 @@ export function RevertirDecisionDialog({ cargo, onClose }) {
         <DialogHeader>
           <DialogTitle>Revertir decisión de cobranza</DialogTitle>
           <DialogDescription className="text-xs">
-            {cargo?.order_folio} · {cargo?.name}: orden cancelada antes de producción. Cobranza decidió cobrar su saldo el {cargo?.cobro_decidido_el}.
+            {cargo?.order_folio} · {cargo?.name}: orden cancelada antes de producción. Cobranza decidió cobrar su saldo el {fechaLab(cargo?.cobro_decidido_el)}.
           </DialogDescription>
         </DialogHeader>
         <div className="grid min-w-0 grid-cols-1 gap-3">
@@ -211,7 +212,7 @@ const Aging = ({ onConfigurar }) => {
         return (
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
             <p className="text-[11px] text-muted-foreground" data-testid="fin-aging-total">
-              Al {a.corte} · saldo total por cobrar <span className="font-mono font-medium text-foreground">{money(a.total)}</span>
+              Al {fechaLab(a.corte)} · saldo total por cobrar <span className="font-mono font-medium text-foreground">{money(a.total)}</span>
               {conPorDecidir && <>, incluidos <span className="font-mono font-medium text-foreground">{money(pd.monto)}</span> de órdenes canceladas por decidir</>}.
             </p>
 
@@ -271,8 +272,8 @@ const Aging = ({ onConfigurar }) => {
                   {pd.items.map((x) => (
                     <li key={x.id} className="flex items-center justify-between gap-3 px-2.5 py-1.5" data-testid={`fin-por-decidir-${x.order_folio}`}>
                       <span className="min-w-0 truncate">{x.order_folio} · {x.name}
-                        <span className="block font-mono text-[10px] text-muted-foreground">{x.folio} · cancelada el {x.cancelada_el} · vence {x.due_date}{x.dias > 0 ? ` · ${x.dias} d vencido` : ''}
-                          {x.revertida_el ? ` · «se cobra» revertida el ${x.revertida_el}` : ''}</span></span>
+                        <span className="block font-mono text-[10px] text-muted-foreground">{x.folio} · cancelada el {fechaLab(x.cancelada_el)} · vence {fechaLab(x.due_date)}{x.dias > 0 ? ` · ${x.dias} d vencido` : ''}
+                          {x.revertida_el ? ` · «se cobra» revertida el ${fechaLab(x.revertida_el)}` : ''}</span></span>
                       <span className="flex shrink-0 items-center gap-2">
                         <span className="font-mono tabular-nums text-foreground">{money(x.balance)}</span>
                         {a.puede_decidir && (
@@ -302,7 +303,7 @@ const Aging = ({ onConfigurar }) => {
                   {decididas.map((x) => (
                     <li key={x.id} className="flex items-center justify-between gap-3 px-2.5 py-1.5" data-testid={`fin-se-cobra-${x.order_folio}`}>
                       <span className="min-w-0 truncate">{x.order_folio} · {x.name}
-                        <span className="block font-mono text-[10px] text-muted-foreground">{x.folio} · cobranza decidió cobrarla el {x.cobro_decidido_el} por {money(x.decision_amount)} ·
+                        <span className="block font-mono text-[10px] text-muted-foreground">{x.folio} · cobranza decidió cobrarla el {fechaLab(x.cobro_decidido_el)} por {money(x.decision_amount)} ·
                           {' '}{a.tramos[x.tramo]?.etiqueta ?? ''}{x.dias > 0 ? ` · ${x.dias} d vencido` : ''}</span></span>
                       <span className="flex shrink-0 items-center gap-2">
                         <span className="font-mono tabular-nums text-foreground">{money(x.balance)}</span>
@@ -341,9 +342,9 @@ const Aging = ({ onConfigurar }) => {
                               <span className="inline-flex items-center gap-1.5 font-medium"><ChevronRight className={cn('h-3 w-3 transition-transform', cliente === c.customer_id && 'rotate-90')} />{c.name}</span>
                               <span className="ms-5 block font-mono text-[10px] text-muted-foreground">{c.code}</span>
                             </td>
-                            {c.por_tramo.map((m, i) => <td key={i} className={cn('px-3 py-2 text-right font-mono tabular-nums', Number(m) > 0 ? (i > 0 ? 'text-red-700' : 'text-foreground') : 'text-muted-foreground')}>{Number(m) > 0 ? money(m) : '—'}</td>)}
+                            {c.por_tramo.map((m, i) => <td key={i} className={cn('px-3 py-2 text-right font-mono tabular-nums', Number(m) > 0 ? (i > 0 ? 'text-orange-700' : 'text-foreground') : 'text-muted-foreground')}>{Number(m) > 0 ? money(m) : '—'}</td>)}
                             {conPorDecidir && <td className={cn('px-3 py-2 text-right font-mono tabular-nums', Number(c.por_decidir) > 0 ? 'text-amber-700' : 'text-muted-foreground')}>{Number(c.por_decidir) > 0 ? money(c.por_decidir) : '—'}</td>}
-                            <td className="px-3 py-2 text-right font-mono tabular-nums text-red-700">{Number(c.vencido) > 0 ? money(c.vencido) : '—'}</td>
+                            <td className="px-3 py-2 text-right font-mono tabular-nums text-orange-700">{Number(c.vencido) > 0 ? money(c.vencido) : '—'}</td>
                             <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">{money(c.total)}</td>
                           </tr>
                           {cliente === c.customer_id && (
@@ -352,7 +353,7 @@ const Aging = ({ onConfigurar }) => {
                                 <div className="grid gap-1 sm:grid-cols-2">
                                   {c.cargos.map((x) => (
                                     <p key={x.id} className="font-mono text-[11px] text-muted-foreground">
-                                      {x.folio}{x.order_folio ? ` (${x.order_folio})` : ''} · vence {x.due_date} · {x.dias > 0 ? `${x.dias} d vencido` : 'corriente'} · {x.por_decidir ? `orden cancelada el ${x.cancelada_el} · por decidir` : a.tramos[x.tramo]?.etiqueta}{x.cobro_decidido_el ? ` · orden cancelada: cobranza decidió cobrarla el ${x.cobro_decidido_el}` : ''} · <span className="text-foreground">{money(x.balance)}</span>
+                                      {x.folio}{x.order_folio ? ` (${x.order_folio})` : ''} · vence {fechaLab(x.due_date)} · {x.dias > 0 ? `${x.dias} d vencido` : 'corriente'} · {x.por_decidir ? `orden cancelada el ${fechaLab(x.cancelada_el)} · por decidir` : a.tramos[x.tramo]?.etiqueta}{x.cobro_decidido_el ? ` · orden cancelada: cobranza decidió cobrarla el ${fechaLab(x.cobro_decidido_el)}` : ''} · <span className="text-foreground">{money(x.balance)}</span>
                                     </p>
                                   ))}
                                 </div>

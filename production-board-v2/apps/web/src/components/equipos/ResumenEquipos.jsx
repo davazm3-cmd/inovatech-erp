@@ -8,13 +8,14 @@ import { todayLabel } from '@/components/layout/summaries/shared';
 import { useEquipos } from './datos';
 import { EQUIPO_STATUS } from './meta';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 // Rediseño de Equipos (maqueta aprobada por David, 2026-12-03): el resumen que antes ocupaba el panel lateral
 // (layout/summaries/EquiposSummary) se abre desde el botón «Resumen». Mismos datos (GET /equipos/resumen); cada cifra lleva a
 // la vista que la explica. Los estados llevan los mismos nombres que en el resto del módulo (meta.js).
 const ESTADOS = [
   { key: 'disponibles', label: EQUIPO_STATUS.disponible.label, cls: 'bg-emerald-50 text-emerald-800', vista: 'equipos' },
   { key: 'en_mantenimiento', label: EQUIPO_STATUS.mantenimiento.label, cls: 'bg-blue-50 text-blue-800', vista: 'mantenimiento' },
-  { key: 'con_falla', label: EQUIPO_STATUS.fallando.label, cls: 'bg-red-50 text-red-800', vista: 'atender' },
+  { key: 'con_falla', label: EQUIPO_STATUS.fallando.label, cls: 'bg-orange-50 text-orange-800', vista: 'atender' },
   { key: 'bloqueados', label: EQUIPO_STATUS.bloqueado.label, cls: 'bg-red-50 text-red-800', vista: 'bloqueos' },
   { key: 'retirados', label: EQUIPO_STATUS.retirado.label, cls: 'bg-muted text-muted-foreground', vista: 'equipos' },
 ];
@@ -68,7 +69,7 @@ export default function ResumenEquipos({ onElegir }) {
 
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={() => elegir('atender')} className="rounded-xl border p-3 text-left hover:border-primary/50 hover:bg-primary/5">
-                <span className={cn('block font-mono text-xl font-semibold', m.mttos_vencidos > 0 && 'text-red-700')}>{m.mttos_vencidos}</span>
+                <span className={cn('block font-mono text-xl font-semibold', m.mttos_vencidos > 0 && 'text-orange-700')}>{m.mttos_vencidos}</span>
                 <span className="text-xs text-muted-foreground">Mantenimientos vencidos</span>
               </button>
               <button type="button" onClick={() => elegir('atender')} className="rounded-xl border p-3 text-left hover:border-primary/50 hover:bg-primary/5">
@@ -81,7 +82,7 @@ export default function ResumenEquipos({ onElegir }) {
               <p><span className="text-muted-foreground">Disponibles hoy:</span>{' '}
                 <span className="font-semibold">{m.disponibilidad?.disponibles} de {m.disponibilidad?.operativos}</span> en servicio</p>
               <p><span className="text-muted-foreground">Próximo mantenimiento:</span>{' '}
-                {proximo ? <span className={cn('font-semibold', proximo.vencido && 'text-red-700')}>{proximo.name} · {proximo.next_due_on}{proximo.vencido && ' · vencido'}</span>
+                {proximo ? <span className={cn('font-semibold', proximo.vencido && 'text-orange-700')}>{proximo.name} · {fechaLab(proximo.next_due_on)}{proximo.vencido && ' · vencido'}</span>
                   : 'sin servicios programados'}</p>
             </div>
           </>

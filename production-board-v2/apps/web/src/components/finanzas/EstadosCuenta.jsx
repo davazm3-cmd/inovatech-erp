@@ -10,6 +10,7 @@ import { useDireccion } from '@/lib/useRegistro';
 import { money, ApiEstado, MovTipoBadge, MOV_TIPOS, EmptyState, useAlCambiarFinanzas } from './shared';
 import { aCentavos, deCentavos } from './dinero';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 const PERIODOS = [['mes', 'Mes en curso'], ['mes_anterior', 'Mes anterior'], ['90', 'Últimos 90 días'], ['todo', 'Desde el inicio'], ['libre', 'Personalizado']];
 const fmt = (d) => d.toLocaleDateString('sv-SE');
 function rango(periodo, hoy, libre) {
@@ -36,15 +37,15 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 function imprimir(e) {
   const w = window.open('', '_blank', 'width=900,height=1000');
   if (!w) { toast.error('El navegador bloqueó la ventana de impresión.'); return; }
-  const filas = e.movimientos.map((m) => `<tr><td>${esc(m.fecha)}</td><td>${esc(MOV_TIPOS[m.tipo]?.label || m.tipo)}</td><td>${esc(m.folio)}</td><td>${esc(m.concepto)}</td>
+  const filas = e.movimientos.map((m) => `<tr><td>${esc(fechaLab(m.fecha))}</td><td>${esc(MOV_TIPOS[m.tipo]?.label || m.tipo)}</td><td>${esc(m.folio)}</td><td>${esc(m.concepto)}</td>
     <td class="n">${esc(money(m.importe))}</td><td class="n">${esc(money(m.saldo))}</td></tr>`).join('');
-  const apl = e.aplicaciones.map((a) => `<tr><td>${esc(a.fecha)}</td><td>${esc(a.pago_folio)}</td><td>${esc(a.cargo_folio)}</td><td class="n">${esc(money(a.importe))}</td></tr>`).join('');
+  const apl = e.aplicaciones.map((a) => `<tr><td>${esc(fechaLab(a.fecha))}</td><td>${esc(a.pago_folio)}</td><td>${esc(a.cargo_folio)}</td><td class="n">${esc(money(a.importe))}</td></tr>`).join('');
   w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Estado de cuenta · ${esc(e.cliente.name)}</title>
 <style>body{font:12px/1.4 system-ui,sans-serif;color:#111;margin:24px}h1{font-size:18px;margin:0}h2{font-size:13px;margin:18px 0 6px}
 table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ddd;padding:4px 6px;text-align:left;vertical-align:top}th{background:#f4f4f5}
 .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.res td{border:1px solid #ddd}.nota{color:#555;font-size:11px;margin-top:16px}</style></head><body>
 <h1>Estado de cuenta</h1><p><strong>${esc(e.cliente.name)}</strong>${e.cliente.code ? ` · ${esc(e.cliente.code)}` : ''}${e.cliente.legal_name ? `<br>${esc(e.cliente.legal_name)}` : ''}</p>
-<p>Periodo: ${esc(e.periodo.desde || 'desde el inicio')} a ${esc(e.periodo.hasta)} · emitido ${esc(e.hoy)}</p>
+<p>Periodo: ${esc(e.periodo.desde ? fechaLab(e.periodo.desde) : 'desde el inicio')} a ${esc(fechaLab(e.periodo.hasta))} · emitido ${esc(fechaLab(e.hoy))}</p>
 <table class="res"><tr><th>Saldo inicial</th><th>Cargos</th><th>Notas de crédito</th><th>Pagos netos</th><th>Saldo final</th></tr>
 <tr><td class="n">${esc(money(e.saldo_inicial))}</td><td class="n">${esc(money(e.cargosTotal))}</td><td class="n">${esc(money(e.notas_credito))}</td><td class="n">${esc(money(e.pagosNetos))}</td><td class="n"><strong>${esc(money(e.saldo_final))}</strong></td></tr></table>
 <h2>Movimientos</h2><table><tr><th>Fecha</th><th>Tipo</th><th>Folio</th><th>Concepto</th><th class="n">Importe</th><th class="n">Saldo</th></tr>${filas || '<tr><td colspan="6">Sin movimientos en el periodo.</td></tr>'}</table>
@@ -173,7 +174,7 @@ const EstadosCuenta = ({ foco }) => {
                     </div>
                     <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                       <Calendar className="h-3.5 w-3.5" />
-                      Periodo: <span className="font-medium text-foreground">{e.periodo.desde || 'inicio'} → {e.periodo.hasta}</span>
+                      Periodo: <span className="font-medium text-foreground">{e.periodo.desde ? fechaLab(e.periodo.desde) : 'inicio'} → {fechaLab(e.periodo.hasta)}</span>
                     </div>
                   </div>
                   <div className="grid grid-cols-2 divide-x border-b sm:grid-cols-5">
@@ -191,7 +192,7 @@ const EstadosCuenta = ({ foco }) => {
                     {movs.length === 0 && <p className="px-4 py-3 text-[11px] text-muted-foreground">{qTexto ? 'Ningún movimiento coincide con el filtro.' : 'Sin movimientos en el periodo.'}</p>}
                     {movs.map((m) => (
                       <div key={`${m.tipo}-${m.ref_id}`} className="flex items-center gap-2 px-4 py-2.5" data-testid={`fin-mov-${m.folio}`}>
-                        <span className="w-20 font-mono text-[11px] text-muted-foreground">{m.fecha}</span>
+                        <span className="w-20 font-mono text-[11px] text-muted-foreground">{fechaLab(m.fecha)}</span>
                         <span className="w-32"><MovTipoBadge tipo={m.tipo} /></span>
                         <span className="w-24 font-mono text-[11px]">{m.folio}</span>
                         <span className="min-w-0 flex-1 truncate text-[12px] text-foreground" title={m.concepto}>{m.concepto}</span>
@@ -205,17 +206,17 @@ const EstadosCuenta = ({ foco }) => {
                       <p className="text-[11px] font-semibold">Aplicaciones de pagos del periodo</p>
                       <div className="mt-1.5 grid gap-1 sm:grid-cols-2">
                         {e.aplicaciones.map((a, i) => (
-                          <p key={i} className="font-mono text-[11px] text-muted-foreground">{a.fecha} · {a.pago_folio} → {a.cargo_folio} · <span className={Number(a.importe) < 0 ? 'text-red-700' : 'text-foreground'}>{money(a.importe)}</span></p>
+                          <p key={i} className="font-mono text-[11px] text-muted-foreground">{fechaLab(a.fecha)} · {a.pago_folio} → {a.cargo_folio} · <span className={Number(a.importe) < 0 ? 'text-orange-700' : 'text-foreground'}>{money(a.importe)}</span></p>
                         ))}
                       </div>
                     </div>
                   )}
-                  <div className={cn('flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5', vencido ? 'bg-red-50/60' : 'bg-muted/20')}>
-                    <span className={cn('flex items-center gap-1.5 text-[11px] font-medium', vencido ? 'text-red-700' : 'text-muted-foreground')}>
+                  <div className={cn('flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5', vencido ? 'bg-orange-50/60' : 'bg-muted/20')}>
+                    <span className={cn('flex items-center gap-1.5 text-[11px] font-medium', vencido ? 'text-orange-700' : 'text-muted-foreground')}>
                       {vencido ? <AlertTriangle className="h-3.5 w-3.5" /> : <ArrowDownToLine className="h-3.5 w-3.5" />}
-                      A hoy ({e.hoy}): por cobrar {money(e.a_hoy.saldo_por_cobrar)} · vencido {money(e.a_hoy.vencido)}{Number(e.a_hoy.por_decidir) > 0 ? ` · orden cancelada · por decidir ${money(e.a_hoy.por_decidir)} (aparte)` : ''} · anticipos sin aplicar {money(e.a_hoy.anticipos)}
+                      A hoy ({fechaLab(e.hoy)}): por cobrar {money(e.a_hoy.saldo_por_cobrar)} · vencido {money(e.a_hoy.vencido)}{Number(e.a_hoy.por_decidir) > 0 ? ` · orden cancelada · por decidir ${money(e.a_hoy.por_decidir)} (aparte)` : ''} · anticipos sin aplicar {money(e.a_hoy.anticipos)}
                     </span>
-                    <span className={cn('flex items-center gap-1 text-[11px]', e.cuadra ? 'text-emerald-700' : 'text-red-700')}>
+                    <span className={cn('flex items-center gap-1 text-[11px]', e.cuadra ? 'text-emerald-700' : 'text-orange-700')}>
                       <CheckCircle2 className="h-3.5 w-3.5" /> {e.cuadra ? 'El estado de cuenta cuadra' : 'El estado de cuenta no cuadra: revisar'}
                     </span>
                   </div>

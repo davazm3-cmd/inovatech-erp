@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
 import { toast } from 'sonner';
-import { fecha } from '@/lib/fechas';
+import { fecha, conFechas } from '@/lib/fechas';
 import { tonoDeSeveridad } from '@/components/ui/tono-estado';
 
 // Tipo visual por módulo emisor del aviso (los avisos los generan los comandos del servidor).
@@ -218,7 +218,7 @@ const NotificationsPanel = () => {
                         </span>
                         {n.body && (
                           <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
-                            {n.body}
+                            {conFechas(n.body)}
                           </span>
                         )}
                         <span className="mt-1.5 block text-[11px] font-medium text-muted-foreground">

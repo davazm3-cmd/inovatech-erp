@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils';
 import { DotBadge, Badge, VistaApi, EmptyState, FormDialog, Campo, Field, useLogistica, useAccion } from './shared';
 import { CONTENIDO_MAX, errorContenido, errorPeso, cambiosBulto } from './datosBulto';
 import { imprimirEtiquetasBulto, marcasReparto } from './etiquetaBulto';
+import { fecha } from '@/lib/fechas';
 
 export const ESTADO_ENVIO = {
   consolidado: { label: 'Empacado', tone: 'emerald' },
@@ -85,7 +86,7 @@ const SELLADO = {
   sellado: { label: 'Sellado', tone: 'emerald' },
 };
 
-const textoVentana = (c) => (c.window_start ? `${c.window_date} ${c.window_start}–${c.window_end}` : 'Sin confirmar');
+const textoVentana = (c) => (c.window_start ? `${fecha(c.window_date)} ${c.window_start}–${c.window_end}` : 'Sin confirmar');
 
 // Página de un envío: datos, trabajos, bultos con su lista de empaque, sello, etiqueta e incidencias de armado.
 // Empaque: receta copiada de `logistica.empaque` al crear el bulto. Marcar pasos NO sella; sellar exige los pasos

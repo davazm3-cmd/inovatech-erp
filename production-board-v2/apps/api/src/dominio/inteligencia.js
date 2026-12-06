@@ -1,3 +1,4 @@
+import {fechaDiaTexto} from '../../../../shared/fechas-texto.js';
 import {fail, labScope, isoText} from '../comun.js';
 import {SEDES_ACTIVAS} from './sedes.js';
 import {leerCalendarioPlazos} from './captura-fechas.js';
@@ -979,7 +980,7 @@ export async function kpisFinanzas(c, ctx, w) {
       CASE WHEN g.p>0 THEN round(($7::numeric-$11::numeric)/g.p*$8::numeric,1)::text END AS p,
       g.v::numeric(14,2)::text AS cargos,($6::numeric-$10::numeric)::numeric(14,2)::text AS saldo,g.sc::numeric(14,2)::text AS se_cobra,g.sc<>0 AS con_se_cobra FROM g`,
   [ctx.lab, w.desde, w.hasta, w.pdesde, w.phasta, ahora.saldo, antes.saldo, w.dias, ctx.tz, ahora.fuera_dso, antes.fuera_dso]);
-  const cmpCorte = `vs. corte del ${w.phasta}`;
+  const cmpCorte = `vs. corte del ${fechaDiaTexto(w.phasta)}`;
   const porDecidir = ahora.cargos_por_decidir ? `$${ahora.por_decidir} de ${ahora.cargos_por_decidir} orden(es) cancelada(s) · por decidir` : null;
   // En el corte de hoy, lo que el DSO deja fuera es lo por decidir (fuera_dso = por decidir).
   const fueraDso = ahora.cargos_fuera_dso ? `$${ahora.fuera_dso} de ${ahora.cargos_fuera_dso} orden(es) cancelada(s) · por decidir` : null;

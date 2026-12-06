@@ -16,6 +16,7 @@ import {
 import { SeccionNotas, SeccionArchivos, severidadMeta, useResolverAlerta } from './Secciones';
 import { DoctorFormDialog, PreferenciasDialog, VincularDialog, CuentaIndependienteDialog, ConfirmarDialog, NotaDialog, useEnvio } from './Dialogos';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 // Ficha de doctor: datos, vínculos con clínicas (N:M) y cuenta independiente, preferencias, casos reales (órdenes donde
 // es solicitante), estadísticas derivadas, alertas, notas y archivos. Importes solo con permiso de economía.
 const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpenProduccion, onNavigateModule, onNavigateTab, onOpenClinica, onChanged }) => {
@@ -101,7 +102,7 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                       <Field label="Correo" value={d.email} />
                       <Field label="Frecuencia (90 días)" value={`${est.ordenes_90_dias} ${est.ordenes_90_dias === 1 ? 'orden' : 'órdenes'}`} />
                       <Field label="Casos activos" value={`${est.casos_activos}`} />
-                      <Field label="Última orden" value={est.ultima_orden} />
+                      <Field label="Última orden" value={fechaLab(est.ultima_orden)} />
                     </dl>
                   </section>
 
@@ -189,7 +190,7 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                             className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-muted/40 disabled:cursor-default">
                             <div className="min-w-0">
                               <p className="truncate text-[12px] font-medium text-foreground">{o.trabajo || 'Sin trabajos'}</p>
-                              <p className="font-mono text-[10px] text-muted-foreground">{o.folio} · {o.fecha} · {o.cliente ?? 'Sin cliente'}</p>
+                              <p className="font-mono text-[10px] text-muted-foreground">{o.folio} · {fechaLab(o.fecha)} · {o.cliente ?? 'Sin cliente'}</p>
                             </div>
                             <EstadoGeneralBadge estado={o.estado_general} />
                           </button>

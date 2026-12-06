@@ -1,7 +1,7 @@
 import { FileText, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { describeError } from '@/lib/api';
-import { formatDate } from '@/lib/format';
+import { fecha } from '@/lib/fechas';
 
 // Pestaña «Borradores» de Órdenes de trabajo (David, 2026-10-19). R-163/DEC-CAP-79: el borrador es privado de quien lo
 // capturó y aún no tiene folio, así que se identifica por paciente, dentista y fecha, y solo lista los de la persona de la
@@ -42,7 +42,7 @@ export default function BorradoresLista({ consulta }) {
             <div className="min-w-0 flex-1">
               <p className="truncate font-semibold">{b.patient_reference || 'Paciente sin escribir'}</p>
               <p className="truncate text-muted-foreground">
-                {b.dentist_name || 'Sin dentista'} · {b.customer_name} · Creado el {formatDate(b.created_at, { locale: 'es-MX', month: 'short' })}
+                {b.dentist_name || 'Sin dentista'} · {b.customer_name} · Creado el {fecha(b.created_at, { tabla: true })}
                 {b.published && ' · Presupuesto publicado'}
               </p>
             </div>

@@ -6,6 +6,7 @@ import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, fai
   labToday, isoText, atText, guarded, isoDate, quantity, cursorFor, page, AT, INT, cursorParam, limitParam} from '../comun.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {registrarTareaPlanificador} from '../planificador.js';
+import {fechaDiaTexto} from '../../../../shared/fechas-texto.js';
 
 // Equipos del laboratorio (027). Catálogo con baja lógica, ficha técnica, planes preventivos con periodicidad configurable,
 // órdenes de trabajo (preventivas/correctivas) con cierre con evidencia, refacciones y costos como líneas append-only,
@@ -214,10 +215,10 @@ export async function registrar({app, pool, config}) {
       const base = {equipment_id: p.equipment_id, equipment_code: p.code, equipment_name: p.name, type_code: p.type_code, plan_id: p.plan_id};
       if (p.days_to_due < 0) {
         out.push({...base, key: `cal:${p.plan_id}:vencido:${p.next_due_on}`, level: 'alta', origin: 'calendario', kind: 'vencido', date: p.next_due_on,
-          text: `Mantenimiento «${p.plan_name}» vencido desde ${p.next_due_on} (${-p.days_to_due} día(s)).`});
+          text: `Mantenimiento «${p.plan_name}» vencido desde ${fechaDiaTexto(p.next_due_on)} (${-p.days_to_due} día(s)).`});
       } else if (cfg?.recordatorio_activo && p.days_to_due <= cfg.dias_recordatorio) {
         out.push({...base, key: `cal:${p.plan_id}:proximo:${p.next_due_on}`, level: 'media', origin: 'calendario', kind: 'proximo', date: p.next_due_on,
-          text: p.days_to_due === 0 ? `Mantenimiento «${p.plan_name}» programado para hoy.` : `Mantenimiento «${p.plan_name}» programado para ${p.next_due_on} (en ${p.days_to_due} día(s)).`});
+          text: p.days_to_due === 0 ? `Mantenimiento «${p.plan_name}» programado para hoy.` : `Mantenimiento «${p.plan_name}» programado para ${fechaDiaTexto(p.next_due_on)} (en ${p.days_to_due} día(s)).`});
       }
       const nivel = nivelesUso.get(p.plan_id);
       if (nivel && (nivel.umbral || nivel.aviso)) {
@@ -681,7 +682,7 @@ export async function registrar({app, pool, config}) {
       const r = (await c.query(`UPDATE equipment SET wear_level=$3,wear_assessed_at=clock_timestamp(),wear_note=$4,replacement_target_date=$5,replacement_note=$6,revision=revision+1
         WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text`, [lab, e.id, body.wear_level, body.wear_note, body.replacement_target_date, body.replacement_note])).rows[0];
       await evento(c, {equipmentId: e.id, type: 'vida_util', title: `Evaluación de vida útil: desgaste ${body.wear_level}`,
-        description: [body.wear_note, body.replacement_target_date ? `Reposición planificada para ${body.replacement_target_date}` : null, body.replacement_note].filter(Boolean).join(' · ') || null,
+        description: [body.wear_note, body.replacement_target_date ? `Reposición planificada para ${fechaDiaTexto(body.replacement_target_date)}` : null, body.replacement_note].filter(Boolean).join(' · ') || null,
         actor: auth.user_id, operation: key, data: {wear_level: body.wear_level, replacement_target_date: body.replacement_target_date}});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'equipos', entity: 'equipo', entityId: e.id, action: 'vida_util_evaluada',
         data: {wear_level: body.wear_level, replacement_target_date: body.replacement_target_date}});
@@ -706,7 +707,7 @@ export async function registrar({app, pool, config}) {
       await guarded(planDuplicado, () => c.query(`INSERT INTO equipment_maintenance_plans(laboratory_id,id,equipment_id,name,frequency_unit,frequency_value,cycles_threshold,
         hours_threshold,checklist,last_done_on,next_due_on,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, [lab, id, e.id, body.name, body.frequency_unit,
         body.frequency_value, body.cycles_threshold, body.hours_threshold, JSON.stringify(body.checklist), body.last_done_on, body.next_due_on, auth.user_id]));
-      await evento(c, {equipmentId: e.id, type: 'plan', title: `Plan preventivo «${body.name}» creado`, description: `Cada ${body.frequency_value} ${body.frequency_unit}; próximo ${body.next_due_on}`,
+      await evento(c, {equipmentId: e.id, type: 'plan', title: `Plan preventivo «${body.name}» creado`, description: `Cada ${body.frequency_value} ${body.frequency_unit}; próximo ${fechaDiaTexto(body.next_due_on)}`,
         actor: auth.user_id, operation: key, data: {plan_id: id, frequency: `${body.frequency_value} ${body.frequency_unit}`, next_due_on: body.next_due_on}});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'equipos', entity: 'plan_mantenimiento', entityId: id, action: 'plan_creado', data: {equipment: e.code}});
       return {status: 201, result: {operation_id: key, plan_id: id, revision: '1', next_due_on: body.next_due_on}};
@@ -748,7 +749,7 @@ export async function registrar({app, pool, config}) {
       if (body.next_due_on === p.next_due_text) fail(422, 'SIN_CAMBIOS', 'la fecha es la misma');
       const r = (await c.query(`UPDATE equipment_maintenance_plans SET next_due_on=$3,revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text`,
         [lab, p.id, body.next_due_on])).rows[0];
-      await evento(c, {equipmentId: p.equipment_id, type: 'reprogramacion', title: `Mantenimiento «${p.name}» reprogramado: ${p.next_due_text} → ${body.next_due_on}`,
+      await evento(c, {equipmentId: p.equipment_id, type: 'reprogramacion', title: `Mantenimiento «${p.name}» reprogramado: ${fechaDiaTexto(p.next_due_text)} → ${fechaDiaTexto(body.next_due_on)}`,
         description: body.reason, actor: auth.user_id, operation: key, data: {plan_id: p.id, from: p.next_due_text, to: body.next_due_on}});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'equipos', entity: 'plan_mantenimiento', entityId: p.id, action: 'mantenimiento_reprogramado',
         data: {from: p.next_due_text, to: body.next_due_on}});

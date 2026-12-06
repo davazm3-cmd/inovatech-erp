@@ -6,6 +6,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { ESTADO_GENERAL, ESTADO_GENERAL_ORDER, TIPO_CLIENTE, categoriaTrabajo } from './catalogos';
 import { QueryState, money, Restringido } from './shared';
 import SelectorDentista from './SelectorDentista';
+import { fecha as fechaLab } from '@/lib/fechas';
 
 const PERIODOS = [
   { id: '30d', label: '30 días' }, { id: '90d', label: '90 días' }, { id: 'anio', label: 'Año en curso' }, { id: '12m', label: '12 meses' }, { id: 'todo', label: 'Todo' },
@@ -98,7 +99,7 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
           return (
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
               <p className="mb-4 text-[11px] text-muted-foreground">
-                Periodo: {e.desde ? `${e.desde} a ${e.hasta}` : `todo hasta ${e.hasta}`} · órdenes por su fecha de envío; facturado por la fecha de cada cargo y de cada nota de crédito (zona del laboratorio).
+                Periodo: {e.desde ? `${fechaLab(e.desde)} a ${fechaLab(e.hasta)}` : `todo hasta ${fechaLab(e.hasta)}`} · órdenes por su fecha de envío; facturado por la fecha de cada cargo y de cada nota de crédito (zona del laboratorio).
               </p>
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <Tile icon={Activity} label="Órdenes del periodo" value={e.ordenes.total} sub={`${e.ordenes.activas} activas`} />

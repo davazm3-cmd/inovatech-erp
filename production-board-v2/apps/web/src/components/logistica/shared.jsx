@@ -33,6 +33,7 @@ import {
   COBRO_ESTADOS,
   PRIORIDADES,
 } from './constantes';
+import { fecha as fechaLab, fechaHora as fechaHoraLab, hora as horaLab, fijarZonaLaboratorio, conFechas } from '@/lib/fechas';
 
 // ── Contexto del módulo: opciones del servidor (catálogos, configuración vigente, permisos de presentación),
 // navegación entre pestañas y aviso de cambios (recarga de conteos y del resumen lateral).
@@ -40,14 +41,13 @@ export const LogisticaContext = createContext(null);
 export const useLogistica = () => useContext(LogisticaContext) ?? { opciones: null, permisos: {}, navegar: () => {}, cambio: () => {} };
 
 // Zona horaria del laboratorio (la fija la página al cargar /logistica/opciones; nunca la del navegador para fechas de negocio).
-let zonaLaboratorio = 'America/Mexico_City';
-export const fijarZona = (tz) => { if (tz) zonaLaboratorio = tz; };
+export const fijarZona = (tz) => fijarZonaLaboratorio(tz);
 
 // Importes: llegan como texto del servidor; aquí solo se formatean para mostrarlos.
 export const money = (n) => formatCurrency(Number(n ?? 0), { currency: CURRENCY, locale: LOCALE });
-export const fechaHora = (iso) => (iso ? new Date(iso).toLocaleString(LOCALE, { timeZone: zonaLaboratorio, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
-export const hora = (iso) => (iso ? new Date(iso).toLocaleTimeString(LOCALE, { timeZone: zonaLaboratorio, hour: '2-digit', minute: '2-digit' }) : '—');
-export const ventanaTexto = (v) => (v ? `${v.date ?? ''} · ${v.start}–${v.end}`.replace(/^ · /, '') : 'Ventana sin confirmar');
+export const fechaHora = (iso) => fechaHoraLab(iso);
+export const hora = (iso) => horaLab(iso);
+export const ventanaTexto = (v) => (v ? `${v.date ? fechaLab(v.date) : ''} · ${v.start}–${v.end}`.replace(/^ · /, '') : 'Ventana sin confirmar');
 
 export const toneBadge = (tone) => TONE_BADGE[tone] || TONE_BADGE.slate;
 export const toneDot = (tone) => TONE_DOT[tone] || TONE_DOT.slate;
@@ -165,7 +165,7 @@ export const VistaApi = ({ query, label, restrictedTitle, restrictedDescription,
 export const Field = ({ label, value }) => (
   <div className="min-w-0">
     <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
-    <dd className="mt-0.5 truncate text-[13px] text-foreground">{value}</dd>
+    <dd className="mt-0.5 truncate text-[13px] text-foreground">{typeof value === 'string' ? conFechas(value) : value}</dd>
   </div>
 );
 

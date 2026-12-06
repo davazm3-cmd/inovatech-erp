@@ -1,5 +1,6 @@
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 import {useState} from 'react';
+import {textoFechaCaptura} from '../../../../../shared/captura-fechas.mjs';
 // Capabilities and quote metadata come from the server's scoped order DTO.
 // This component calculates neither money nor access from roles.
 export default function PresupuestoAcciones({order,capabilities,onPublish,onConvert,onChanged,disabled=false}){
@@ -17,7 +18,7 @@ export default function PresupuestoAcciones({order,capabilities,onPublish,onConv
   }catch(e){setError(e.message??'No se pudo completar la operación. Vuelve a consultar la orden.');}finally{setBusy(false);}
  }
  return <section data-capture-id="captura.presupuesto-acciones.pantalla-01" data-help-id="captura.presupuesto" aria-label="Acciones del presupuesto">
-  {order.published_at&&<p data-capture-id="captura.presupuesto-acciones.mensaje-01" data-capture-kind="mensaje">Presupuesto {order.folio} · {capabilities.expired?'Vencido':`Vigente hasta ${order.quote_valid_until}`}</p>}
+  {order.published_at&&<p data-capture-id="captura.presupuesto-acciones.mensaje-01" data-capture-kind="mensaje">Presupuesto {order.folio} · {capabilities.expired?'Vencido':`Vigente hasta ${textoFechaCaptura(order.quote_valid_until)}`}</p>}
   {order.quote_revision&&<p data-capture-id="captura.presupuesto-acciones.mensaje-02" data-capture-kind="mensaje">Cotización guardada {order.quote_revision}{order.quote_missing_count>0?' · Hay importes pendientes.':''}</p>}
   {publication&&<button type="button" disabled={disabled||busy||!order.quote_revision} onClick={()=>run('publish')}>Publicar presupuesto</button>}
   {conversion&&!capabilities.expired&&<button type="button" disabled={disabled||busy} onClick={()=>setConfirmation(true)}>Convertir en pedido</button>}

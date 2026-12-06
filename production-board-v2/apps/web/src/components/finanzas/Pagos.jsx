@@ -16,6 +16,7 @@ import { useApiQuery, useCommand } from '@/lib/useApi';
 import { money, Badge, ApiEstado, EstadoPagoBadge, EmptyState, ConflictState, METODO_PAGO, ESTADO_PAGO, useAlCambiarFinanzas, avisarCambioFinanzas, mensajeServidor } from './shared';
 import { aCentavos, deCentavos, esMonto, distribuirFifo } from './dinero';
 import { useComando } from './useComando';
+import { fechaHora, fecha as fechaLab } from '@/lib/fechas';
 
 const ETIQUETA_CONTEXTO = { lab_admin: 'Administración del laboratorio', lab_staff: 'Personal del laboratorio', technician: 'Técnico' };
 const etiquetaContexto = (c) => `${ETIQUETA_CONTEXTO[c.kind] || c.kind}${c.customer_name ? ` · solo ${c.customer_name}` : ''}`;
@@ -77,7 +78,7 @@ function TablaAplicacion({ cargos, a, montoTexto, loading, vacioTexto }) {
                 <p className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] font-medium text-foreground">{o.folio}{o.order_folio ? ` · ${o.order_folio}` : ''}
                   {o.por_decidir === true && <Badge tone="amber">por decidir</Badge>}</p>
                 <p className="truncate text-[10px] text-muted-foreground">
-                  {o.patient_reference ? `${o.patient_reference} · ` : ''}vence {o.due_date}{o.dias_vencido > 0 ? ` (${o.dias_vencido} d vencido)` : ''} · saldo {money(o.balance)}
+                  {o.patient_reference ? `${o.patient_reference} · ` : ''}vence {fechaLab(o.due_date)}{o.dias_vencido > 0 ? ` (${o.dias_vencido} d vencido)` : ''} · saldo {money(o.balance)}
                 </p>
                 {a.errores[o.id] && <p className="text-[10px] text-red-700">{a.errores[o.id]}</p>}
               </div>
@@ -222,7 +223,7 @@ function RegistrarPagoSheet({ open, onClose, contextosPago, puede, hoy, clienteI
                 {cuenta.data && (
                   <p className="text-[11px] text-muted-foreground">
                     Saldo por cobrar: <span className="font-mono font-medium text-foreground">{money(cuenta.data.saldo)}</span>
-                    {Number(cuenta.data.vencido) > 0 && <> · vencido <span className="font-mono text-red-700">{money(cuenta.data.vencido)}</span></>}
+                    {Number(cuenta.data.vencido) > 0 && <> · vencido <span className="font-mono text-orange-700">{money(cuenta.data.vencido)}</span></>}
                     {Number(cuenta.data.anticipos) > 0 && <> · anticipos sin aplicar {money(cuenta.data.anticipos)}</>}
                   </p>
                 )}
@@ -236,7 +237,7 @@ function RegistrarPagoSheet({ open, onClose, contextosPago, puede, hoy, clienteI
                 <div className="grid gap-1.5">
                   <Label className="text-xs" htmlFor="pago-fecha">Fecha de recepción</Label>
                   <Input id="pago-fecha" value={fecha} onChange={(e) => setFecha(e.target.value)} type="date" max={hoy || undefined} className="h-9 text-xs" />
-                  {fechaFutura && <p className="text-[11px] text-red-700">No puede ser posterior a hoy ({hoy}).</p>}
+                  {fechaFutura && <p className="text-[11px] text-red-700">No puede ser posterior a hoy ({fechaLab(hoy)}).</p>}
                 </div>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -398,15 +399,15 @@ function DetallePagoSheet({ pago, onClose, puede }) {
             {(p) => (
               <>
                 <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
-                  <div><dt className="text-[10px] uppercase text-muted-foreground">Recibido</dt><dd>{p.received_on}</dd></div>
+                  <div><dt className="text-[10px] uppercase text-muted-foreground">Recibido</dt><dd>{fechaLab(p.received_on)}</dd></div>
                   <div><dt className="text-[10px] uppercase text-muted-foreground">Método</dt><dd>{METODO_PAGO[p.method] || p.method}{p.reference ? ` · ${p.reference}` : ''}</dd></div>
                   <div><dt className="text-[10px] uppercase text-muted-foreground">Monto</dt><dd className="font-mono">{money(p.amount)}</dd></div>
                   <div><dt className="text-[10px] uppercase text-muted-foreground">Estado</dt><dd><EstadoPagoBadge estado={p.status} /></dd></div>
                   <div><dt className="text-[10px] uppercase text-muted-foreground">Aplicado neto</dt><dd className="font-mono">{money(p.applied)}</dd></div>
                   <div><dt className="text-[10px] uppercase text-muted-foreground">Remanente</dt><dd className="font-mono">{money(p.unapplied)}</dd></div>
-                  <div className="col-span-2"><dt className="text-[10px] uppercase text-muted-foreground">Registró</dt><dd>{p.recorded_by} · {new Date(p.created_at).toLocaleString('es-MX')}</dd></div>
+                  <div className="col-span-2"><dt className="text-[10px] uppercase text-muted-foreground">Registró</dt><dd>{p.recorded_by} · {fechaHora(p.created_at)}</dd></div>
                   {p.efectivo_conciliado && <div className="col-span-2 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-emerald-900">Concilia el efectivo {p.efectivo_conciliado} de Caja: para reversarlo, primero se reabre la conciliación en Logística › Caja.</div>}
-                  {p.reversed_at && <div className="col-span-2 rounded-md border border-red-200 bg-red-50 px-2 py-1.5 text-red-800">Reversado por {p.reversed_by} el {new Date(p.reversed_at).toLocaleString('es-MX')}: {p.reversal_reason}</div>}
+                  {p.reversed_at && <div className="col-span-2 rounded-md border border-orange-200 bg-orange-50 px-2 py-1.5 text-orange-800">Reversado por {p.reversed_by} el {fechaHora(p.reversed_at)}: {p.reversal_reason}</div>}
                 </dl>
                 <div>
                   <p className="mb-1 text-[11px] font-semibold">Aplicaciones (con signo; un reverso agrega negativas)</p>
@@ -558,7 +559,7 @@ const Pagos = ({ puede, contextosPago = [], hoy, foco }) => {
                 {items.map((p) => (
                   <TableRow key={p.id} data-testid={`fin-pago-${p.folio}`}>
                     <TableCell className="font-mono text-[11px] text-muted-foreground">{p.folio}</TableCell>
-                    <TableCell className="text-[11px] text-foreground/80">{p.received_on}</TableCell>
+                    <TableCell className="text-[11px] text-foreground/80">{fechaLab(p.received_on, { tabla: true })}</TableCell>
                     <TableCell className="text-[12px] font-medium text-foreground">{p.customer_name}<p className="text-[10px] font-normal text-muted-foreground">{p.cargos ? `Aplicado a ${p.cargos}` : 'Sin aplicación'}</p></TableCell>
                     <TableCell className="text-[11px] text-foreground/80">{METODO_PAGO[p.method] || p.method}{p.reference ? <span className="block text-[10px] text-muted-foreground">{p.reference}</span> : null}</TableCell>
                     <TableCell>

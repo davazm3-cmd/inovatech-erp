@@ -11,6 +11,7 @@ import { useCommand } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
 import { COMPLEJIDAD_LABEL, MARCA_LABEL, cambioDeCompletitud, cantidad, editable } from './formato';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 // Registro posterior o corrección de la participación de UNA visita (salida de la UP de un nodo). Todo cambio es una
 // versión nueva con motivo; una sola persona cobra la estación (sin responsable ni colaborador); el servidor valida personal activo, reglas por empleado y que
 // la participación no esté liquidada en un periodo aprobado.
@@ -110,7 +111,7 @@ export default function ParticipacionDialog({ open, onOpenChange, modo = 'regist
           <DialogDescription className="text-xs">
             {destino?.estacion?.label} · {destino?.nodo?.label}
             {participacion ? ` · ${participacion.participation_code} (versión ${participacion.revision})` : ''}
-            {visita?.fecha ? ` · salida ${visita.fecha}` : ''}
+            {visita?.fecha ? ` · salida ${fechaLab(visita.fecha)}` : ''}
           </DialogDescription>
         </DialogHeader>
 

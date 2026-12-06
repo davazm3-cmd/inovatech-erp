@@ -12,7 +12,7 @@ after(async()=>vite?.close());
 test('CA-121: tres nombres fijos y «Sin fecha» para la que falta',()=>{
  assert.deepEqual({...ETIQUETAS_FECHAS_CAPTURA},{deseada:'Fecha deseada',recepcion:'Fecha de recepción',compromiso:'Fecha compromiso'});
  for(const v of [null,undefined,''])assert.equal(textoFechaCaptura(v),'Sin fecha');
- assert.equal(textoFechaCaptura('2026-08-14'),'14 de agosto de 2026');
+ assert.equal(textoFechaCaptura('2026-08-14'),'14 ago 2026');
 });
 test('CA-121: la hoja de producción nombra las tres fechas y dice «Sin fecha», nunca URGENTE',()=>{
  const d={folio:'O-1',patient:'P',identity:{},sent_items:[],scan_links:[],received_at:null,works:[{work_id:'w',name:'Guarda',urgent:false,quantity:'1',requested_due_date:null,committed_due_date:null,lines:[],proofs:[]}]};
@@ -21,16 +21,16 @@ test('CA-121: la hoja de producción nombra las tres fechas y dice «Sin fecha»
  assert.doesNotMatch(s,/URGENTE/);
  d.works[0].requested_due_date='2026-08-20';d.works[0].committed_due_date='2026-08-14';
  const t=htmlHojaProduccion(d,{printedAt:'hoy'});
- assert.match(t,/Fecha deseada:<\/strong> 20 de agosto de 2026/);assert.match(t,/Fecha compromiso:<\/strong> 14 de agosto de 2026/);
+ assert.match(t,/Fecha deseada:<\/strong> 20 ago 2026/);assert.match(t,/Fecha compromiso:<\/strong> 14 ago 2026/);
  // La recepción es un instante: la hoja imprime received_date (su día en la zona del laboratorio, calculado en el servidor),
  // nunca la fecha UTC del instante. 19:30 del 20-oct en UTC-6 es 01:30Z del 21-oct.
  d.received_at='2026-10-21T01:30:00.000Z';d.received_date='2026-10-20';
  const u=htmlHojaProduccion(d,{printedAt:'hoy'});
- assert.match(u,/Fecha de recepción:<\/strong> 20 de octubre de 2026/);assert.doesNotMatch(u,/21 de octubre/);
+ assert.match(u,/Fecha de recepción:<\/strong> 20 oct 2026/);assert.doesNotMatch(u,/21 oct/);
  assert.equal(textoFechaCaptura('2026-10-21T01:30:00.000Z'),'2026-10-21T01:30:00.000Z');
 });
 test('CA-122: textos V-050 y V-328 literales; la fecha con hora es FORMATO_INVALIDO',()=>{
- assert.equal(mensajeFechaDeseadaPasada('2026-08-09'),'La fecha deseada (2026-08-09) ya pasó. Elige hoy o una fecha posterior.');
+ assert.equal(mensajeFechaDeseadaPasada('2026-08-09'),'La fecha deseada (9 ago 2026) ya pasó. Elige hoy o una fecha posterior.');
  assert.equal(mensajeFechaConHora('fecha deseada'),'La fecha deseada lleva solo el día, sin hora.');
  assert.ok(traeHoraFechaCaptura('2026-08-20T10:00:00Z'));assert.ok(!traeHoraFechaCaptura('2026-08-20'));
  const schema=z.object({header:z.object({requested_due_date:z.iso.date().nullable()}),works:z.array(z.object({requested_due_date:z.iso.date().nullable()}))});

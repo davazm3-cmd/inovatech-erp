@@ -15,13 +15,13 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { CHART, SlaChip, FlowKpi, SectionHeader } from '@/components/flow/shared';
+import { fechaHora as fechaHoraLab } from '@/lib/fechas';
 
 // Riesgo de entrega (SPEC-PRODUCCION RP-30). Sin notas de cálculo en pantalla (D-P7): la entrega estimada suma, desde ahora,
 // la espera base y los minutos estándar de los pasos que faltan; el margen es la fecha compromiso menos esa entrega estimada.
 // En riesgo cuando el margen es menor al umbral de plazos configurado; incumplido cuando es negativo.
 
-const fmtDateTime = (ts) =>
-  new Date(ts).toLocaleString('es-MX', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(',', ' ·');
+const fmtDateTime = (ts) => fechaHoraLab(ts, { tabla: true });
 const margen = (h) => `${h < 0 ? '−' : ''}${fmtHours(Math.abs(h))}`;
 
 const BUCKETS = [
@@ -66,7 +66,7 @@ const SlaEngine = ({ model, onOpenTimeline, onConfigurar }) => {
         {sinCap ? (
           <TarjetaFaltaConfigurar label="Capacidad comprometida" que={AJUSTE_CAPACIDAD} onConfigurar={ir} testId="sla-comprometida-falta-configurar" />
         ) : (
-          <FlowKpi label="Capacidad comprometida" value={`${committedPct}%`} sub={`${fmtMin(committedMin)} de proceso pendiente`} tone={committedPct >= 50 ? 'red' : committedPct >= 25 ? 'amber' : 'sky'} />
+          <FlowKpi label="Capacidad comprometida" value={`${committedPct}%`} sub={`${fmtMin(committedMin)} de proceso pendiente`} tone={committedPct >= 50 ? 'orange' : committedPct >= 25 ? 'amber' : 'sky'} />
         )}
         {prediccion.predichas == null ? (
           <TarjetaFaltaConfigurar label="Probabilidad de cumplimiento" que="Umbral de incumplimiento (horas)" onConfigurar={ir} testId="sla-probabilidad-falta-configurar" />
@@ -75,7 +75,7 @@ const SlaEngine = ({ model, onOpenTimeline, onConfigurar }) => {
             label="Probabilidad de cumplimiento"
             value={prediccion.probabilidad == null ? '—' : `${Math.max(0, 100 - prediccion.probabilidad)}%`}
             sub={`${prediccion.incumplidas} incumplidas · ${prediccion.predichas} probables`}
-            tone={prediccion.total == null ? undefined : prediccion.total ? 'red' : 'emerald'}
+            tone={prediccion.total == null ? undefined : prediccion.total ? 'orange' : 'emerald'}
           />
         )}
       </div>
@@ -133,18 +133,18 @@ const SlaEngine = ({ model, onOpenTimeline, onConfigurar }) => {
               {atRisk.map((u) => {
                 const neg = u.bufferH < 0;
                 return (
-                  <TableRow key={u.id} className={cn(neg && 'bg-red-50/40')}>
+                  <TableRow key={u.id} className={cn(neg && 'bg-orange-50/40')}>
                     <TableCell className="py-2 font-mono text-[12px] font-semibold">{u.id}</TableCell>
                     <TableCell className="py-2 text-[12px]">{u.tipo}{u.detalle ? <span className="text-muted-foreground"> · {u.detalle}</span> : null}</TableCell>
                     <TableCell className="py-2 font-mono text-[12px]">{u.orderCode}</TableCell>
                     <TableCell className="py-2 text-[12px] text-muted-foreground"><span className="inline-flex items-center gap-1"><Stethoscope className="h-3 w-3" />{u.dentista}</span></TableCell>
                     <TableCell className="py-2 text-[12px]">{STATIONS[u.stationIndex]?.label || u.station}</TableCell>
-                    <TableCell className={cn('py-2 font-mono text-[12px]', neg && 'text-red-700')}>
+                    <TableCell className={cn('py-2 font-mono text-[12px]', neg && 'text-orange-700')}>
                       {fmtDateTime(u.etaTs)}
                       {u.estimacionIncompleta && <span className="block font-sans text-[11px] text-amber-700">estimación incompleta</span>}
                     </TableCell>
                     <TableCell className="py-2 font-mono text-[12px] text-muted-foreground">{fmtDateTime(u.dueTs)}</TableCell>
-                    <TableCell className={cn('py-2 text-right font-mono text-[12.5px] font-semibold tabular-nums', neg ? 'text-red-700' : 'text-amber-700')}>{margen(u.bufferH)}</TableCell>
+                    <TableCell className={cn('py-2 text-right font-mono text-[12.5px] font-semibold tabular-nums', neg ? 'text-orange-700' : 'text-amber-700')}>{margen(u.bufferH)}</TableCell>
                     <TableCell className="py-2"><SlaChip sla={u.sla} /></TableCell>
                     <TableCell className="py-2 text-right">
                       <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-[11px]" onClick={() => onOpenTimeline?.(u)}><History className="h-3 w-3" /> Línea de tiempo</Button>
@@ -168,12 +168,12 @@ const SlaEngine = ({ model, onOpenTimeline, onConfigurar }) => {
             </TableHeader>
             <TableBody>
               {ordenes.map((o) => (
-                  <TableRow key={o.orderCode} className={cn(o.worstBuffer < 0 && 'bg-red-50/40')}>
+                  <TableRow key={o.orderCode} className={cn(o.worstBuffer < 0 && 'bg-orange-50/40')}>
                     <TableCell className="py-2 font-mono text-[12px] font-semibold">{o.orderCode}</TableCell>
                     <TableCell className="py-2 text-[12px]">{o.paciente}</TableCell>
                     <TableCell className="py-2 text-[12px] text-muted-foreground"><span className="inline-flex items-center gap-1"><Stethoscope className="h-3 w-3" />{o.dentista}</span></TableCell>
                     <TableCell className="py-2 font-mono text-[12px] text-muted-foreground">{fmtDateTime(o.dueTs)}</TableCell>
-                    <TableCell className={cn('py-2 text-right font-mono text-[12.5px] font-semibold tabular-nums', o.worstBuffer < 0 ? 'text-red-700' : 'text-amber-700')}>{margen(o.worstBuffer)}</TableCell>
+                    <TableCell className={cn('py-2 text-right font-mono text-[12.5px] font-semibold tabular-nums', o.worstBuffer < 0 ? 'text-orange-700' : 'text-amber-700')}>{margen(o.worstBuffer)}</TableCell>
                     <TableCell className="py-2">
                       <div className="flex flex-wrap gap-1">
                         {o.units.map((u) => (

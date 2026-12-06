@@ -73,7 +73,6 @@ flowchart TB
     W1["«page» InventariosPage (21 pestañas: Resumen, Existencias, Movimientos, Recepción, Carga inicial, Surtido y consumo, Material entregado, Diferencias, Merma, Reservas, Recall, Unidades, Conteos, Reorden, Compras, Proveedores, Equipos, Almacén móvil, Reportes, Valor, Catálogo)"]
     W2["«page» SurtidoPanel (components/surtido)"]
     W3["«page» CuarentenaPage: Bandeja, DetalleEvento, PrepararResolucion"]
-    W4["«page» RecepcionLocalPage"]
   end
   subgraph rutas["API · rutas"]
     A1["«route» modulos/inventarios/lecturas, maestros, operaciones, conteos, abastecimiento, correcciones, exportaciones, diferencias, custodia, recall, carga-inicial"]
@@ -101,7 +100,6 @@ flowchart TB
   W1 --> A1
   W2 --> A2
   W3 --> A4
-  W4 --> A3
   A1 --> D1
   A1 --> D4
   A2 --> D2
@@ -609,5 +607,5 @@ El movimiento de ajuste y el movimiento inverso de corrección se infieren del t
 - `production-board-v2/apps/api/src/` (`surtido.js`, `surtido-queries.js`, `recepcion.js`, `resolutions.js`, `almacen.js`, `inventory.js`, `stock-availability.js`, `sku-catalog.js`, `dispatcher.js`)
 - `production-board-v2/apps/api/src/dominio/` (`inventarios.js`, `reservas.js`, `caducidad.js`, `custodia.js`, `diferencias.js`, `consistencia-inventario.js`)
 - Migraciones: `006` (base de stock), `015`, `016`, `018`, `026` (Inventarios), `040`, `041` (custodia y cuarentena de material), `045`, `048`, `051`, `055`, `056`, `081`, `099`
-- `production-board-v2/apps/web/src/components/inventarios/`, `components/surtido/SurtidoPanel.jsx`, `components/cuarentena/`, `pages/CuarentenaPage.jsx`, `pages/RecepcionLocalPage.jsx`
+- `production-board-v2/apps/web/src/components/inventarios/`, `components/surtido/SurtidoPanel.jsx`, `components/cuarentena/`, `pages/CuarentenaPage.jsx`
 - `production-board-v2/docs/ERP-DISENO.md`, `ERP-INVENTARIOS-DECISIONES-ABIERTAS.md`

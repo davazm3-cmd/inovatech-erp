@@ -14,6 +14,7 @@ import {almacenPredeterminado} from '../apps/api/src/almacen.js';
 import {LAB_ID} from '../apps/api/src/config.js';
 
 import {abrirVistaProduccion, BUSCAR_ORDENES, BUSCAR_TABLERO} from './_produccion.mjs';
+import {fecha} from '../apps/web/src/lib/fechas.js';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -294,7 +295,7 @@ test('C · cambiar fechas: Coordinación cambia la fecha deseada y la de recepci
     FROM order_header_changes c WHERE c.order_id=$1`, [orden.id]);
   assert.deepEqual(cambio, {classification: 'administrativa', reason: `El cliente aclaró la fecha que pidió (e2e ${tag})`, cubiertos: works.length});
   // Visible: la hoja muestra la fecha deseada nueva y la actividad registra el cambio.
-  await coord.page.getByRole('dialog').filter({hasText: orden.folio}).getByText('2099-04-15').waitFor();
+  await coord.page.getByRole('dialog').filter({hasText: orden.folio}).getByText(fecha('2099-04-15')).waitFor();
   const act = await lectura(coord.page, `/tablero/ordenes/${orden.id}/actividad`);
   assert.ok(act.body.items.some(e => e.type === 'cabecera_actualizada' && e.detail.includes(tag)));
   assert.deepEqual(coord.errores, []);

@@ -12,6 +12,7 @@ import {chromium} from 'playwright';
 import {porDecidir} from '../apps/api/src/dominio/ingreso-neto.js';
 
 import {abrirModulo, abrirVistaFinanzas, abrirVistaInventarios, barraFinanzas, barraLogistica, esperarVistaFinanzas, tieneModulo, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
+import { fecha } from '../apps/web/src/lib/fechas.js';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) throw new Error('Exige ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');
@@ -479,7 +480,7 @@ test('compras y CxP: factura del proveedor contra la OC, pago con aplicación, r
   await page.waitForSelector('text=Diferencia contra lo recibido: $148.00');
   const hoy = await hoyLab();
   const [{d: vence}] = await q('SELECT ($1::date+30)::text AS d', [hoy]);
-  assert.equal(await page.getByTestId('cxp-vence').innerText(), vence);
+  assert.equal(await page.getByTestId('cxp-vence').innerText(), fecha(vence));
   await page.setInputFiles('input[aria-label="Documento de la factura"]', {name: 'factura-e2e.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% factura proveedor e2e SINTÉTICA\n')});
   await page.getByRole('button', {name: 'Registrar factura'}).last().click();
   await page.getByTestId('cxp-factura-exito').waitFor({timeout: 15000});

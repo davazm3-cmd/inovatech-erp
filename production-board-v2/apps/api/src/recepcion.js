@@ -10,6 +10,7 @@ import {validateQuantity,DemandError} from './effective-demand.js';
 import {searchActiveSkus} from './sku-catalog.js';
 import {NO_CADUCA,skusSinCaducidad,caducidadNueva} from './dominio/caducidad.js';
 import {ocultosPorConteo} from './dominio/inventarios.js';
+import {fechaDiaTexto, fechaDiaTextoSql} from '../../../shared/fechas-texto.js';
 
 // Fase 3.3 · recepción de materiales. Entrada general al libro mayor: no se asigna a una orden y no
 // cambia reservas (una faltante sigue siendo demanda sin protección). Decisiones confirmadas por el
@@ -127,7 +128,7 @@ export function registerRecepcion(app,pool,config,{afterReceptionMovement,clock}
       [config.labId,randomUUID(),l.sku_id,l.new_lot.code,expires])).rows[0];
      const lot=(await c.query('SELECT id,sku_id,code,expires_at::text AS expires_at FROM stock_lots WHERE laboratory_id=$1 AND sku_id=$2 AND code=$3',[config.labId,l.sku_id,l.new_lot.code])).rows[0];
      if(inserted) created.add(lot.id);
-     else if(lot.expires_at!==expires) fail('LOTE_INCOMPATIBLE',`el lote ${l.new_lot.code} ya existe para el SKU ${l.sku_id} con vencimiento ${lot.expires_at===NO_CADUCA?'«no caduca»':lot.expires_at??'sin fecha'}, no ${expires===NO_CADUCA?'«no caduca»':expires}`);
+     else if(lot.expires_at!==expires) fail('LOTE_INCOMPATIBLE',`el lote ${l.new_lot.code} ya existe para el SKU ${l.sku_id} con vencimiento ${lot.expires_at===NO_CADUCA?'«no caduca»':lot.expires_at?fechaDiaTexto(lot.expires_at):'sin fecha'}, no ${expires===NO_CADUCA?'«no caduca»':fechaDiaTexto(expires)}`);
      byCode.set(`${l.sku_id}|${l.new_lot.code}`,lot);
     }
     const lines=body.lines.map(l=>{
@@ -144,7 +145,7 @@ export function registerRecepcion(app,pool,config,{afterReceptionMovement,clock}
     // 4. Vencimiento (decisión A) y capacidad de cada posición, en numeric dentro de PostgreSQL.
     const dates=(await c.query("SELECT x->>'lot_id' AS lot_id,(x->>'expires_at') IS NOT NULL AND (x->>'expires_at')::date>=$1::date AS ok FROM jsonb_array_elements($2::jsonb) x",
      [lab_date,JSON.stringify(lines.map(l=>({lot_id:l.lot.id,expires_at:l.lot.expires_at})))])).rows;
-    for(const d of dates) if(!d.ok) {const lot=lines.find(l=>l.lot.id===d.lot_id).lot;fail('LOTE_NO_ELEGIBLE',`lote ${lot.code} ${lot.expires_at?`vencido el ${lot.expires_at}`:'sin fecha de vencimiento'} (fecha del laboratorio ${lab_date}); solo se reciben lotes vigentes con vencimiento conocido`);}
+    for(const d of dates) if(!d.ok) {const lot=lines.find(l=>l.lot.id===d.lot_id).lot;fail('LOTE_NO_ELEGIBLE',`lote ${lot.code} ${lot.expires_at?`vencido el ${fechaDiaTexto(lot.expires_at)}`:'sin fecha de vencimiento'} (fecha del laboratorio ${fechaDiaTexto(lab_date)}); solo se reciben lotes vigentes con vencimiento conocido`);}
     const over=(await c.query(`SELECT x->>'lot_id' AS lot_id,(coalesce(b.on_hand,0)+(x->>'quantity')::numeric(14,4))::text AS total
      FROM jsonb_array_elements($3::jsonb) x LEFT JOIN stock_balances b ON (b.laboratory_id,b.sku_id,b.lot_id,b.warehouse_id)=($1,(x->>'sku_id')::uuid,(x->>'lot_id')::uuid,$2)
      WHERE coalesce(b.on_hand,0)+(x->>'quantity')::numeric(14,4)>$4::numeric LIMIT 1`,
@@ -259,7 +260,7 @@ export function registerRecepcion(app,pool,config,{afterReceptionMovement,clock}
   const {at,lab_date}=await evaluationInstant(c,config,clock);
   const rows=(await c.query(`SELECT l.id AS lot_id,l.code,l.expires_at::text AS expires_at,coalesce(l.expires_at,'infinity'::date)::text AS sort_key,coalesce(b.on_hand,0)::text AS on_hand,
     (l.expires_at IS NOT NULL AND l.expires_at>=$4::date) AS receivable,
-    CASE WHEN l.expires_at IS NULL THEN 'sin fecha de vencimiento' WHEN l.expires_at<$4::date THEN 'vencido el '||l.expires_at::text END AS not_receivable_reason
+    CASE WHEN l.expires_at IS NULL THEN 'sin fecha de vencimiento' WHEN l.expires_at<$4::date THEN 'vencido el '||${fechaDiaTextoSql('l.expires_at')} END AS not_receivable_reason
    FROM stock_lots l LEFT JOIN stock_balances b ON (b.laboratory_id,b.lot_id,b.sku_id,b.warehouse_id)=(l.laboratory_id,l.id,l.sku_id,$3)
    WHERE l.laboratory_id=$1 AND l.sku_id=$2
     AND ($5::date IS NULL OR (coalesce(l.expires_at,'infinity'::date),l.code,l.id)>($5::date,$6::text,$7::uuid))

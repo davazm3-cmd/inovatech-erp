@@ -9,6 +9,7 @@ import { useEquipos, useComandoEquipos, useConsultaEquipos } from './datos';
 import { BloqueoDialog, MotivoDialog, CierreSheet, OrdenDialog } from './dialogos';
 import { Badge, EmptyState, EstadoConsulta, SoloLectura, toneBadge } from './shared';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 const SEGMENTOS = [
   { id: 'vigentes', label: 'Vigentes', test: (b) => b.estado === 'activo' },
   { id: 'programados', label: 'Programados', test: (b) => b.estado === 'programado' },
@@ -161,7 +162,7 @@ const Bloqueos = ({ equipoId, onOpenFicha }) => {
                                       <span className="ml-2 font-mono text-muted-foreground">{u.folio}</span>
                                       <span className="ml-2 truncate text-muted-foreground">{u.work_name}</span>
                                     </div>
-                                    <span className="shrink-0 text-muted-foreground">{u.customer_name}{u.committed_due_date && ` · ${u.committed_due_date}`}</span>
+                                    <span className="shrink-0 text-muted-foreground">{u.customer_name}{u.committed_due_date && ` · ${fechaLab(u.committed_due_date)}`}</span>
                                   </div>
                                 ))}
                               </div>

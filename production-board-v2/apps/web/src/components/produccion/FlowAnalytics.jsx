@@ -58,7 +58,7 @@ const FlowAnalytics = ({ model }) => {
               delta={k.delta}
               good={k.good}
               sub={k.sub ?? k.unit}
-              tone={k.tone === 'danger' ? 'red' : undefined}
+              tone={k.tone === 'danger' ? 'orange' : undefined}
             />
           </div>
         ))}

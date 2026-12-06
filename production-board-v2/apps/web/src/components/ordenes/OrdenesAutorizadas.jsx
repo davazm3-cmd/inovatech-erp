@@ -9,6 +9,7 @@ import { PORTAL_ORDEN_ESTADO } from '@/components/dentistas/catalogos';
 import SolicitudAltaPortal from '@/components/captura/SolicitudAltaPortal';
 import { etiquetaContexto, EVENTO_ORDEN_GUARDADA } from '@/components/captura/contextosCaptura.mjs';
 import CapturaChatPanel from '@/components/captura/CapturaChatPanel';
+import { fecha } from '@/lib/fechas';
 
 // Lo que queda de la antigua alta local (contrato 2) en /ordenes, sin su formulario de alta: la nueva orden se captura en
 // la Captura de orden (CapturaOrdenPage). Aquí viven la lista de órdenes por contexto autorizado (P1: el cliente sigue sus
@@ -20,7 +21,6 @@ const categories = { fija: 'Fija', removible: 'Removible', implante: 'Implantes'
 const estadoOrden = (code) => PORTAL_ORDEN_ESTADO[code]?.label ?? code;
 // La lista es la de la clínica en su portal; el laboratorio sigue sus órdenes en el tablero (David, 2026-10-19).
 const esPortal = (c) => ['clinic_admin', 'clinic_staff', 'clinic_dentist', 'independent_dentist'].includes(c?.kind);
-const fechaCorta = new Intl.DateTimeFormat('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
 
 export default function OrdenesAutorizadas({ session }) {
   const { id } = useParams();
@@ -138,7 +138,7 @@ export default function OrdenesAutorizadas({ session }) {
         <div><dt>Dentista solicitante</dt><dd>{shownDetail.header.requesting_dentist_id}</dd></div>
         <div><dt>Estado</dt><dd data-testid="detalle-estado-orden">{estadoOrden(shownDetail.aggregate_state)}</dd></div>
         <div><dt>Número de revisión de orden / cabecera</dt><dd>{shownDetail.revision} / {shownDetail.header_revision}</dd></div>
-        <div><dt>Fecha deseada</dt><dd>{shownDetail.header.requested_due_date || 'Sin fecha'}</dd></div>
+        <div><dt>Fecha deseada</dt><dd>{shownDetail.header.requested_due_date ? fecha(shownDetail.header.requested_due_date) : 'Sin fecha'}</dd></div>
         <div><dt>Instrucciones comunes</dt><dd>Contenido libre no incluido en esta proyección de acceso.</dd></div>
       </dl>
       <h3 className="font-semibold">Trabajos de la misma orden ({shownDetail.works.length})</h3>
@@ -169,7 +169,7 @@ export default function OrdenesAutorizadas({ session }) {
           <td className="py-2 pr-3 whitespace-nowrap">{order.folio || 'Sin folio'}{chatPendiente.get(order.order_id) ? <Link className="ml-1.5 rounded-full bg-teal-600 px-1.5 py-0.5 text-[10px] font-semibold text-white no-underline" to={`/ordenes/${order.capture_schema === 'captura-v1' ? '' : 'orders/'}${order.order_id}${contextId ? `?context=${contextId}` : ''}`} title="Mensajes sin leer en el chat de la orden: abrir el chat" data-testid="orden-chat-pendiente">{chatPendiente.get(order.order_id)} sin leer</Link> : null}</td>
           <td className="py-2 pr-3"><Link className="underline" to={`/ordenes/orders/${order.order_id}${contextId ? `?context=${contextId}` : ''}`}>{order.header.patient_reference}</Link></td>
           <td className="py-2 pr-3">{order.dentist_name || '—'}</td>
-          <td className="py-2 pr-3 whitespace-nowrap">{order.submitted_at ? fechaCorta.format(new Date(order.submitted_at)) : 'Sin enviar'}</td>
+          <td className="py-2 pr-3 whitespace-nowrap">{order.submitted_at ? fecha(order.submitted_at, { tabla: true }) : 'Sin enviar'}</td>
           <td className="py-2" data-testid="lista-estado-orden">{estadoOrden(order.aggregate_state)}</td>
         </tr>)}</tbody>
       </table></div>}

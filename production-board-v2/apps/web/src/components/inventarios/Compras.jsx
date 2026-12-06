@@ -170,7 +170,7 @@ const SolicitudDetalle = ({ s, settings, preciosVisibles, onVerOC }) => {
             );
           })}
         </div>
-        {terminal && <p className="mt-2 text-[11px] text-red-700">Solicitud {REQUEST_STATUS[s.status]?.label.toLowerCase()}{s.decision_note ? `: ${s.decision_note}` : ''}</p>}
+        {terminal && <p className="mt-2 text-[11px] text-orange-700">Solicitud {REQUEST_STATUS[s.status]?.label.toLowerCase()}{s.decision_note ? `: ${s.decision_note}` : ''}</p>}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">

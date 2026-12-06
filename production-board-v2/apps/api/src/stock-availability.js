@@ -1,3 +1,4 @@
+import {fechaDiaTextoSql} from '../../../shared/fechas-texto.js';
 // Definición ÚNICA de existencia utilizable y compromiso por clave K=(laboratorio, almacén, SKU),
 // compartida por el consumidor de reservas y por surtirMaterial. Todo en numeric de PostgreSQL.
 //  E = Σ on_hand de lotes ELEGIBLES a la fecha del laboratorio (expires_at no nulo y ≥ fecha).
@@ -46,7 +47,7 @@ export async function keyAvailability(client,config,warehouseId,skuId,labDate) {
 }
 // Elegibilidad de lotes a una fecha y en un almacén ($4): texto explicativo estable para el error.
 export const lotEligibilitySql=`SELECT id,sku_id,expires_at::text AS expires_at,(expires_at IS NOT NULL AND expires_at>=$3::date AND NOT held) AS eligible,
- CASE WHEN expires_at IS NULL THEN 'sin fecha de vencimiento' WHEN expires_at<$3::date THEN 'vencido el '||expires_at::text
+ CASE WHEN expires_at IS NULL THEN 'sin fecha de vencimiento' WHEN expires_at<$3::date THEN 'vencido el '||${fechaDiaTextoSql('expires_at')}
   WHEN held THEN 'retenido (cuarentena, bloqueo o recall)' ELSE 'elegible' END AS reason
  FROM (SELECT lo.id,lo.sku_id,lo.expires_at,${heldSql('lo.id','$4::uuid')} AS held FROM stock_lots lo
   WHERE lo.laboratory_id=$1 AND lo.id=ANY($2::uuid[])) x`;

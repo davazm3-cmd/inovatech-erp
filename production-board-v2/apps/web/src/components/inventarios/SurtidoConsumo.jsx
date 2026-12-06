@@ -119,7 +119,7 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
                     <TableRow key={r.id} data-testid="inv-sc-fila" className="cursor-pointer hover:bg-muted/40" onClick={() => onSelectLot && onSelectLot(r.lot_id)}>
                       <TableCell className="whitespace-nowrap text-[11px] text-foreground/80">{fmtDateTime(r.at)}</TableCell>
                       <TableCell>
-                        <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(r.rework_code ? 'red' : meta.tone))}>{r.rework_code ? 'Consumo por retrabajo' : meta.label}</span>
+                        <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(r.rework_code ? 'orange' : meta.tone))}>{r.rework_code ? 'Consumo por retrabajo' : meta.label}</span>
                         {r.kind === 'surtido' && <div className="mt-0.5 text-[10px] font-semibold uppercase text-violet-700">a custodia</div>}
                         {r.source === 'custodia' && <div className="mt-0.5 text-[10px] font-semibold uppercase text-violet-700">de lo entregado</div>}
                         {r.open_unit_folio && <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">{r.open_unit_folio}{r.pieces ? ` · ${fmtQty(r.pieces)} pza` : ''}</div>}

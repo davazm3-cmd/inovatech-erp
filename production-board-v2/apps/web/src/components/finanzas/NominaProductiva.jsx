@@ -46,6 +46,7 @@ import {
 } from '@/components/destajo/formato';
 import { AbrirPeriodoDialog, PagoDialog, TransicionDialog } from '@/components/destajo/NominaDialogs';
 import { EmptyState, LoadingState, ErrorState, RestrictedState } from './shared';
+import { conFechas } from '@/lib/fechas';
 
 // Finanzas → Nómina productiva. Periodos persistidos en el servidor: abrir, calcular (corridas inmutables trazables a
 // cada participación), enviar a revisión, reabrir con motivo, ajustar con motivo, aprobar (inmutable) y registrar el
@@ -556,7 +557,7 @@ const NominaProductiva = ({ canEdit }) => {
               </p>
               <ul className="mt-1 max-h-24 space-y-0.5 overflow-y-auto text-[10px] text-red-700">
                 {detalle.incidencias.map((i) => (
-                  <li key={i.participation_id}>{i.participation_code} · {i.unit_code} · {i.folio} · {i.estacion} ({i.nodo}) · {i.linea} · {fecha(i.fecha_trabajo)} — {i.detalle || MOTIVO_LABEL[i.motivo]}</li>
+                  <li key={i.participation_id}>{i.participation_code} · {i.unit_code} · {i.folio} · {i.estacion} ({i.nodo}) · {i.linea} · {fecha(i.fecha_trabajo)} — {i.detalle ? conFechas(i.detalle) : MOTIVO_LABEL[i.motivo]}</li>
                 ))}
               </ul>
             </div>

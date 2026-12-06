@@ -143,11 +143,11 @@ const HOJAS = {
   },
   skus_reorden: {
     titulo: 'SKU bajo punto de reorden',
-    descripcion: 'Puntos de reorden críticos o en reorden según Inventarios (existencia libre más pedido frente al mínimo). Las solicitudes y compras se gestionan en Inventarios.',
+    descripcion: 'Puntos de reorden críticos o en reorden según Inventarios. Las solicitudes y compras se gestionan en Inventarios.',
     modulo: 'inventarios', moduloKey: 'reorden', moduloLabel: 'Inventarios',
     columnas: [
       { id: 'material', etiqueta: 'Material', render: (r) => <><p className="font-medium">{r.material}</p><p className="font-mono text-[10px] text-muted-foreground">{r.sku} · {r.almacen}</p></> },
-      { id: 'estado', etiqueta: 'Estado', render: (r) => <span className={r.estado === 'critico' ? 'font-medium text-red-700' : 'text-amber-700'}>{r.estado === 'critico' ? 'Crítico' : 'En reorden'}</span> },
+      { id: 'estado', etiqueta: 'Estado', render: (r) => <span className={r.estado === 'critico' ? (Number(r.libre) > 0 ? 'font-medium text-orange-700' : 'font-medium text-red-700') : 'text-amber-700'}>{r.estado === 'critico' ? 'Crítico' : 'En reorden'}</span> },
       { id: 'libre', etiqueta: 'Libre', num: true, render: (r) => `${num(r.libre)} ${r.unidad}` },
       { id: 'minimo', etiqueta: 'Mínimo', num: true, render: (r) => num(r.minimo) },
       { id: 'pedido', etiqueta: 'En pedido', num: true, render: (r) => num(r.pedido) },

@@ -9,6 +9,7 @@ import { puedeAbrir } from '@/lib/orderConfig';
 import { todayLabel } from '@/components/layout/summaries/shared';
 import { formatCurrency } from '@/lib/format';
 import { money, useAlCambiarFinanzas } from './shared';
+import { fecha as fechaLab } from '@/lib/fechas';
 
 // Resumen de Finanzas (SPEC-FINANZAS RF-10): sustituye a la pestaña «Resumen y tendencia» y al panel lateral. Se abre desde el
 // botón «Resumen» con las cifras del servidor (GET /finanzas/resumen, /finanzas/contadores, /finanzas/cxp/resumen; la nómina con
@@ -20,7 +21,7 @@ const nombreMes = (ym) => new Date(`${ym}-15T12:00:00`).toLocaleDateString('es-M
 const Cifra = ({ valor, etiqueta, nota, onClick, alerta, testId }) => (
   <button type="button" onClick={onClick} data-testid={testId}
     className="rounded-xl border p-3 text-left hover:border-primary/50 hover:bg-primary/5">
-    <span className={cn('block truncate font-mono text-lg font-semibold', alerta && 'text-red-700')}>{valor}</span>
+    <span className={cn('block truncate font-mono text-lg font-semibold', alerta && 'text-orange-700')}>{valor}</span>
     <span className="block text-xs text-muted-foreground">{etiqueta}</span>
     {nota && <span className="block text-[10px] text-muted-foreground">{nota}</span>}
   </button>
@@ -93,7 +94,7 @@ export default function ResumenFinanzas({ onElegir }) {
                 onClick={() => elegir('cxc', 'antiguedad')} />}
               {puede('cxc') && <Cifra valor={r.cuentas_con_saldo} etiqueta="Cuentas con saldo" onClick={() => elegir('cxc')} />}
               {puede('cobranza') && <Cifra valor={m.casos_activos} etiqueta="Casos de cobranza" onClick={() => elegir('cxc', 'cobranza')} />}
-              {puede('pagos') && <Cifra valor={money(r.pagos_mes)} etiqueta="Pagos del mes" nota={`${r.pagos_mes_n} pago(s) desde ${r.mes_desde}`} onClick={() => elegir('pagos')} />}
+              {puede('pagos') && <Cifra valor={money(r.pagos_mes)} etiqueta="Pagos del mes" nota={`${r.pagos_mes_n} pago(s) desde ${fechaLab(r.mes_desde)}`} onClick={() => elegir('pagos')} />}
               {puede('pagos') && <Cifra valor={m.pagos_con_remanente} etiqueta="Pagos con remanente" onClick={() => elegir('pagos')} />}
               <div className="rounded-xl border border-dashed p-3" data-testid="fin-resumen-dias-cobro">
                 <span className="block font-mono text-lg font-semibold text-muted-foreground">Pendiente</span>

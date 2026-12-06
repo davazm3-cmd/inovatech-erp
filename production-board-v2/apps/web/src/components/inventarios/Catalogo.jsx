@@ -84,14 +84,15 @@ const Catalogo = ({ onSelectSku }) => {
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar código, artículo o presentación…" className="h-8 pl-8 text-xs" />
         </div>
-        <Select value={category} onValueChange={setCategory}>
+        {/* B8 (David, 2026-12-05): sin categorías dadas de alta no hay filtro ni columna de categoría. */}
+        {categorias.length > 0 && <Select value={category} onValueChange={setCategory}>
           <span className="text-[11px] font-medium text-muted-foreground">Categoría</span>
         <SelectTrigger aria-label="Filtrar por categoría" className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todas las categorías</SelectItem>
             {categorias.map((c) => <SelectItem key={c.code} value={c.code}>{c.label}</SelectItem>)}
           </SelectContent>
-        </Select>
+        </Select>}
         <Select value={estado} onValueChange={setEstado}>
           <span className="text-[11px] font-medium text-muted-foreground">Estado</span>
         <SelectTrigger aria-label="Filtrar por estado" className="h-8 w-[130px] text-xs"><SelectValue /></SelectTrigger>
@@ -116,7 +117,7 @@ const Catalogo = ({ onSelectSku }) => {
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
         <AvisoConteoCiego aviso={query.data?.blind_count} />
         <QueryState query={query}>
-          {(datos) => { const d = soloBajoMinimo ? { ...datos, items: datos.items.filter(bajoMinimo) } : datos; return (d.items.length === 0 ? (hasFilters ? (
+          {(datos) => { const d = soloBajoMinimo ? { ...datos, items: datos.items.filter(bajoMinimo) } : datos; const conCategoria = categorias.length > 0 && d.items.some((s) => s.category_code); return (d.items.length === 0 ? (hasFilters ? (
             <Vacio
               icon={PackageSearch}
               title="Ningún artículo coincide con los filtros"
@@ -138,7 +139,7 @@ const Catalogo = ({ onSelectSku }) => {
                 <TableHeader>
                   <TableRow>
                     <TableHead className="text-xs">Clave y artículo</TableHead>
-                    <TableHead className="text-xs">Categoría</TableHead>
+                    {conCategoria && <TableHead className="text-xs">Categoría</TableHead>}
                     <TableHead className="text-right text-xs">Disponible</TableHead>
                     <TableHead className="text-xs">Mín. / Máx.</TableHead>
                     <TableHead className="text-right text-xs">Ubicaciones</TableHead>
@@ -155,7 +156,7 @@ const Catalogo = ({ onSelectSku }) => {
                         </button>
                         {!s.active && <span className="mt-1 inline-block rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">Inactivo</span>}
                       </TableCell>
-                      <TableCell className="text-[12px] text-foreground/80">{catMap[s.category_code]?.label || s.category_label || 'Sin categoría'}</TableCell>
+                      {conCategoria && <TableCell className="text-[12px] text-foreground/80">{catMap[s.category_code]?.label || s.category_label || 'Sin categoría'}</TableCell>}
                       <TableCell className="text-right font-mono text-[12px] tabular-nums"><Disponible s={s} /></TableCell>
                       <TableCell className="text-[12px] text-foreground/80">
                         <span className="flex flex-wrap items-center gap-1.5">
