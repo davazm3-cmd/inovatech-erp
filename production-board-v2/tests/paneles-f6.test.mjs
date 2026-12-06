@@ -36,7 +36,7 @@ test('Logística y Inteligencia: tamaños de panel y «Ver orden» por la escrit
   assert.match(t, /<Cajon [^>]*tamano="angosto"/);
   assert.match(t, /<PiePanel>/);
   assert.doesNotMatch(t, /SheetContent|BotonDetalleCompleto/);
-  assert.match(t, /escribir\(\{ modulo: 'ordenes', pestana: null, registro: folio, vista: 'completo' \}, \{ nueva: true \}\)/);
+  assert.match(t, /escribir\(\{ modulo: 'ordenes', pestana: null, registro: folio, vista: VISTA_PAGINA \}, \{ nueva: true \}\)/);
   assert.match(t, /puedeAbrir\('ordenes', null, can\)/);
   const s = await web('components/inteligencia/shared.jsx');
   assert.match(s, /<Cajon [^>]*tamano="amplio"/);

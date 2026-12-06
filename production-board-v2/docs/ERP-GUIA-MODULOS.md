@@ -283,7 +283,7 @@ revisión». El tablero no la usa.
   - «Detalle completo» es `BotonDetalleCompleto`, con el mismo texto, ícono y lugar (encabezado del panel) en todos lados.
   - Pestañas subrayadas = secciones de un registro; pastillas = solo filtros o subvistas.
   - Fase 6 (David, 2026-12-06): en Logística la tarjeta del Tablero abre un panel angosto cuyo pie lleva «Ver orden» (a la orden
-    relacionada: `?modulo=ordenes&registro=<folio>&vista=completo`, con `escribirDireccion` y entrada nueva); su registro vive en
+    relacionada: `?modulo=ordenes&registro=<folio>&vista=detalle` (`VISTA_PAGINA`), con `escribirDireccion` y entrada nueva); su registro vive en
     la dirección (`registro=` el código del envío o, sin envío, el id de la tarjeta). En Inteligencia el detalle de un indicador es
     un panel amplio y el pie ofrece «Ver en [módulo]» solo si el módulo de origen ya muestra exactamente ese conjunto con parámetros
     de dirección que acepta (`lib/inteligenciaEnlaces.js`); sin filtro exacto no se pone un enlace aproximado. Con enlace:
@@ -294,7 +294,11 @@ revisión». El tablero no la usa.
     críticos, OC abiertas), «Bultos en tránsito», acuses, equipos fuera de operación, fallas y mantenimientos vencidos, clientes y
     salud del dato (el destino no acepta un filtro de dirección que dé ese mismo conjunto). Un indicador entra a la lista cuando su
     destino acepte el filtro; agregarlo es una línea en `ENLACES_ORIGEN` más su aserción en `tests/erp-paneles-f6.e2e.mjs`.
-  - Órdenes de trabajo (Fase 3): clic en una orden abre un panel angosto (`registro=<folio>`, reemplaza la entrada) y «Detalle completo» abre la página completa con `FichaRegistro` (`registro=<folio>&vista=completo`, agrega entrada); `OrdenDetalle` con `pagina` es esa página.
+  - Órdenes de trabajo (Fase 3): clic en una orden abre un panel angosto (`registro=<folio>`, reemplaza la entrada) y «Detalle completo» abre la página completa con `FichaRegistro` (`registro=<folio>&vista=detalle`, agrega entrada; el mismo valor que Producción, `VISTA_PAGINA` de `@/lib/useRegistro`); `OrdenDetalle` con `pagina` es esa página.
+  - Producción (David, 2026-12-05, Fase 5): la tarjeta de la UP abre un panel amplio (`UnitTimelineSheet`) y «Detalle completo»
+    abre la página de la UP (`PaginaUnidad`, con `FichaRegistro`); las secciones y las acciones son las mismas en los dos
+    (`components/flow/DetalleUnidad.jsx`). La dirección lleva `registro=<código UP>` y, en la página, `vista=detalle`
+    (`useRegistroPanelPagina`, `@/lib/useRegistro`): el panel reemplaza la entrada y la página agrega una.
 - **Diálogos y paneles** (H-52, H-107 y H-116): un panel lateral propio usa `<Cajon>` (`@/components/ui/cajon`), no un
   `div` con `role="dialog"`. Dialog, Sheet, AlertDialog y Cajon devuelven el foco al botón que los abrió
   (`useRetornoFoco`, `@/components/ui/foco`). Una acción de un clic que no se deshace pide confirmación con

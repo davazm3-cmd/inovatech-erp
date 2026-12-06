@@ -1,7 +1,7 @@
 // Fase 6 de paneles (David, 2026-12-06), en el navegador con inicio de sesión real en Keycloak:
 //  · Logística (Tablero): la tarjeta abre un panel ANGOSTO (~480 px) a 1144 y a 1444 px, sin textos ni botones cortados, con la letra
 //    de 12 px o más; su registro vive en la dirección (`registro=`) y recargar lo conserva; «Ver orden» abre la orden relacionada
-//    (`?modulo=ordenes&registro=<folio>&vista=completo`) y «Atrás» regresa al tablero con su panel.
+//    (`?modulo=ordenes&registro=<folio>&vista=detalle`) y «Atrás» regresa al tablero con su panel.
 //  · Inteligencia: el detalle de un indicador abre un panel AMPLIO (720–900 px). «Ver en Equipos» solo existe en «Bloqueos vigentes»
 //    (el único indicador cuya lista de origen es exactamente su conjunto con parámetros de dirección que el destino ya acepta); abre
 //    Equipos › Bloqueos (que arranca en «Vigentes») y su lista coincide con el valor del indicador. Los demás indicadores no llevan
@@ -123,7 +123,7 @@ test('Logística: «Ver orden» abre la orden relacionada en la dirección y «A
   const enlace = panel.getByTestId('centro-ver-orden').first();
   const folio = await enlace.getAttribute('data-folio');
   await enlace.click();
-  await s.page.waitForFunction(f => { const p = new URL(location.href).searchParams; return p.get('modulo') === 'ordenes' && p.get('registro') === f && p.get('vista') === 'completo'; }, folio, {timeout: 20000});
+  await s.page.waitForFunction(f => { const p = new URL(location.href).searchParams; return p.get('modulo') === 'ordenes' && p.get('registro') === f && p.get('vista') === 'detalle'; }, folio, {timeout: 20000});
   const q = consulta(s.page);
   assert.equal(q.pestana, undefined, 'sin pestaña de Logística en la dirección de Órdenes');
   // Es la PÁGINA completa de la orden (Fase 3), con su folio.
@@ -143,7 +143,7 @@ test('Logística: «Ver orden» abre la página de una orden que la lista activa
   const {panel} = await abrirTarjeta(s.page);
   const folio = await panel.getByTestId('centro-ver-orden').first().getAttribute('data-folio');
   // La dirección pide una pestaña de estado en la que esa orden no está (Canceladas): el servidor la busca por folio.
-  await s.page.goto(`${BASE}/?modulo=ordenes&estado=cancelada&registro=${folio}&vista=completo`);
+  await s.page.goto(`${BASE}/?modulo=ordenes&estado=cancelada&registro=${folio}&vista=detalle`);
   await s.page.getByTestId('orden-pagina').waitFor({timeout: 30000});
   assert.ok(await s.page.getByTestId('orden-pagina').getByText(folio).first().isVisible());
   assert.equal(consulta(s.page).registro, folio);

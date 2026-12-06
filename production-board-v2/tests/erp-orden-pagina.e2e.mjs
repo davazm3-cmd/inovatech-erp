@@ -1,5 +1,5 @@
 // Órdenes de trabajo (Fase 3 de paneles, David 2026-12-05): clic en una orden = panel ANGOSTO (vistazo rápido, `registro=<folio>`,
-// reemplaza la entrada del historial); «Detalle completo» = PÁGINA completa (`registro=<folio>&vista=completo`, agrega entrada) con
+// reemplaza la entrada del historial); «Detalle completo» = PÁGINA completa (`registro=<folio>&vista=detalle`, agrega entrada) con
 // FichaRegistro y pestañas; recargar conserva lo abierto; «Atrás» regresa al panel y de ahí a la lista; las acciones (pestaña Notas
 // internas) funcionan en la página. Solo lectura (datos de las semillas de ejemplo). Con el arnés aislado, desde production-board-v2:
 //   node --env-file-if-exists=.env dev/erp/entorno-prueba.mjs --caso pf3 --web 3028 --api 3128 -- \
@@ -74,7 +74,7 @@ for (const ancho of [1144, 1444]) {
     await s.page.locator('table tbody tr').first().click();
     await panel(s.page).waitFor({timeout: 20000});
     await s.page.waitForFunction(f => new URL(location.href).searchParams.get('registro') === f, folio);
-    assert.equal(consulta(s.page).vista, undefined, 'el panel no lleva vista=completo');
+    assert.equal(consulta(s.page).vista, undefined, 'el panel no lleva vista=detalle');
     assert.equal(await largo(s.page), antes, 'abrir el panel no agrega entrada');
     await panel(s.page).getByText(folio).first().waitFor();
     await panel(s.page).getByRole('button', {name: 'Imprimir'}).waitFor();
@@ -96,7 +96,7 @@ test('«Detalle completo» abre la página con pestañas; recargar la conserva; 
   const duplicarEnPanel = await panel(s.page).getByRole('button', {name: 'Duplicar', exact: true}).count();
   await panel(s.page).getByTestId('detalle-completo').click();
   await pagina(s.page).waitFor({timeout: 20000});
-  await s.page.waitForFunction(() => new URL(location.href).searchParams.get('vista') === 'completo');
+  await s.page.waitForFunction(() => new URL(location.href).searchParams.get('vista') === 'detalle');
   assert.equal(consulta(s.page).registro, folio, 'el folio sigue en la dirección');
   assert.equal(await largo(s.page), antes + 1, 'la página completa agrega una entrada');
   assert.equal(await panel(s.page).count(), 0, 'ya no está el panel');
@@ -114,7 +114,7 @@ test('«Detalle completo» abre la página con pestañas; recargar la conserva; 
   await recargar(s.page);
   await pagina(s.page).waitFor({timeout: 30000});
   assert.equal(consulta(s.page).registro, folio, 'recargar conserva la orden');
-  assert.equal(consulta(s.page).vista, 'completo', 'recargar conserva la página');
+  assert.equal(consulta(s.page).vista, 'detalle', 'recargar conserva la página');
 
   // Entrada agregada por este tablero: «← Órdenes de trabajo» y «Atrás» regresan; la entrada previa es el panel.
   await s.page.goBack();
@@ -132,17 +132,17 @@ test('Una orden fuera de la lista (búsqueda que no la incluye) abre su página 
   const s = await login('coordinador');
   const folio = await primerFolio(s.page);
   // La búsqueda `q` deja la lista sin esa orden: se resuelve por su folio en el servidor, no se quita de la dirección.
-  await s.page.goto(`${BASE}/?q=SinCoincidenciaZZ&registro=${folio}&vista=completo`);
+  await s.page.goto(`${BASE}/?q=SinCoincidenciaZZ&registro=${folio}&vista=detalle`);
   await pagina(s.page).waitFor({timeout: 30000});
   await pagina(s.page).getByText(folio).first().waitFor();
   await s.page.waitForTimeout(1500);
   assert.equal(consulta(s.page).registro, folio);
-  assert.equal(consulta(s.page).vista, 'completo');
+  assert.equal(consulta(s.page).vista, 'detalle');
   await recargar(s.page);
   await pagina(s.page).waitFor({timeout: 30000});
   assert.equal(consulta(s.page).registro, folio, 'recargar conserva la orden');
   // Un folio que el servidor no conoce sí se quita.
-  await s.page.goto(`${BASE}/?registro=NO-EXISTE-999&vista=completo`);
+  await s.page.goto(`${BASE}/?registro=NO-EXISTE-999&vista=detalle`);
   await s.page.getByPlaceholder(BUSCAR_ORDENES).waitFor({timeout: 30000});
   await s.page.waitForFunction(() => !new URL(location.href).searchParams.has('registro'), null, {timeout: 20000});
   assert.equal(consulta(s.page).vista, undefined);
@@ -161,7 +161,7 @@ test('Con una pestaña de estado filtrada, una acción que cambia el estado no c
     const folios = [];
     for (const t of (await s.page.locator('table tbody tr td:first-child').allInnerTexts()).slice(0, 6)) folios.push(t.trim().split(/\s+/)[0]);
     for (const f of folios.filter(Boolean)) {
-      await s.page.goto(`${BASE}/?estado=${estado}&registro=${f}&vista=completo`);
+      await s.page.goto(`${BASE}/?estado=${estado}&registro=${f}&vista=detalle`);
       await pagina(s.page).waitFor({timeout: 30000});
       const boton = s.page.getByTestId('cancelar-orden');
       await boton.waitFor({timeout: 4000}).catch(() => {});
@@ -179,7 +179,7 @@ test('Con una pestaña de estado filtrada, una acción que cambia el estado no c
   await s.page.waitForTimeout(2500);
   assert.equal(await pagina(s.page).count(), 1, 'la página sigue abierta');
   assert.equal(consulta(s.page).registro, hallada.folio);
-  assert.equal(consulta(s.page).vista, 'completo');
+  assert.equal(consulta(s.page).vista, 'detalle');
   assert.equal(consulta(s.page).estado, hallada.estado, 'la pestaña de estado no cambió');
   await pagina(s.page).getByText(/Cancelada/).first().waitFor({timeout: 20000});
   assert.equal(await s.page.getByTestId('cancelar-orden').count(), 0, 'ya no se ofrece cancelarla otra vez');
@@ -193,7 +193,7 @@ test('Un rol sin acceso a las órdenes (mensajero) no ve la orden por enlace dir
   await c.context.close();
   const s = await login('mensajero');
   // `registro` es de la pantalla donde se abre: se pide la de Órdenes de trabajo, que este rol no ve.
-  await s.page.goto(`${BASE}/?modulo=ordenes&registro=${folio}&vista=completo`);
+  await s.page.goto(`${BASE}/?modulo=ordenes&registro=${folio}&vista=detalle`);
   await s.page.waitForFunction(() => !new URL(location.href).searchParams.has('registro'), null, {timeout: 30000})
     .catch(e => { throw new Error(`la dirección conservó el registro: ${s.page.url()} (${e.message})`); });
   assert.equal(consulta(s.page).vista, undefined, 'se quita también la vista');
@@ -207,7 +207,7 @@ test('Un rol sin acceso a las órdenes (mensajero) no ve la orden por enlace dir
 test('Una acción funciona en la página: Notas internas muestra su cuerpo y «Atrás» después sigue regresando', async () => {
   const s = await login('coordinador');
   const folio = await primerFolio(s.page);
-  await s.page.goto(`${BASE}/?registro=${folio}&vista=completo`);
+  await s.page.goto(`${BASE}/?registro=${folio}&vista=detalle`);
   await pagina(s.page).waitFor({timeout: 30000});
   const tab = s.page.getByRole('tab', {name: /^Notas internas/});
   await tab.click();

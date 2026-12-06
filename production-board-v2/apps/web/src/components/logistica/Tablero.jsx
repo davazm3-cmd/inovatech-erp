@@ -8,7 +8,7 @@ import { PiePanel } from '@/components/ui/pie-panel';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
-import { useDireccion } from '@/lib/useRegistro';
+import { useDireccion, VISTA_PAGINA } from '@/lib/useRegistro';
 import { puedeAbrir } from '@/lib/orderConfig';
 import { ETAPAS, ETAPA_ORDER } from './constantes';
 import { VistaApi, EtapaBadge, PrioridadBadge, ResguardoAviso, Field, useLogistica, ventanaTexto } from './shared';
@@ -145,10 +145,10 @@ const Tablero = () => {
   const cerrarPanel = () => cerrarRegistro?.();
   const destino = selected ? destinoDe(selected) : null;
 
-  // «Ver orden»: página completa de la orden relacionada (Órdenes › registro=<folio>&vista=completo). Cambia de módulo, así que agrega
+  // «Ver orden»: página completa de la orden relacionada (Órdenes › registro=<folio>&vista=detalle). Cambia de módulo, así que agrega
   // una entrada al historial («Atrás» regresa al tablero con su panel). Solo con acceso a Órdenes.
   const puedeVerOrden = puedeAbrir('ordenes', null, can);
-  const verOrden = (folio) => escribir({ modulo: 'ordenes', pestana: null, registro: folio, vista: 'completo' }, { nueva: true });
+  const verOrden = (folio) => escribir({ modulo: 'ordenes', pestana: null, registro: folio, vista: VISTA_PAGINA }, { nueva: true });
 
   const ir = () => {
     if (!destino) return;
