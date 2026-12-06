@@ -31,7 +31,7 @@ export const HUMO = ['erp-browser', 'erp-captura-nativa', 'erp-ordenes-estados',
 // Módulo → expresión sobre el nombre de la suite (sin `tests/` ni `.e2e.mjs`).
 export const MODULOS = {
   captura: /^(captura-|erp-captura-|erp-lectura-clinica$|ordenes-lista-portal$|erp-recarga-parte$)/,
-  ordenes: /^(erp-(ordenes|paginacion-ordenes|por-decidir-ordenes|cancelacion|correcciones|rutas-alternas|respuesta-perdida|precio-aprobacion)|ordenes-)/,
+  ordenes: /^(erp-(ordenes|orden-pagina|paginacion-ordenes|por-decidir-ordenes|cancelacion|correcciones|rutas-alternas|respuesta-perdida|precio-aprobacion)|ordenes-)/,
   produccion: /^(erp-(paginacion-produccion|tablero-barras|tiempos|bloques|bloque-a|seguimiento|cierre|up-pagina)|estacion|etiqueta-unidad|rutas-browser$)/,
   inventarios: /^(erp-(b8-vistas|recepcion|conteo|compras|material|inventario|surtido|reservas|recetas|diferencias|paginacion-consumo|excedente|custodia)|ordenes-resumen-material$)/,
   cuarentena: /^erp-cuarentena/,
