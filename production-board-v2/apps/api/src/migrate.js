@@ -7,7 +7,7 @@ import {assertAdminTarget, readMigrations, checkDatabaseIdentity, initializeIden
 import {resolverLaboratorio} from './laboratorio.js';
 import {crearReglasDeFabrica} from './avisos-catalogo.js';
 import {USUARIO_SISTEMA, asegurarUsuarioSistema} from './usuario-sistema.js';
-import {crearTerminacionesDeFabrica} from './terminaciones-fabrica.js';
+import {crearTerminacionesDeFabrica,completarTerminacionesDeFabrica254} from './terminaciones-fabrica.js';
 import {crearZonasDeFabrica} from './zonas-fabrica.js';
 import {crearLineaBarrasDeFabrica, LINEA_BARRAS_FABRICA} from './lineas-fabrica.js';
 
@@ -82,12 +82,22 @@ async function completarUsuarioSistema(client, config) {
 }
 
 // 219 (David, 2026-10-30): una instalación existente recibe las terminaciones cervicales de fábrica si su catálogo no tiene
-// ninguna (terminaciones-fabrica.js), como las reglas de AUD-64. Si las crea, lo deja en la bitácora («catalogo_alta»).
+// ninguna (terminaciones-fabrica.js), como las reglas de AUD-64; si ya las tenía, recibe las nuevas de la 254 y su orden.
+// Lo que crea o reordena queda en la bitácora («catalogo_alta»).
 async function completarTerminaciones(client, config) {
   if (!(await client.query('SELECT 1 FROM laboratory_context')).rowCount) return 0;
   const {labId} = await resolverLaboratorio(client, config);
   const creadas = await crearTerminacionesDeFabrica(client, labId);
-  if (!creadas) return 0;
+  if (!creadas) {
+    // 254 (David, 2026-12-06): la que ya las tenía recibe las nuevas de fábrica y el orden nuevo del menú.
+    const {altas, reordenadas} = await completarTerminacionesDeFabrica254(client, labId);
+    if (!altas && !reordenadas) return 0;
+    const actor = await actorDeLaActualizacion(client, labId, '254: terminaciones cervicales de fábrica nuevas y su orden');
+    await client.query(`INSERT INTO audit_entries(laboratory_id,id,actor_id,operation_id,module,entity,entity_id,action,data)
+      VALUES($1,$2,$3,NULL,'configuracion','catalogo',NULL,'catalogo_alta',$4)`, [labId, randomUUID(), actor, {
+      herramienta: 'migrar', ejecutada_por: await dueno(client), entorno: config.environment, catalogo: 'terminaciones_cervicales', altas: String(altas), reordenadas: String(reordenadas)}]);
+    return altas + reordenadas;
+  }
   const actor = await actorDeLaActualizacion(client, labId, '219: faltan las terminaciones cervicales de fábrica');
   await client.query(`INSERT INTO audit_entries(laboratory_id,id,actor_id,operation_id,module,entity,entity_id,action,data)
     VALUES($1,$2,$3,NULL,'configuracion','catalogo',NULL,'catalogo_alta',$4)`, [labId, randomUUID(), actor, {
@@ -156,7 +166,7 @@ export async function migrate(config = cargarConfig()) {
     // AUD-121: la cuenta del sistema a cuyo nombre corre el planificador, si falta (completarUsuarioSistema).
     if (await completarUsuarioSistema(client, config)) console.log(`Cuenta «${USUARIO_SISTEMA.nombre}» creada (AUD-121). Queda en la bitácora («usuario_sistema_creado»).`);
     const terminaciones = await completarTerminaciones(client, config);
-    if (terminaciones) console.log(`Terminaciones cervicales de fábrica creadas (219): ${terminaciones}. Quedan en la bitácora («catalogo_alta»).`);
+    if (terminaciones) console.log(`Terminaciones cervicales de fábrica creadas o reordenadas (219/254): ${terminaciones}. Quedan en la bitácora («catalogo_alta»).`);
     const zonas = await completarZonas(client, config);
     if (zonas) console.log(`Zonas de reparto del laboratorio creadas (ESC-C4): ${zonas}. Quedan en la bitácora («catalogo_alta»).`);
     if (await completarLineaBarras(client, config)) console.log('Línea de producción «Barras» creada (PRO-04), sin rutas. Queda en la bitácora («linea_creada»).');

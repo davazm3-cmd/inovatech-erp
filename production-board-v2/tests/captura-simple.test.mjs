@@ -114,7 +114,7 @@ test('solo el material principal que se cobra por cantidad pide la cantidad y se
 });
 
 test('pasos 4 a 6: colorímetro, terminación y diseño se fijan por trabajo y solo viaja lo completo',async()=>{
- const {fijarColorimetroCaptura,fijarTerminacionCaptura,fijarDisenoCaptura,dtoPasosTrabajoCaptura}=await import('../apps/web/src/components/captura/capturaSimple.mjs');
+ const {fijarColorimetroCaptura,fijarTerminacionCaptura,fijarTerminacionOtraCaptura,erroresTerminacionCaptura,TERMINACION_OTRA,fijarDisenoCaptura,dtoPasosTrabajoCaptura}=await import('../apps/web/src/components/captura/capturaSimple.mjs');
  let f=form(trabajo('w1',corona),trabajo('w2',corona));
  f=fijarColorimetroCaptura(f,'w1',{guide:'g1'});
  assert.deepEqual(f.works[0].shade,{guide:'g1',tone:''});assert.equal(f.works[1].shade,undefined);
@@ -125,11 +125,19 @@ test('pasos 4 a 6: colorímetro, terminación y diseño se fijan por trabajo y s
  f=fijarColorimetroCaptura(f,'w1',{guide:''});assert.equal(dtoPasosTrabajoCaptura(f.works[0]).shade,null,'sin color quita el guardado');
  f=fijarTerminacionCaptura(f,'w2','hombro');assert.equal(dtoPasosTrabajoCaptura(f.works[1]).cervical_finish_code,'hombro');
  f=fijarTerminacionCaptura(f,'w2','');assert.equal(dtoPasosTrabajoCaptura(f.works[1]).cervical_finish_code,null);
+ // «Otra» (David, 2026-12-06): vacía el código, pide la descripción (obligatoria, hasta 100) y viaja recortada.
+ f=fijarTerminacionCaptura(f,'w2','hombro');f=fijarTerminacionCaptura(f,'w2',TERMINACION_OTRA);
+ assert.deepEqual([f.works[1].cervical_finish_code,f.works[1].cervical_finish_other],[null,'']);
+ assert.deepEqual(erroresTerminacionCaptura(f.works),['Trabajo 2: describe la terminación cervical.']);
+ f=fijarTerminacionOtraCaptura(f,'w2','x'.repeat(101));assert.match(erroresTerminacionCaptura(f.works)[0],/hasta 100 caracteres; lleva 101/);
+ f=fijarTerminacionOtraCaptura(f,'w2','  Chaflán invertido  ');assert.deepEqual(erroresTerminacionCaptura(f.works),[]);
+ assert.deepEqual([dtoPasosTrabajoCaptura(f.works[1]).cervical_finish_code,dtoPasosTrabajoCaptura(f.works[1]).cervical_finish_other],[null,'Chaflán invertido']);
+ f=fijarTerminacionCaptura(f,'w2','');assert.equal(f.works[1].cervical_finish_other,null);
  f=fijarDisenoCaptura(f,'w1',{nota:'antes'});assert.equal(f.works[0].design_note,undefined,'sin Sí no hay nota');
  f=fijarDisenoCaptura(f,'w1',{requiere:true});f=fijarDisenoCaptura(f,'w1',{nota:'  Mandar diseño  '});
- assert.deepEqual(dtoPasosTrabajoCaptura(f.works[0]),{shade:null,cervical_finish_code:null,requires_design:true,design_note:'Mandar diseño',metal_process:null});
+ assert.deepEqual(dtoPasosTrabajoCaptura(f.works[0]),{shade:null,cervical_finish_code:null,cervical_finish_other:null,requires_design:true,design_note:'Mandar diseño',metal_process:null});
  f=fijarDisenoCaptura(f,'w1',{requiere:false});assert.deepEqual({r:f.works[0].requires_design,n:f.works[0].design_note},{r:false,n:null});
- assert.deepEqual(dtoPasosTrabajoCaptura(f.works[1]),{shade:null,cervical_finish_code:null,requires_design:null,design_note:null,metal_process:null},'sin tocar: nada elegido por fábrica');
+ assert.deepEqual(dtoPasosTrabajoCaptura(f.works[1]),{shade:null,cervical_finish_code:null,cervical_finish_other:null,requires_design:null,design_note:null,metal_process:null},'sin tocar: nada elegido por fábrica');
 });
 
 test('metal del trabajo (220): se fija por trabajo y viaja vacío si no se eligió',async()=>{

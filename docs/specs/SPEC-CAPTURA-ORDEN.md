@@ -58,6 +58,17 @@ que ese documento marca «Decide David» (§3 de ese documento) esperan su respu
   2026-11-03; los de carilla, inlay de cerámica o resina, totales y parciales, flexibles, rebases, encerado y diseño
   diagnóstico esperan PRO-33 en el cuestionario de Producción (detalle en `DECISIONES-RESPUESTAS-LABORATORIO-20261109.md`
   §12). Las rutas alternas siguen sin cambiar el motor (PRO-01, 2026-11-10).
+- **Alta del laboratorio sin fechas ni «Registrar y aceptar»; terminación «Otra» y nota al crear (David, 2026-12-06).**
+  La pantalla del alta ya no pide fecha de recepción, fecha deseada, hora deseada ni fecha deseada por trabajo: la
+  recepción la sigue poniendo el servidor al registrar (R-123) y una orden guardada la muestra; la fecha deseada y R-237
+  quedan para lo que ya las trae. El alta ya no ofrece «Registrar y aceptar»: el laboratorio registra y acepta en la
+  revisión (bandeja «Por aceptar»); el comando `registrar_aceptar` de la API y sus reglas (R-160, R-170, DEC-CAP-100)
+  quedan como antecedente sin botón. La terminación cervical lista, en este orden: Sin especificar, Chaflán, Chaflán
+  profundo, Hombro, Hombro redondeado, Filo de cuchillo, Preparación vertical (BOPT) y Otra; las seis del medio son los
+  valores de fábrica del catálogo, editables en Configuración, y «Otra» pide «Describe la terminación», obligatorio, hasta
+  100 caracteres (`work_versions.cervical_finish_other`, migración 254). Quien captura en el laboratorio puede escribir
+  una nota interna al crear la orden, aunque no tenga el permiso de escribir notas; se guarda con el primer guardado o el registro como aviso operativo de prioridad
+  normal (`order_notes`, R-38), y nunca llega al portal.
 - **Barras como cuarto tipo de trabajo (PRO-04, laboratorio 2026-10-30; David 2026-11-10):** la captura tiene Fija,
   Removible, Implante y Barras (All on X). Barras está construida como tipo y línea de producción propios (migración 226,
   David 2026-11-11: «Completa»): se captura por arcada tocando los implantes donde se apoya y tiene filtro y pestaña en

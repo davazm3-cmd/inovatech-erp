@@ -75,17 +75,20 @@ test('R-160/CA-225 navegador: altas explícitas y Volver sin conversión',{timeo
  const db=new pg.Pool(ownerDb(cargarConfig()));let browser;
  try{
   const f=await setup(db);browser=await chromium.launch();const lab=await login(browser,'admin-lab'),clinic=await login(browser,'logistica');
-  const date=(await db.query('SELECT ((clock_timestamp() AT TIME ZONE $1)::date+7)::text AS value',[cargarConfig().laboratoryTimezone])).rows[0].value;
-  const acceptedPatient=`CA161 aceptada SINTÉTICA ${randomUUID()}`;await fillOrder(lab.page,f,f.labContext,acceptedPatient);
-  const acceptance=lab.page.getByRole('region',{name:'Registrar y aceptar ahora'});await acceptance.waitFor();
-  for(const number of [1,2]){
-   const group=acceptance.getByRole('group',{name:`Trabajo ${number}`});await group.getByLabel('Fecha compromiso').fill(date);
-   await group.getByLabel('Motivo de fecha').selectOption('otro');await group.getByLabel('Explicación del motivo').fill('Compromiso CA161 navegador SINTÉTICO');
-  }
-  await acceptance.getByLabel('Prioridad').selectOption('normal');
-  const accepted=await send(lab.page,'captura-alta-directa-registrar-aceptar','registrar_aceptar',acceptedPatient);
-  assert.equal((await db.query("SELECT count(*)::int AS n FROM order_state_changes WHERE laboratory_id=$1 AND order_id=$2 AND kind='envio'",[LAB_ID,accepted.order_id])).rows[0].n,1);
-  assert.equal((await db.query('SELECT count(*)::int AS n FROM order_review_works WHERE laboratory_id=$1 AND order_id=$2',[LAB_ID,accepted.order_id])).rows[0].n,2);
+  // «Registrar y aceptar» ya no está en la pantalla del alta (David, 2026-12-06): el laboratorio registra y acepta en la revisión.
+  const registeredPatient=`CA161 registrada SINTÉTICA ${randomUUID()}`;await fillOrder(lab.page,f,f.labContext,registeredPatient);
+  assert.equal(await lab.page.getByRole('region',{name:'Registrar y aceptar ahora'}).count(),0);
+  assert.equal(await lab.page.getByTestId('captura-alta-directa-registrar-aceptar').count(),0);
+  // Terminación «Otra» con su descripción y nota interna desde la creación (David, 2026-12-06).
+  const t1=lab.page.getByRole('article',{name:'Trabajo 1',exact:true});
+  await t1.getByRole('combobox',{name:'Terminación cervical del trabajo 1'}).selectOption({label:'Otra'});
+  await t1.getByRole('textbox',{name:'Describe la terminación, trabajo 1'}).fill('Chaflán invertido SINTÉTICO');
+  await lab.page.getByRole('region',{name:'Notas internas'}).getByRole('textbox',{name:'Notas internas'}).fill('Aviso de recepción SINTÉTICO');
+  const registered=await send(lab.page,'captura-alta-directa-registrar','registrar',registeredPatient);
+  assert.deepEqual((await db.query('SELECT body,type FROM order_notes WHERE laboratory_id=$1 AND order_id=$2',[LAB_ID,registered.order_id])).rows,[{body:'Aviso de recepción SINTÉTICO',type:'aviso'}]);
+  assert.deepEqual((await db.query('SELECT v.cervical_finish_other FROM works w JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision) WHERE w.laboratory_id=$1 AND w.order_id=$2 ORDER BY w.position',[LAB_ID,registered.order_id])).rows.map(r=>r.cervical_finish_other),['Chaflán invertido SINTÉTICO',null]);
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM order_state_changes WHERE laboratory_id=$1 AND order_id=$2 AND kind='envio'",[LAB_ID,registered.order_id])).rows[0].n,1);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM order_reviews WHERE laboratory_id=$1 AND order_id=$2',[LAB_ID,registered.order_id])).rows[0].n,0);
 
   const publishedPatient=`CA161 publicada SINTÉTICA ${randomUUID()}`;await fillOrder(lab.page,f,f.labContext,publishedPatient);
   const published=await send(lab.page,'captura-alta-directa-publicar','publicar',publishedPatient);
