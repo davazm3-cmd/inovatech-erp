@@ -65,10 +65,9 @@ const RutasLista = ({ data, reload, puedeEditar, onEdit, onNueva }) => {
       </SubHeader>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
-        <p className="mb-3 text-xs text-muted-foreground">
-          Cada ruta define la secuencia de nodos de una variante de trabajo y termina en Calidad → Entrega. Una estación física puede aparecer en varias rutas.
-          {entorno === 'desarrollo' && ' Las rutas y versiones de la semilla son ejemplos, no rutas aprobadas por el laboratorio.'}
-        </p>
+        {entorno === 'desarrollo' && (
+          <p className="mb-3 text-xs text-muted-foreground">Las rutas y versiones de la semilla son ejemplos, no rutas aprobadas por el laboratorio.</p>
+        )}
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {filtradas.map((r) => {
             const nodos = r.current?.nodes ?? [];

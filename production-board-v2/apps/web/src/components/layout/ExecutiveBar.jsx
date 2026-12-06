@@ -77,7 +77,7 @@ const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
           {constraint.label}
         </span>
       </span>
-      <span className={cn('flex items-center gap-3 border-l pl-3 text-muted-foreground', t.border, compact ? 'text-xs' : 'text-xs')}>
+      <span className={cn('flex items-center gap-3 border-l pl-3 text-muted-foreground', t.border, 'text-xs')}>
         {conCapacidad && (
           <span className="whitespace-nowrap">
             Utilización <span className={cn('font-mono font-semibold', over ? 'text-orange-700' : 'text-foreground')}>{constraint.utilization}%</span>
@@ -126,7 +126,7 @@ const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact: compactPedid
                 compact ? 'flex items-center gap-1.5 px-2.5 py-0.5' : 'flex min-w-[118px] flex-col justify-center gap-0.5 px-3 py-0.5',
               )}
             >
-              <span className={cn('whitespace-nowrap font-medium uppercase tracking-[0.06em] text-muted-foreground', compact ? 'text-xs' : 'text-xs')}>
+              <span className={cn('whitespace-nowrap font-medium uppercase tracking-[0.06em] text-muted-foreground', 'text-xs')}>
                 {k.label}
               </span>
               <span className="flex items-center gap-2">

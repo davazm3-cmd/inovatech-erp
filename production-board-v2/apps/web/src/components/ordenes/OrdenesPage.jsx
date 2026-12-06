@@ -137,7 +137,7 @@ const saldoClase = (o, vencido) => (o.estadoAdmin === 'vencido' ? vencido : ESTA
 const ChipCobranza = ({ ad, className, ...props }) => {
   const Icono = ad.icono;
   return (
-    <span className={cn('inline-flex items-center gap-1.5 rounded-full border font-medium', className, ad.chip)} {...props}>
+    <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border font-medium', className, ad.chip)} {...props}>
       {Icono ? <Icono className="h-2.5 w-2.5 shrink-0" aria-hidden="true" data-icono="pausa" /> : <span className={cn('h-1.5 w-1.5 rounded-full', ad.dot)} />}
       {ad.label}
     </span>
@@ -1037,7 +1037,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
                       <ClinicaCell order={o} compact />
 
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium', eg.chip)}>
+                        <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', eg.chip)}>
                           <span className={cn('h-1.5 w-1.5 rounded-full', eg.dot)} />
                           {etiquetaEstadoGeneral(o)}
                         </span>
@@ -1150,7 +1150,7 @@ const OrderCardGrid = ({ orders, onSelect, materialMap, umbralPorAceptar = null 
                 <span className={cn('h-2 w-2 shrink-0 rounded-full', pr.dot)} title={`Prioridad ${pr.label}`} />
                 <span className="font-mono text-sm font-semibold text-foreground">{o.code}</span>
               </div>
-              <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium', eg.chip)}>
+              <span className={cn('inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', eg.chip)}>
                 <span className={cn('h-1.5 w-1.5 rounded-full', eg.dot)} />
                 {etiquetaEstadoGeneral(o)}
               </span>
@@ -1240,13 +1240,13 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
 
       <div className="kanban-col-scroll flex-1 overflow-y-auto px-4 py-4">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium', eg.chip)}>
+          <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium', eg.chip)}>
             <span className={cn('h-1.5 w-1.5 rounded-full', eg.dot)} />{etiquetaEstadoGeneral(order)}
           </span>
           {economia && (
             <ChipCobranza ad={ad} className="px-2.5 py-1 text-xs" data-testid="detalle-cobranza" />
           )}
-          <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium', pr.chip)}>
+          <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium', pr.chip)}>
             <span className={cn('h-1.5 w-1.5 rounded-full', pr.dot)} />{pr.label}
           </span>
           <SpecialtyBadge category={order.category} size="md" />
@@ -1415,12 +1415,12 @@ const RelacionClinica = ({ order }) => {
         </div>
         <div className="min-w-0">
           <dt className="text-xs uppercase tracking-wide text-muted-foreground">Dentista solicitante</dt>
-          <dd className="mt-0.5 truncate text-[12px] text-foreground">{order.doctor}</dd>
+          <dd className="mt-0.5 truncate text-xs text-foreground">{order.doctor}</dd>
         </div>
       </dl>
       <p className="mt-2.5 flex items-start gap-1.5 text-xs text-muted-foreground">
         <Lock className="mt-0.5 h-3 w-3 shrink-0" />
-        Los importes los ven, del lado del cliente, el dentista independiente y el administrador de la clínica; en el laboratorio, quien tiene permiso de economía. El servidor lo aplica en cada consulta.
+        Los importes los ven, del lado del cliente, el dentista independiente y el administrador de la clínica; en el laboratorio, quien tiene permiso de economía.
       </p>
     </div>
   );

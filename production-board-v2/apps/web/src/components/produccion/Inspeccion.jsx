@@ -81,7 +81,7 @@ const PartidaCard = ({ partida, active, onClick }) => (
   >
     <div className="flex items-center justify-between gap-2">
       <span className="font-mono text-xs font-semibold text-foreground">{partida.id} · {partida.ordenCode}</span>
-      <span className={cn('rounded-full border px-1.5 py-0.5 text-xs font-medium', PRIORITY_BADGE[partida.priority])}>
+      <span className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium', PRIORITY_BADGE[partida.priority])}>
         {partida.priority === 'alta' ? 'Alta' : 'Normal'}
       </span>
     </div>
@@ -89,7 +89,7 @@ const PartidaCard = ({ partida, active, onClick }) => (
     <p className="mt-1.5 line-clamp-1 text-[13px] font-medium text-foreground">{partida.work}</p>
     <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{partida.patient} · {partida.doctor}</p>
     <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-      <span className={cn('rounded-full border px-1.5 py-0.5 font-medium', toneBadge(QUALITY_STATUS[partida.qualityStatus]?.tone))}>
+      <span className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 font-medium', toneBadge(QUALITY_STATUS[partida.qualityStatus]?.tone))}>
         {QUALITY_STATUS[partida.qualityStatus]?.label}
       </span>
       {!partida.materialsComplete && (
