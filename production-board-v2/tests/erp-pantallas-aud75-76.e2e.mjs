@@ -120,9 +120,12 @@ async function abrirDoctor(page, nombre) {
   await ficha.getByRole('heading', {name: nombre}).waitFor({timeout: 15000});
   return ficha;
 }
-// Cada sección de la ficha es una pestaña de la página: se abre la que se va a leer.
+// Cada sección de la ficha es una pestaña de la página: mapa explícito clave → pestaña (una clave desconocida falla).
+const PESTANA_DE_SECCION = {clinicas: /^Clínicas y cuenta propia/, cifras: /^Cifras/, saldo: /^Saldo/};
 async function seccion(ficha, clave) {
-  await ficha.getByRole('tab', {name: new RegExp(`^${clave === 'clinicas' ? 'Clínicas' : clave === 'cifras' ? 'Cifras' : 'Saldo'}`)}).click();
+  const pestana = PESTANA_DE_SECCION[clave];
+  if (!pestana) throw new Error(`seccion(): clave desconocida «${clave}» (válidas: ${Object.keys(PESTANA_DE_SECCION).join(', ')})`);
+  await ficha.getByRole('tab', {name: pestana}).click();
   return ficha.getByTestId(`ficha-seccion-${clave}`);
 }
 // SPEC-DENTISTAS: el enlace del resumen se llama «Ver estado de cuenta en Finanzas» y vive en la sección «Saldo» de la ficha.

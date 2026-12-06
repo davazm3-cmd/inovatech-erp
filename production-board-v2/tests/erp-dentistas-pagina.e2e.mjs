@@ -244,3 +244,26 @@ for (const e of ['clinica', 'doctor']) {
     await s.context.close();
   });
 }
+
+for (const e of ['clinica', 'doctor']) {
+  test(`${e}: el saldo del panel solo existe con permiso económico (Recepción no lo ve; Finanzas lo ve con importe)`, async () => {
+    const sin = await login('recepcion');
+    const capsSin = (await sin.page.evaluate(() => fetch('/api/v1/session').then(r => r.json()))).lab_capabilities;
+    assert.ok(!capsSin.includes('ordenes.economia') && !capsSin.includes('finanzas.leer'), 'Recepción no tiene permiso económico');
+    await abrirPanel(sin.page, e);
+    assert.equal(await panel(sin.page, e).getByTestId('ficha-saldo-resumen').count(), 0, 'sin permiso económico no hay saldo en el panel');
+    assert.equal(await panel(sin.page, e).getByText(/\$[\d,]+\.\d{2}/).count(), 0, 'ni un importe');
+    assert.deepEqual(sin.errores, []);
+    await sin.context.close();
+
+    const con = await login('finanzas');
+    const capsCon = (await con.page.evaluate(() => fetch('/api/v1/session').then(r => r.json()))).lab_capabilities;
+    assert.ok(capsCon.includes('ordenes.economia') || capsCon.includes('finanzas.leer'), 'Finanzas tiene permiso económico');
+    await abrirPanel(con.page, e);
+    const saldo = panel(con.page, e).getByTestId('ficha-saldo-resumen');
+    await saldo.waitFor({timeout: 20000});
+    assert.match(await saldo.innerText(), /\$[\d,]+\.\d{2}/, 'el saldo trae un importe');
+    assert.deepEqual(con.errores, []);
+    await con.context.close();
+  });
+}
