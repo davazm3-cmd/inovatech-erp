@@ -143,10 +143,10 @@ export function CatalogoView({ clave }) {
               { key: 'label', label: 'Nombre', render: (r) => <span className="font-medium text-foreground">{r.label}</span> },
               ...(clave==='zonas'?[
                 { key: 'color', label: 'Color', render: (r) => <ChipColor clave={r.attributes?.color} /> },
-                { key: 'dias', label: 'Días', render: (r) => <span className="text-muted-foreground">{(r.attributes?.dias ?? []).map((d) => DIAS_REPARTO[d]?.nombre.slice(0, 3)).join(' · ') || '—'}</span> },
+                { key: 'dias', label: 'Días', render: (r) => <span className="whitespace-nowrap text-muted-foreground">{(r.attributes?.dias ?? []).map((d) => DIAS_REPARTO[d]?.nombre.slice(0, 3)).join(' · ') || '—'}</span> },
               ]:[]),
               { key: 'description', label: 'Descripción', render: (r) => <span className="text-muted-foreground">{r.description || '—'}</span> },
-              { key: 'estado', label: 'Estado', render: (r) => <EstadoPill estado={r.active ? 'activo' : 'inactivo'} /> },
+              { key: 'estado', label: 'Estado', cellClassName: 'whitespace-nowrap', render: (r) => <EstadoPill estado={r.active ? 'activo' : 'inactivo'} /> },
               { key: 'acciones', label: '', className: 'w-10', render: (r) => (
                 <RowMenu label={`Acciones de ${r.label}`} acciones={[
                   ...(captura?[{label:'Ver versiones…',onSelect:()=>setHistorial(r)}]:[]),

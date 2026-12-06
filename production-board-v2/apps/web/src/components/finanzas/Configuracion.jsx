@@ -251,7 +251,7 @@ const Configuracion = () => {
       <div className="flex items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2">
         <Lock className="h-3.5 w-3.5 text-muted-foreground" />
         <p className="text-xs text-muted-foreground">
-          Políticas versionadas del laboratorio: cada cambio lleva su motivo. Sin reglas fiscales.
+          Políticas del laboratorio; cada cambio lleva su motivo.
           {entorno === 'desarrollo' && ' Los valores de la semilla son ejemplos tomados del prototipo: confírmalos o cámbialos.'}
         </p>
       </div>

@@ -152,7 +152,7 @@ const CapacityAnalytics = ({ model, umbrales }) => {
   const cap = model.capacity;
   const minimo = umbrales?.capacidad_libre_minima_up;
   return (
-    <Section title="Capacidad" description="Capacidad utilizada (procesadas hoy + en proceso) vs. capacidad diaria configurada, por estación (trabajos/día)">
+    <Section title="Capacidad" description="Capacidad diaria por estación (trabajos/día)">
       <div className="grid gap-3 lg:grid-cols-4">
         <div className="grid grid-cols-2 gap-3 lg:col-span-1 lg:grid-cols-1">
           <FlowKpi label="Utilización sistema" value={textoUtilizacion(cap.utilization, cap.total)} sub={sinCapacidad(cap.total) ? `Utilizada ${cap.used} trabajos` : `Utilizada ${cap.used} de ${cap.total} trabajos`} />

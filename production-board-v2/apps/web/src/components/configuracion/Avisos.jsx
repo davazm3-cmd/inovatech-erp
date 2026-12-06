@@ -60,7 +60,7 @@ export function EventosNotifView() {
                 <span className="block w-56 text-xs text-muted-foreground" data-destinatario-fijo={r.kind}>{AVISOS_DESTINATARIO_FIJO[r.kind]}</span>
               ) : (
                 <NativeSelect value={r.audience_permission ?? ''} disabled={!data.puede_gestionar || ocupado === r.kind} aria-label={`Destinatario de ${AVISOS[r.kind] ?? r.kind}`}
-                  onChange={(e) => guardar(r, { audience_permission: e.target.value || null })} className="w-56">
+                  onChange={(e) => guardar(r, { audience_permission: e.target.value || null })} className="w-56 min-w-[14rem]">
                   <option value="">Predeterminado del módulo</option>
                   {data.audiencias.map((p) => <option key={p} value={p}>{etiquetaPermiso(p)}</option>)}
                 </NativeSelect>

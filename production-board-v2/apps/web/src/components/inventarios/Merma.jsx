@@ -88,7 +88,7 @@ const Merma = ({ onSelectLot, onNavigate }) => {
           </SelectContent>
         </Select>
         <Select value={tecnico} onValueChange={setTecnico}>
-          <SelectTrigger aria-label="Filtrar por responsable" className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por responsable" className="h-8 w-auto min-w-[190px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los responsables</SelectItem>
             {(cat?.personal ?? []).map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
@@ -176,7 +176,7 @@ const Merma = ({ onSelectLot, onNavigate }) => {
       </QueryState>
 
       <div className="flex shrink-0 items-center justify-between border-t bg-card px-4 py-2 sm:px-5">
-        <p className="text-xs text-muted-foreground">{d?.total?.registros ?? 0} merma(s) · la merma resta existencia; abre un registro para ver o adjuntar evidencia.</p>
+        <p className="text-xs text-muted-foreground">{d?.total?.registros ?? 0} merma(s) · abre un registro para ver o adjuntar evidencia.</p>
       </div>
       <MovimientoSheet open={registrar} onOpenChange={setRegistrar} tipoInicial="merma" onNavigate={onNavigate} onConsumo={() => onNavigate('surtido')} />
     </div>

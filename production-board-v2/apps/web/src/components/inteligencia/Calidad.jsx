@@ -43,7 +43,7 @@ const Calidad = ({ periodo, onDrilldown, onNavigateModule, flowModel, resumen })
               <KpiGrid kpis={data.kpis} onDrilldown={onDrilldown} fuentes={data.fuentes} columns={4} />
             </Section>
 
-            <Section title="Tendencia semanal" description="Últimas 8 semanas (inicio de semana configurado) · * semana en curso · las semanas sin primeras inspecciones no tienen rendimiento">
+            <Section title="Tendencia semanal" description="Últimas 8 semanas · * semana en curso">
               {data.tendencia_estado !== 'ok' ? (
                 <AvisoSinDatos>Falta definir el día en que empieza la semana para agrupar por semana.</AvisoSinDatos>
               ) : (

@@ -335,7 +335,7 @@ const Hoy = ({ onDrilldown, onNavigateModule }) => {
               )}
             </Section>
 
-            <Section title="Agenda del día" description="Pendientes con fecha de hoy derivados de los registros (sin horarios inventados)">
+            <Section title="Agenda del día" description="Pendientes con fecha de hoy">
               <div className="divide-y rounded-xl border bg-card">
                 {data.agenda.map((e) => (
                   <div key={e.id} className="flex items-start gap-3 p-3" data-agenda={e.id}>

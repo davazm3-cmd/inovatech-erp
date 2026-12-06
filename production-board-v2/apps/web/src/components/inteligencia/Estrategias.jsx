@@ -512,7 +512,7 @@ const Estrategias = ({ gestionar }) => {
       <Section title="Metas de indicadores" description="Configuración versionada del laboratorio · cada cambio guarda una versión con motivo">
         <div className="flex items-start gap-2 text-xs text-muted-foreground">
           <Target className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <p>Las metas se muestran en las tarjetas de los indicadores y generan las observaciones de la vista Hoy. Las metas económicas solo las ve y edita un perfil con economía.</p>
+          <p>Define las metas de los indicadores.</p>
         </div>
         <MetasEditor gestionar={gestionar} />
       </Section>

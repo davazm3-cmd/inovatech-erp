@@ -528,7 +528,7 @@ const Pagos = ({ puede, contextosPago = [], hoy, foco }) => {
         <Lock className="h-3.5 w-3.5 text-muted-foreground" />
         <p className="text-xs text-muted-foreground">
           {puedeRegistrar
-            ? 'Registro manual (efectivo o transferencia) con tu concesión de pago manual; el servidor la vuelve a validar. Los pagos no se editan ni se borran: se reversan con motivo.'
+            ? 'Registro manual de pagos en efectivo o transferencia. Un pago no se edita ni se borra: se reversa con motivo.'
             : 'Tu sesión no tiene la concesión de pago manual: puedes consultar pagos, pero no registrarlos.'}
           {pagos.data?.totales && ` · ${pagos.data.totales.con_remanente} pago(s) con remanente (${money(pagos.data.totales.remanente)})`}
         </p>

@@ -278,7 +278,7 @@ test('R01 (N01) Inventarios › Recepción: lote nuevo y existente, comprobante,
 
   // «Últimos movimientos» ya no está en un panel lateral: Más › Movimientos muestra los dos lotes recibidos del artículo.
   await abrirVistaInventarios(page, 'movimientos');
-  await page.getByPlaceholder('Buscar artículo, lote, orden, trabajo, responsable…').fill(sku.code);
+  await page.getByPlaceholder('Buscar artículo, lote u orden…').fill(sku.code);
   const filas = page.getByTestId('inv-mov-fila');
   await filas.filter({hasText: code}).first().waitFor();
   await filas.filter({hasText: viejo.code}).first().waitFor();

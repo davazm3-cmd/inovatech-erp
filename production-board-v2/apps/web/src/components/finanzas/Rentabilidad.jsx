@@ -291,19 +291,13 @@ function IngresoNeto({ d, onConfigurarCosteo }) {
           {a.se_cobra && (sc?.movimientos > 0 || Number(a.se_cobra.importe) !== 0) && (
             <LineaNeto label={`${a.se_cobra.etiqueta} (${conteoSeCobra(sc ?? a.se_cobra)})`} valor={a.se_cobra.importe} testid="rent-se-cobra" />
           )}
-          <LineaNeto total label={busqueda ? 'Ingreso neto de lo buscado' : 'Ingreso neto (el mismo de Inteligencia y Dentistas)'} valor={d.ingreso_neto} testid="rent-ingreso-neto" />
+          <LineaNeto total label={busqueda ? 'Ingreso neto de lo buscado' : 'Ingreso neto'} valor={d.ingreso_neto} testid="rent-ingreso-neto" />
         </dl>
-        <p className="mt-2 text-xs text-muted-foreground">
-          Cada nota de crédito cuenta en su propia fecha: una nota registrada después del periodo de su orden no cambia ese periodo; resta aquí, en el suyo.
-          {busqueda ? ' Con la búsqueda, el ingreso y las canceladas son solo de lo que coincide; sin ella, el ingreso neto es el mismo de Inteligencia y Dentistas.' : ''}
-        </p>
+        {busqueda && <p className="mt-2 text-xs text-muted-foreground">Con la búsqueda, el ingreso y las canceladas son solo de lo que coincide.</p>}
       </div>
       <div className="flex min-w-0 flex-col gap-3">
         <div className="rounded-xl border bg-card p-4" data-testid="rent-canceladas">
           <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Ban className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> Canceladas antes de producción en el periodo: {k.ordenes} orden(es) · {money(k.importe)}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Una orden cancelada antes de producción no cuenta en el ingreso ni en la rentabilidad de ningún periodo, ni su cargo ni sus notas de crédito. Aparece aquí en el periodo de su cancelación.
-          </p>
           {k.items.length > 0 && (
             <ul className="mt-2 divide-y rounded-md border text-xs">
               {k.items.map((i) => (
@@ -486,9 +480,7 @@ function Contenido({ d, filtro, onDetalle, onConfigurarCosteo }) {
       <div className="flex items-start gap-2 rounded-lg border bg-muted/30 px-3 py-2">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <p className="text-xs text-muted-foreground">
-          Órdenes con cargo emitido del {fechaLab(d.periodo.desde)} al {fechaLab(d.periodo.hasta)} ({d.periodo.criterio}). Las órdenes
-          canceladas antes de producción no cuentan y las canceladas en producción sí, con su marca. Material valorado con el método de Inventarios ({d.visibilidad.metodo || 'sin acceso a costos'}).
-          Margen directo, sin costos indirectos; «—» cuando falta un costo.
+          Órdenes con cargo emitido del {fechaLab(d.periodo.desde)} al {fechaLab(d.periodo.hasta)}.
         </p>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">

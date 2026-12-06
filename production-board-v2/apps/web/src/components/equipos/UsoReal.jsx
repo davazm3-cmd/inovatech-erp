@@ -99,7 +99,7 @@ const UsoReal = ({ onOpenFicha }) => {
                     <th className="px-3 py-2 font-medium">Equipo</th>
                     <th className="px-3 py-2 font-medium">Estado</th>
                     <th className="hidden px-3 py-2 font-medium sm:table-cell">Estación</th>
-                    <th className="px-3 py-2 text-right font-medium">Trabajos de su estación (30 días)</th>
+                    <th className="px-3 py-2 text-right font-medium">Trabajos (30 días)</th>
                     <th className="hidden px-3 py-2 text-right font-medium sm:table-cell">Ciclos</th>
                     <th className="hidden px-3 py-2 text-right font-medium md:table-cell">Horas</th>
                     <th className="hidden px-3 py-2 font-medium lg:table-cell">Operador</th>
@@ -127,7 +127,7 @@ const UsoReal = ({ onOpenFicha }) => {
                       <td className="hidden px-3 py-2.5 text-right font-mono tabular-nums sm:table-cell">{e.cycles_total.toLocaleString('es')}</td>
                       <td className="hidden px-3 py-2.5 text-right font-mono tabular-nums md:table-cell">{e.hours_total}</td>
                       <td className="hidden px-3 py-2.5 text-muted-foreground lg:table-cell">{e.last_operator ?? e.ultimo_tecnico ?? '—'}</td>
-                      <td className="px-3 py-2.5 text-xs text-muted-foreground">
+                      <td className="min-w-[10rem] px-3 py-2.5 text-xs text-muted-foreground">
                         {e.last_used_on ? <>Uso {fechaLab(e.last_used_on)}</> : '—'}
                         {e.ultima_salida_at && <span className="block text-xs">Último trabajo {fechaCorta(e.ultima_salida_at)}</span>}
                       </td>

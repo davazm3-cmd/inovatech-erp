@@ -46,7 +46,6 @@ const Canceladas = ({ canceladas, enProduccion, seCobra }) => (
       <Ban className="mt-0.5 h-3.5 w-3.5 shrink-0" />
       <p>
         <span className="font-semibold text-foreground">Canceladas antes de producción en el periodo: {canceladas.ordenes} orden(es) · {money(canceladas.importe)}.</span>{' '}
-        No cuentan en el ingreso ni en ninguna cifra de ningún periodo; aparecen aquí en el periodo en que se cancelaron.
       </p>
     </div>
     {enProduccion && (
@@ -54,8 +53,6 @@ const Canceladas = ({ canceladas, enProduccion, seCobra }) => (
         <Factory className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <p>
           <span className="font-semibold text-foreground">Canceladas en producción en el periodo: {enProduccion.ordenes} orden(es) · {money(enProduccion.neto)} neto.</span>{' '}
-          Cuentan como venta por lo que no se acredite: su cargo ({money(enProduccion.importe)}) en el periodo en que se emitió y cada nota de crédito
-          ({money(enProduccion.notas_credito)} a la fecha) en el suyo.
         </p>
       </div>
     )}

@@ -35,7 +35,7 @@ export function AuditoriaView() {
   return (
     <div className="pb-3">
       <form
-        className="grid gap-2 px-1 pb-3 pt-2 sm:grid-cols-3 lg:grid-cols-6"
+        className="grid gap-2 px-1 pb-3 pt-2 sm:grid-cols-2 lg:grid-cols-3"
         onSubmit={(e) => { e.preventDefault(); if (!rangoInvalido) { setAbierto(null); setAplicados(filtros); } }}
         aria-label="Filtros de auditoría"
       >
@@ -55,9 +55,9 @@ export function AuditoriaView() {
           <option value="">Todos los usuarios</option>
           {opciones.actores.map((a) => <option key={a.id} value={a.id}>{a.display_name}</option>)}
         </NativeSelect>
-        <Input type="date" value={filtros.desde} onChange={set('desde')} aria-label="Desde" className="h-8 text-xs" />
-        <Input type="date" value={filtros.hasta} onChange={set('hasta')} aria-label="Hasta" className={cn('h-8 text-xs', rangoInvalido && 'border-red-400')} />
-        <div className="flex items-center gap-2 sm:col-span-3 lg:col-span-6">
+        <Input type="date" value={filtros.desde} onChange={set('desde')} aria-label="Desde" className="h-8 min-w-[9rem] text-xs" />
+        <Input type="date" value={filtros.hasta} onChange={set('hasta')} aria-label="Hasta" className={cn('h-8 min-w-[9rem] text-xs', rangoInvalido && 'border-red-400')} />
+        <div className="flex items-center gap-2 col-span-full">
           <Button type="submit" size="sm" className="h-7 gap-1.5 text-xs" disabled={rangoInvalido}><Filter className="h-3 w-3" /> Aplicar filtros</Button>
           <Button type="button" size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" onClick={() => { setFiltros(VACIO); setAplicados(VACIO); setAbierto(null); }}>
             <RotateCcw className="h-3 w-3" /> Quitar filtros

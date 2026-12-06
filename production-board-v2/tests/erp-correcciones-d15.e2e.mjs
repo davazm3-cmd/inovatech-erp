@@ -110,7 +110,7 @@ test('D15 en pantalla: recepción contra OC corregida desde el detalle de la OC,
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const con = r.body.lines[0];
   await abrirVistaInventarios(s.page, 'surtido');
-  await s.page.getByPlaceholder('Buscar por orden, trabajo, artículo, lote o responsable…').fill(up.code);
+  await s.page.getByPlaceholder('Buscar orden, artículo o lote…').fill(up.code);
   const fila = s.page.getByTestId('inv-sc-fila').filter({hasText: '3'}).filter({has: s.page.getByTestId('inv-sc-corregir')}).first();
   await fila.waitFor();
   await fila.getByTestId('inv-sc-corregir').click();

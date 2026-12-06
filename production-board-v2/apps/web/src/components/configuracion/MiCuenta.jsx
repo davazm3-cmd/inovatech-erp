@@ -99,7 +99,7 @@ function Sesion({ datos, onCerradas }) {
   const idp = 'Se gestiona en el proveedor de identidad; no está disponible desde el ERP en este entorno.';
   return (
     <ConfigSection section={{ title: 'Sesión y seguridad personal', description: 'Contraseña, verificación y sesiones abiertas.' }}>
-      <SettingRow field={{ label: 'Contraseña y correo de acceso', microcopy: 'El ERP no guarda contraseñas: la identidad se valida en el proveedor de identidad.' }}>
+      <SettingRow field={{ label: 'Contraseña y correo de acceso', microcopy: 'Se cambian en el proveedor de identidad.' }}>
         <span className="inline-flex items-center gap-1.5 rounded-md border bg-muted/30 px-2.5 py-1.5 text-xs text-muted-foreground"><KeyRound className="h-3.5 w-3.5" /> {idp}</span>
       </SettingRow>
       <SettingRow field={{ label: 'Verificación en dos pasos', microcopy: 'Código adicional al iniciar sesión desde un dispositivo nuevo.' }}>

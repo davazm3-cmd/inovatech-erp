@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Search, RotateCcw, Gauge, PackageOpen, Cog, AlertTriangle, Plus, Loader2, Link2, Lock } from 'lucide-react';
+import { Search, RotateCcw, Gauge, PackageOpen, Cog, Plus, Loader2, Link2, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -351,12 +351,6 @@ const UnidadesRendimiento = ({ onSelectLot }) => {
         </QueryState>
       </div>
 
-      <div className="flex shrink-0 items-start gap-2 border-t bg-amber-50 px-4 py-2 sm:px-5">
-        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
-        <p className="text-xs text-amber-700">
-          El costo atribuido es la fracción consumida por los trabajos (no la unidad completa), valorada con el método de costeo configurado. El rendimiento no sustituye al cálculo de destajo.
-        </p>
-      </div>
 
       <AbrirSheet open={abrir} onOpenChange={setAbrir} />
       <AtribuirSheet unidad={atribuir} onOpenChange={(o) => !o && setAtribuir(null)} />

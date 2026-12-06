@@ -118,8 +118,7 @@ export default function CargaInicial() {
       <div className="grid gap-4 px-4 py-4 sm:px-5">
         <AvisoDatosLaboratorio testId="aviso-datos-carga-inicial"
           mientras="los almacenes empiezan sin existencias: no hay nada que surtir ni consumir, y las órdenes quedan con faltantes.">
-          El archivo de existencias iniciales (lo que hay en cada almacén el primer día: artículo, lote, caducidad y cantidad) lo da el laboratorio.
-          El costo de cada lote lo captura quien tiene el permiso de costos o sale del costo de referencia del artículo.
+          El archivo de existencias iniciales lo da el laboratorio.
         </AvisoDatosLaboratorio>
 
         {permisos.ajustar && (
@@ -127,8 +126,7 @@ export default function CargaInicial() {
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold">Carga inicial desde CSV</h2>
-                <p className="text-xs text-muted-foreground">Primero se valida cada línea sin registrar nada; la carga entra completa o no entra.
-                  Una posición (artículo, almacén) que ya tiene movimientos no admite carga inicial: usa una recepción o un conteo.</p>
+                <p className="text-xs text-muted-foreground">Sube el CSV, revisa la vista previa y confirma.</p>
               </div>
               <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => descargarPlantilla(permisos.costos)} data-testid="inv-carga-plantilla">
                 <Download className="mr-1 h-3.5 w-3.5" />Plantilla CSV
@@ -139,9 +137,7 @@ export default function CargaInicial() {
             </ul>
             {!permisos.costos && (
               <p className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900" data-testid="inv-carga-sin-costos">
-                El costo de cada lote no se captura aquí: lo captura quien tiene el permiso de costos («Pagos y costos») o sale del costo de referencia
-                del artículo, que queda fijo al registrar la carga. Si el artículo no tiene costo de referencia, el lote queda con costo desconocido
-                (nunca cero). Un archivo con la columna costo_unitario llena se rechaza.
+                Esta carga no lleva costos: quita la columna costo_unitario del archivo.
               </p>
             )}
             <div className="grid gap-3 sm:grid-cols-2">

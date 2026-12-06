@@ -107,7 +107,7 @@ test('Bloque 1 en pantalla: nota del costeo, recuadros de datos del laboratorio,
 
   // 3. Corrección (D15): se cargaron 12 g de más 2; desde Movimientos se corrigen 2 con su motivo.
   await abrirVistaInventarios(s.page, 'movimientos');
-  await s.page.getByPlaceholder('Buscar artículo, lote, orden, trabajo, responsable…').fill(`L-${sufijo}-1`);
+  await s.page.getByPlaceholder('Buscar artículo, lote u orden…').fill(`L-${sufijo}-1`);
   const fila = s.page.getByTestId('inv-mov-fila').filter({hasText: `L-${sufijo}-1`}).first();
   await fila.waitFor();
   assert.match(await fila.innerText(), /\+\s*Carga inicial[\s\S]*CI-\d{5} · carga inicial/);

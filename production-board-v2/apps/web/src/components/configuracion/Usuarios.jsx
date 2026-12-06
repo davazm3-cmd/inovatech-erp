@@ -371,12 +371,12 @@ export function UsuariosView() {
                 {!r.identidad_vinculada && <p className="text-xs text-amber-700">Sin cuenta de acceso vinculada</p>}
               </div>
             ) },
-            { key: 'rol', label: 'Rol', render: (r) => (
+            { key: 'rol', label: 'Rol', cellClassName: 'min-w-[14rem]', render: (r) => (
               <span className="text-foreground/80">
                 {r.roles.length ? r.roles.map((x) => x.label).join(', ') : 'Sin rol'}
                 {r.administra_accesos && <span className="ml-1 inline-flex items-center gap-0.5 text-xs text-amber-700"><Lock className="h-2.5 w-2.5" /> administra accesos</span>}
                 {dosLados.has(r.id) && (
-                  <span className="mt-0.5 flex items-start gap-1 text-xs text-amber-700" data-testid="conteos-dos-lados" title={`${textoOrigen(dosLados.get(r.id))}. ${DOS_LADOS}`}>
+                  <span className="mt-0.5 flex min-w-[14rem] items-start gap-1 text-xs text-amber-700" data-testid="conteos-dos-lados" title={`${textoOrigen(dosLados.get(r.id))}. ${DOS_LADOS}`}>
                     <AlertTriangle className="mt-px h-2.5 w-2.5 shrink-0" /> Reúne política de conteos y ajustar inventario
                   </span>
                 )}

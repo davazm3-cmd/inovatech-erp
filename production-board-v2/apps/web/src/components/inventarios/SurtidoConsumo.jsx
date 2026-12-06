@@ -64,10 +64,10 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
         <div className="relative min-w-[180px] flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por orden, trabajo, artículo, lote o responsable…" className="h-8 pl-8 text-xs" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar orden, artículo o lote…" className="h-8 pl-8 text-xs" />
         </div>
         <Select value={kind} onValueChange={setKind}>
-          <SelectTrigger aria-label="Filtrar por tipo de movimiento" className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por tipo de movimiento" className="h-8 w-auto min-w-[200px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Surtido, consumo y devolución</SelectItem>
             <SelectItem value="surtido">Surtido</SelectItem>
@@ -76,7 +76,7 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
           </SelectContent>
         </Select>
         <Select value={station} onValueChange={setStation}>
-          <SelectTrigger aria-label="Filtrar por estación" className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por estación" className="h-8 w-auto min-w-[170px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todas las estaciones</SelectItem>
             {(catalogos.data?.estaciones ?? []).map((s) => <SelectItem key={s.id} value={s.id}>{s.label}</SelectItem>)}
@@ -123,7 +123,7 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
                         {r.kind === 'surtido' && <div className="mt-0.5 text-xs font-semibold uppercase text-violet-700">a custodia</div>}
                         {r.source === 'custodia' && <div className="mt-0.5 text-xs font-semibold uppercase text-violet-700">de lo entregado</div>}
                         {r.open_unit_folio && <div className="mt-0.5 font-mono text-xs text-muted-foreground">{r.open_unit_folio}{r.pieces ? ` · ${fmtQty(r.pieces)} pza` : ''}</div>}
-                        {r.kind === 'correccion' && <div className="mt-0.5 font-mono text-xs text-muted-foreground" title={r.correction_reason ?? ''}>{r.correction_folio} · de {r.folio}</div>}
+                        {r.kind === 'correccion' && <div className="mt-0.5 whitespace-nowrap font-mono text-xs text-muted-foreground" title={r.correction_reason ?? ''}>{r.correction_folio} · de {r.folio}</div>}
                       </TableCell>
                       <TableCell>
                         <div className="truncate text-[12px] font-medium text-foreground">{r.sku_name}</div>
@@ -144,7 +144,7 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
                       <TableCell className="text-xs text-foreground/80">{r.responsible}</TableCell>
                       <TableCell className="text-xs text-muted-foreground">{r.source === 'custodia' ? `Custodia (de ${r.warehouse_code})` : r.warehouse_code}</TableCell>
                       {permisos.ajustar && (
-                        <TableCell className="text-right">
+                        <TableCell className="pr-4 text-right">
                           {r.kind === 'consumo' && r.consumption_id && (
                             <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" data-testid="inv-sc-corregir"
                               onClick={(e) => { e.stopPropagation(); setCorregir(r.consumption_id); }}>Corregir</Button>

@@ -140,7 +140,6 @@ const Reportes = () => {
                 <div className="mt-4 rounded-xl border bg-card p-4" data-testid="inv-rep-diferencias">
                   <h3 className="text-sm font-semibold">Diferencias entre lo estimado y lo consumido</h3>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    Solicitudes del periodo por causa y estado (una aceptación cierra la planificación, no crea consumo ni cargos) y consumo superior a lo estimado por motivo.
                     El detalle está en «Diferencias de consumo».
                   </p>
                   <div className="mt-3 grid gap-4 lg:grid-cols-2">

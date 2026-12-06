@@ -187,7 +187,7 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
   assert.ok(c.participaciones_pendientes >= 1 && c.items.some(i => i.order_id === sinCargo.orderId && i.en_produccion), 'la cancelada en producción sin cargo');
   assert.ok(costo.includes(`${c.participaciones_pendientes} participación(es) de destajo sin cálculo de nómina: no suman.`), costo);
   assert.ok((await texto(page.getByTestId(`rent-costo-cancelada-${sinCargo.folio}`))).includes('cancelada en producción, sin cargo,'));
-  assert.ok((await page.getByTestId('rent-ingreso-neto').innerText()).includes('el mismo de Inteligencia y Dentistas'), 'sin búsqueda: el total del laboratorio');
+  assert.ok((await page.getByTestId('rent-ingreso-neto').innerText()).includes('Ingreso neto') && !(await page.getByTestId('rent-ingreso-neto').innerText()).includes('de lo buscado'), 'sin búsqueda: el total del laboratorio');
   await captura(page, '1-finanzas-rentabilidad');
   await page.getByTestId('rent-costo-canceladas').scrollIntoViewIfNeeded();
   await captura(page, '1c-finanzas-costo-canceladas');
@@ -199,7 +199,7 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
   await page.getByLabel('Buscar órdenes').fill(nombre);
   await page.getByTestId('rent-ingreso-neto').getByText('Ingreso neto de lo buscado').waitFor({timeout: 20000});
   const netoQ = await page.getByTestId('rent-ingreso-neto').innerText();
-  assert.ok(netoQ.includes(dinero(finQ.ingreso_neto)) && !netoQ.includes('el mismo de Inteligencia'), netoQ);
+  assert.ok(netoQ.includes(dinero(finQ.ingreso_neto)) && !netoQ.includes('Ingreso neto ('), netoQ);
   assert.ok((await page.getByTestId('rent-neto').innerText()).includes(`búsqueda «${nombre}»`));
   assert.ok((await texto(page.getByTestId('rent-canceladas')))
     .includes(`Canceladas antes de producción en el periodo: ${finQ.canceladas.ordenes} orden(es) · ${dinero(finQ.canceladas.importe)}`), 'canceladas de lo buscado');
@@ -208,7 +208,7 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
   assert.ok((await texto(page.getByTestId('rent-costo-canceladas'))).includes(`${finQ.costo_canceladas.ordenes} orden(es)`), 'costo de canceladas de lo buscado');
   await captura(page, '1b-finanzas-rentabilidad-busqueda');
   await page.getByLabel('Buscar órdenes').fill('');
-  await page.getByTestId('rent-ingreso-neto').getByText('Ingreso neto (el mismo de Inteligencia y Dentistas)').waitFor({timeout: 20000});
+  await page.getByTestId('rent-ingreso-neto').getByText('Ingreso neto', {exact: true}).waitFor({timeout: 20000});
   assert.ok((await page.getByTestId('rent-ingreso-neto').innerText()).includes(dinero(fin.ingreso_neto)), 'sin búsqueda, otra vez el total');
 
   // Dentistas › Estadísticas, «30 días»: el facturado es el mismo y las canceladas del periodo se ven aparte, en sus dos partes.

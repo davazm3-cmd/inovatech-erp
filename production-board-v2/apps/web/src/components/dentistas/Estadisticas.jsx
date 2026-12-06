@@ -99,7 +99,7 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
           return (
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
               <p className="mb-4 text-xs text-muted-foreground">
-                Periodo: {e.desde ? `${fechaLab(e.desde)} a ${fechaLab(e.hasta)}` : `todo hasta ${fechaLab(e.hasta)}`} · órdenes por su fecha de envío; facturado por la fecha de cada cargo y de cada nota de crédito (zona del laboratorio).
+                Periodo: {e.desde ? `${fechaLab(e.desde)} a ${fechaLab(e.hasta)}` : `todo hasta ${fechaLab(e.hasta)}`}
               </p>
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <Tile icon={Activity} label="Órdenes del periodo" value={e.ordenes.total} sub={`${e.ordenes.activas} activas`} />
@@ -114,7 +114,6 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
                     <Ban className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <p>
                       <span className="font-semibold text-foreground">Canceladas antes de producción en el periodo: {e.economia.canceladas.ordenes} orden(es) · {money(e.economia.canceladas.importe)}.</span>{' '}
-                      No cuentan como facturado en ningún periodo (ni su cargo ni sus notas de crédito); aparecen aquí en el periodo de su cancelación.
                     </p>
                   </div>
                   <div className="flex items-start gap-2 rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground" data-testid="dent-canceladas-produccion">
@@ -141,7 +140,7 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
                 <Tarjeta icon={BarChart3} title="Trabajos por categoría"><Barras rows={categorias} /></Tarjeta>
                 <Tarjeta icon={Clock} title="Órdenes recibidas por mes"><Barras rows={meses} /></Tarjeta>
                 {e.economia.visible ? (
-                  <Tarjeta icon={TrendingUp} title="Facturado por mes (cargos y notas de crédito en su fecha)"><Barras rows={facturadoMes} formato={money} vacio="Sin facturado en el periodo." /></Tarjeta>
+                  <Tarjeta icon={TrendingUp} title="Facturado por mes"><Barras rows={facturadoMes} formato={money} vacio="Sin facturado en el periodo." /></Tarjeta>
                 ) : (
                   <Tarjeta icon={TrendingUp} title="Facturado por mes"><Restringido /></Tarjeta>
                 )}
