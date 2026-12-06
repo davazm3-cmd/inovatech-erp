@@ -80,9 +80,9 @@ const OrdenDetalle = ({ orderId: fijo, orders: ordenesDadas, onBack, canSeeCosts
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="font-mono text-base font-bold text-foreground">{d?.folio || orden?.code || '…'}</span>
-              <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-medium', pr.chip)}>{pr.label}</span>
+              <span className={cn('rounded-full border px-2 py-0.5 text-xs font-medium', pr.chip)}>{pr.label}</span>
             </div>
-            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+            <p className="mt-0.5 truncate text-xs text-muted-foreground">
               {(d?.works || []).map((w) => w.name).join(' + ') || orden?.work} · {d?.patient_reference || orden?.patient}{SEDES_ACTIVAS && d?.site_name ? ` · ${d.site_name}` : ''}
             </p>
           </div>
@@ -109,9 +109,9 @@ const OrdenDetalle = ({ orderId: fijo, orders: ordenesDadas, onBack, canSeeCosts
               className={cn('relative flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[13px] font-medium transition-colors', active ? 'text-primary' : 'text-muted-foreground hover:text-foreground')}>
               <t.icon className={cn('h-4 w-4', t.lock && 'text-violet-600')} strokeWidth={1.9} />
               {t.label}
-              {t.lock && <span className="text-[11px]" aria-hidden>🔒</span>}
+              {t.lock && <span className="text-xs" aria-hidden>🔒</span>}
               {typeof count === 'number' && count > 0 && (
-                <span className={cn('rounded-full px-1.5 py-0.5 text-[10px] font-semibold', active ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>{count}</span>
+                <span className={cn('rounded-full px-1.5 py-0.5 text-xs font-semibold', active ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>{count}</span>
               )}
               {active && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-t-full bg-primary" />}
             </button>

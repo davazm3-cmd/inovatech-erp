@@ -64,7 +64,7 @@ const Trazabilidad = () => {
         ) : (
           <div className="overflow-hidden rounded-lg border bg-card">
             <table className="w-full text-left text-xs">
-              <thead className="bg-muted/40 text-[10px] uppercase tracking-wide text-muted-foreground">
+              <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th className="px-3 py-2 font-medium">Unidad</th>
                   <th className="px-3 py-2 font-medium">Orden</th>
@@ -79,11 +79,11 @@ const Trazabilidad = () => {
               <tbody className="divide-y">
                 {rows.map((r) => (
                   <tr key={r.id} className="hover:bg-muted/20">
-                    <td className="px-3 py-2 font-mono text-[11px] text-foreground">{r.unit_code}</td>
-                    <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">{r.folio}</td>
-                    <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">{r.sku_code}</td>
+                    <td className="px-3 py-2 font-mono text-xs text-foreground">{r.unit_code}</td>
+                    <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{r.folio}</td>
+                    <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{r.sku_code}</td>
                     <td className="px-3 py-2 text-foreground">{r.sku_name}</td>
-                    <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">{r.lot_code}{r.lot_expires ? ` · cad. ${fecha(r.lot_expires)}` : ''}</td>
+                    <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{r.lot_code}{r.lot_expires ? ` · cad. ${fecha(r.lot_expires)}` : ''}</td>
                     <td className="px-3 py-2 text-muted-foreground">{TIPO[r.movement_type] || r.movement_type}</td>
                     <td className="px-3 py-2 font-mono text-muted-foreground">{r.quantity} {r.unit}</td>
                     <td className="px-3 py-2 text-muted-foreground">{fmtFechaHora(r.created_at)} · {r.actor}</td>
@@ -100,8 +100,8 @@ const Trazabilidad = () => {
               <tbody className="divide-y">
                 {pendientes.map((p) => (
                   <tr key={`${p.unit_id}-${p.sku_code}`}>
-                    <td className="px-3 py-1.5 font-mono text-[11px]">{p.unit_code}</td>
-                    <td className="px-3 py-1.5 font-mono text-[11px] text-muted-foreground">{p.folio}</td>
+                    <td className="px-3 py-1.5 font-mono text-xs">{p.unit_code}</td>
+                    <td className="px-3 py-1.5 font-mono text-xs text-muted-foreground">{p.folio}</td>
                     <td className="px-3 py-1.5">{p.sku_name}</td>
                     <td className="px-3 py-1.5 font-mono text-muted-foreground">{p.fulfilled}/{p.quantity} {p.unit}</td>
                     <td className="px-3 py-1.5 text-muted-foreground">{p.status === 'faltante' ? 'Faltante' : 'Reservado'}</td>

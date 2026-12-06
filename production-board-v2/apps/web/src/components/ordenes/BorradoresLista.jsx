@@ -35,7 +35,7 @@ export default function BorradoresLista({ consulta }) {
   }
   return (
     <div data-testid="borradores-lista">
-      <p className="border-b px-4 py-2 text-[11px] text-muted-foreground">Solo tú ves tus borradores. Reciben folio cuando los envías.</p>
+      <p className="border-b px-4 py-2 text-xs text-muted-foreground">Solo tú ves tus borradores. Reciben folio cuando los envías.</p>
       <ul className="divide-y">
         {items.map((b) => (
           <li key={b.order_id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-xs" data-testid="borrador-fila">

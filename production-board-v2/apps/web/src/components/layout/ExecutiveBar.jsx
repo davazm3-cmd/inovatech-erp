@@ -71,13 +71,13 @@ const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
     >
       <AlertTriangle className={cn('shrink-0', t.text, compact ? 'h-3.5 w-3.5' : 'h-4 w-4')} />
       <span className="min-w-0 leading-tight">
-        {!compact && <span className={cn('block text-[10px] font-semibold uppercase tracking-[0.08em]', t.text)}>Cuello de botella</span>}
-        <span className={cn('font-semibold text-foreground', compact ? 'text-[11px]' : 'text-[13px]')}>
-          {compact && <span className={cn('mr-1 text-[10px] font-semibold uppercase tracking-[0.08em]', t.text)}>Cuello de botella</span>}
+        {!compact && <span className={cn('block text-xs font-semibold uppercase tracking-[0.08em]', t.text)}>Cuello de botella</span>}
+        <span className={cn('font-semibold text-foreground', compact ? 'text-xs' : 'text-[13px]')}>
+          {compact && <span className={cn('mr-1 text-xs font-semibold uppercase tracking-[0.08em]', t.text)}>Cuello de botella</span>}
           {constraint.label}
         </span>
       </span>
-      <span className={cn('flex items-center gap-3 border-l pl-3 text-muted-foreground', t.border, compact ? 'text-[10px]' : 'text-[11px]')}>
+      <span className={cn('flex items-center gap-3 border-l pl-3 text-muted-foreground', t.border, 'text-xs')}>
         {conCapacidad && (
           <span className="whitespace-nowrap">
             Utilización <span className={cn('font-mono font-semibold', over ? 'text-orange-700' : 'text-foreground')}>{constraint.utilization}%</span>
@@ -126,7 +126,7 @@ const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact: compactPedid
                 compact ? 'flex items-center gap-1.5 px-2.5 py-0.5' : 'flex min-w-[118px] flex-col justify-center gap-0.5 px-3 py-0.5',
               )}
             >
-              <span className={cn('whitespace-nowrap font-medium uppercase tracking-[0.06em] text-muted-foreground', compact ? 'text-[10px]' : 'text-[10px]')}>
+              <span className={cn('whitespace-nowrap font-medium uppercase tracking-[0.06em] text-muted-foreground', 'text-xs')}>
                 {k.label}
               </span>
               <span className="flex items-center gap-2">

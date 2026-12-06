@@ -13,7 +13,7 @@ export const MaterialStatusChip = ({ estado, size = 'sm' }) => {
       className={cn(
         'inline-flex items-center gap-1 rounded-full border font-medium',
         toneBadge(chip.tone),
-        size === 'sm' ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]',
+        size === 'sm' ? 'px-1.5 py-0.5 text-xs' : 'px-2 py-0.5 text-xs',
       )}
       title={chip.hint ?? chip.label}
     >
@@ -36,7 +36,7 @@ export const MaterialFlags = ({ flags, max = 4 }) => {
           <span
             key={f}
             className={cn(
-              'inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium',
+              'inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs font-medium',
               toneBadge(c.tone),
             )}
           >
@@ -45,7 +45,7 @@ export const MaterialFlags = ({ flags, max = 4 }) => {
         );
       })}
       {flags.length > max && (
-        <span className="text-[10px] text-muted-foreground">+{flags.length - max}</span>
+        <span className="text-xs text-muted-foreground">+{flags.length - max}</span>
       )}
     </div>
   );

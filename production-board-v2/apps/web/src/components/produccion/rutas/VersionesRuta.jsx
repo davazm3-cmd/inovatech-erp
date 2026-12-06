@@ -85,7 +85,7 @@ const VersionesRuta = ({ routes, routeId, onSelect, onEditar, onChanged }) => {
     <div className="flex min-h-0 flex-1 flex-col">
       <SubHeader icon={GitBranch} title="Versiones publicadas y borradores">
         <Select value={seleccion ?? ''} onValueChange={onSelect}>
-          <SelectTrigger className="h-7 w-[260px] text-[11px]" aria-label="Ruta"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-7 w-[260px] text-xs" aria-label="Ruta"><SelectValue /></SelectTrigger>
           <SelectContent>
             {routes.map((r) => (
               <SelectItem key={r.id} value={r.id}>
@@ -102,7 +102,7 @@ const VersionesRuta = ({ routes, routeId, onSelect, onEditar, onChanged }) => {
             {/* Historial de versiones */}
             <div>
               <h3 className="text-sm font-semibold">Historial de versiones · {data.route.name}</h3>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
+              <p className="mt-0.5 text-xs text-muted-foreground">
                 Solo una versión puede estar publicada (activa) a la vez; las archivadas son consultables y las UP en curso conservan la versión con la que se incorporaron.
               </p>
               <ol className="mt-3 space-y-2">
@@ -113,48 +113,48 @@ const VersionesRuta = ({ routes, routeId, onSelect, onEditar, onChanged }) => {
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-xs font-semibold">v{v.version}</span>
                         <Chip tone={ESTADO_VERSION[v.status].tone}>{ESTADO_VERSION[v.status].label}</Chip>
-                        <span className="text-[10px] text-muted-foreground">{v.nodes.length} nodos</span>
-                        {v.units_in_progress > 0 && <span className="inline-flex items-center gap-1 text-[10px] text-blue-700"><Factory className="h-3 w-3" /> {v.units_in_progress} UP en curso</span>}
+                        <span className="text-xs text-muted-foreground">{v.nodes.length} nodos</span>
+                        {v.units_in_progress > 0 && <span className="inline-flex items-center gap-1 text-xs text-blue-700"><Factory className="h-3 w-3" /> {v.units_in_progress} UP en curso</span>}
                       </div>
-                      <span className="text-[10px] text-muted-foreground">
+                      <span className="text-xs text-muted-foreground">
                         {v.status === 'publicada' ? `Publicada ${fechaHora(v.published_at, zona)}` : v.status === 'archivada' ? `Archivada ${fechaHora(v.archived_at, zona)}` : `Creada ${fechaHora(v.created_at, zona)}`}
                       </span>
                     </div>
-                    <p className="mt-1.5 text-[11px] text-muted-foreground">{v.notes || 'Sin notas.'}</p>
-                    <p className="mt-1 text-[10px] text-muted-foreground">
+                    <p className="mt-1.5 text-xs text-muted-foreground">{v.notes || 'Sin notas.'}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
                       Creó {v.created_by}{v.published_by ? ` · publicó ${v.published_by}` : ''}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <button type="button" className="text-[10px] text-primary underline-offset-2 hover:underline" onClick={() => setAbiertas((p) => ({ ...p, [v.version]: !p[v.version] }))}>
+                      <button type="button" className="text-xs text-primary underline-offset-2 hover:underline" onClick={() => setAbiertas((p) => ({ ...p, [v.version]: !p[v.version] }))}>
                         {abiertas[v.version] ? 'Ocultar nodos' : 'Ver nodos'}
                       </button>
                       {puedeEditar && v.status === 'borrador' && (
                         <>
-                          <Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-[10px]" onClick={() => onEditar(data.route.id)}><Workflow className="h-3 w-3" /> Editar borrador</Button>
-                          <Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-[10px] text-red-700" disabled={busy} onClick={() => descartar(v)}><Trash2 className="h-3 w-3" /> Descartar</Button>
+                          <Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-xs" onClick={() => onEditar(data.route.id)}><Workflow className="h-3 w-3" /> Editar borrador</Button>
+                          <Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-xs text-red-700" disabled={busy} onClick={() => descartar(v)}><Trash2 className="h-3 w-3" /> Descartar</Button>
                         </>
                       )}
                       {puedeEditar && v.status === 'publicada' && (
-                        <Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-[10px] text-muted-foreground" disabled={busy} onClick={() => archivar(v)}><Archive className="h-3 w-3" /> Archivar</Button>
+                        <Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-xs text-muted-foreground" disabled={busy} onClick={() => archivar(v)}><Archive className="h-3 w-3" /> Archivar</Button>
                       )}
                     </div>
                     {abiertas[v.version] && (
                       <div className="mt-2 flex flex-wrap items-center gap-1">
                         {v.nodes.map((n, i) => (
                           <span key={n.ordinal} className="inline-flex items-center gap-1">
-                            <span className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-muted/40 px-2 text-[10px] text-muted-foreground" title={`${TIPOS_NODO[n.node_type]?.label} · ${n.station_label} · ${n.estimated_minutes ?? '—'} min`}>
+                            <span className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-muted/40 px-2 text-xs text-muted-foreground" title={`${TIPOS_NODO[n.node_type]?.label} · ${n.station_label} · ${n.estimated_minutes ?? '—'} min`}>
                               {n.label}
                             </span>
                             {i < v.nodes.length - 1 && <ChevronRight className="h-3 w-3 text-muted-foreground" />}
                           </span>
                         ))}
-                        {!v.nodes.length && <span className="text-[10px] text-muted-foreground">Sin nodos.</span>}
+                        {!v.nodes.length && <span className="text-xs text-muted-foreground">Sin nodos.</span>}
                       </div>
                     )}
                   </li>
                 ))}
               </ol>
-              {!versiones.length && <p className="mt-3 text-[11px] text-muted-foreground">La ruta no tiene versiones.</p>}
+              {!versiones.length && <p className="mt-3 text-xs text-muted-foreground">La ruta no tiene versiones.</p>}
             </div>
 
             {/* Validación antes de publicar */}
@@ -162,7 +162,7 @@ const VersionesRuta = ({ routes, routeId, onSelect, onEditar, onChanged }) => {
               <h3 className="flex items-center gap-1.5 text-sm font-semibold"><FileCheck2 className="h-4 w-4 text-primary" /> Validación antes de publicar</h3>
               {borrador ? (
                 <>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">Verificaciones del borrador v{borrador.version} (calculadas en el servidor) antes de convertirlo en la versión activa.</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">Verificaciones del borrador v{borrador.version} (calculadas en el servidor) antes de convertirlo en la versión activa.</p>
                   <ul className="mt-3 space-y-2">
                     {validacion.reglas.map((r) => (
                       <li key={r.id} data-regla={r.id} className="flex items-start gap-2 text-[12px]">
@@ -171,12 +171,12 @@ const VersionesRuta = ({ routes, routeId, onSelect, onEditar, onChanged }) => {
                             : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />}
                         <span>
                           <span className={cn(r.ok ? 'text-foreground' : r.severidad === 'bloqueante' ? 'text-red-700' : 'text-amber-700')}>{r.label}</span>
-                          {!r.ok && <span className="block text-[11px] text-muted-foreground">{r.detalle}</span>}
+                          {!r.ok && <span className="block text-xs text-muted-foreground">{r.detalle}</span>}
                         </span>
                       </li>
                     ))}
                   </ul>
-                  <div className={cn('mt-3 flex items-center gap-2 rounded-md px-3 py-2 text-[11px] font-medium',
+                  <div className={cn('mt-3 flex items-center gap-2 rounded-md px-3 py-2 text-xs font-medium',
                     validacion.publicable ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700')}>
                     {validacion.publicable ? <CheckCircle2 className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
                     {validacion.publicable
@@ -191,7 +191,7 @@ const VersionesRuta = ({ routes, routeId, onSelect, onEditar, onChanged }) => {
                 </>
               ) : (
                 <>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                  <p className="mt-0.5 text-xs text-muted-foreground">
                     {publicada ? `La versión publicada v${publicada.version} ya superó la validación. Para cambiarla crea un borrador nuevo.` : 'La ruta no tiene borrador ni versión publicada.'}
                   </p>
                   {puedeEditar && (
@@ -209,7 +209,7 @@ const VersionesRuta = ({ routes, routeId, onSelect, onEditar, onChanged }) => {
                 </>
               )}
               {data.catalog_items.length > 0 && (
-                <p className="mt-3 text-[10px] text-muted-foreground">
+                <p className="mt-3 text-xs text-muted-foreground">
                   Variantes del catálogo con esta ruta: {data.catalog_items.map((i) => i.display_name).join(', ')}.
                 </p>
               )}

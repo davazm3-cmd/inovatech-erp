@@ -87,7 +87,7 @@ export function SessionProvider({ children, initial = null }) {
               Cuando termines, vuelve y pulsa «Ya inicié sesión»; después repite la acción.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {sinSesionAun && <p className="text-[11px] text-amber-800" role="status">Todavía no hay una sesión abierta. Inicia sesión en la otra pestaña y vuelve a intentarlo.</p>}
+          {sinSesionAun && <p className="text-xs text-amber-800" role="status">Todavía no hay una sesión abierta. Inicia sesión en la otra pestaña y vuelve a intentarlo.</p>}
           <AlertDialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setVencida(false)}>Cerrar</Button>
             <Button variant="outline" onClick={continuar} data-testid="sesion-continuar">Ya inicié sesión</Button>

@@ -37,7 +37,7 @@ export function MetricTile({ value, label, tone = 'neutral', active, onClick, hi
       )}
     >
       <p className={cn('font-mono text-lg font-semibold leading-none', t.value)}>{value}</p>
-      <p className={cn('mt-1.5 text-[10px] leading-tight', t.label)}>{label}</p>
+      <p className={cn('mt-1.5 text-xs leading-tight', t.label)}>{label}</p>
     </button>
   );
 }
@@ -45,7 +45,7 @@ export function MetricTile({ value, label, tone = 'neutral', active, onClick, hi
 export function SectionLabel({ children, action }) {
   return (
     <div className="flex items-center justify-between">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+      <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
         {children}
       </p>
       {action}
@@ -57,11 +57,11 @@ export function LoadBar({ label, count, max, bar = 'bg-primary' }) {
   const pct = Math.max(count > 0 ? 8 : 0, Math.round((count / max) * 100));
   return (
     <div className="flex items-center gap-2.5">
-      <span className="w-20 shrink-0 truncate text-[11px] text-muted-foreground">{label}</span>
+      <span className="w-20 shrink-0 truncate text-xs text-muted-foreground">{label}</span>
       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
         <div className={cn('h-full rounded-full transition-all duration-500', bar)} style={{ width: `${pct}%` }} />
       </div>
-      <span className="w-5 shrink-0 text-right font-mono text-[11px] font-semibold">{count}</span>
+      <span className="w-5 shrink-0 text-right font-mono text-xs font-semibold">{count}</span>
     </div>
   );
 }
@@ -73,7 +73,7 @@ export function InfoCard({ icon: Icon, title, children }) {
         {Icon && <Icon className="h-3.5 w-3.5 text-primary" />}
         {title}
       </div>
-      {children && <div className="mt-1.5 text-[11px] text-muted-foreground">{children}</div>}
+      {children && <div className="mt-1.5 text-xs text-muted-foreground">{children}</div>}
     </div>
   );
 }
@@ -87,5 +87,5 @@ export function todayLabel() {
 export function EjemploNote() {
   const entorno = useEntorno();
   if (entorno !== 'desarrollo') return null;
-  return <p className="pt-1 text-[10px] text-muted-foreground" data-testid="nota-datos-ejemplo">Datos de ejemplo · Mancilla InovvaTech</p>;
+  return <p className="pt-1 text-xs text-muted-foreground" data-testid="nota-datos-ejemplo">Datos de ejemplo · Mancilla InovvaTech</p>;
 }

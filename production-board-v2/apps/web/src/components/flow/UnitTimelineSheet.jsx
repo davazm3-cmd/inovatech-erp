@@ -112,7 +112,7 @@ const UnitTimelineSheet = ({ unit, open, onOpenChange, onOpenOrder, onComplete, 
               {route.map((s, i) => (
                 <li key={s.id} className="flex items-center gap-1">
                   <span title={s.label}
-                    className={cn('flex h-6 w-6 items-center justify-center rounded-full border text-[10px] font-semibold',
+                    className={cn('flex h-6 w-6 items-center justify-center rounded-full border text-xs font-semibold',
                       s.done && 'border-emerald-300 bg-emerald-50 text-emerald-700',
                       s.current && 'border-primary bg-primary text-primary-foreground ring-2 ring-primary/20',
                       !s.done && !s.current && 'border-border bg-card text-muted-foreground')}>
@@ -123,10 +123,10 @@ const UnitTimelineSheet = ({ unit, open, onOpenChange, onOpenOrder, onComplete, 
               ))}
             </ol>
             <dl className="mt-3 grid grid-cols-3 gap-3 text-[12.5px]">
-              <div><dt className="text-[11px] text-muted-foreground">Estación actual</dt>
+              <div><dt className="text-xs text-muted-foreground">Estación actual</dt>
                 <dd className="font-medium">{stationLabel(unit.station)}{unit.nodeOrdinal && nPasos ? ` · paso ${unit.nodeOrdinal} de ${nPasos}` : ''}</dd></div>
-              <div><dt className="text-[11px] text-muted-foreground">Fecha compromiso</dt><dd className="font-medium">{fmtDue(unit.dueTs)}</dd></div>
-              <div><dt className="text-[11px] text-muted-foreground">{unit.delivered ? 'Entregada' : 'Entrega estimada'}</dt>
+              <div><dt className="text-xs text-muted-foreground">Fecha compromiso</dt><dd className="font-medium">{fmtDue(unit.dueTs)}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">{unit.delivered ? 'Entregada' : 'Entrega estimada'}</dt>
                 <dd className={cn('font-medium', unit.bufferH < 0 && 'text-orange-700')}>{fmtDue(unit.etaTs)}</dd></div>
             </dl>
           </Seccion>
@@ -153,10 +153,10 @@ const UnitTimelineSheet = ({ unit, open, onOpenChange, onOpenOrder, onComplete, 
                   const sobre = n.real_minutes != null && n.estimated_minutes != null && n.real_minutes > n.estimated_minutes;
                   return (
                     <li key={n.ordinal} className="flex items-center gap-2 px-3 py-1.5">
-                      <span className="w-5 shrink-0 font-mono text-[11px] text-muted-foreground">{n.ordinal}</span>
+                      <span className="w-5 shrink-0 font-mono text-xs text-muted-foreground">{n.ordinal}</span>
                       <span className="min-w-0 flex-1 truncate">{n.label} <span className="text-muted-foreground">· {n.station_label}</span></span>
-                      {n.estado === 'omitido' ? <span className="text-[11px] text-orange-700">Omitido</span> : (
-                        <span className={cn('shrink-0 font-mono text-[11px]', sobre ? 'text-orange-700' : 'text-muted-foreground')}>
+                      {n.estado === 'omitido' ? <span className="text-xs text-orange-700">Omitido</span> : (
+                        <span className={cn('shrink-0 font-mono text-xs', sobre ? 'text-orange-700' : 'text-muted-foreground')}>
                           {n.real_minutes == null ? 'en curso' : fmtMin(n.real_minutes)}{n.estimated_minutes != null ? ` / ${fmtMin(n.estimated_minutes)} est.` : ''}
                         </span>
                       )}
@@ -196,7 +196,7 @@ const UnitTimelineSheet = ({ unit, open, onOpenChange, onOpenOrder, onComplete, 
                 <li key={`r${rg.seq}`} className="rounded-md border border-blue-200 bg-blue-50/50 p-2.5 text-[12px]">
                   <p className="font-medium text-blue-800">Regreso · {rg.from} → {rg.to}</p>
                   <p className="mt-0.5 text-foreground/80">{TIPO_REGRESO[rg.return_type] ?? rg.return_type}{rg.cause ? `: ${rg.cause}` : ''}</p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">{fechaHora(rg.at, zona)} · {rg.actor}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{fechaHora(rg.at, zona)} · {rg.actor}</p>
                 </li>
               ))}
               {retrabajos.map((rt) => (
@@ -205,14 +205,14 @@ const UnitTimelineSheet = ({ unit, open, onOpenChange, onOpenOrder, onComplete, 
                     <span>Retrabajo {rt.code} · {rt.station_label}</span><span>{ESTADO_RETRABAJO[rt.status] ?? rt.status}</span>
                   </p>
                   <p className="mt-0.5 text-foreground/80">{rt.reason}</p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">{fechaHora(rt.created_at, zona)}{rt.completed_at ? ` · completado ${fechaHora(rt.completed_at, zona)}` : ''}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{fechaHora(rt.created_at, zona)}{rt.completed_at ? ` · completado ${fechaHora(rt.completed_at, zona)}` : ''}</p>
                 </li>
               ))}
             </ul>
           </Seccion>
 
           <Seccion className="border-b-0" titulo={`Línea de tiempo · ${timeline.length} eventos`}
-            extra={<span className="text-[11px] text-muted-foreground">Tiempo en estaciones: <span className="font-mono text-foreground">{fmtMin(totalProcess)}</span></span>}>
+            extra={<span className="text-xs text-muted-foreground">Tiempo en estaciones: <span className="font-mono text-foreground">{fmtMin(totalProcess)}</span></span>}>
             {eventos.loading && !timeline.length && <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Cargando eventos…</p>}
             {eventos.error && <p className="text-xs text-destructive">{describeError(eventos.error)}</p>}
             <ol className="relative space-y-0 border-l border-border pl-5">
@@ -227,15 +227,15 @@ const UnitTimelineSheet = ({ unit, open, onOpenChange, onOpenOrder, onComplete, 
                     </span>
                     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                       <p className="text-[12px] font-semibold leading-tight">{ev.label}</p>
-                      <p className="inline-flex items-center gap-1 font-mono text-[10px] text-muted-foreground"><Clock className="h-3 w-3" /> {ev.hora}</p>
+                      <p className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground"><Clock className="h-3 w-3" /> {ev.hora}</p>
                     </div>
-                    <div className="mt-0.5 flex flex-wrap gap-x-3 text-[11px] text-muted-foreground">
+                    <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                       <span>Usuario: <span className="text-foreground/80">{ev.user}</span></span>
                       <span>Estación: <span className="text-foreground/80">{ev.station}</span></span>
                       {ev.durationMin != null && <span>Duración: <span className="font-mono text-foreground/80">{fmtMin(ev.durationMin)}</span></span>}
                     </div>
-                    {ev.causa && <p className="mt-0.5 text-[11px] text-amber-800">Causa: {ev.causa}</p>}
-                    {ev.detail && !ev.causa && <p className="mt-0.5 text-[11px] text-muted-foreground">{ev.detail}</p>}
+                    {ev.causa && <p className="mt-0.5 text-xs text-amber-800">Causa: {ev.causa}</p>}
+                    {ev.detail && !ev.causa && <p className="mt-0.5 text-xs text-muted-foreground">{ev.detail}</p>}
                   </li>
                 );
               })}

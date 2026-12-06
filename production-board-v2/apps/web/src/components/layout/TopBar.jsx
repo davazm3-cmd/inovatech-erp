@@ -168,8 +168,8 @@ const TopBar = ({ modules, activeModule, onModuleChange, onOpenMobileNav, onOpen
         <DropdownMenuContent align="end" className="w-64">
           <DropdownMenuLabel className="space-y-0.5">
             <span className="block text-sm">{session?.display_name}</span>
-            <span className="block text-[11px] font-normal text-muted-foreground">{rotuloCuenta(session)}</span>
-            <span className="block text-[11px] font-normal text-muted-foreground">{session?.roles?.length ? session.roles.join(' · ') : 'Sin rol asignado'}</span>
+            <span className="block text-xs font-normal text-muted-foreground">{rotuloCuenta(session)}</span>
+            <span className="block text-xs font-normal text-muted-foreground">{session?.roles?.length ? session.roles.join(' · ') : 'Sin rol asignado'}</span>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           {onOpenCuenta && (

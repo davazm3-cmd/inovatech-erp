@@ -26,14 +26,14 @@ const MaterialesPartida = ({ detalle: d, onOpenLote }) => {
         <EmptyState icon={Boxes} title="Sin demanda de material" description="Las variantes de esta orden no tienen receta con materiales, o la orden es anterior a las recetas." />
       ) : (
         <table className="mt-2 w-full overflow-hidden rounded-lg border text-left text-xs">
-          <thead className="bg-muted/40 text-[10px] uppercase tracking-wide text-muted-foreground">
+          <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
             <tr><th className="px-3 py-2">UP</th><th className="px-3 py-2">SKU</th><th className="px-3 py-2">Material</th><th className="px-3 py-2">Surtido / requerido</th><th className="px-3 py-2">Estado</th></tr>
           </thead>
           <tbody className="divide-y">
             {reservas.map((r) => (
               <tr key={r.id}>
-                <td className="px-3 py-2 font-mono text-[11px]">{codigoUp[r.work_id] || '—'}</td>
-                <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">{r.sku_code}</td>
+                <td className="px-3 py-2 font-mono text-xs">{codigoUp[r.work_id] || '—'}</td>
+                <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{r.sku_code}</td>
                 <td className="px-3 py-2">{r.sku_name}</td>
                 <td className="px-3 py-2 font-mono">{r.fulfilled} / {r.quantity} {r.unit}</td>
                 <td className="px-3 py-2">{ESTADO[r.status] || r.status}</td>
@@ -55,7 +55,7 @@ const MaterialesPartida = ({ detalle: d, onOpenLote }) => {
               <span>{MOV[m.movement_type] || m.movement_type}</span>
               <span className="text-muted-foreground">{m.sku_name} · lote {m.lot_code}</span>
               <span className="ml-auto font-mono">{m.quantity} {m.unit}</span>
-              <span className="w-full text-[10px] text-muted-foreground">{m.actor} · {fmtFechaHora(m.created_at)}</span>
+              <span className="w-full text-xs text-muted-foreground">{m.actor} · {fmtFechaHora(m.created_at)}</span>
             </li>
           ))}
         </ul>

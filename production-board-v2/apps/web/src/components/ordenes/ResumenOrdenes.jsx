@@ -90,7 +90,7 @@ export default function ResumenOrdenes({ summary, calculadoEn, estadoActivo, onE
                       <span className={cn('h-2 w-2 shrink-0 rounded-full', ESTADOS_GENERALES[k].dot)} />
                       <span className="flex-1 truncate">{ESTADOS_GENERALES[k].label}</span>
                       <span className="font-mono font-semibold">{c}</span>
-                      <span className="w-9 text-right font-mono text-[11px] text-muted-foreground">{pct}%</span>
+                      <span className="w-9 text-right font-mono text-xs text-muted-foreground">{pct}%</span>
                     </button>
                   </li>
                 );

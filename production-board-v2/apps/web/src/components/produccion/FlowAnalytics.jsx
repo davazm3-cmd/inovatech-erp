@@ -20,7 +20,7 @@ import { CHART, FlowKpi, SectionHeader, ChartTip } from '@/components/flow/share
 
 const KPI_ORDER = ['throughput', 'leadTime', 'flowEff', 'wip', 'rework', 'otd', 'duwot', 'forecast'];
 
-const axisTick = { fontSize: 11, fill: CHART.muted };
+const axisTick = { fontSize: 12, fill: CHART.muted };
 const activeDot = { r: 4, strokeWidth: 2, stroke: '#fff' };
 
 const ChartCard = ({ title, description, children, className }) => (
@@ -64,7 +64,7 @@ const FlowAnalytics = ({ model }) => {
         ))}
       </div>
       {kEf && (
-        <p className="-mt-2 text-[11.5px] text-muted-foreground" data-cobertura-eficiencia={kEf.fuente ?? 'sin-datos'}>
+        <p className="-mt-2 text-xs text-muted-foreground" data-cobertura-eficiencia={kEf.fuente ?? 'sin-datos'}>
           <span className="font-medium text-foreground">Eficiencia de flujo{kEf.fuente === 'medida' ? ' medida' : kEf.fuente === 'estimada' ? ' (estimación, no medición)' : ''}</span>
           {kEf.cobertura ? <> · Cobertura: {kEf.cobertura}.</> : null}
         </p>
@@ -74,7 +74,7 @@ const FlowAnalytics = ({ model }) => {
         <ChartCard title="Producción por día" description="UP entregadas por día">
           <LineChart data={trends}>
             <CartesianGrid vertical={false} stroke={CHART.grid} />
-            <XAxis dataKey="day" tickLine={false} axisLine={false} tick={axisTick} interval={1} />
+            <XAxis dataKey="day" tickLine={false} axisLine={false} tick={axisTick} interval="preserveStartEnd" minTickGap={16} />
             <YAxis tickLine={false} axisLine={false} width={28} tick={axisTick} />
             <Tooltip content={<ChartTip formatter={(v) => `${v} UP`} />} />
             <Line type="monotone" dataKey="throughput" name="Producción" stroke={CHART.s1} strokeWidth={2} dot={false} activeDot={activeDot} />
@@ -84,7 +84,7 @@ const FlowAnalytics = ({ model }) => {
         <ChartCard title="Tiempo de ciclo" description="Días promedio de ingreso a entrega">
           <LineChart data={trends}>
             <CartesianGrid vertical={false} stroke={CHART.grid} />
-            <XAxis dataKey="day" tickLine={false} axisLine={false} tick={axisTick} interval={1} />
+            <XAxis dataKey="day" tickLine={false} axisLine={false} tick={axisTick} interval="preserveStartEnd" minTickGap={16} />
             <YAxis tickLine={false} axisLine={false} width={28} tick={axisTick} domain={['dataMin - 0.3', 'dataMax + 0.3']} tickFormatter={(v) => v.toFixed(1)} />
             <Tooltip content={<ChartTip formatter={(v) => `${v} d`} />} />
             <Line type="monotone" dataKey="leadTime" name="Tiempo de Ciclo" stroke={CHART.s4} strokeWidth={2} dot={false} activeDot={activeDot} />
@@ -94,7 +94,7 @@ const FlowAnalytics = ({ model }) => {
         <ChartCard title="Eficiencia de flujo" description="Medida o estimada (línea punteada)">
           <AreaChart data={eficiencia}>
             <CartesianGrid vertical={false} stroke={CHART.grid} />
-            <XAxis dataKey="day" tickLine={false} axisLine={false} tick={axisTick} interval={1} />
+            <XAxis dataKey="day" tickLine={false} axisLine={false} tick={axisTick} interval="preserveStartEnd" minTickGap={16} />
             <YAxis tickLine={false} axisLine={false} width={40} tick={axisTick} domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
             <Tooltip content={<ChartTip formatter={(v) => `${v}%`} />} />
             {/* Sin animación: la medición suele ser dispersa (días aislados) y sus puntos deben verse de inmediato. Sin unir días sin dato. */}
@@ -106,11 +106,11 @@ const FlowAnalytics = ({ model }) => {
         <ChartCard title="Trabajo en proceso" description="UP en flujo al cierre del día">
           <LineChart data={trends}>
             <CartesianGrid vertical={false} stroke={CHART.grid} />
-            <XAxis dataKey="day" tickLine={false} axisLine={false} tick={axisTick} interval={1} />
+            <XAxis dataKey="day" tickLine={false} axisLine={false} tick={axisTick} interval="preserveStartEnd" minTickGap={16} />
             <YAxis tickLine={false} axisLine={false} width={28} tick={axisTick} domain={['dataMin - 4', 'dataMax + 4']} />
             <Tooltip content={<ChartTip formatter={(v) => `${v} UP`} />} />
             {wipNow != null && (
-              <ReferenceLine y={wipNow} stroke={CHART.s2} strokeDasharray="4 3" label={{ value: `Hoy ${wipNow}`, position: 'insideTopRight', fontSize: 10, fill: CHART.s2 }} />
+              <ReferenceLine y={wipNow} stroke={CHART.s2} strokeDasharray="4 3" label={{ value: `Hoy ${wipNow}`, position: 'insideTopRight', fontSize: 12, fill: CHART.s2 }} />
             )}
             <Line type="monotone" dataKey="wip" name="En proceso" stroke={CHART.s1} strokeWidth={2} dot={false} activeDot={activeDot} />
           </LineChart>
@@ -119,7 +119,7 @@ const FlowAnalytics = ({ model }) => {
         <ChartCard title="Retrabajo" description="% de UP con retrabajo">
           <BarChart data={trends} barCategoryGap="30%">
             <CartesianGrid vertical={false} stroke={CHART.grid} />
-            <XAxis dataKey="day" tickLine={false} axisLine={false} tick={axisTick} interval={1} />
+            <XAxis dataKey="day" tickLine={false} axisLine={false} tick={axisTick} interval="preserveStartEnd" minTickGap={16} />
             <YAxis tickLine={false} axisLine={false} width={28} tick={axisTick} tickFormatter={(v) => `${v}%`} />
             <Tooltip cursor={{ fill: 'hsl(214 24% 93% / 0.6)' }} content={<ChartTip formatter={(v) => `${v}%`} />} />
             <Bar dataKey="rework" name="Retrabajo" fill={CHART.s2} radius={[4, 4, 0, 0]} />
@@ -129,11 +129,11 @@ const FlowAnalytics = ({ model }) => {
         <ChartCard title="Entregas a tiempo" description={metaOtd == null ? '% dentro del compromiso · sin meta configurada' : `% dentro del compromiso · meta ${metaOtd} %`}>
           <LineChart data={trends}>
             <CartesianGrid vertical={false} stroke={CHART.grid} />
-            <XAxis dataKey="day" tickLine={false} axisLine={false} tick={axisTick} interval={1} />
+            <XAxis dataKey="day" tickLine={false} axisLine={false} tick={axisTick} interval="preserveStartEnd" minTickGap={16} />
             <YAxis tickLine={false} axisLine={false} width={40} tick={axisTick} domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
             <Tooltip content={<ChartTip formatter={(v) => `${v}%`} />} />
             {metaOtd != null && (
-              <ReferenceLine y={metaOtd} stroke={CHART.muted} strokeDasharray="4 3" label={{ value: `Meta ${metaOtd}%`, position: 'insideTopRight', fontSize: 10, fill: CHART.muted }} />
+              <ReferenceLine y={metaOtd} stroke={CHART.muted} strokeDasharray="4 3" label={{ value: `Meta ${metaOtd}%`, position: 'insideTopRight', fontSize: 12, fill: CHART.muted }} />
             )}
             <Line type="monotone" dataKey="otd" name="Entregas a Tiempo" stroke={CHART.s3} strokeWidth={2} dot={false} activeDot={activeDot} />
           </LineChart>

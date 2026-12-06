@@ -10,7 +10,7 @@ import BarraPestanas from '@/components/ui/barra-pestanas';
 export const PRINCIPALES = ['tablero', 'capacidad', 'riesgo-sla'];
 export const CALIDAD = ['inspeccion', 'no-conformidades', 'retrabajos'];
 
-const Conteo = ({ n }) => (n ? <span className="rounded-full bg-muted px-1.5 font-mono text-[11px] font-semibold text-foreground">{n}</span> : null);
+const Conteo = ({ n }) => (n ? <span className="rounded-full bg-muted px-1.5 font-mono text-xs font-semibold text-foreground">{n}</span> : null);
 
 // Orden de las principales: las de PRINCIPALES, luego Calidad (que agrupa sus tres pestañas internas).
 export default function BarraProduccion({ tabs, value, onChange, counts = {}, left, right }) {
