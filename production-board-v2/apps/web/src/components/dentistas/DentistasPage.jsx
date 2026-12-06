@@ -16,7 +16,7 @@ import Historial from './Historial';
 import Estadisticas from './Estadisticas';
 import Notas from './Notas';
 import Archivos from './Archivos';
-import { useRegistro } from '@/lib/useRegistro';
+import { useDireccion } from '@/lib/useRegistro';
 import FichaClinica from './FichaClinica';
 import FichaDoctor from './FichaDoctor';
 import PortalClinica from './PortalClinica';
@@ -33,6 +33,7 @@ const TABS = [
   { id: 'notas', label: 'Notas internas' },
   { id: 'archivos', label: 'Archivos' },
 ];
+const VISTA_COMPLETA = 'completo';
 const VISTA_DE = { resumen: 'clinicas', cuenta: 'clinicas', preferencias: 'doctores' };
 const SUBVISTA_DE = { preferencias: 'preferencias' };
 export const vistaDentistas = (key) => {
@@ -46,16 +47,37 @@ export const vistaDentistas = (key) => {
 // abrir ese módulo, AUD-65).
 const DentistasPage = ({ volver, onNavigateModule, quickNav, onOpenOrdenes, onOpenProduccion }) => {
   const { can, session } = useSession();
-  const [tab, setTab] = useState('clinicas');
-  const [subDoctores, setSubDoctores] = useState('directorio');
-  // Fichas de clínica y doctor (panel, Fase 1 del registro en la URL): el registro es el ID INTERNO (CLN y DOC son editables) y va con
-  // su pestaña, la vigente: clínica en «clinicas», doctor en «doctores». Una ficha que se abre desde otra pestaña (Resumen, Historial,
-  // la ficha de otra entidad) no cabe en la dirección y usa estado local; cambiar de pestaña quita el registro.
-  const { registro, abrir: abrirRegistro, cerrar: cerrarRegistro } = useRegistro({ pagina: false });
+  // La pestaña pedida por la dirección (recarga o enlace) es la inicial: si arrancara en «Clínicas», `volver` anotaría esa pestaña antes
+  // de que se aplique la pedida y descartaría el registro abierto.
+  const inicial = quickNav?.module === 'dentistas' ? vistaDentistas(quickNav.key) : null;
+  const [tab, setTab] = useState(inicial?.tab ?? 'clinicas');
+  const [subDoctores, setSubDoctores] = useState(inicial?.tab === 'doctores' ? inicial.sub ?? 'directorio' : 'directorio');
+  // Fichas de clínica y doctor (Paneles Fase 4, David 2026-12-05): `registro` = ID INTERNO (CLN y DOC son editables) con la pestaña
+  // vigente: clínica en «clinicas», doctor en «doctores». Sin `vista` es el panel angosto (reemplaza la entrada del historial); con
+  // `vista=completo` es la página completa (agrega entrada: «Atrás» regresa al panel). Una ficha que se abre desde otra pestaña
+  // (Resumen, Historial, la ficha de otra entidad) no cabe en la dirección y usa estado local (panel); su «Detalle completo» pasa a la
+  // pestaña propia de la entidad. Cambiar de pestaña quita el registro.
   const [clinicaLocal, setClinicaLocal] = useState(null);
   const [doctorLocal, setDoctorLocal] = useState(null);
+  const { parametros, escribir, location: ubicacion, navigate: ir } = useDireccion();
+  const registro = parametros.registro ?? null;
+  const enPagina = registro != null && parametros.vista === VISTA_COMPLETA;
+  const cerrarRegistro = useCallback(() => escribir({ registro: null, vista: null }), [escribir]);
+  const abrirRegistro = useCallback((id) => escribir({ registro: id, vista: null }), [escribir]);
+  // La página que agregó este tablero regresa con «Atrás» (al panel de donde salió); si llegó por enlace o recarga, quita el registro.
+  const cerrarPagina = useCallback(() => {
+    if (ubicacion.state?.registroEmpujado) ir(-1);
+    else cerrarRegistro();
+  }, [ubicacion.state, ir, cerrarRegistro]);
+  const abrirDetalle = useCallback((id, pestanaDestino) => {
+    setClinicaLocal(null); setDoctorLocal(null);
+    setTab(pestanaDestino);
+    escribir({ pestana: pestanaDestino, registro: id, vista: VISTA_COMPLETA }, { nueva: true, marcar: true });
+  }, [escribir]);
   const clinicaId = (tab === 'clinicas' && registro) || clinicaLocal;
   const doctorId = (tab === 'doctores' && registro) || doctorLocal;
+  const clinicaPagina = tab === 'clinicas' && enPagina;
+  const doctorPagina = tab === 'doctores' && enPagina;
   const setClinicaId = useCallback((id) => {
     setClinicaLocal(null);
     if (id && tab === 'clinicas') abrirRegistro(id);
@@ -89,7 +111,9 @@ const DentistasPage = ({ volver, onNavigateModule, quickNav, onOpenOrdenes, onOp
     const v = vistaDentistas(quickNav.key);
     if (!v) return;
     setTab(v.tab);
-    cerrarRegistro();
+    // Una pestaña que viene de la dirección (primera carga, «Atrás», «Adelante») trae su propio registro: se conserva. La navegación
+    // rápida del sidebar sí cierra la ficha abierta.
+    if (quickNav.desdeDireccion) { setClinicaLocal(null); setDoctorLocal(null); } else cerrarRegistro();
     if (v.tab === 'doctores') setSubDoctores(v.sub ?? 'directorio');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quickNav?.nonce]);
@@ -113,6 +137,19 @@ const DentistasPage = ({ volver, onNavigateModule, quickNav, onOpenOrdenes, onOp
   volver?.(tab); // anota la pestaña en la dirección (H-45); ya no hay botón «← Órdenes»
   const comunes = { perms, opciones: opciones.data, version, onChanged: cambiado, onNavigateModule, onNavigateTab: irA, onOpenOrdenes, onOpenProduccion,
     onOpenClinica: setClinicaId, onOpenDoctor: setDoctorId, onOpenPortal: setPortalId };
+
+  // Página completa de la clínica o del doctor (`registro=<id>&vista=completo`).
+  if (clinicaPagina || doctorPagina) {
+    const props = { ...comunes, pagina: true, onClose: cerrarPagina, onInvalido: cerrarRegistro };
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <Helmet><title>{clinicaPagina ? 'Clínica' : 'Doctor'} · Mancilla InovvaTech</title></Helmet>
+        {clinicaPagina
+          ? <FichaClinica key={registro} clienteId={registro} {...props} onOpenPortal={(id) => { cerrarRegistro(); setPortalId(id); }} onOpenDoctor={(id) => { cerrarRegistro(); setDoctorLocal(id); }} />
+          : <FichaDoctor key={registro} doctorId={registro} {...props} onOpenClinica={(id) => { cerrarRegistro(); setClinicaLocal(id); }} />}
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -156,9 +193,9 @@ const DentistasPage = ({ volver, onNavigateModule, quickNav, onOpenOrdenes, onOp
         {tab === 'archivos' && <Archivos {...comunes} />}
       </div>
 
-      {clinicaId && <FichaClinica key={clinicaId} clienteId={clinicaId} onClose={() => setClinicaId(null)} {...comunes}
+      {clinicaId && <FichaClinica key={clinicaId} clienteId={clinicaId} onClose={() => setClinicaId(null)} onDetalle={(id) => abrirDetalle(id, 'clinicas')} {...comunes}
         onOpenPortal={(id) => { setClinicaId(null); setPortalId(id); }} onOpenDoctor={(id) => { setClinicaId(null); setDoctorId(id); }} />}
-      {doctorId && <FichaDoctor key={doctorId} doctorId={doctorId} onClose={() => setDoctorId(null)} {...comunes}
+      {doctorId && <FichaDoctor key={doctorId} doctorId={doctorId} onClose={() => setDoctorId(null)} onDetalle={(id) => abrirDetalle(id, 'doctores')} {...comunes}
         onOpenClinica={(id) => { setDoctorId(null); setClinicaId(id); }} />}
       {portalId && <PortalClinica key={portalId} clienteId={portalId} onClose={() => setPortalId(null)} {...comunes} />}
     </div>

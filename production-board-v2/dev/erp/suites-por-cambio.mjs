@@ -38,7 +38,7 @@ export const MODULOS = {
   finanzas: /^erp-(b8-vistas|finanzas|caja|cartera|ingreso|pagos|concesiones|vencidos|nomina|precio|avisos-cxp|equipos-costos)/,
   logistica: /^(erp-(b8-vistas|custodia|bloques|reservas)|logistica-)/,
   configuracion: /^(configuracion-|cambios-sin-guardar|erp-(invitacion|nombre-visible|instalacion-datos|formularios|arranque)|dentistas-permisos)/,
-  dentistas: /^(dentistas-|erp-(captura-s5|vencidos-dentistas)|captura-(s4-precios-dentistas|usuarios-portal))/,
+  dentistas: /^(dentistas-|erp-(captura-s5|vencidos-dentistas|dentistas-pagina)|captura-(s4-precios-dentistas|usuarios-portal))/,
   equipos: /^erp-equipos/,
   inteligencia: /^(erp-(arranque|bloques|pantallas)|inteligencia-browser$|estimaciones-browser$)/,
   instalacion: /^(instalacion|erp-instalacion)/,

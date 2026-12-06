@@ -98,25 +98,32 @@ const clienteId = async nombre => (await q('SELECT id FROM customers WHERE labor
 const literal = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // Dentistas › Doctores › la ficha del doctor (por su nombre). Una ficha abierta cubre la pantalla: primero se cierra.
 async function abrirDoctor(page, nombre) {
-  const abierta = page.getByRole('dialog', {name: 'Ficha de doctor'});
+  // Paneles Fase 4: la ficha completa del doctor es una página (la acción y las secciones viven ahí); una abierta se cierra con «← Doctores».
+  const abierta = page.getByTestId('ficha-doctor-pagina');
   if (await abierta.count()) {
-    await abierta.getByRole('button', {name: 'Cerrar ficha'}).click();
+    await abierta.getByTestId('ficha-volver').click();
     await abierta.waitFor({state: 'detached'});
+  }
+  const panel = page.getByRole('dialog', {name: 'Ficha de doctor'});
+  if (await panel.count()) {
+    await panel.getByRole('button', {name: 'Cerrar ficha'}).click();
+    await panel.waitFor({state: 'detached'});
   }
   await irModulo(page, 'Dentistas');
   // La pestaña lleva su contador cuando llega el resumen («Doctores 13»).
   await page.getByRole('tab', {name: /^Doctores/}).click();
   await page.getByLabel('Buscar doctor').fill(nombre);
   await page.getByRole('button', {name: new RegExp(literal(nombre))}).first().click();
-  const ficha = page.getByRole('dialog', {name: 'Ficha de doctor'});
+  await page.getByRole('dialog', {name: 'Ficha de doctor'}).getByRole('heading', {name: nombre}).waitFor({timeout: 15000});
+  await page.getByRole('dialog', {name: 'Ficha de doctor'}).getByTestId('detalle-completo').click();
+  const ficha = page.getByTestId('ficha-doctor-pagina');
   await ficha.getByRole('heading', {name: nombre}).waitFor({timeout: 15000});
   return ficha;
 }
-// SPEC-DENTISTAS RD-20: las secciones de la ficha vienen plegadas; se abre la que se va a leer.
+// Cada sección de la ficha es una pestaña de la página: se abre la que se va a leer.
 async function seccion(ficha, clave) {
-  const s = ficha.getByTestId(`ficha-seccion-${clave}`);
-  if ((await s.getAttribute('data-abierto')) === 'no') await s.locator('button[aria-expanded]').first().click();
-  return s;
+  await ficha.getByRole('tab', {name: new RegExp(`^${clave === 'clinicas' ? 'Clínicas' : clave === 'cifras' ? 'Cifras' : 'Saldo'}`)}).click();
+  return ficha.getByTestId(`ficha-seccion-${clave}`);
 }
 // SPEC-DENTISTAS: el enlace del resumen se llama «Ver estado de cuenta en Finanzas» y vive en la sección «Saldo» de la ficha.
 const verEstado = ficha => ficha.getByRole('button', {name: 'Ver estado de cuenta en Finanzas'});
@@ -249,6 +256,7 @@ test('AUD-90 · «Ver estado de cuenta» del resumen de la ficha del doctor se c
   const fin = await login('finanzas');
   let ficha = await abrirDoctor(fin.page, 'Dra. María Fernández');
   assert.equal(await ficha.getByRole('button', {name: 'Ir a Finanzas'}).count(), 0, 'el enlace ya no se llama «Ir a Finanzas»');
+  await seccion(ficha, 'saldo');
   await verEstado(ficha).click();
   assert.equal(await fin.page.getByRole('menu').count(), 0);
   await estadoDeCuentaDe(fin.page, 'Dental Premium Norte');
@@ -257,6 +265,7 @@ test('AUD-90 · «Ver estado de cuenta» del resumen de la ficha del doctor se c
   // 2. Varias clínicas: la misma lista que el botón del pie; nada se abre hasta elegir.
   fin.estados.length = 0;
   ficha = await abrirDoctor(fin.page, varias);
+  await seccion(ficha, 'saldo');
   await verEstado(ficha).click();
   const menu = fin.page.getByRole('menu');
   await menu.waitFor();
@@ -287,7 +296,8 @@ test('AUD-90 · «Ver estado de cuenta» del resumen de la ficha del doctor se c
   ficha = await abrirDoctor(rec.page, 'Dra. María Fernández');
   // SPEC-DENTISTAS: Recepción no tiene permiso económico, así que la sección «Saldo» (antes «Estado de cuenta (resumen)») no existe en su
   // ficha y no hay importe que leer; su control positivo es «Cifras del doctor», que sí se abre (RD-21).
-  await ficha.getByTestId('ficha-seccion-cifras').waitFor();
+  await (await seccion(ficha, 'cifras')).waitFor();
+  assert.equal(await ficha.getByRole('tab', {name: /^Saldo/}).count(), 0, 'sin permiso económico no hay pestaña «Saldo»');
   assert.equal(await ficha.getByTestId('ficha-seccion-saldo').count(), 0, 'sin permiso económico no hay sección «Saldo»');
   assert.equal(await verEstado(ficha).count(), 0);
   assert.equal(await ficha.getByRole('button', {name: 'Ir a Finanzas'}).count(), 0);
@@ -317,8 +327,10 @@ test('AUD-65 · con importes pero sin Finanzas › Estados de cuenta: saldo visi
     assert.equal(await verEstado(ficha).count(), 0, 'sin «Ver estado de cuenta en Finanzas»');
     assert.equal(await ficha.getByTestId('ficha-ver-estado-cuenta').count(), 0);
     assert.equal(await ficha.getByRole('button', {name: 'Estado de cuenta', exact: true}).count(), 0, 'sin el botón del pie');
-    await ficha.getByRole('button', {name: 'Cerrar ficha'}).click();
+    await ficha.getByTestId('ficha-volver').click();
     await ficha.waitFor({state: 'detached'});
+    // «←» de la página regresa al panel de donde salió: se cierra también.
+    await u.page.getByRole('dialog', {name: 'Ficha de doctor'}).getByRole('button', {name: 'Cerrar ficha'}).click();
 
     // Resumen de Dentistas: el bloque de dinero aparece, sin «Ver estados de cuenta en Finanzas».
     await u.page.getByTestId('abrir-resumen-dentistas').click();
@@ -332,7 +344,8 @@ test('AUD-65 · con importes pero sin Finanzas › Estados de cuenta: saldo visi
     // Ficha de una clínica: «Saldo» con importe y sin enlace al estado de cuenta.
     await u.page.getByTestId('dent-tab-clinicas').click();
     await u.page.getByRole('button', {name: /Dental Premium Norte/}).first().click();
-    const fc = u.page.getByRole('dialog', {name: 'Ficha de clínica'});
+    await u.page.getByRole('dialog', {name: 'Ficha de clínica'}).getByTestId('detalle-completo').click();
+    const fc = u.page.getByTestId('ficha-clinica-pagina');
     const saldoCl = await seccion(fc, 'saldo');
     assert.match(await saldoCl.innerText(), /\$[\d,]+\.\d{2}/, 'la sección «Saldo» de la clínica muestra un importe');
     assert.equal(await fc.getByTestId('ficha-ver-estado-cuenta').count(), 0, 'sin enlace al estado de cuenta en la clínica');

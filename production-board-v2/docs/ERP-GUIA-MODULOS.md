@@ -282,6 +282,10 @@ revisión». El tablero no la usa.
   - El pie de botones va en `PiePanel` (`@/components/ui/pie-panel`), que pasa los botones a otra fila si no caben.
   - «Detalle completo» es `BotonDetalleCompleto`, con el mismo texto, ícono y lugar (encabezado del panel) en todos lados.
   - Pestañas subrayadas = secciones de un registro; pastillas = solo filtros o subvistas.
+  - Dentistas (Fase 4, 2026-12-06): clínica y doctor abren un panel angosto con lo esencial (datos generales, contacto principal y
+    saldo) en `registro=<id>`; «Detalle completo» pasa a `registro=<id>&vista=completo` (`FichaClinica` y `FichaDoctor` con `pagina`),
+    con «Resumen» primero y las demás secciones como pestañas. Las acciones del panel están también en el encabezado de la página.
+    `tests/erp-dentistas-pagina.e2e.mjs`.
 - **Diálogos y paneles** (H-52, H-107 y H-116): un panel lateral propio usa `<Cajon>` (`@/components/ui/cajon`), no un
   `div` con `role="dialog"`. Dialog, Sheet, AlertDialog y Cajon devuelven el foco al botón que los abrió
   (`useRetornoFoco`, `@/components/ui/foco`). Una acción de un clic que no se deshace pide confirmación con
