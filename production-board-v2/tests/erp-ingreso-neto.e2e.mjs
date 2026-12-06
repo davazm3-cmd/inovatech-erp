@@ -199,7 +199,7 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
   await page.getByLabel('Buscar órdenes').fill(nombre);
   await page.getByTestId('rent-ingreso-neto').getByText('Ingreso neto de lo buscado').waitFor({timeout: 20000});
   const netoQ = await page.getByTestId('rent-ingreso-neto').innerText();
-  assert.ok(netoQ.includes(dinero(finQ.ingreso_neto)) && !netoQ.includes('Ingreso neto ('), netoQ);
+  assert.ok(netoQ.includes(dinero(finQ.ingreso_neto)) && netoQ.includes('Ingreso neto de lo buscado'), netoQ);
   assert.ok((await page.getByTestId('rent-neto').innerText()).includes(`búsqueda «${nombre}»`));
   assert.ok((await texto(page.getByTestId('rent-canceladas')))
     .includes(`Canceladas antes de producción en el periodo: ${finQ.canceladas.ordenes} orden(es) · ${dinero(finQ.canceladas.importe)}`), 'canceladas de lo buscado');

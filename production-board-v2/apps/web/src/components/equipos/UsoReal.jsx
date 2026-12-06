@@ -99,7 +99,7 @@ const UsoReal = ({ onOpenFicha }) => {
                     <th className="px-3 py-2 font-medium">Equipo</th>
                     <th className="px-3 py-2 font-medium">Estado</th>
                     <th className="hidden px-3 py-2 font-medium sm:table-cell">Estación</th>
-                    <th className="px-3 py-2 text-right font-medium">Trabajos (30 días)</th>
+                    <th className="min-w-[9rem] whitespace-normal px-3 py-2 text-right font-medium">Trabajos de la estación (30 días)</th>
                     <th className="hidden px-3 py-2 text-right font-medium sm:table-cell">Ciclos</th>
                     <th className="hidden px-3 py-2 text-right font-medium md:table-cell">Horas</th>
                     <th className="hidden px-3 py-2 font-medium lg:table-cell">Operador</th>

@@ -181,7 +181,7 @@ test('AUD-09: la fila propia no ofrece cambiar la facultad mientras la regla est
     await section.waitFor();
     const regla = section.getByTestId('regla-autoconcesion');
     await regla.getByText('Encendida', {exact: true}).waitFor();
-    assert.match(await texto(regla), /Autoconcesión de la facultad/);
+    assert.match(await texto(regla), /Autoconcesión de la facultad: Encendida/);
     await section.getByLabel('Contexto administrativo', {exact: true}).selectOption(CTX_ADMIN);
     const propia = section.getByTestId(`manual-grant-${CTX_ADMIN}`);
     await propia.getByTestId('concesion-propia').waitFor();

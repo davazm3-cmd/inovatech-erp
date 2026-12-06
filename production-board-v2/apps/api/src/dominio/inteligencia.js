@@ -372,7 +372,7 @@ export async function alertas(c, ctx) {
     const x = {n: (await vencidasHabiles(c, ctx, calendario)).length};
     if (x.n > 0) items.push({id: 'ordenes_vencidas', tipo: 'ordenes_vencidas', severidad: vencidas.severidad, modulo: 'Órdenes', accion: 'Ver órdenes',
       titulo: `${x.n} orden(es) con fecha compromiso vencida sin entregar`, conteo: x.n,
-      detalle: calendario ? 'Fecha compromiso vencida.' : 'Fecha compromiso vencida.'});
+      detalle: 'Fecha compromiso vencida.'});
   }
   const porVencer = reglas.ordenes_por_vencer;
   if (porVencer?.activa) {

@@ -234,8 +234,7 @@ const InicioTab = ({ d, onIr }) => {
               uno con su importe y por separado (nunca un neto que pueda salir negativo), y el saldo. */}
           <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <CuentaCard label="Cargos del mes" value={money(d.cuenta.cargos_mes)} tone="slate" sub="Cargos que el laboratorio le emitió este mes" testId="portal-cargos-mes" />
-            <CuentaCard label="Notas de crédito del mes" value={money(d.cuenta.notas_credito_mes)} tone="emerald" sub="Registradas este mes; se descuentan del saldo"
-              testId="portal-notas-mes" />
+            <CuentaCard label="Notas de crédito del mes" value={money(d.cuenta.notas_credito_mes)} tone="emerald" testId="portal-notas-mes" />
             <CuentaCard label="Saldo pendiente con el laboratorio" value={money(d.cuenta.saldo)} tone={vencido ? 'orange' : 'blue'} testId="portal-saldo"
               sub={enRevisionTexto(d.cuenta, 'Incluye')} />
             <CuentaCard label="Límite de crédito" value={d.cuenta.limite_credito ? money(d.cuenta.limite_credito) : 'Sin límite registrado'} tone="slate" />

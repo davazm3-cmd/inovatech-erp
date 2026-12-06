@@ -118,7 +118,6 @@ function DetalleOrdenSheet({ orden, onClose, onConfigurarCosteo }) {
                 {d.notas_fuera_del_periodo?.notas > 0 && (
                   <p className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground" data-testid="rent-notas-fuera">
                     Notas de crédito de esta orden registradas fuera de este periodo: {d.notas_fuera_del_periodo.notas} · {money(d.notas_fuera_del_periodo.importe)}.
-                    Cuentan en el periodo en que se registraron y no cambian este.
                   </p>
                 )}
                 {d.orden.motivos.length > 0 && (
@@ -129,9 +128,7 @@ function DetalleOrdenSheet({ orden, onClose, onConfigurarCosteo }) {
                 {/* AUD-70: lo registrado o conocido después de la cancelación no está en la fila: es costo posterior, en el periodo en que se conoce. */}
                 {d.orden.cancelada_el && (
                   <p className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground" data-testid="rent-fila-al-cancelar">
-                    Cancelada en producción el {fechaLab(d.orden.cancelada_el)}: la fila cuenta el material registrado hasta la cancelación, lo entregado que seguía en custodia y el destajo
-                    que se conocía entonces. Lo marcado «después de cancelar» y el destajo calculado después cuentan como costo posterior de órdenes canceladas en producción, en
-                    el periodo en que se conocen; este periodo no cambia.
+                    Cancelada en producción el {fechaLab(d.orden.cancelada_el)}.
                   </p>
                 )}
                 <div>
@@ -371,11 +368,6 @@ function CostoPosterior({ c, onConfigurarCosteo }) {
       <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Factory className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         Costo posterior de órdenes canceladas en producción: {c.total !== null ? money(c.total) : '—'} · {c.ordenes} orden(es)</p>
       <p className="mt-0.5 text-xs text-muted-foreground">{partes.join(' · ')}</p>
-      <p className="mt-1 text-xs text-muted-foreground">
-        Lo que se registró o se conoció en este periodo de órdenes canceladas en producción después de su cancelación: lo entregado que se perdió o se dio de baja y el
-        destajo que se calculó o se recalculó después. Su fila, en el periodo de su cargo, conserva el costo que se conocía al cancelarse y no cambia. No entra al margen
-        de las órdenes del periodo.
-      </p>
       {(c.ordenes_con_material_en_custodia > 0 || c.movimientos_sin_costo > 0 || c.participaciones_pendientes > 0) && (
         <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-xs text-amber-700">
           {c.ordenes_con_material_en_custodia > 0 && <li>{c.ordenes_con_material_en_custodia} orden(es) cancelada(s) en producción en este periodo con material entregado aún sin resolver: lo que se resuelva contará en el periodo en que se registre.</li>}
@@ -425,12 +417,6 @@ function CostoCanceladas({ c, onConfigurarCosteo }) {
       <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Receipt className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         Costo de órdenes canceladas en el periodo: {c.total !== null ? money(c.total) : '—'} · {c.ordenes} orden(es)</p>
       <p className="mt-0.5 text-xs text-muted-foreground">{partes.join(' · ')}</p>
-      <p className="mt-1 text-xs text-muted-foreground">
-        Material cargado (consumido, perdido o dado de baja) y destajo de las órdenes canceladas que no cuentan como venta: las canceladas antes de producción y las que no
-        tenían cargo. Cada costo cuenta en la fecha en que se conoce: lo conocido hasta la cancelación, en el periodo de la cancelación; lo de después (un consumo, una
-        pérdida, el destajo cuando la nómina lo calcula o lo recalcula), en el periodo en que se conoce, sin cambiar un periodo ya informado. La cancelada en producción con
-        cargo lleva en su fila el costo que se conocía al cancelarse; lo de después va en el costo posterior. Este costo no entra al margen de las órdenes del periodo.
-      </p>
       {c.canceladas_antes_del_periodo?.ordenes > 0 && (
         <p className="mt-1 text-xs text-muted-foreground" data-testid="rent-costo-canceladas-antes">
           Incluye lo conocido en este periodo de {c.canceladas_antes_del_periodo.ordenes} orden(es) canceladas en periodos anteriores
