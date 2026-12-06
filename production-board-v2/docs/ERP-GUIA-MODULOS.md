@@ -294,6 +294,7 @@ revisión». El tablero no la usa.
     críticos, OC abiertas), «Bultos en tránsito», acuses, equipos fuera de operación, fallas y mantenimientos vencidos, clientes y
     salud del dato (el destino no acepta un filtro de dirección que dé ese mismo conjunto). Un indicador entra a la lista cuando su
     destino acepte el filtro; agregarlo es una línea en `ENLACES_ORIGEN` más su aserción en `tests/erp-paneles-f6.e2e.mjs`.
+  - Órdenes de trabajo (Fase 3): clic en una orden abre un panel angosto (`registro=<folio>`, reemplaza la entrada) y «Detalle completo» abre la página completa con `FichaRegistro` (`registro=<folio>&vista=completo`, agrega entrada); `OrdenDetalle` con `pagina` es esa página.
 - **Diálogos y paneles** (H-52, H-107 y H-116): un panel lateral propio usa `<Cajon>` (`@/components/ui/cajon`), no un
   `div` con `role="dialog"`. Dialog, Sheet, AlertDialog y Cajon devuelven el foco al botón que los abrió
   (`useRetornoFoco`, `@/components/ui/foco`). Una acción de un clic que no se deshace pide confirmación con

@@ -4,7 +4,6 @@ const D = __dirname;
 const REGISTRO = path.join(D, '..', '..', 'docs', 'PREGUNTAS-LABORATORIO.md');
 const md = fs.readFileSync(REGISTRO, 'utf8').split('\n');
 const clean = s => s.replace(/`/g, '').replace(/\s+/g, ' ').trim();
-const quitaNombre = s => s.replace(/\(David, (\d{4}-\d\d-\d\d)([^)]*)\)/g, '($1$2)').replace(/David, (\d{4}-\d\d-\d\d)/g, '$1').replace(/ \(ver «Decide David»\)/g, '');
 
 function seccion(num) {
   const i = md.findIndex(l => l.startsWith('## ' + num + '. '));
@@ -68,9 +67,6 @@ function abiertas(lines) {
       notaOpciones: o.nota, relacionadas: rel === '—' ? '' : clean(rel), nota };
   });
 }
-function resueltas(lines) {
-  return tablas(lines, '### Ya resuelto').filter(r => r.length === 4).map(r => ({ id: clean(r[0]), decision: quitaNombre(clean(r[1])), estado: clean(r[3]) }));
-}
 const AREAS = {
   produccion: { n: 3, area: 'Producción', intro: 'Productos, rutas, áreas, tiempos, pruebas, calidad y pago al personal. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
   inventario: { n: 4, area: 'Inventario', intro: 'Almacenes, valuación, recetas de consumo, conteos, mermas y alertas. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
@@ -94,28 +90,12 @@ fs.mkdirSync(path.join(D, 'json'), { recursive: true });
 for (const [slug, a] of Object.entries(AREAS)) {
   const s = seccion(a.n);
   const ab = abiertas(s);
-  const res = resueltas(s);
-  const out = { slug, area: a.area, titulo: a.titulo, intro: a.intro, generado: '2026-11-27', abiertas: ab, entregas: [], resueltas: res };
+  const out = { slug, area: a.area, titulo: a.titulo, intro: a.intro, generado: '2026-12-06', abiertas: ab, entregas: [] };
   if (slug === 'arranque') {
     const rows = tablas(s, '**Entregas pendientes').filter(r => r.length === 3);
     out.entregas = rows.map(r => ({ key: 'ENT-' + r[0].match(/^[A-Z0-9.]+-?\w*/)[0].replace(/[^A-Za-z0-9-]+/g, '-'), id: clean(r[0]), texto: clean(r[1]) }));
-    // Ya resuelto ARR-01..10 según 11-09 §1, más C y N del registro
-    const arr = [
-      ['ARR-01', 'Saldos de clientes: no se cargan los adeudos anteriores (laboratorio, 2026-11-23); todo lo demás que manden se carga.', 'decide David'],
-      ['ARR-02', 'Saldos a favor y anticipos: no se cargan los anteriores (laboratorio, 2026-11-23). Clientes nuevos pagan contra entrega. Promociones solo para odontólogos sin adeudo. Única promoción: 10 % por pago anticipado. El odontólogo que manda trabajos por 45 mil al mes puede pagar en un cobro mensual, que incluye trabajos ingresados aunque no estén terminados. Lista de precios sin IVA con pago en efectivo; con transferencia, más IVA. El doctor puede sacar su propia factura. Anticipos: no hay porcentaje mínimo; sin anticipo, contra entrega.', 'por construir'],
-      ['ARR-03', 'Trabajos en proceso el día de arranque: se terminan como hasta hoy; solo las órdenes nuevas entran al sistema.', 'hecho'],
-      ['ARR-04', 'Catálogo y precios: la lista de precios llegó en PDF (2026-11-23). Faltan los precios con IVA de la maquila de cromo-cobalto y de los diseños digitales.', 'falta un dato'],
-      ['ARR-05', 'Existencias del almacén: se cuentan el día del arranque (laboratorio, 2026-11-24). Falta el costo de cada artículo a la última compra.', 'falta un dato'],
-      ['ARR-06', 'Dentistas: se cargan poco a poco, día a día y por ruta (laboratorio, 2026-11-23). La importación en Excel ya existe.', 'decide David'],
-      ['ARR-07', 'Proveedor de facturación: se decide después, aún no hay proveedor elegido (2026-11-10).', 'pendiente (después)'],
-      ['ARR-08', 'Datos fiscales de los clientes: llegaron en un Excel de ASPEL.', 'archivo recibido'],
-      ['ARR-09', 'Aviso de privacidad: Inovatech lo redacta conforme a la normatividad mexicana vigente. Falta que el laboratorio mande razón social, domicilio y un contacto (ver la pregunta ARR-09).', 'por redactar'],
-      ['ARR-10', 'Tarifas de destajo: llegaron por pieza (2026-11-24). Faltan el salario de garantía, desde cuándo rigen y cada cuánto se paga.', 'falta un dato'],
-    ].map(([id, decision, estado]) => ({ id, decision, estado }));
-    const otros = res.filter(r => !/^ARR-/.test(r.id));
-    out.resueltas = arr.concat(otros);
   }
   if (ab.length !== esperado[slug]) throw new Error(slug + ': ' + ab.length + ' != ' + esperado[slug]);
   fs.writeFileSync(path.join(D, 'json', slug + '.json'), JSON.stringify(out, null, 1));
-  console.log(slug, 'abiertas', ab.length, 'incisos en', ab.filter(x => x.incisos.length).map(x => x.id + ':' + x.incisos.length).join(','), 'entregas', out.entregas.length, 'resueltas', out.resueltas.length);
+  console.log(slug, 'abiertas', ab.length, 'incisos en', ab.filter(x => x.incisos.length).map(x => x.id + ':' + x.incisos.length).join(','), 'entregas', out.entregas.length);
 }

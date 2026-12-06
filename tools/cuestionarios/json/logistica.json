@@ -2,49 +2,7 @@
  "slug": "logistica",
  "area": "Logística",
  "intro": "Devoluciones y avisos de paquetes. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.",
- "generado": "2026-11-27",
+ "generado": "2026-12-06",
  "abiertas": [],
- "entregas": [],
- "resueltas": [
-  {
-   "id": "LOG-03 + LOG-04 (ids de cuestionario; no confundir con LOG-03 y LOG-04 del repo)",
-   "decision": "Devoluciones: crear el estado «Resguardo» y ligar el rechazo con Calidad es diseño del producto; pasa a «Decide David» (2026-11-19).",
-   "estado": "no aplica"
-  },
-  {
-   "id": "LOG-02",
-   "decision": "Decidido (HR-3)",
-   "estado": "hecho"
-  },
-  {
-   "id": "LOG-06",
-   "decision": "Reabrir la conciliación de efectivo (reabrirConciliacionEfectivo, comandos-caja.js, con pruebas)",
-   "estado": "hecho"
-  },
-  {
-   "id": "Doble registro del efectivo del mensajero",
-   "decision": "N4/N5",
-   "estado": "por construir"
-  },
-  {
-   "id": "LOG-01",
-   "decision": "Quién corrige un envío en ruta lo decide David; no va al laboratorio",
-   "estado": "por decidir"
-  },
-  {
-   "id": "LOG-05",
-   "decision": "Se une con ESC-C4 en Operación",
-   "estado": "fusionada"
-  },
-  {
-   "id": "LOG-03, LOG-04",
-   "decision": "Unidas en una sola pregunta, «a dónde van las devoluciones» (2026-11-10); fila abierta arriba",
-   "estado": "fusionada"
-  },
-  {
-   "id": "LOG-07 (id de cuestionario; no confundir con LOG-07 del repo)",
-   "decision": "Avisar después de 48 horas, sin contar sábados ni domingos (A).",
-   "estado": "por construir"
-  }
- ]
+ "entregas": []
 }

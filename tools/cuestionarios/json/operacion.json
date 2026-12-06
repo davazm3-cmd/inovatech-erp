@@ -2,29 +2,7 @@
  "slug": "operacion",
  "area": "Operación",
  "intro": "Etiquetas para las piezas y los paquetes. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.",
- "generado": "2026-11-27",
+ "generado": "2026-12-06",
  "abiertas": [],
- "entregas": [],
- "resueltas": [
-  {
-   "id": "ESC-G1",
-   "decision": "El escáner se prueba al final, cuando ya pasaron todas las demás pruebas; es un piloto aparte del de Diseño (HR-5) (2026-11-10). Técnico, acompañante y fecha se fijan cuando llegue ese momento. Relacionadas: ESC-G2, ESC-G3",
-   "estado": "por construir"
-  },
-  {
-   "id": "ESC-C4",
-   "decision": "Colores por día y por ruta: ya los dio el laboratorio (Notion A1–A4, 2026-10-19, y foto de su calendario de reparto, _privado/Calendario de zonas y colores de reparto (laboratorio, foto 2026-11-19).png). Días: lunes naranja, martes rosa, miércoles azul cielo, jueves verde, viernes morado. Zonas por día: lunes Atlacomulco/Ixtlahuaca, Jilotepec, Metepec, CDMX, Ixtapan y Centro; martes Santiago, Lerma, Metepec, Centro, Valle y Zina; miércoles Atlacomulco/Ixtlahuaca, Jilotepec, Metepec, CDMX, Tenancingo, Centro y Zumpango; jueves Santiago, Lerma, Metepec, Centro, Xona y Zina; viernes Atlacomulco/Ixtlahuaca, Jilotepec, Metepec, CDMX, Tenancingo y Centro. Color por zona: Atlacomulco/Ixtlahuaca y Jilotepec rojo; Santiago y Lerma naranja; Metepec morado; CDMX rosa; Centro verde; Ixtapan y Tenancingo azul marino; Valle, Xona y Zumpango amarillo; Zina gris. Se construye el color por día y la etiqueta por ruta (2026-11-19: «Constrúyelo»). Construido el 2026-11-19: las 13 zonas con su color y sus días quedan de fábrica (editables en Configuración › Zonas de entrega) y Empaque imprime la etiqueta del bulto con el color del día y el de la zona. Dónde y en qué se imprime no lo configura el sistema (como ESC-C1). La última fila, cortada en la foto, es Zumpango (solo miércoles; 2026-11-19); su color se toma de la franja amarilla visible y se cambia en Configuración si no es. Relacionadas: LOG-05, LOG-21, ESC-C1",
-   "estado": "construido"
-  },
-  {
-   "id": "ESC-C1",
-   "decision": "Etiquetas: no se pregunta (2026-11-19). La impresora la maneja el sistema operativo de cada equipo y el sistema solo arma la etiqueta e imprime con el cuadro del navegador; impresora, papel y lugar donde se pega no cambian nada que el sistema configure. El laboratorio tiene impresora de tickets y de inyección a color. Relacionadas: ESC-C2, ESC-C3, LOG-05",
-   "estado": "no aplica"
-  },
-  {
-   "id": "Respaldos automáticos",
-   "decision": "Autorizados (2026-11-10); docs/ERP-PRODUCCION.md:229-233 los exige; paso 15 de 11-09 §4",
-   "estado": "por construir"
-  }
- ]
+ "entregas": []
 }

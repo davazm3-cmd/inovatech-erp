@@ -13,7 +13,6 @@ import {
   Stethoscope,
   MoreVertical,
   ChevronRight,
-  ArrowLeft,
   FileText,
   Copy,
   Printer,
@@ -25,7 +24,7 @@ import {
   ShieldCheck,
   Lock,
   RefreshCw,
-  Maximize2,
+  X,
   Hourglass,
   Columns3,
   MessageCircle,
@@ -64,13 +63,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { formatCurrency } from '@/lib/format';
 import {
@@ -99,11 +91,14 @@ import { ordenDesdeApi } from '@/lib/operacion';
 import { AccionesOrden } from '@/components/ordenes/AccionesOrden';
 import { OrdenesSinAvance } from '@/components/ordenes/OrdenesSinAvance';
 import { useContextosCaptura } from '@/lib/contextosCaptura';
-import { useRegistro } from '@/lib/useRegistro';
+import { useDireccion, useRegistro } from '@/lib/useRegistro';
+import { Cajon } from '@/components/ui/cajon';
+import { BotonDetalleCompleto, PiePanel } from '@/components/ui/pie-panel';
 import { estadoVacioOrdenes } from '@/lib/estadosVacios';
 import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import { EntregaDialog } from '@/components/flow/DialogosFlujo';
 import OrdenDetalle from '@/components/produccion/OrdenDetalle';
+import { LoadingState } from '@/components/produccion/StateViews';
 import { imprimirOrden, imprimirListado } from '@/components/ordenes/impresion';
 import ActualizadoHace from '@/components/layout/ActualizadoHace';
 import ResumenOrdenes from '@/components/ordenes/ResumenOrdenes';
@@ -173,7 +168,17 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
     return map;
   }, [flowModel]);
   // La pestaña de estado y el detalle abierto viven en la dirección (`estado`, `registro` = folio de la orden); la búsqueda no.
-  const { registro, abrir, cerrar, parametros, escribir } = useRegistro({ pagina: false });
+  // `registro` = folio. Con `vista=completo` es la página completa de la orden (agrega entrada al historial); sin ella, el panel
+  // angosto (reemplaza la entrada). Fase 3 de paneles, 2026-12-05.
+  const { parametros: parametrosDir, location: ubicacion, navigate: ir } = useDireccion();
+  const esPagina = parametrosDir.vista === 'completo' && !!parametrosDir.registro;
+  const { registro, abrir, parametros, escribir } = useRegistro({ pagina: false });
+  // Cerrar quita `registro` y `vista`; una página que agregó este tablero regresa con «Atrás» (a la lista o al panel de donde salió).
+  const cerrar = useCallback(() => {
+    if (esPagina && ubicacion.state?.registroEmpujado) ir(-1);
+    else escribir({ registro: null, vista: null });
+  }, [esPagina, ubicacion.state, ir, escribir]);
+  const abrirPagina = (folio) => escribir({ registro: folio, vista: 'completo' }, { nueva: true, marcar: true });
   const tab = ESTADO_GENERAL_TABS.some((t) => t.id === parametros.estado) ? parametros.estado : 'all';
   const escribirRef = useRef(escribir);
   escribirRef.current = escribir;
@@ -209,22 +214,47 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
 
   // Detalle de orden abierto (drawer) — móvil y escritorio; y detalle completo (hoja ancha).
   const selectedRecord = useRef(null);
-  const selectedId = useMemo(
-    () => lista.find((o) => o.code === registro)?.id ?? (selectedRecord.current?.code === registro ? selectedRecord.current.id : null),
-    [lista, registro],
+  // La orden abierta se resuelve por su folio aunque ya no esté en la página filtrada de la lista (una acción cambió su estado, la
+  // pestaña o la búsqueda la excluyen, o el enlace trae un folio de otra página): se pide al servidor con la misma lectura de la lista.
+  const enLista = useMemo(() => (registro ? lista.find((o) => o.code === registro) ?? null : null), [lista, registro]);
+  const buscar = !!registro && !enLista && !!pagina.data && !pagina.loading;
+  const buscada = useConsultaLista(buscar ? '/tablero/ordenes' : null, { dias_historial: 3650, estado: 'all', q: registro ?? '' });
+  const buscadaOrden = useMemo(
+    () => (buscada.data?.items || []).map((o) => ordenDesdeApi(o, buscada.data.today)).find((o) => o.code === registro) ?? null,
+    [buscada.data, registro],
   );
+  const selected = useMemo(() => {
+    if (!registro) return null;
+    const actual = enLista ?? buscadaOrden;
+    if (actual) { selectedRecord.current = actual; return actual; }
+    // Mientras llega la lectura, se conserva la última vista de ESTA orden.
+    return selectedRecord.current?.code === registro ? selectedRecord.current : null;
+  }, [registro, enLista, buscadaOrden]);
+  const selectedId = selected?.id ?? null;
   const setSelectedId = (id) => {
     if (id == null) { cerrar(); return; }
     const o = lista.find((x) => x.id === id);
     if (o) abrir(o.code);
   };
-  // Un folio de la dirección que ya no está en la lista cargada se quita.
+  // La búsqueda por folio es por subcadena y de 50 en 50: si la exacta no está en la página, se recorren las siguientes hasta
+  // encontrarla o agotarlas.
+  const sigueBuscando = !!buscada.data?.next_cursor && !buscadaOrden;
   useEffect(() => {
-    if (registro && !pagina.loading && pagina.data && !lista.some((o) => o.code === registro)) cerrar();
-  }, [registro, pagina.loading, pagina.data, lista, cerrar]);
+    if (buscar && sigueBuscando && !buscada.loading) buscada.next();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buscar, sigueBuscando, buscada.loading, buscada.data]);
+  // Se quita de la dirección solo si el servidor dice que la orden no existe (lectura completa sin ella) o que no hay acceso
+  // (403/404); ante cualquier otro error (red, 503) se conserva y el reintento la vuelve a pedir.
+  useEffect(() => {
+    if (!registro || !buscar) return;
+    const sinAcceso = [403, 404].includes(buscada.error?.status);
+    const noExiste = !!buscada.data && !buscada.loading && !buscadaOrden && !sigueBuscando && !buscada.error;
+    if (sinAcceso || noExiste) escribir({ registro: null, vista: null });
+  }, [registro, buscar, buscada.error, buscada.data, buscada.loading, buscadaOrden, sigueBuscando, escribir]);
+  // `vista=completo` sin registro no abre nada: se quita.
+  useEffect(() => { if (parametrosDir.vista && !registro) escribir({ vista: null }); }, [parametrosDir.vista, registro, escribir]);
   const selectedUnits = useApiQuery(selectedId ? `/produccion/ordenes/${selectedId}/unidades` : null, {keepPrevious:false});
   const [sinAvance, setSinAvance] = useState(false);
-  const [completoId, setCompletoId] = useState(null);
   const [entrega, setEntrega] = useState(null);
   const loading = pagina.loading;
   // LIS-30: la lista puede ser una foto de hasta 30 s; «Corte» dice la hora de esa foto, no la de la consulta.
@@ -356,16 +386,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
   };
 
   const activeTabLabel = ESTADO_GENERAL_TABS.find((t) => t.id === tab)?.label || 'Todas';
-  const selected = useMemo(
-    () => {
-      const current = lista.find(o=>o.id===selectedId);
-      if (current) selectedRecord.current=current;
-      return current ?? (pagina.loading && selectedRecord.current?.id===selectedId ? selectedRecord.current : null);
-    },
-    [lista, selectedId, pagina.loading],
-  );
-
-  const retry = () => {pagina.refresh(); onReload?.();};
+  const retry = () => {pagina.refresh(); buscada.refresh(); onReload?.();};
 
   // Contenido de filtros adicionales (compartido por popover de escritorio
   // y sheet de móvil).
@@ -462,6 +483,31 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
       )}
     </div>
   );
+
+  // Página completa de la orden (`registro=<folio>&vista=completo`): misma ficha que el modelo de Inventarios y Equipos.
+  if (esPagina) {
+    if (!selected) return <LoadingState label="Cargando orden…" />;
+    return (
+      <>
+        <Helmet><title>{`Orden ${selected.code} · Mancilla InovvaTech`}</title></Helmet>
+        <OrdenDetalle
+          pagina orders={[selected]} orderId={selected.id} canSeeCosts={can('inventario.costos')} onOpenInventarios={onOpenInventarios}
+          onChanged={retry} onEntregar={abrirEntrega}
+          volver={{ etiqueta: 'Órdenes de trabajo', onClick: cerrar, testId: 'orden-volver' }}
+          acciones={<>
+            {puedeDuplicar(selected) && (
+              <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => handleDuplicate(selected)}><Copy className="h-4 w-4" /> Duplicar</Button>
+            )}
+            <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => imprimirOrden(selected, selectedUnits.data?.items || [])}><Printer className="h-4 w-4" /> Imprimir</Button>
+            {can('produccion.leer') && onOpenProduccion && (
+              <Button size="sm" className="h-9 gap-1.5" onClick={onOpenProduccion}><LayoutGrid className="h-4 w-4" /> Producción</Button>
+            )}
+          </>}
+        />
+        <EntregaDialog target={entrega} onOpenChange={(o) => { if (!o) setEntrega(null); }} onConfirm={onDeliverUnits} />
+      </>
+    );
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -1094,35 +1140,23 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
         </p>
       </div>
 
-      {/* ───────── Drawer de detalle de orden (móvil y escritorio) ───────── */}
-      <Sheet open={!!selected} onOpenChange={(open) => { if (!open) setSelectedId(null); }}>
-        <SheetContent side="right" className="w-full gap-0 p-0 sm:max-w-md">
-          {selected && (
-            <DetalleOrden
-              order={selected}
-              units={selectedUnits.data?.items || []}
-              economia={economia}
-              onClose={() => setSelectedId(null)}
-              onOpenProduccion={can('produccion.leer') ? onOpenProduccion : null}
-              onDuplicate={puedeDuplicar(selected) ? handleDuplicate : null}
-              onOpenCompleto={() => { setCompletoId(selected.id); setSelectedId(null); }}
-              onChanged={retry}
-              onEntregar={abrirEntrega}
-              umbralPorAceptar={umbralPorAceptar}
-            />
-          )}
-        </SheetContent>
-      </Sheet>
-
-      {/* Detalle completo: resumen, materiales, actividad, notas internas y archivos */}
-      <Sheet open={!!completoId} onOpenChange={(open) => { if (!open) setCompletoId(null); }}>
-        <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-4xl">
-          <SheetHeader className="sr-only"><SheetTitle>Detalle de la orden</SheetTitle><SheetDescription>Resumen, materiales, actividad, notas y archivos</SheetDescription></SheetHeader>
-          {completoId && (
-            <OrdenDetalle orders={lista} orderId={completoId} canSeeCosts={can('inventario.costos')} onOpenInventarios={onOpenInventarios} onChanged={retry} onEntregar={abrirEntrega} />
-          )}
-        </SheetContent>
-      </Sheet>
+      {/* ───────── Panel angosto de la orden (vistazo rápido; «Detalle completo» abre la página) ───────── */}
+      {!esPagina && !!selected && (
+        <Cajon onClose={cerrar} etiqueta={`Orden ${selected.code}`} tamano="angosto" testId="orden-panel">
+          <DetalleOrden
+            order={selected}
+            units={selectedUnits.data?.items || []}
+            economia={economia}
+            onClose={cerrar}
+            onOpenProduccion={can('produccion.leer') ? onOpenProduccion : null}
+            onDuplicate={puedeDuplicar(selected) ? handleDuplicate : null}
+            onOpenCompleto={() => abrirPagina(selected.code)}
+            onChanged={retry}
+            onEntregar={abrirEntrega}
+            umbralPorAceptar={umbralPorAceptar}
+          />
+        </Cajon>
+      )}
 
       <EntregaDialog target={entrega} onOpenChange={(o) => { if (!o) setEntrega(null); }} onConfirm={onDeliverUnits} />
     </div>
@@ -1225,18 +1259,17 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
 
   return (
     <div className="flex h-full flex-col">
-      <SheetHeader className="flex flex-row items-center gap-2 border-b px-4 py-3 text-left">
-        <button type="button" onClick={onClose} className="-ml-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted sm:hidden" aria-label="Volver">
-          <ArrowLeft className="h-4 w-4" />
-        </button>
+      <div className="flex shrink-0 items-start gap-2 border-b px-4 py-3 text-left">
         <div className="min-w-0 flex-1">
-          <SheetTitle className="flex items-center gap-2 text-base">
+          <h3 className="flex items-center gap-2 text-base font-semibold">
             <span className={cn('h-2 w-2 shrink-0 rounded-full', pr.dot)} />
             <span className="font-mono">{order.code}</span>
-          </SheetTitle>
-          <SheetDescription className="truncate">{order.patient} · {order.work}</SheetDescription>
+          </h3>
+          <p className="truncate text-xs text-muted-foreground">{order.patient} · {order.work}</p>
         </div>
-      </SheetHeader>
+        <BotonDetalleCompleto onClick={onOpenCompleto} />
+        <Button variant="ghost" size="sm" className="h-8 w-8 shrink-0 p-0" onClick={onClose} aria-label="Cerrar"><X className="h-4 w-4" /></Button>
+      </div>
 
       <div className="kanban-col-scroll flex-1 overflow-y-auto px-4 py-4">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -1318,28 +1351,21 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
         <p className="mt-3 text-xs text-muted-foreground">Saldo de cuentas por cobrar, no conciliación contable.</p>
       </div>
 
-      <div className="flex flex-col gap-2 border-t p-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2">
-          {onDuplicate && (
-            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => onDuplicate(order)}>
-              <Copy className="h-4 w-4" /> Duplicar
-            </Button>
-          )}
-          <Button variant="outline" size="sm" className="gap-1.5" onClick={() => imprimirOrden(order, units)}>
-            <Printer className="h-4 w-4" /> Imprimir
+      <PiePanel>
+        {onDuplicate && (
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={() => onDuplicate(order)}>
+            <Copy className="h-4 w-4" /> Duplicar
           </Button>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" className="gap-1.5" onClick={onOpenCompleto}>
-            <Maximize2 className="h-4 w-4" /> Detalle completo
+        )}
+        <Button variant="outline" size="sm" className="gap-1.5" onClick={() => imprimirOrden(order, units)}>
+          <Printer className="h-4 w-4" /> Imprimir
+        </Button>
+        {onOpenProduccion && (
+          <Button size="sm" className="gap-1.5" onClick={onOpenProduccion}>
+            <LayoutGrid className="h-4 w-4" /> Producción
           </Button>
-          {onOpenProduccion && (
-            <Button size="sm" className="gap-1.5" onClick={onOpenProduccion}>
-              <LayoutGrid className="h-4 w-4" /> Producción
-            </Button>
-          )}
-        </div>
-      </div>
+        )}
+      </PiePanel>
     </div>
   );
 };

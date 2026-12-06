@@ -2,7 +2,7 @@
  "slug": "produccion",
  "area": "Producción",
  "intro": "Productos, rutas, áreas, tiempos, pruebas, calidad y pago al personal. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.",
- "generado": "2026-11-27",
+ "generado": "2026-12-06",
  "abiertas": [
   {
    "id": "PRO-33",
@@ -10,7 +10,7 @@
    "prioridad": "P1",
    "titulo": "Productos y rutas",
    "explica": [],
-   "pregunta": "Ya tenemos sus hojas de zirconio y disilicato, metal-porcelana, metal-cerámico y NPG, cerómero, sobre implante, removibles y placas. Falta confirmar:",
+   "pregunta": "Ya tenemos sus hojas de zirconio y disilicato, metal-porcelana, metal-cerámico y NPG, cerómero, sobre implante, removibles y placas, y sabemos que el encerado y el diseño diagnóstico siguen la ruta corta. Falta confirmar:",
    "incisos": [
     {
      "k": "a",
@@ -27,13 +27,9 @@
     {
      "k": "d",
      "texto": "¿Qué flujo siguen las prótesis flexibles y los rebases?"
-    },
-    {
-     "k": "e",
-     "texto": "¿El encerado y el diseño diagnóstico tienen flujo propio o van dentro del trabajo principal, como los modelos?"
     }
    ],
-   "hoy": "Las hojas del laboratorio del 2026-11-03 («Flujos de producción del laboratorio») ya dan los flujos de zirconio y disilicato, metal-porcelana, metal-cerámico y NPG (incrustaciones y coronas de metal), cerómero, sobre implante, removibles y placas; la lista de precios llama «placa total» a la prótesis total. No dicen nada de la carilla, el inlay de cerámica o resina, las flexibles, los rebases, el encerado ni el diseño diagnóstico. No manejan guardas ni ortodoncia y los modelos van dentro de cada línea.",
+   "hoy": "Las hojas del laboratorio del 2026-11-03 («Flujos de producción del laboratorio») ya dan los flujos de zirconio y disilicato, metal-porcelana, metal-cerámico y NPG (incrustaciones y coronas de metal), cerómero, sobre implante, removibles y placas; la lista de precios llama «placa total» a la prótesis total. El laboratorio dijo (2026-10-30) que el encerado y el diseño diagnóstico siguen la ruta corta y que «las placas y las flexibles siguen Removible sin impresión de metal» (esa frase no dice si las parciales siguen Placas ni qué pasa con los rebases); que no manejan guardas ni ortodoncia y que los modelos van dentro de cada línea. No dicen nada de la carilla ni del inlay de cerámica o resina.",
    "opciones": [
     {
      "clave": "A",
@@ -54,30 +50,14 @@
    "id": "PRO-02",
    "docId": "PRO-02",
    "prioridad": "P1",
-   "titulo": "Áreas",
+   "titulo": "Áreas: el orden",
    "explica": [],
-   "pregunta": "¿Qué áreas de trabajo tienen y en qué orden pasa un caso por ellas? ¿Coordinación es un área? Sus hojas nombran un «Área de cerámica» y un «Área de ajuste, maquillaje y pulido»: ¿son dos áreas con personas distintas, o la cerámica (maquillaje y estratificado de zirconio y disilicato, y montaje de porcelana sobre metal) se hace en el mismo lugar que el ajuste?",
+   "pregunta": "Nos dijeron que sus áreas son 8: Escaneo, Diseño, Anidado/Fresado/impresión, Ajuste, Montaje/terminado, Prostodoncia/removibles, Control de calidad y Logística (SUP-10). ¿En qué orden pasa un caso por ellas? ¿Coordinación es un área más?",
    "incisos": [],
-   "hoy": "Hoy el portal tiene 11 estaciones (10 más Cerámica); Colado quedó desactivada. El colado y la recuperación del metal ya quedaron en Ajuste, porque la técnica de Ajuste hace todo el colado. En la visita, el ajuste y maquillaje de zirconio lo hacían las técnicas de cerámica. Falta el orden real.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Dejar las 10 áreas actuales y Cerámica aparte",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "Agregar áreas propias (Coordinación, Metal, Porcelana)",
-     "sugerida": false
-    },
-    {
-     "clave": "C",
-     "titulo": "Cerámica es la misma área que Ajuste",
-     "sugerida": false
-    }
-   ],
+   "hoy": "Hoy el portal tiene 11 estaciones (10 más Cerámica); Colado quedó desactivada. Sus 8 áreas sustituyen a las 10 que cargamos de sus flujos, y Ajuste y Montaje/terminado son áreas distintas. Falta el orden real de paso y si Coordinación cuenta como área.",
+   "opciones": [],
    "notaOpciones": "",
-   "relacionadas": "PRO-03, PRO-30, PRO-61",
+   "relacionadas": "PRO-03, PRO-30, PRO-61, SUP-10",
    "nota": ""
   },
   {
@@ -166,7 +146,7 @@
     }
    ],
    "notaOpciones": "",
-   "relacionadas": "PRO-24, PRO-10, PRO-15; plazos ya decididos 5/7/10 (Ya resuelto)",
+   "relacionadas": "PRO-24, PRO-10, PRO-15; plazos ya decididos 5/7/10",
    "nota": ""
   },
   {
@@ -461,193 +441,71 @@
    "id": "D-DES-02",
    "docId": "D-DES-02",
    "prioridad": "P2",
-   "titulo": "Pago al ayudante",
+   "titulo": "Pago cuando dos personas comparten estación",
    "explica": [],
-   "pregunta": "",
-   "incisos": [
-    {
-     "k": "a",
-     "texto": "¿El ayudante cobra un porcentaje de lo que vale el paso o su propia tarifa? ¿Qué porcentaje?"
-    },
-    {
-     "k": "b",
-     "texto": "Si dos técnicos hacen el mismo paso, ¿cómo se reparte el pago?"
-    }
-   ],
-   "hoy": "Se reparte por porcentaje (30 % de ejemplo); el responsable recibe el resto. Existe una tarifa de ayudante, pero no se usa en el cálculo. «Trabajo compartido» 50/50 solo por enfermedad, con avance confirmado por la jefa de producción (ya respondido por ustedes).",
+   "pregunta": "Si dos técnicos hacen el mismo paso, ¿cómo se reparte el pago? (No hay ayudante ni colaborador.)",
+   "incisos": [],
+   "hoy": "Hoy una sola persona cobra el 100 % del paso. «Trabajo compartido» 50/50 solo por enfermedad, con avance confirmado por la jefa de producción (ya respondido por ustedes).",
    "opciones": [
     {
      "clave": "A",
-     "titulo": "Porcentaje del monto del paso",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "Tarifa propia de ayudante",
-     "sugerida": false
-    },
-    {
-     "clave": "C",
      "titulo": "50/50 entre los dos técnicos",
      "sugerida": false
     },
     {
-     "clave": "D",
-     "titulo": "El responsable decide el reparto",
+     "clave": "B",
+     "titulo": "Porcentaje que fija quien registra",
+     "sugerida": false
+    },
+    {
+     "clave": "C",
+     "titulo": "Cada uno registra su propio paso",
      "sugerida": false
     }
    ],
    "notaOpciones": "",
    "relacionadas": "DES-03, DES-06, ESC-F2",
    "nota": ""
+  },
+  {
+   "id": "PRO-67",
+   "docId": "PRO-67",
+   "prioridad": "P2",
+   "titulo": "Pronóstico de la semana",
+   "explica": [],
+   "pregunta": "Para estimar cuánto van a sacar la próxima semana partimos de lo que puede hacer el área más cargada. ¿Qué le restan ustedes para llegar a lo que de verdad sale? Marque todo lo que aplique:",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "trabajos detenidos en esa área;"
+    },
+    {
+     "k": "b",
+     "texto": "falta de material;"
+    },
+    {
+     "k": "c",
+     "texto": "trabajos rechazados en Calidad;"
+    },
+    {
+     "k": "d",
+     "texto": "trabajos que regresan para rehacerse;"
+    },
+    {
+     "k": "e",
+     "texto": "que no llegue suficiente trabajo para llenar el área;"
+    },
+    {
+     "k": "f",
+     "texto": "otro, ¿cuál?"
+    }
+   ],
+   "hoy": "Hoy el sistema resta (d) y (e). La especificación de Producción (RP-24) pedía restar (a), (b) y (c). David eligió preguntarlo (2026-11-28); mientras tanto se muestra lo que hace hoy el sistema.",
+   "opciones": [],
+   "notaOpciones": "",
+   "relacionadas": "",
+   "nota": ""
   }
  ],
- "entregas": [],
- "resueltas": [
-  {
-   "id": "PRO-35",
-   "decision": "Quién empaca y quién entrega: no se pregunta, se asigna con los roles de Configuración. Ya se sabe que todas las líneas pasan por la misma Área de logística (2026-11-19).",
-   "estado": "no aplica"
-  },
-  {
-   "id": "PRO-38",
-   "decision": "Tablets, gafetes y wifi: no se pregunta, es compra e instalación del piloto. El sistema funciona con lector, cámara o tecleando el código y no tiene ajuste para esto (2026-11-19).",
-   "estado": "no aplica"
-  },
-  {
-   "id": "PRO-45",
-   "decision": "Pantalla del tablero: no se pregunta, el tablero ya existe y no hay nada que configurar (2026-11-19).",
-   "estado": "no aplica"
-  },
-  {
-   "id": "PRO-15",
-   "decision": "Hornos: la respuesta ya se tiene (sinterizado de 7 a 7.5 h, el horno trabaja solo de noche); contarlo como tiempo de máquina queda en «Decide David» (2026-11-19).",
-   "estado": "no aplica"
-  },
-  {
-   "id": "CAL-12",
-   "decision": "Reclamos: construir el registro de reclamos es diseño del producto; pasa a «Decide David» (2026-11-19).",
-   "estado": "no aplica"
-  },
-  {
-   "id": "PRO-T3",
-   "decision": "Decidido (HR-4)",
-   "estado": "hecho"
-  },
-  {
-   "id": "PRO-08 (inciso a, plazos)",
-   "decision": "Plazos de 5/7/10 días por línea (2026-11-10); los incisos b a d siguen abiertos arriba; se ajusta la semilla 010_base_erp.js:121 (hoy 6/8/9)",
-   "estado": "por construir"
-  },
-  {
-   "id": "PRO-01 / PRO-33 · Guardas",
-   "decision": "Se quitan «Guarda acetato» (rígida/blanda y termomolde) del catálogo (2026-11-10); «Encerado para prótesis» y «Diseño diagnóstico» siguen",
-   "estado": "por construir"
-  },
-  {
-   "id": "PRO-01",
-   "decision": "Lista de precios hecha; sin las guardas de acetato (2026-11-10, ver la nota de Guardas)",
-   "estado": "hecho"
-  },
-  {
-   "id": "PRO-28",
-   "decision": "Hecho en rutas; faltan variantes",
-   "estado": "hecho"
-  },
-  {
-   "id": "PRO-37, PRO-53, PRO-21, D-DES-10",
-   "decision": "Decididas",
-   "estado": "hecho"
-  },
-  {
-   "id": "PRO-57",
-   "decision": "Metal-porcelana ya está en dev (PR #142, migración 220, commits 2014786 y 0e1b265)",
-   "estado": "hecho"
-  },
-  {
-   "id": "PRO-03",
-   "decision": "Tabla de área y puesto",
-   "estado": "por construir"
-  },
-  {
-   "id": "PRO-04",
-   "decision": "Barras como línea propia",
-   "estado": "por construir"
-  },
-  {
-   "id": "PRO-T4",
-   "decision": "Se aplica el turno de 9.5 h (N9)",
-   "estado": "por construir"
-  },
-  {
-   "id": "PRO-T5",
-   "decision": "Sin hora de corte; cerrada",
-   "estado": "hecho"
-  },
-  {
-   "id": "PRO-36",
-   "decision": "Decidida (ver ActualizadoHace.jsx; el valor de 15 minutos del informe no se encontró en el código, parcial)",
-   "estado": "hecho"
-  },
-  {
-   "id": "D-DES-05",
-   "decision": "Se paga por la cantidad del trabajo",
-   "estado": "hecho"
-  },
-  {
-   "id": "G-PRO-08, G-PRO-09",
-   "decision": "No son del ERP (levantamiento en Notion)",
-   "estado": "no aplica"
-  },
-  {
-   "id": "PRO-23",
-   "decision": "Informativo: hoy el sistema rechaza las fechas compromiso que ya pasaron. Avísenos si necesitan registrarlas (por ejemplo, al regularizar órdenes viejas).",
-   "estado": "informativo"
-  },
-  {
-   "id": "PRO-25",
-   "decision": "Informativo: el KPI «Entregas a tiempo» cuenta como a tiempo una entrega antes de la fecha prometida. Avísenos si la quieren aparte como «antes».",
-   "estado": "informativo"
-  },
-  {
-   "id": "PRO-27",
-   "decision": "Informativo: el margen sobre el tiempo estándar para marcar un paso como lento es 10 % (fijo hoy). Avísenos si quieren otro.",
-   "estado": "informativo"
-  },
-  {
-   "id": "D-PRO-03",
-   "decision": "Informativo: el tablero trae meta de 95 % de entregas a tiempo, saturación en 60, 85 y 100 % y pesos 45/25/15/15 (valores de ejemplo). Avísenos si la meta es otra.",
-   "estado": "informativo"
-  },
-  {
-   "id": "PRO-07",
-   "decision": "Informativo: al aprobar Calidad el caso avanza solo, se puede regresar a un área anterior y lo entregado no se muestra en el tablero. Avísenos si quieren confirmación o ver lo entregado unas horas.",
-   "estado": "informativo"
-  },
-  {
-   "id": "PRO-39",
-   "decision": "Informativo: el PIN (4 a 8 dígitos) se pide solo cuando el código del gafete se teclea a mano; con lector o cámara basta el gafete. Lo de compartir tablet va en PRO-38.",
-   "estado": "informativo"
-  },
-  {
-   "id": "PRO-52",
-   "decision": "Informativo: las corridas de modelos siguen en la lista en papel; el sistema registra los pasos de cada orden, no las corridas. Avísenos si quieren registrarlas.",
-   "estado": "informativo"
-  },
-  {
-   "id": "PRO-49, CAL-01, CAL-03",
-   "decision": "Informativo: la lista de revisión de Calidad de ejemplo es ajuste, oclusión (mordida), color, acabado, identificación y observaciones, igual para todos los productos; el STL se revisa antes de Diseño sin lista formal; no hay condiciones técnicas por material registradas. Avísenos si la lista cambia por producto o si existen reglas escritas (mándelas).",
-   "estado": "informativo"
-  },
-  {
-   "id": "CAL-10",
-   "decision": "Informativo: al mandar a rehacer, el sistema pide elegir el área a la que regresa la pieza (la elige Calidad). Avísenos si debe volver siempre al área de origen.",
-   "estado": "informativo"
-  },
-  {
-   "id": "DES-16",
-   "decision": "Informativo: los indicadores de productividad por persona solo los ve quien tiene el permiso «Pagos y costos» y el sistema pide un mínimo de 5 trabajos. Avísenos si quieren otro mínimo.",
-   "estado": "informativo"
-  }
- ]
+ "entregas": []
 }

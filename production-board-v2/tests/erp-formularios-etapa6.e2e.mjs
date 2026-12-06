@@ -425,7 +425,7 @@ test('H-116: cancelar y archivar una nota interna piden confirmación; «Volver�
     await page.getByPlaceholder(BUSCAR_ORDENES).fill(o.folio);
     await page.locator('table tbody tr').first().click();
     await page.getByRole('button', {name: 'Detalle completo'}).click();
-    await page.getByRole('button', {name: /Notas internas/}).click();
+    await page.getByRole('tab', {name: /Notas internas/}).click();
     const nota = page.locator('li').filter({hasText: texto});
     await nota.waitFor();
     await nota.getByRole('button', {name: 'Cancelar', exact: true}).click();
