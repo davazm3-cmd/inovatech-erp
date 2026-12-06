@@ -102,7 +102,7 @@ const OrdenDetalle = ({ orderId: fijo, orders: ordenesDadas, onBack, canSeeCosts
           {acciones}
           <Button variant="ghost" size="sm" className="h-9 w-9 p-0" onClick={recargar} title="Actualizar" aria-label="Actualizar"><RefreshCw className="h-3.5 w-3.5" /></Button>
         </>}
-        pestanas={TABS.map((t) => ({ id: t.id, label: t.label, contador: counts[t.id] > 0 ? counts[t.id] : undefined }))}
+        pestanas={TABS.map((t) => ({ id: t.id, label: <><t.icon className={cn('h-4 w-4', t.lock && 'text-violet-600')} strokeWidth={1.9} aria-hidden="true" />{t.label}{t.lock && <span className="text-xs" aria-hidden="true">🔒</span>}</>, contador: counts[t.id] > 0 ? counts[t.id] : undefined }))}
         pestana={tab}
         onPestana={setTab}
         etiquetaPestanas="Secciones de la orden"

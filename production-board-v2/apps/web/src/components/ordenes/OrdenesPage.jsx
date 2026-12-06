@@ -214,19 +214,33 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
 
   // Detalle de orden abierto (drawer) — móvil y escritorio; y detalle completo (hoja ancha).
   const selectedRecord = useRef(null);
-  const selectedId = useMemo(
-    () => lista.find((o) => o.code === registro)?.id ?? (selectedRecord.current?.code === registro ? selectedRecord.current.id : null),
-    [lista, registro],
+  // La orden abierta se resuelve por su folio aunque ya no esté en la página filtrada de la lista (una acción cambió su estado, la
+  // pestaña o la búsqueda la excluyen, o el enlace trae un folio de otra página): se pide al servidor con la misma lectura de la lista.
+  const enLista = useMemo(() => (registro ? lista.find((o) => o.code === registro) ?? null : null), [lista, registro]);
+  const buscar = !!registro && !enLista && !!pagina.data && !pagina.loading;
+  const buscada = useConsultaLista(buscar ? '/tablero/ordenes' : null, { dias_historial: 3650, estado: 'all', q: registro ?? '' });
+  const buscadaOrden = useMemo(
+    () => (buscada.data?.items || []).map((o) => ordenDesdeApi(o, buscada.data.today)).find((o) => o.code === registro) ?? null,
+    [buscada.data, registro],
   );
+  const selected = useMemo(() => {
+    if (!registro) return null;
+    const actual = enLista ?? buscadaOrden;
+    if (actual) { selectedRecord.current = actual; return actual; }
+    // Mientras llega la lectura, se conserva la última vista de ESTA orden.
+    return selectedRecord.current?.code === registro ? selectedRecord.current : null;
+  }, [registro, enLista, buscadaOrden]);
+  const selectedId = selected?.id ?? null;
   const setSelectedId = (id) => {
     if (id == null) { cerrar(); return; }
     const o = lista.find((x) => x.id === id);
     if (o) abrir(o.code);
   };
-  // Un folio de la dirección que ya no está en la lista cargada se quita.
+  // Se quita de la dirección solo si el servidor dice que la orden no existe o no hay acceso.
   useEffect(() => {
-    if (registro && !pagina.loading && pagina.data && !lista.some((o) => o.code === registro)) escribir({ registro: null, vista: null });
-  }, [registro, pagina.loading, pagina.data, lista, escribir]);
+    if (!registro || !buscar) return;
+    if (buscada.error || (buscada.data && !buscadaOrden)) escribir({ registro: null, vista: null });
+  }, [registro, buscar, buscada.error, buscada.data, buscadaOrden, escribir]);
   // `vista=completo` sin registro no abre nada: se quita.
   useEffect(() => { if (parametrosDir.vista && !registro) escribir({ vista: null }); }, [parametrosDir.vista, registro, escribir]);
   const selectedUnits = useApiQuery(selectedId ? `/produccion/ordenes/${selectedId}/unidades` : null, {keepPrevious:false});
@@ -362,16 +376,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
   };
 
   const activeTabLabel = ESTADO_GENERAL_TABS.find((t) => t.id === tab)?.label || 'Todas';
-  const selected = useMemo(
-    () => {
-      const current = lista.find(o=>o.id===selectedId);
-      if (current) selectedRecord.current=current;
-      return current ?? (pagina.loading && selectedRecord.current?.id===selectedId ? selectedRecord.current : null);
-    },
-    [lista, selectedId, pagina.loading],
-  );
-
-  const retry = () => {pagina.refresh(); onReload?.();};
+  const retry = () => {pagina.refresh(); buscada.refresh(); onReload?.();};
 
   // Contenido de filtros adicionales (compartido por popover de escritorio
   // y sheet de móvil).
@@ -476,7 +481,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
       <>
         <Helmet><title>{`Orden ${selected.code} · Mancilla InovvaTech`}</title></Helmet>
         <OrdenDetalle
-          pagina orders={lista} orderId={selected.id} canSeeCosts={can('inventario.costos')} onOpenInventarios={onOpenInventarios}
+          pagina orders={[selected]} orderId={selected.id} canSeeCosts={can('inventario.costos')} onOpenInventarios={onOpenInventarios}
           onChanged={retry} onEntregar={abrirEntrega}
           volver={{ etiqueta: 'Órdenes de trabajo', onClick: cerrar, testId: 'orden-volver' }}
           acciones={<>

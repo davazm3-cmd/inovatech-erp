@@ -78,6 +78,7 @@ for (const ancho of [1144, 1444]) {
     assert.equal(await largo(s.page), antes, 'abrir el panel no agrega entrada');
     await panel(s.page).getByText(folio).first().waitFor();
     await panel(s.page).getByRole('button', {name: 'Imprimir'}).waitFor();
+    await panel(s.page).getByRole('button', {name: 'Producción'}).waitFor();
     await panel(s.page).getByTestId('detalle-completo').waitFor();
     await sinCortes(s.page, ancho);
     assert.deepEqual(s.errores, []);
@@ -91,6 +92,8 @@ test('«Detalle completo» abre la página con pestañas; recargar la conserva; 
   await s.page.locator('table tbody tr').first().click();
   await panel(s.page).waitFor({timeout: 20000});
   const antes = await largo(s.page);
+  for (const nombre of ['Imprimir', 'Producción']) assert.equal(await panel(s.page).getByRole('button', {name: nombre, exact: true}).count(), 1, `${nombre} en el panel`);
+  const duplicarEnPanel = await panel(s.page).getByRole('button', {name: 'Duplicar', exact: true}).count();
   await panel(s.page).getByTestId('detalle-completo').click();
   await pagina(s.page).waitFor({timeout: 20000});
   await s.page.waitForFunction(() => new URL(location.href).searchParams.get('vista') === 'completo');
@@ -99,6 +102,9 @@ test('«Detalle completo» abre la página con pestañas; recargar la conserva; 
   assert.equal(await panel(s.page).count(), 0, 'ya no está el panel');
   assert.equal(await s.page.getByRole('dialog').count(), 0, 'la página no es un diálogo');
   await pagina(s.page).getByText(folio).first().waitFor();
+  // Las mismas acciones del panel están en el encabezado de la página (Duplicar solo si la orden se puede duplicar: igual en ambos).
+  for (const nombre of ['Imprimir', 'Producción']) assert.equal(await pagina(s.page).getByRole('button', {name: nombre, exact: true}).count(), 1, `${nombre} en la página`);
+  assert.equal(await pagina(s.page).getByRole('button', {name: 'Duplicar', exact: true}).count(), duplicarEnPanel, 'Duplicar: igual que en el panel');
   const pestanas = s.page.getByRole('tablist', {name: 'Secciones de la orden'}).getByRole('tab');
   const nombres = (await pestanas.allInnerTexts()).map(t => t.replace(/\d+$/, '').trim());
   for (const n of ['Resumen', 'Materiales', 'Actividad', 'Notas internas', 'Archivos', 'Chat']) assert.ok(nombres.some(t => t.startsWith(n)), `pestaña ${n} (${nombres})`);
@@ -118,6 +124,65 @@ test('«Detalle completo» abre la página con pestañas; recargar la conserva; 
   await s.page.keyboard.press('Escape');
   await panel(s.page).waitFor({state: 'hidden', timeout: 20000});
   await s.page.waitForFunction(() => !new URL(location.href).searchParams.has('registro'));
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
+test('Una orden fuera de la lista (búsqueda que no la incluye) abre su página por enlace directo y recargar la conserva', async () => {
+  const s = await login('coordinador');
+  const folio = await primerFolio(s.page);
+  // La búsqueda `q` deja la lista sin esa orden: se resuelve por su folio en el servidor, no se quita de la dirección.
+  await s.page.goto(`${BASE}/?q=SinCoincidenciaZZ&registro=${folio}&vista=completo`);
+  await pagina(s.page).waitFor({timeout: 30000});
+  await pagina(s.page).getByText(folio).first().waitFor();
+  await s.page.waitForTimeout(1500);
+  assert.equal(consulta(s.page).registro, folio);
+  assert.equal(consulta(s.page).vista, 'completo');
+  await recargar(s.page);
+  await pagina(s.page).waitFor({timeout: 30000});
+  assert.equal(consulta(s.page).registro, folio, 'recargar conserva la orden');
+  // Un folio que el servidor no conoce sí se quita.
+  await s.page.goto(`${BASE}/?registro=NO-EXISTE-999&vista=completo`);
+  await s.page.getByPlaceholder(BUSCAR_ORDENES).waitFor({timeout: 30000});
+  await s.page.waitForFunction(() => !new URL(location.href).searchParams.has('registro'), null, {timeout: 20000});
+  assert.equal(consulta(s.page).vista, undefined);
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
+test('Con una pestaña de estado filtrada, una acción que cambia el estado no cierra la página: sigue abierta con el estado nuevo', async () => {
+  const s = await login('admin-lab');
+  // Busca, en las pestañas de estado, una orden que ofrezca «Cancelar orden» en su página.
+  let hallada = null;
+  for (const estado of ['en-proceso', 'aprobada', 'en-revision']) {
+    await s.page.goto(`${BASE}/?estado=${estado}`);
+    await s.page.getByPlaceholder(BUSCAR_ORDENES).waitFor({timeout: 30000});
+    await s.page.waitForTimeout(800);
+    const folios = [];
+    for (const t of (await s.page.locator('table tbody tr td:first-child').allInnerTexts()).slice(0, 6)) folios.push(t.trim().split(/\s+/)[0]);
+    for (const f of folios.filter(Boolean)) {
+      await s.page.goto(`${BASE}/?estado=${estado}&registro=${f}&vista=completo`);
+      await pagina(s.page).waitFor({timeout: 30000});
+      const boton = s.page.getByTestId('cancelar-orden');
+      await boton.waitFor({timeout: 4000}).catch(() => {});
+      if (await boton.count()) { hallada = {estado, folio: f}; break; }
+    }
+    if (hallada) break;
+  }
+  assert.ok(hallada, 'las semillas tienen una orden en proceso, aprobada o en revisión que se pueda cancelar desde la página');
+  await s.page.getByTestId('cancelar-orden').click();
+  const dialogo = s.page.getByTestId('cancelar-orden-dialogo');
+  await dialogo.getByLabel('Motivo').fill('Prueba de la página de la orden (e2e)');
+  await dialogo.getByTestId('cancelar-orden-confirmar').click();
+  await s.page.locator('[data-sonner-toast]').getByText(`${hallada.folio} cancelada`).first().waitFor({timeout: 20000});
+  // La orden ya no pertenece a esa pestaña, pero la página sigue abierta y muestra su estado nuevo.
+  await s.page.waitForTimeout(2500);
+  assert.equal(await pagina(s.page).count(), 1, 'la página sigue abierta');
+  assert.equal(consulta(s.page).registro, hallada.folio);
+  assert.equal(consulta(s.page).vista, 'completo');
+  assert.equal(consulta(s.page).estado, hallada.estado, 'la pestaña de estado no cambió');
+  await pagina(s.page).getByText(/Cancelada/).first().waitFor({timeout: 20000});
+  assert.equal(await s.page.getByTestId('cancelar-orden').count(), 0, 'ya no se ofrece cancelarla otra vez');
   assert.deepEqual(s.errores, []);
   await s.context.close();
 });
