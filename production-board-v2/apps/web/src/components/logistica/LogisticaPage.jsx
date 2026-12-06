@@ -180,7 +180,7 @@ const LogisticaMensajero = ({ volver }) => {
       <div className="flex shrink-0 flex-wrap items-center gap-3 border-b bg-card px-4 py-3 sm:px-6">
         <div>
           <h1 className="text-base font-bold tracking-tight">Mi ruta</h1>
-          <p className="text-[11px] text-muted-foreground">Tus paradas: confirma la entrega con evidencia, marca las no entregadas y registra el efectivo que cobras</p>
+          <p className="text-xs text-muted-foreground">Tus paradas: confirma la entrega con evidencia, marca las no entregadas y registra el efectivo que cobras</p>
         </div>
       </div>
       <LogisticaContext.Provider value={ctx}><Entregas /></LogisticaContext.Provider>

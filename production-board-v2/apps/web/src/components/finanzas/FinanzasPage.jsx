@@ -138,7 +138,7 @@ const FinanzasPage = ({ volver, onNavigateModule, quickNav, flowModel }) => {
             {puede.cobranza ? ' Al recibirlo, regístralo como pago y concilia el registro.' : ''}
           </p>
           {canNavigate('logistica', 'caja') && (
-            <Button variant="outline" size="sm" className="h-7 gap-1.5 bg-card text-[11px]" onClick={() => onNavigateModule?.('logistica', 'caja')}>
+            <Button variant="outline" size="sm" className="h-7 gap-1.5 bg-card text-xs" onClick={() => onNavigateModule?.('logistica', 'caja')}>
               Ir a Caja de Logística <ArrowRight className="h-3.5 w-3.5" />
             </Button>
           )}

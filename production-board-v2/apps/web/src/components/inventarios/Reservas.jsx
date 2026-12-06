@@ -86,7 +86,7 @@ const Reservas = ({ onSelectSku }) => {
       <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-b bg-muted/20 px-4 py-2 sm:px-5">
         <BookmarkCheck className="h-3.5 w-3.5 text-muted-foreground" />
         {Object.entries(RESERVATION_STATUS).map(([k, v]) => (
-          <span key={k} className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(v.tone))}>{v.label}: {d?.counts?.[k] ?? 0}</span>
+          <span key={k} className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium', toneBadge(v.tone))}>{v.label}: {d?.counts?.[k] ?? 0}</span>
         ))}
       </div>
 
@@ -119,22 +119,22 @@ const Reservas = ({ onSelectSku }) => {
                     <TableRow key={r.id} data-testid="inv-reserva-fila" className="cursor-pointer hover:bg-muted/40" onClick={() => onSelectSku && onSelectSku(r.sku_id, r.sku_code)}>
                       <TableCell>
                         <div className="truncate text-[12px] font-medium text-foreground">{r.sku_name}</div>
-                        <div className="font-mono text-[10px] text-muted-foreground">{r.sku_code}</div>
+                        <div className="font-mono text-xs text-muted-foreground">{r.sku_code}</div>
                       </TableCell>
-                      <TableCell className="text-[11px] text-foreground/80">{r.warehouse_code}</TableCell>
+                      <TableCell className="text-xs text-foreground/80">{r.warehouse_code}</TableCell>
                       <TableCell className="text-right font-mono text-[12px] tabular-nums text-foreground">{fmtQty(r.quantity)} <span className="text-muted-foreground">{r.unit}</span></TableCell>
                       <TableCell className="text-right font-mono text-[12px] tabular-nums text-foreground/80">{fmtQty(r.fulfilled)}</TableCell>
                       <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', Number(r.pending) > 0 && r.status !== 'cancelada' ? 'text-amber-700' : 'text-muted-foreground')}>{fmtQty(r.pending)}</TableCell>
                       <TableCell>
-                        <div className="font-mono text-[11px] text-foreground">{r.folio}</div>
-                        <div className="font-mono text-[10px] text-muted-foreground">{r.unit_code ?? `trabajo ${r.work_position}`}</div>
+                        <div className="font-mono text-xs text-foreground">{r.folio}</div>
+                        <div className="font-mono text-xs text-muted-foreground">{r.unit_code ?? `trabajo ${r.work_position}`}</div>
                       </TableCell>
-                      <TableCell className="text-[11px] text-foreground/80">{d.patients_visible && r.patient ? <>{r.patient}<div className="text-[10px] text-muted-foreground">{r.dentist}</div></> : r.dentist}</TableCell>
+                      <TableCell className="text-xs text-foreground/80">{d.patients_visible && r.patient ? <>{r.patient}<div className="text-xs text-muted-foreground">{r.dentist}</div></> : r.dentist}</TableCell>
                       <TableCell>
-                        <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(meta.tone))}>{meta.label}</span>
-                        {r.last_action && <div className="mt-0.5 max-w-[180px] truncate text-[10px] text-muted-foreground" title={r.last_action.reason ?? ''}>{ACCION[r.last_action.action] ?? r.last_action.action} · {r.last_action.actor}</div>}
+                        <span className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium', toneBadge(meta.tone))}>{meta.label}</span>
+                        {r.last_action && <div className="mt-0.5 max-w-[180px] truncate text-xs text-muted-foreground" title={r.last_action.reason ?? ''}>{ACCION[r.last_action.action] ?? r.last_action.action} · {r.last_action.actor}</div>}
                       </TableCell>
-                      <TableCell className="whitespace-nowrap text-[11px] text-muted-foreground">{fmtDateTime(r.created_at)}</TableCell>
+                      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{fmtDateTime(r.created_at)}</TableCell>
                       {permisos.ajustar && (
                         <TableCell onClick={(e) => e.stopPropagation()}>
                           {['reservada', 'faltante'].includes(r.status) && (
@@ -153,7 +153,7 @@ const Reservas = ({ onSelectSku }) => {
       </div>
 
       <div className="flex shrink-0 items-center justify-between border-t bg-card px-4 py-2 sm:px-5">
-        <p className="text-[11px] text-muted-foreground">{lista.items.length} reserva(s) cargada(s) · una reserva vigente resta disponibilidad sin consumir existencia.</p>
+        <p className="text-xs text-muted-foreground">{lista.items.length} reserva(s) cargada(s) · una reserva vigente resta disponibilidad sin consumir existencia.</p>
         {(permisos.surtir || permisos.ajustar) && (
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" className="h-8 gap-1.5" disabled={busy} onClick={revisar} data-testid="inv-reservas-revisar"

@@ -89,7 +89,7 @@ const Recolecciones = () => {
                 <RotateCcw className="h-3 w-3" /> Quitar filtros
               </Button>
             )}
-            <span className="ml-auto text-[11px] text-muted-foreground">Mostrando {filtered.length} de {items.length}</span>
+            <span className="ml-auto text-xs text-muted-foreground">Mostrando {filtered.length} de {items.length}</span>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
             {filtered.length === 0 ? (
@@ -111,12 +111,12 @@ const Recolecciones = () => {
                 <TableBody>
                   {filtered.map((rc) => (
                     <TableRow key={rc.id} data-testid={`rc-${rc.code}`}>
-                      <TableCell className="font-mono text-[11px]">{rc.code}</TableCell>
+                      <TableCell className="font-mono text-xs">{rc.code}</TableCell>
                       <TableCell className="text-[12px]">
                         <p className="font-medium">{rc.origin_name}</p>
-                        <p className="text-[10px] text-muted-foreground">{rc.address ?? 'Sin dirección'}</p>
+                        <p className="text-xs text-muted-foreground">{rc.address ?? 'Sin dirección'}</p>
                         {rc.incidents.map((i) => (
-                          <p key={i.id} className="flex items-center gap-1 text-[10px] text-red-700">
+                          <p key={i.id} className="flex items-center gap-1 text-xs text-red-700">
                             <AlertTriangle className="h-3 w-3 shrink-0" /> {i.code}: {i.description}
                             {operar && (
                               <button type="button" className="ml-1 font-semibold underline" data-testid={`resolver-${i.code}`}
@@ -125,16 +125,16 @@ const Recolecciones = () => {
                           </p>
                         ))}
                       </TableCell>
-                      <TableCell className="font-mono text-[11px]">{fechaLab(rc.pickup_date, { tabla: true })}{rc.window_start ? ` · ${rc.window_start}–${rc.window_end}` : ''}</TableCell>
-                      <TableCell className="text-[11px]">{rc.courier ?? <span className="text-amber-700">Por confirmar</span>}</TableCell>
-                      <TableCell className="text-center font-mono text-[11px]">
+                      <TableCell className="font-mono text-xs">{fechaLab(rc.pickup_date, { tabla: true })}{rc.window_start ? ` · ${rc.window_start}–${rc.window_end}` : ''}</TableCell>
+                      <TableCell className="text-xs">{rc.courier ?? <span className="text-amber-700">Por confirmar</span>}</TableCell>
+                      <TableCell className="text-center font-mono text-xs">
                         {rc.received_cases ?? '—'} / {rc.collected_cases ?? '—'} / {rc.expected_cases ?? '—'}
-                        <p className="font-sans text-[10px] text-muted-foreground">recibidos / recogidos / esperados</p>
+                        <p className="font-sans text-xs text-muted-foreground">recibidos / recogidos / esperados</p>
                       </TableCell>
                       <TableCell><DotBadge tone={RECOLECCION_ESTADOS[rc.status]?.tone}>{RECOLECCION_ESTADOS[rc.status]?.label}</DotBadge></TableCell>
-                      <TableCell className="text-[11px]">
+                      <TableCell className="text-xs">
                         {rc.orders.length === 0 ? <span className="text-amber-700">{rc.status === 'recibida' ? 'Pendiente de vincular' : '—'}</span> : rc.orders.map((o) => (
-                          <span key={o.link_id} className="mr-1 inline-flex items-center gap-1 rounded border bg-muted/30 px-1.5 py-0.5 font-mono text-[10px]">
+                          <span key={o.link_id} className="mr-1 inline-flex items-center gap-1 rounded border bg-muted/30 px-1.5 py-0.5 font-mono text-xs">
                             {o.folio}
                             {operar && rc.status !== 'cancelada' && (
                               <button type="button" title="Desvincular" aria-label={`Desvincular ${o.folio}`} onClick={() => abrir('desvincular', rc, { orden: o, motivo: '' })}><Unlink className="h-3 w-3 text-red-700" /></button>
@@ -145,24 +145,24 @@ const Recolecciones = () => {
                       <TableCell className="text-right">
                         <div className="flex flex-wrap items-center justify-end gap-1">
                           {rc.status === 'programada' && (
-                            <Button variant="ghost" size="sm" className="h-9 px-2 text-[11px]" disabled={!operar}
+                            <Button variant="ghost" size="sm" className="h-9 px-2 text-xs" disabled={!operar}
                               onClick={() => abrir('editar', rc, { fecha: rc.pickup_date, inicio: rc.window_start ?? '', fin: rc.window_end ?? '', mensajero: rc.courier_staff_id ?? 'ninguno', casos: String(rc.expected_cases ?? '') })}>Editar</Button>
                           )}
                           {['programada', 'recolectada'].includes(rc.status) && (
-                            <Button variant="ghost" size="sm" className="h-9 px-2 text-[11px] text-emerald-700" disabled={!operar} data-testid={`recibir-${rc.code}`}
+                            <Button variant="ghost" size="sm" className="h-9 px-2 text-xs text-emerald-700" disabled={!operar} data-testid={`recibir-${rc.code}`}
                               onClick={() => abrir('recibir', rc, { casos: String(rc.collected_cases ?? rc.expected_cases ?? ''), motivo: '' })}>
                               <CheckCircle2 className="mr-1 h-3 w-3" /> Recibir</Button>
                           )}
                           {rc.status !== 'cancelada' && (
-                            <Button variant="ghost" size="sm" className="h-9 px-2 text-[11px]" disabled={!operar} data-testid={`vincular-${rc.code}`} onClick={() => abrir('vincular', rc, { orden: '' })}>
+                            <Button variant="ghost" size="sm" className="h-9 px-2 text-xs" disabled={!operar} data-testid={`vincular-${rc.code}`} onClick={() => abrir('vincular', rc, { orden: '' })}>
                               <Link2 className="mr-1 h-3 w-3" /> Vincular orden</Button>
                           )}
                           {['programada', 'en_ruta', 'recolectada'].includes(rc.status) && (
-                            <Button variant="ghost" size="sm" className="h-9 px-2 text-[11px]" disabled={!operar}
+                            <Button variant="ghost" size="sm" className="h-9 px-2 text-xs" disabled={!operar}
                               onClick={() => abrir('incidencia', rc, { tipo: opciones?.incident_types?.[0]?.code, detalle: '' })}>Incidencia</Button>
                           )}
                           {['programada', 'en_ruta'].includes(rc.status) && (
-                            <Button variant="ghost" size="sm" className="h-9 px-2 text-[11px] text-red-700" disabled={!operar} onClick={() => abrir('cancelar', rc, { motivo: '' })}>Cancelar</Button>
+                            <Button variant="ghost" size="sm" className="h-9 px-2 text-xs text-red-700" disabled={!operar} onClick={() => abrir('cancelar', rc, { motivo: '' })}>Cancelar</Button>
                           )}
                         </div>
                       </TableCell>
@@ -185,7 +185,7 @@ const Recolecciones = () => {
                 <SelectContent>{(opciones?.customers ?? []).map((c) => <SelectItem key={c.id} value={c.id}>{c.name}{c.code ? ` · ${c.code}` : ''}</SelectItem>)}</SelectContent>
               </Select>
             </Campo>
-            {cliente && <p className="text-[10px] text-muted-foreground">Dirección: {cliente.address ?? 'sin registrar'} · horario {cliente.schedule ?? '—'} · zona {cliente.zone_code ?? '—'}</p>}
+            {cliente && <p className="text-xs text-muted-foreground">Dirección: {cliente.address ?? 'sin registrar'} · horario {cliente.schedule ?? '—'} · zona {cliente.zone_code ?? '—'}</p>}
             <div className="grid grid-cols-3 gap-3">
               <Campo label="Fecha"><Input type="date" value={form.fecha ?? ''} onChange={(e) => setForm((f) => ({ ...f, fecha: e.target.value }))} className="h-9 text-xs" /></Campo>
               <Campo label="Desde"><Input type="time" value={form.inicio ?? ''} onChange={(e) => setForm((f) => ({ ...f, inicio: e.target.value }))} className="h-9 text-xs" /></Campo>

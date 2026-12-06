@@ -74,7 +74,7 @@ const Alertas = () => {
               return (
                 <div key={sev} className={cn('rounded-lg border p-3', meta.tone)}>
                   <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide"><Icon className={cn('h-3.5 w-3.5', meta.iconClass)} /> {meta.label}</span>
+                    <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide"><Icon className={cn('h-3.5 w-3.5', meta.iconClass)} /> {meta.label}</span>
                     <span className="font-mono text-lg font-bold tabular-nums" data-testid={`alertas-${sev}`}>{counts[sev]}</span>
                   </div>
                 </div>
@@ -108,7 +108,7 @@ const Alertas = () => {
               {d.aviso_resguardo.motivo}
             </p>
           )}
-          <p className="shrink-0 border-b bg-muted/20 px-4 py-1.5 text-[11px] text-muted-foreground sm:px-5">
+          <p className="shrink-0 border-b bg-muted/20 px-4 py-1.5 text-xs text-muted-foreground sm:px-5">
             Última revisión: {d.ultima_evaluacion ? fechaHora(d.ultima_evaluacion) : 'nunca'}
           </p>
 
@@ -128,16 +128,16 @@ const Alertas = () => {
                         <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-current/20 bg-card', meta.iconClass)}><Icon className="h-4 w-4" /></span>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
-                            <span className="font-mono text-[10px] text-muted-foreground">{a.kind.replace('logistica.', '').replace(/_/g, ' ')}</span>
-                            <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-semibold', meta.tone)}>{meta.label}</span>
-                            {a.notificable && <span className="text-[10px] text-muted-foreground">con aviso</span>}
+                            <span className="font-mono text-xs text-muted-foreground">{a.kind.replace('logistica.', '').replace(/_/g, ' ')}</span>
+                            <span className={cn('rounded-full border px-1.5 py-0.5 text-xs font-semibold', meta.tone)}>{meta.label}</span>
+                            {a.notificable && <span className="text-xs text-muted-foreground">con aviso</span>}
                           </div>
                           <p className="mt-1 text-[13px] font-semibold text-foreground">{a.titulo}</p>
-                          <p className="mt-0.5 text-[11px] leading-relaxed text-foreground/80">{a.detalle}</p>
+                          <p className="mt-0.5 text-xs leading-relaxed text-foreground/80">{a.detalle}</p>
                           {/* AUD-65: la acción lleva a una pestaña de Logística; solo si la sesión puede abrirla (p. ej. Caja). */}
                           {a.accion && puedeAbrir('logistica', destino(a), can) && (
                             <div className="mt-2.5 flex items-center gap-2">
-                              <Button variant="outline" size="sm" className="h-7 gap-1.5 bg-card text-[11px]" onClick={() => navegar(destino(a))}>
+                              <Button variant="outline" size="sm" className="h-7 gap-1.5 bg-card text-xs" onClick={() => navegar(destino(a))}>
                                 Ir a {NOMBRE_VISTA[destino(a)] ?? 'la vista'} <ArrowRight className="h-3 w-3" />
                               </Button>
                             </div>
@@ -149,7 +149,7 @@ const Alertas = () => {
                 })}
               </div>
             )}
-            <p className="mt-4 text-center text-[11px] text-muted-foreground">Mostrando {filtered.length} de {alertas.length} alertas</p>
+            <p className="mt-4 text-center text-xs text-muted-foreground">Mostrando {filtered.length} de {alertas.length} alertas</p>
           </div>
         </div>
       )}

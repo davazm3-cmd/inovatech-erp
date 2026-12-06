@@ -122,14 +122,14 @@ const Historial = ({ equipoId, onOpenFicha }) => {
                     <span className={cn('absolute -left-[27px] top-3 h-3 w-3 rounded-full border-2 border-background', toneDot(tmeta.tone))} />
                     <div className="rounded-xl border bg-card p-4">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium', toneBadge(tmeta.tone))}>{tmeta.label}</span>
-                        {emeta && <span className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium', toneBadge(emeta.tone))}>{emeta.label}</span>}
+                        <span className={cn('whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', toneBadge(tmeta.tone))}>{tmeta.label}</span>
+                        {emeta && <span className={cn('whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', toneBadge(emeta.tone))}>{emeta.label}</span>}
                         {!equipoId && h.equipment_id && onOpenFicha ? (
                           <button type="button" onClick={() => onOpenFicha(h.equipment_id, 'historial')}
                             className="font-mono text-xs font-medium text-primary hover:underline" title={h.equipment_name}>{h.equipment_code}</button>
                         ) : !equipoId && <span className="font-mono text-xs text-muted-foreground">{h.equipment_code}</span>}
-                        {h.work_order_code && <span className="font-mono text-[11px] text-muted-foreground">· {h.work_order_code}</span>}
-                        {h.block_code && <span className="font-mono text-[11px] text-muted-foreground">· {h.block_code}</span>}
+                        {h.work_order_code && <span className="font-mono text-xs text-muted-foreground">· {h.work_order_code}</span>}
+                        {h.block_code && <span className="font-mono text-xs text-muted-foreground">· {h.block_code}</span>}
                         <span className="ml-auto text-xs text-muted-foreground" title={fechaCorta(h.at)}>{fechaLab(h.fecha)}</span>
                       </div>
                       <p className="mt-2 text-[13px] font-semibold text-foreground">{conFechas(h.title)}</p>

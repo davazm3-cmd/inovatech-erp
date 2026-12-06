@@ -45,7 +45,7 @@ export const Vacio = (props) => <EmptyState {...props} />;
 export function AvisoConteoCiego({ aviso }) {
   if (!aviso?.hidden_skus) return null;
   return (
-    <p className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900" data-testid="inv-aviso-conteo-ciego">
+    <p className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900" data-testid="inv-aviso-conteo-ciego">
       Estás contando a ciegas ({aviso.counts.join(', ')}): {aviso.hidden_skus === 1 ? 'un artículo no muestra' : `${aviso.hidden_skus} artículos no muestran`} su
       existencia hasta que envíes el conteo.
     </p>
@@ -55,8 +55,8 @@ export function AvisoConteoCiego({ aviso }) {
 export const Kpi = ({ label, value, tone = 'slate', sub }) => (
   <div className="rounded-lg border bg-card p-3">
     <p className={cn('text-lg font-bold tabular-nums', TONE_TEXT[tone] || 'text-foreground')}>{value}</p>
-    <p className="text-[11px] text-muted-foreground">{label}</p>
-    {sub && <p className="mt-0.5 text-[10px] text-muted-foreground">{sub}</p>}
+    <p className="text-xs text-muted-foreground">{label}</p>
+    {sub && <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>}
   </div>
 );
 
@@ -69,7 +69,7 @@ export const Campo = ({ label, hint, children, className, required, error, error
       <Label className={cn('text-xs', required && CLASE_OBLIGATORIO)} htmlFor={idControl ?? undefined}>{label}</Label>
       {hijos}
       <ErrorCampo id={idError} testId={errorTestId}>{error}</ErrorCampo>
-      {hint && <p id={idAyuda} className="text-[10px] text-muted-foreground">{hint}</p>}
+      {hint && <p id={idAyuda} className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
 };
@@ -86,7 +86,7 @@ export const CampoCaducidad = ({ value, onChange, noCaduca, onNoCaduca, permitid
   <Campo label={label} required={required && !noCaduca} error={error}>
     <Input type="date" value={noCaduca ? '' : value ?? ''} onChange={(e) => onChange(e.target.value)} disabled={noCaduca} className="h-9 text-xs" data-testid={testId} />
     {permitido && (
-      <label className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+      <label className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
         <Checkbox checked={noCaduca} onCheckedChange={(on) => onNoCaduca(on === true)} data-testid={`${testId}-no-caduca`} />
         No caduca (su categoría está configurada así)
       </label>
@@ -171,5 +171,5 @@ export const CargarMas = ({ nextCursor, onClick, loading }) => (nextCursor ? (
 
 // Aviso de que una función del prototipo no está disponible en este entorno (sin servicios externos).
 export const NoDisponible = ({ children }) => (
-  <p className="rounded-md border border-dashed border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-600">{children}</p>
+  <p className="rounded-md border border-dashed border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-600">{children}</p>
 );

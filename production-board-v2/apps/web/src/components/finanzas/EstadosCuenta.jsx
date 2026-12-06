@@ -43,7 +43,7 @@ function imprimir(e) {
   w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Estado de cuenta · ${esc(e.cliente.name)}</title>
 <style>body{font:12px/1.4 system-ui,sans-serif;color:#111;margin:24px}h1{font-size:18px;margin:0}h2{font-size:13px;margin:18px 0 6px}
 table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ddd;padding:4px 6px;text-align:left;vertical-align:top}th{background:#f4f4f5}
-.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.res td{border:1px solid #ddd}.nota{color:#555;font-size:11px;margin-top:16px}</style></head><body>
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.res td{border:1px solid #ddd}.nota{color:#555;font-size:12px;margin-top:16px}</style></head><body>
 <h1>Estado de cuenta</h1><p><strong>${esc(e.cliente.name)}</strong>${e.cliente.code ? ` · ${esc(e.cliente.code)}` : ''}${e.cliente.legal_name ? `<br>${esc(e.cliente.legal_name)}` : ''}</p>
 <p>Periodo: ${esc(e.periodo.desde ? fechaLab(e.periodo.desde) : 'desde el inicio')} a ${esc(fechaLab(e.periodo.hasta))} · emitido ${esc(fechaLab(e.hoy))}</p>
 <table class="res"><tr><th>Saldo inicial</th><th>Cargos</th><th>Notas de crédito</th><th>Pagos netos</th><th>Saldo final</th></tr>
@@ -59,7 +59,7 @@ table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ddd;pad
 
 const SummaryCell = ({ label, value, tone, strong }) => (
   <div className="px-3 py-2.5">
-    <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
     <p className={cn('mt-0.5 font-mono text-[13px] tabular-nums', strong ? 'font-bold text-foreground' : tone || 'text-foreground/90')}>{value}</p>
   </div>
 );
@@ -123,12 +123,12 @@ const EstadosCuenta = ({ foco }) => {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
-        <span className="text-[11px] text-muted-foreground">Cliente:</span>
+        <span className="text-xs text-muted-foreground">Cliente:</span>
         <Select value={selected} onValueChange={setSelected}>
           <SelectTrigger className="h-8 w-[280px] text-xs" aria-label="Cliente del estado de cuenta"><SelectValue placeholder={cuentas.loading ? 'Cargando clientes…' : 'Selecciona el cliente'} /></SelectTrigger>
           <SelectContent>{opciones.map((c) => <SelectItem key={c.customer_id} value={c.customer_id}>{c.code ? `${c.code} · ` : ''}{c.name}</SelectItem>)}</SelectContent>
         </Select>
-        <span className="text-[11px] text-muted-foreground">Periodo:</span>
+        <span className="text-xs text-muted-foreground">Periodo:</span>
         <Select value={periodo} onValueChange={setPeriodo}>
           <SelectTrigger className="h-8 w-[170px] text-xs" aria-label="Periodo"><SelectValue /></SelectTrigger>
           <SelectContent>{PERIODOS.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
@@ -169,10 +169,10 @@ const EstadosCuenta = ({ foco }) => {
                       <ScrollText className="h-4 w-4 text-primary" />
                       <div>
                         <p className="text-[13px] font-semibold text-foreground">{e.cliente.name}</p>
-                        <p className="font-mono text-[11px] text-muted-foreground">{e.cliente.code || e.cliente.customer_id}{e.cliente.credit_days != null ? ` · crédito ${e.cliente.credit_days} días` : ''}</p>
+                        <p className="font-mono text-xs text-muted-foreground">{e.cliente.code || e.cliente.customer_id}{e.cliente.credit_days != null ? ` · crédito ${e.cliente.credit_days} días` : ''}</p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <Calendar className="h-3.5 w-3.5" />
                       Periodo: <span className="font-medium text-foreground">{e.periodo.desde ? fechaLab(e.periodo.desde) : 'inicio'} → {fechaLab(e.periodo.hasta)}</span>
                     </div>
@@ -185,16 +185,16 @@ const EstadosCuenta = ({ foco }) => {
                     <SummaryCell label="Saldo final" value={money(e.saldo_final)} strong />
                   </div>
                   <div className="divide-y">
-                    <div className="flex items-center gap-2 bg-muted/20 px-4 py-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                    <div className="flex items-center gap-2 bg-muted/20 px-4 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                       <span className="w-20">Fecha</span><span className="w-32">Tipo</span><span className="w-24">Folio</span><span className="min-w-0 flex-1">Concepto</span>
                       <span className="w-28 text-right">Importe</span><span className="w-28 text-right">Saldo</span>
                     </div>
-                    {movs.length === 0 && <p className="px-4 py-3 text-[11px] text-muted-foreground">{qTexto ? 'Ningún movimiento coincide con el filtro.' : 'Sin movimientos en el periodo.'}</p>}
+                    {movs.length === 0 && <p className="px-4 py-3 text-xs text-muted-foreground">{qTexto ? 'Ningún movimiento coincide con el filtro.' : 'Sin movimientos en el periodo.'}</p>}
                     {movs.map((m) => (
                       <div key={`${m.tipo}-${m.ref_id}`} className="flex items-center gap-2 px-4 py-2.5" data-testid={`fin-mov-${m.folio}`}>
-                        <span className="w-20 font-mono text-[11px] text-muted-foreground">{fechaLab(m.fecha)}</span>
+                        <span className="w-20 font-mono text-xs text-muted-foreground">{fechaLab(m.fecha)}</span>
                         <span className="w-32"><MovTipoBadge tipo={m.tipo} /></span>
-                        <span className="w-24 font-mono text-[11px]">{m.folio}</span>
+                        <span className="w-24 font-mono text-xs">{m.folio}</span>
                         <span className="min-w-0 flex-1 truncate text-[12px] text-foreground" title={m.concepto}>{m.concepto}</span>
                         <span className={cn('w-28 text-right font-mono text-[12px] tabular-nums', Number(m.importe) < 0 ? 'text-emerald-700' : 'text-blue-600')}>{money(m.importe)}</span>
                         <span className="w-28 text-right font-mono text-[12px] tabular-nums text-foreground">{money(m.saldo)}</span>
@@ -203,20 +203,20 @@ const EstadosCuenta = ({ foco }) => {
                   </div>
                   {e.aplicaciones.length > 0 && (
                     <div className="border-t px-4 py-3">
-                      <p className="text-[11px] font-semibold">Aplicaciones de pagos del periodo</p>
+                      <p className="text-xs font-semibold">Aplicaciones de pagos del periodo</p>
                       <div className="mt-1.5 grid gap-1 sm:grid-cols-2">
                         {e.aplicaciones.map((a, i) => (
-                          <p key={i} className="font-mono text-[11px] text-muted-foreground">{fechaLab(a.fecha)} · {a.pago_folio} → {a.cargo_folio} · <span className={Number(a.importe) < 0 ? 'text-orange-700' : 'text-foreground'}>{money(a.importe)}</span></p>
+                          <p key={i} className="font-mono text-xs text-muted-foreground">{fechaLab(a.fecha)} · {a.pago_folio} → {a.cargo_folio} · <span className={Number(a.importe) < 0 ? 'text-orange-700' : 'text-foreground'}>{money(a.importe)}</span></p>
                         ))}
                       </div>
                     </div>
                   )}
                   <div className={cn('flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5', vencido ? 'bg-orange-50/60' : 'bg-muted/20')}>
-                    <span className={cn('flex items-center gap-1.5 text-[11px] font-medium', vencido ? 'text-orange-700' : 'text-muted-foreground')}>
+                    <span className={cn('flex items-center gap-1.5 text-xs font-medium', vencido ? 'text-orange-700' : 'text-muted-foreground')}>
                       {vencido ? <AlertTriangle className="h-3.5 w-3.5" /> : <ArrowDownToLine className="h-3.5 w-3.5" />}
                       A hoy ({fechaLab(e.hoy)}): por cobrar {money(e.a_hoy.saldo_por_cobrar)} · vencido {money(e.a_hoy.vencido)}{Number(e.a_hoy.por_decidir) > 0 ? ` · orden cancelada · por decidir ${money(e.a_hoy.por_decidir)} (aparte)` : ''} · anticipos sin aplicar {money(e.a_hoy.anticipos)}
                     </span>
-                    <span className={cn('flex items-center gap-1 text-[11px]', e.cuadra ? 'text-emerald-700' : 'text-orange-700')}>
+                    <span className={cn('flex items-center gap-1 text-xs', e.cuadra ? 'text-emerald-700' : 'text-orange-700')}>
                       <CheckCircle2 className="h-3.5 w-3.5" /> {e.cuadra ? 'El estado de cuenta cuadra' : 'El estado de cuenta no cuadra: revisar'}
                     </span>
                   </div>
@@ -225,7 +225,7 @@ const EstadosCuenta = ({ foco }) => {
             }}
           </ApiEstado>
         )}
-        <p className="mt-4 text-center text-[11px] text-muted-foreground">
+        <p className="mt-4 text-center text-xs text-muted-foreground">
           Documento interno; no es un comprobante fiscal.
         </p>
       </div>

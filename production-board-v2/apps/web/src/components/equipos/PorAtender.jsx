@@ -192,7 +192,7 @@ const PorAtender = ({ onOpenFicha }) => {
                   <section key={g.id} aria-label={g.label}>
                     <h2 className="mb-2 flex items-center gap-2 text-[13px] font-semibold text-foreground">
                       {g.label}
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{del.length}</span>
+                      <span className="whitespace-nowrap rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{del.length}</span>
                     </h2>
                     <div className="space-y-2">
                       {del.map((f) => {
@@ -201,15 +201,15 @@ const PorAtender = ({ onOpenFicha }) => {
                         return (
                           <div key={a.key} className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3.5">
                             <EquipoIcon tipo={a.type_code} size="sm" />
-                            <span className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium', PASTILLA[f.tono])}>{f.pastilla}</span>
+                            <span className={cn('whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', PASTILLA[f.tono])}>{f.pastilla}</span>
                             <div className="min-w-[220px] flex-1">
                               <p className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-foreground">
-                                <span className="font-mono text-[11px] text-muted-foreground">{a.equipment_code}</span>
+                                <span className="font-mono text-xs text-muted-foreground">{a.equipment_code}</span>
                                 {a.equipment_name}
                                 <StatusBadge status={estadoDe(a.equipment_id)} />
                               </p>
                               <p className="mt-0.5 text-[12px] text-foreground/80">{d.frase}</p>
-                              {d.clave && <p className="mt-0.5 text-[11px] text-muted-foreground">{d.clave}</p>}
+                              {d.clave && <p className="mt-0.5 text-xs text-muted-foreground">{d.clave}</p>}
                             </div>
                             <div className="ml-auto flex items-center gap-3">
                               <button type="button" className="text-xs font-medium text-primary hover:underline" onClick={() => onOpenFicha(a.equipment_id, seccion(a))}>Ver ficha</button>

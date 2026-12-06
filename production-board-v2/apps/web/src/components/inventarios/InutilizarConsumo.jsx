@@ -27,7 +27,7 @@ export default function InutilizarConsumo({ unidad, onClose }) {
       confirmLabel="Registrar" busy={busy} disabled={!sku || !isQty(cantidad)} destructive onConfirm={enviar}
       description="Lo consumido conserva su historia y su costo, pero deja de satisfacer la demanda del trabajo; lo que necesite de nuevo se reserva por la vía normal.">
       {materiales.length === 0 ? (
-        <p className="text-[11px] text-muted-foreground">Esta unidad no tiene consumo registrado.</p>
+        <p className="text-xs text-muted-foreground">Esta unidad no tiene consumo registrado.</p>
       ) : (
         <>
           <CampoSelect label="Material consumido" value={sku} onChange={setSku} testId="inv-inutilizar-sku"

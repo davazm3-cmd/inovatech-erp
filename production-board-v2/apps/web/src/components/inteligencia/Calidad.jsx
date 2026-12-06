@@ -7,14 +7,14 @@ import { CHART, ChartTip } from '@/components/flow/shared';
 import { RetrabajoAhora } from './Operacional.jsx';
 import { KpiGrid, Section, VistaConsulta, AvisoSinDatos, pct, periodoTexto, fechaCorta } from './shared.jsx';
 
-const AXIS = { fontSize: 11, fill: CHART.muted }; // H-109: ejes a 11 px
+const AXIS = { fontSize: 12, fill: CHART.muted }; // H-109: ejes a 11 px
 const SEVERIDAD = { critica: 'Crítica', mayor: 'Mayor', menor: 'Menor' };
 const semana = (s) => `${new Date(`${s.inicio}T12:00:00`).toLocaleDateString('es-MX', { day: '2-digit', month: 'short' }).replace('.', '')}${s.en_curso ? '*' : ''}`;
 
 // Dos medidas de escala distinta (rendimiento en % y número de NC) en dos gráficos, nunca en un eje doble.
 const MiniBarras = ({ titulo, data, dataKey, color, formato, dominio }) => (
   <div className="rounded-xl border bg-card p-4">
-    <p className="text-[11px] font-medium text-muted-foreground">{titulo}</p>
+    <p className="text-xs font-medium text-muted-foreground">{titulo}</p>
     <div className="mt-2 h-36">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
@@ -75,7 +75,7 @@ const Calidad = ({ periodo, onDrilldown, onNavigateModule, flowModel, resumen })
                 {!data.por_severidad.length ? <AvisoSinDatos>Sin no conformidades en el periodo.</AvisoSinDatos> : (
                   <div className="overflow-hidden rounded-xl border bg-card">
                     <table className="w-full text-[12px]">
-                      <thead className="bg-muted/40 text-[10px] uppercase tracking-wide text-muted-foreground">
+                      <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
                         <tr><th className="px-3 py-2 text-left">Severidad</th><th className="px-3 py-2 text-right">Registradas</th><th className="px-3 py-2 text-right">Abiertas</th></tr>
                       </thead>
                       <tbody className="divide-y">
@@ -87,9 +87,9 @@ const Calidad = ({ periodo, onDrilldown, onNavigateModule, flowModel, resumen })
                     </table>
                   </div>
                 )}
-                <p className="text-[10px] text-muted-foreground">Corte: {fechaCorta(data.hoy)}.</p>
+                <p className="text-xs text-muted-foreground">Corte: {fechaCorta(data.hoy)}.</p>
                 {onNavigateModule && puedeAbrir('produccion', 'no-conformidades', can) && (
-                  <Button variant="outline" size="sm" className="h-7 w-fit gap-1.5 text-[11px]" onClick={() => onNavigateModule('produccion', 'no-conformidades')}>
+                  <Button variant="outline" size="sm" className="h-7 w-fit gap-1.5 text-xs" onClick={() => onNavigateModule('produccion', 'no-conformidades')}>
                     Gestionar en Producción › No conformidades
                   </Button>
                 )}

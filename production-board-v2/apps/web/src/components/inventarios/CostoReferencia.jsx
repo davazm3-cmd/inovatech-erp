@@ -46,7 +46,7 @@ function CostoReferenciaDialog({ articulo, onOpenChange, onGuardado }) {
           <CampoTexto label={`Costo de referencia (MXN por ${articulo?.unit ?? 'unidad'})`} value={costo} onChange={setCosto} placeholder="0.00"
             data-testid="inv-costo-ref-valor"
             hint="Lo toman la carga inicial de una línea sin costo y la valuación de un lote sin costo de compra. Vacío o en cero: sin referencia, y esos lotes quedan «sin costo» (no suman al valor; nunca valen $0)." />
-          {!valido && <p className="text-[11px] text-red-700">Un número mayor o igual a cero, con punto decimal y hasta 4 decimales.</p>}
+          {!valido && <p className="text-xs text-red-700">Un número mayor o igual a cero, con punto decimal y hasta 4 decimales.</p>}
         </div>
         <DialogFooter>
           <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Cancelar</Button>
@@ -66,7 +66,7 @@ export function CambiarCostoReferencia({ articulo, onGuardado, className }) {
   if (!permisos.costos) return null;
   return (
     <>
-      <Button type="button" variant="ghost" size="sm" className={cn('h-6 gap-1 px-1.5 text-[10px] text-primary', className)}
+      <Button type="button" variant="ghost" size="sm" className={cn('h-6 gap-1 px-1.5 text-xs text-primary', className)}
         onClick={(e) => { e.stopPropagation(); setAbrir(true); }} data-testid="inv-costo-ref-cambiar">
         <Pencil className="h-3 w-3" /> Cambiar
       </Button>
@@ -92,7 +92,7 @@ export default function CostosReferencia() {
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar código o artículo…" className="h-8 pl-8 text-xs" aria-label="Buscar artículo" />
         </div>
-        <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <input type="checkbox" className="h-3.5 w-3.5 accent-primary" checked={soloSin} onChange={(e) => setSoloSin(e.target.checked)} data-testid="inv-costo-ref-solo-sin" />
           Solo sin referencia
         </label>
@@ -110,7 +110,7 @@ export default function CostosReferencia() {
           ) : (
             <div className="overflow-x-auto rounded-lg border">
               <table className="w-full text-xs" data-testid="inv-costo-ref-tabla">
-                <thead className="bg-muted/40 text-[10px] uppercase tracking-wide text-muted-foreground">
+                <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
                   <tr>
                     <th className="px-3 py-2 text-left font-medium">Artículo</th>
                     <th className="px-3 py-2 text-left font-medium">Unidad</th>
@@ -121,12 +121,12 @@ export default function CostosReferencia() {
                 <tbody className="divide-y">
                   {articulos.map((a) => (
                     <tr key={a.id} data-testid="inv-costo-ref-fila" data-codigo={a.code}>
-                      <td className="px-3 py-2"><p className="font-medium text-foreground">{a.name}</p><p className="font-mono text-[10px] text-muted-foreground">{a.code}</p></td>
+                      <td className="px-3 py-2"><p className="font-medium text-foreground">{a.name}</p><p className="font-mono text-xs text-muted-foreground">{a.code}</p></td>
                       <td className="px-3 py-2 text-foreground/80">{a.unit}</td>
                       <td className={cn('px-3 py-2 text-right font-mono tabular-nums', sinReferencia(a.reference_cost) ? 'text-amber-700' : 'text-foreground')}
                         data-testid="inv-costo-ref-monto">{textoReferencia(a.reference_cost)}</td>
                       <td className="px-3 py-2 text-right">
-                        <Button size="sm" variant="outline" className="h-6 gap-1 px-2 text-[10px]" data-testid="inv-costo-ref-cambiar"
+                        <Button size="sm" variant="outline" className="h-6 gap-1 px-2 text-xs" data-testid="inv-costo-ref-cambiar"
                           onClick={() => setEditar({ id: a.id, code: a.code, name: a.name, unit: a.unit, reference_cost: a.reference_cost, revision: a.profile_revision })}>
                           <Pencil className="h-3 w-3" /> Cambiar
                         </Button>

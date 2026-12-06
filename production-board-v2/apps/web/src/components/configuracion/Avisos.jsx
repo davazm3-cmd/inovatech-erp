@@ -35,7 +35,7 @@ export function EventosNotifView() {
     <Consulta query={query} label="Cargando reglas de aviso…">
       {(data) => (
         <div className="pb-3">
-          <p className="px-1 pb-2 pt-2 text-[11px] text-muted-foreground">Activa o desactiva cada evento por canal y elige quién lo recibe (permiso de audiencia).</p>
+          <p className="px-1 pb-2 pt-2 text-xs text-muted-foreground">Activa o desactiva cada evento por canal y elige quién lo recibe (permiso de audiencia).</p>
           <Aviso tono="ambar" className="mb-2">Este entorno no envía correo: el canal «Correo» solo guarda la preferencia. Los avisos del panel se registran según su regla.</Aviso>
           <CompactTable
             rowKey={(r) => r.kind}
@@ -46,18 +46,18 @@ export function EventosNotifView() {
                 <span className="block">
                   <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
                     <BellRing className="h-3.5 w-3.5 text-primary" /> {AVISOS[r.kind] ?? r.kind}
-                    <span className="font-mono text-[10px] font-normal text-muted-foreground">{r.kind}</span>
+                    <span className="font-mono text-xs font-normal text-muted-foreground">{r.kind}</span>
                   </span>
                   {AVISOS_SIN_EMISOR[r.kind] && (
-                    <span className="mt-0.5 block text-[10px] text-amber-700" data-sin-emisor={r.kind}>{AVISOS_SIN_EMISOR[r.kind]}</span>
+                    <span className="mt-0.5 block text-xs text-amber-700" data-sin-emisor={r.kind}>{AVISOS_SIN_EMISOR[r.kind]}</span>
                   )}
                   {AVISOS_NOTA[r.kind] && (
-                    <span className="mt-0.5 block text-[10px] text-muted-foreground" data-nota-aviso={r.kind}>{AVISOS_NOTA[r.kind]}</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground" data-nota-aviso={r.kind}>{AVISOS_NOTA[r.kind]}</span>
                   )}
                 </span>
               ) },
               { key: 'destinatario', label: 'Destinatario', render: (r) => (AVISOS_DESTINATARIO_FIJO[r.kind] ? (
-                <span className="block w-56 text-[11px] text-muted-foreground" data-destinatario-fijo={r.kind}>{AVISOS_DESTINATARIO_FIJO[r.kind]}</span>
+                <span className="block w-56 text-xs text-muted-foreground" data-destinatario-fijo={r.kind}>{AVISOS_DESTINATARIO_FIJO[r.kind]}</span>
               ) : (
                 <NativeSelect value={r.audience_permission ?? ''} disabled={!data.puede_gestionar || ocupado === r.kind} aria-label={`Destinatario de ${AVISOS[r.kind] ?? r.kind}`}
                   onChange={(e) => guardar(r, { audience_permission: e.target.value || null })} className="w-56">
@@ -77,7 +77,7 @@ export function EventosNotifView() {
               ) },
             ]}
           />
-          {!data.puede_gestionar && <p className="mt-2 px-1 text-[10px] text-muted-foreground">Solo lectura: modificar reglas requiere gestionar la configuración.</p>}
+          {!data.puede_gestionar && <p className="mt-2 px-1 text-xs text-muted-foreground">Solo lectura: modificar reglas requiere gestionar la configuración.</p>}
         </div>
       )}
     </Consulta>

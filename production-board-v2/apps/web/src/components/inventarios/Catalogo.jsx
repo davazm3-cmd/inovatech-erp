@@ -86,7 +86,7 @@ const Catalogo = ({ onSelectSku }) => {
         </div>
         {/* B8 (David, 2026-12-05): sin categorías dadas de alta no hay filtro ni columna de categoría. */}
         {categorias.length > 0 && <Select value={category} onValueChange={setCategory}>
-          <span className="text-[11px] font-medium text-muted-foreground">Categoría</span>
+          <span className="text-xs font-medium text-muted-foreground">Categoría</span>
         <SelectTrigger aria-label="Filtrar por categoría" className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todas las categorías</SelectItem>
@@ -94,7 +94,7 @@ const Catalogo = ({ onSelectSku }) => {
           </SelectContent>
         </Select>}
         <Select value={estado} onValueChange={setEstado}>
-          <span className="text-[11px] font-medium text-muted-foreground">Estado</span>
+          <span className="text-xs font-medium text-muted-foreground">Estado</span>
         <SelectTrigger aria-label="Filtrar por estado" className="h-8 w-[130px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="activos">Activos</SelectItem>
@@ -151,10 +151,10 @@ const Catalogo = ({ onSelectSku }) => {
                     <TableRow key={s.id} className="hover:bg-muted/40">
                       <TableCell>
                         <button type="button" onClick={() => onSelectSku && onSelectSku(s.id, s.code)} data-testid="inv-art-tarjeta" className="text-left">
-                          <span className="block font-mono text-[11px] text-primary">{s.code}</span>
+                          <span className="block font-mono text-xs text-primary">{s.code}</span>
                           <span className="block text-[13px] font-medium text-foreground hover:text-primary">{s.name}</span>
                         </button>
-                        {!s.active && <span className="mt-1 inline-block rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">Inactivo</span>}
+                        {!s.active && <span className="mt-1 inline-block whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs font-medium text-slate-600">Inactivo</span>}
                       </TableCell>
                       {conCategoria && <TableCell className="text-[12px] text-foreground/80">{catMap[s.category_code]?.label || s.category_label || 'Sin categoría'}</TableCell>}
                       <TableCell className="text-right font-mono text-[12px] tabular-nums"><Disponible s={s} /></TableCell>
@@ -184,7 +184,7 @@ const Catalogo = ({ onSelectSku }) => {
                   ))}
                 </TableBody>
               </Table>
-              <p className="mt-3 text-[11px] text-muted-foreground" data-testid="inv-art-pie">Mostrando {d.items.length} de {datos.total ?? datos.items.length} artículos</p>
+              <p className="mt-3 text-xs text-muted-foreground" data-testid="inv-art-pie">Mostrando {d.items.length} de {datos.total ?? datos.items.length} artículos</p>
             </>
           )); }}
         </QueryState>

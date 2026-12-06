@@ -39,14 +39,14 @@ export function SeccionNotas({ entidad, entidadId, nombre, perms, opciones, vers
     : `${items.length} ${items.length === 1 ? 'nota' : 'notas'}${abiertas ? ` · ${abiertas} ${abiertas === 1 ? 'alerta abierta' : 'alertas abiertas'}` : ''}`;
   return (
     <Plegable titulo="Notas internas" icono={StickyNote} resumen={resumen} testId="ficha-seccion-notas"
-      acciones={perms.notas && <button type="button" onClick={() => setNueva(true)} className="text-[11px] text-primary hover:underline">Agregar nota</button>}>
-      <p className="flex items-center gap-1 text-[11px] text-muted-foreground"><Lock className="h-3 w-3" /> Solo las ve el laboratorio.</p>
+      acciones={perms.notas && <button type="button" onClick={() => setNueva(true)} className="text-xs text-primary hover:underline">Agregar nota</button>}>
+      <p className="flex items-center gap-1 text-xs text-muted-foreground"><Lock className="h-3 w-3" /> Solo las ve el laboratorio.</p>
       {q.error && !q.data ? (
-        <p className="mt-2 text-[11px] text-red-700">{describeError(q.error)}</p>
+        <p className="mt-2 text-xs text-red-700">{describeError(q.error)}</p>
       ) : !q.data ? (
-        <p className="mt-2 text-[11px] text-muted-foreground">Cargando notas…</p>
+        <p className="mt-2 text-xs text-muted-foreground">Cargando notas…</p>
       ) : items.length === 0 ? (
-        <p className="mt-2 text-[11px] text-muted-foreground">Sin notas internas.</p>
+        <p className="mt-2 text-xs text-muted-foreground">Sin notas internas.</p>
       ) : (
         <ul className="mt-2 space-y-2">
           {items.map((n) => {
@@ -62,10 +62,10 @@ export function SeccionNotas({ entidad, entidadId, nombre, perms, opciones, vers
                       </div>
                     )}
                     <p className="whitespace-pre-line text-[12px] text-foreground">{n.texto}</p>
-                    <p className="mt-1 text-[10px] text-muted-foreground">{n.autor} · {fechaHora(n.creada, perms.zona)}{n.resuelta ? ` · resuelta por ${n.resuelta_por} el ${fechaHora(n.resuelta, perms.zona)}` : ''}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{n.autor} · {fechaHora(n.creada, perms.zona)}{n.resuelta ? ` · resuelta por ${n.resuelta_por} el ${fechaHora(n.resuelta, perms.zona)}` : ''}</p>
                   </div>
                   {sev && !n.resuelta && perms.notas && (
-                    <Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1 px-2 text-[11px] text-primary" onClick={() => resolver(n)}>
+                    <Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1 px-2 text-xs text-primary" onClick={() => resolver(n)}>
                       <CheckCircle2 className="h-3 w-3" /> Resolver
                     </Button>
                   )}
@@ -97,13 +97,13 @@ export async function abrirArchivo(a, ver = false) {
 export const AccionesArchivo = ({ archivo, puedeRetirar, onRetirar }) => (
   <div className="flex shrink-0 items-center gap-1">
     {VISIBLES_EN_LINEA.has(archivo.media_type) && !archivo.retirado && (
-      <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px] text-primary" onClick={() => abrirArchivo(archivo, true)}><Eye className="h-3 w-3" /> Ver</Button>
+      <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs text-primary" onClick={() => abrirArchivo(archivo, true)}><Eye className="h-3 w-3" /> Ver</Button>
     )}
     {!archivo.retirado && (
-      <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px] text-primary" onClick={() => abrirArchivo(archivo)}><Download className="h-3 w-3" /> Descargar</Button>
+      <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs text-primary" onClick={() => abrirArchivo(archivo)}><Download className="h-3 w-3" /> Descargar</Button>
     )}
     {puedeRetirar && !archivo.retirado && (
-      <Button variant="ghost" size="sm" className="h-7 px-1.5 text-[11px] text-red-700" onClick={() => onRetirar(archivo)} aria-label={`Retirar ${archivo.nombre}`}><Trash2 className="h-3 w-3" /></Button>
+      <Button variant="ghost" size="sm" className="h-7 px-1.5 text-xs text-red-700" onClick={() => onRetirar(archivo)} aria-label={`Retirar ${archivo.nombre}`}><Trash2 className="h-3 w-3" /></Button>
     )}
   </div>
 );
@@ -118,21 +118,21 @@ export function SeccionArchivos({ entidad, entidadId, nombre, perms, opciones, o
   return (
     <Plegable titulo="Archivos" icono={FileText} resumen={resumen} testId="ficha-seccion-archivos"
       acciones={perms.gestionar && (
-        <button type="button" onClick={() => setSubir(true)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"><Upload className="h-3 w-3" /> Subir archivo</button>
+        <button type="button" onClick={() => setSubir(true)} className="inline-flex items-center gap-1 text-xs text-primary hover:underline"><Upload className="h-3 w-3" /> Subir archivo</button>
       )}>
       {q.error && !q.data ? (
-        <p className="text-[11px] text-red-700">{describeError(q.error)}</p>
+        <p className="text-xs text-red-700">{describeError(q.error)}</p>
       ) : !q.data ? (
-        <p className="text-[11px] text-muted-foreground">Cargando archivos…</p>
+        <p className="text-xs text-muted-foreground">Cargando archivos…</p>
       ) : items.length === 0 ? (
-        <p className="text-[11px] text-muted-foreground">Sin archivos.</p>
+        <p className="text-xs text-muted-foreground">Sin archivos.</p>
       ) : (
         <div className="divide-y rounded-lg border">
           {items.map((f) => (
             <div key={f.id} className="flex items-center justify-between gap-2 px-3 py-2">
               <div className="min-w-0">
-                <p className="truncate font-mono text-[11px] text-foreground">{f.nombre}</p>
-                <p className="text-[10px] text-muted-foreground">{f.categoria_label || 'Sin clasificar'} · {fechaHora(f.subido, perms.zona)} · {tamano(f.byte_size)} · {f.visibilidad}</p>
+                <p className="truncate font-mono text-xs text-foreground">{f.nombre}</p>
+                <p className="text-xs text-muted-foreground">{f.categoria_label || 'Sin clasificar'} · {fechaHora(f.subido, perms.zona)} · {tamano(f.byte_size)} · {f.visibilidad}</p>
               </div>
               <AccionesArchivo archivo={f} puedeRetirar={perms.gestionar} onRetirar={setRetirar} />
             </div>

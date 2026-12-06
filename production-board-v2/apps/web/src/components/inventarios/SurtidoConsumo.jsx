@@ -117,36 +117,36 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
                   const meta = r.kind === 'correccion' ? { label: 'Consumo corregido', tone: 'amber' } : (MOVEMENT_KINDS[r.kind] || { label: r.kind, tone: 'slate' });
                   return (
                     <TableRow key={r.id} data-testid="inv-sc-fila" className="cursor-pointer hover:bg-muted/40" onClick={() => onSelectLot && onSelectLot(r.lot_id)}>
-                      <TableCell className="whitespace-nowrap text-[11px] text-foreground/80">{fmtDateTime(r.at)}</TableCell>
+                      <TableCell className="whitespace-nowrap text-xs text-foreground/80">{fmtDateTime(r.at)}</TableCell>
                       <TableCell>
-                        <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(r.rework_code ? 'orange' : meta.tone))}>{r.rework_code ? 'Consumo por retrabajo' : meta.label}</span>
-                        {r.kind === 'surtido' && <div className="mt-0.5 text-[10px] font-semibold uppercase text-violet-700">a custodia</div>}
-                        {r.source === 'custodia' && <div className="mt-0.5 text-[10px] font-semibold uppercase text-violet-700">de lo entregado</div>}
-                        {r.open_unit_folio && <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">{r.open_unit_folio}{r.pieces ? ` · ${fmtQty(r.pieces)} pza` : ''}</div>}
-                        {r.kind === 'correccion' && <div className="mt-0.5 font-mono text-[10px] text-muted-foreground" title={r.correction_reason ?? ''}>{r.correction_folio} · de {r.folio}</div>}
+                        <span className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium', toneBadge(r.rework_code ? 'orange' : meta.tone))}>{r.rework_code ? 'Consumo por retrabajo' : meta.label}</span>
+                        {r.kind === 'surtido' && <div className="mt-0.5 text-xs font-semibold uppercase text-violet-700">a custodia</div>}
+                        {r.source === 'custodia' && <div className="mt-0.5 text-xs font-semibold uppercase text-violet-700">de lo entregado</div>}
+                        {r.open_unit_folio && <div className="mt-0.5 font-mono text-xs text-muted-foreground">{r.open_unit_folio}{r.pieces ? ` · ${fmtQty(r.pieces)} pza` : ''}</div>}
+                        {r.kind === 'correccion' && <div className="mt-0.5 font-mono text-xs text-muted-foreground" title={r.correction_reason ?? ''}>{r.correction_folio} · de {r.folio}</div>}
                       </TableCell>
                       <TableCell>
                         <div className="truncate text-[12px] font-medium text-foreground">{r.sku_name}</div>
-                        <div className="font-mono text-[10px] text-muted-foreground">{r.lot_code}</div>
+                        <div className="font-mono text-xs text-muted-foreground">{r.lot_code}</div>
                       </TableCell>
                       <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', r.quantity.startsWith('-') ? 'text-red-700' : 'text-emerald-700')}>
                         {fmtQty(r.quantity)} <span className="text-muted-foreground">{r.unit}</span>
                         {r.kind === 'consumo' && Number(r.corrected) > 0 && (
-                          <div className="whitespace-nowrap text-[10px] text-amber-700" data-testid="inv-sc-corregido">corregido {fmtQty(r.corrected)}</div>
+                          <div className="whitespace-nowrap text-xs text-amber-700" data-testid="inv-sc-corregido">corregido {fmtQty(r.corrected)}</div>
                         )}
                       </TableCell>
                       {conCostos && <TableCell className="text-right font-mono text-[12px] tabular-nums text-foreground">{fmtMoney(r.cost)}</TableCell>}
                       <TableCell>
-                        <div className="font-mono text-[11px] text-foreground">{r.order_folio}</div>
-                        <div className="font-mono text-[10px] text-muted-foreground">{r.unit_code ?? '—'}{r.rework_code ? ` · ${r.rework_code}` : ''}</div>
+                        <div className="font-mono text-xs text-foreground">{r.order_folio}</div>
+                        <div className="font-mono text-xs text-muted-foreground">{r.unit_code ?? '—'}{r.rework_code ? ` · ${r.rework_code}` : ''}</div>
                       </TableCell>
-                      <TableCell className="text-[11px] text-foreground/80">{r.station ?? '—'}</TableCell>
-                      <TableCell className="text-[11px] text-foreground/80">{r.responsible}</TableCell>
-                      <TableCell className="text-[11px] text-muted-foreground">{r.source === 'custodia' ? `Custodia (de ${r.warehouse_code})` : r.warehouse_code}</TableCell>
+                      <TableCell className="text-xs text-foreground/80">{r.station ?? '—'}</TableCell>
+                      <TableCell className="text-xs text-foreground/80">{r.responsible}</TableCell>
+                      <TableCell className="text-xs text-muted-foreground">{r.source === 'custodia' ? `Custodia (de ${r.warehouse_code})` : r.warehouse_code}</TableCell>
                       {permisos.ajustar && (
                         <TableCell className="text-right">
                           {r.kind === 'consumo' && r.consumption_id && (
-                            <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" data-testid="inv-sc-corregir"
+                            <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" data-testid="inv-sc-corregir"
                               onClick={(e) => { e.stopPropagation(); setCorregir(r.consumption_id); }}>Corregir</Button>
                           )}
                         </TableCell>
@@ -162,7 +162,7 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
       </div>
 
       <div className="flex shrink-0 items-center justify-between border-t bg-card px-4 py-2 sm:px-5">
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {d?.total?.registros ?? 0} registro(s){conCostos ? ` · consumido (filtrado): ${fmtMoney(d.total.costo_consumido ?? '0')} · entregado a custodia: ${fmtMoney(d.total.costo_entregado ?? '0')} · devuelto: ${fmtMoney(d.total.costo_devuelto ?? '0')}` : ''}
         </p>
       </div>
@@ -180,7 +180,7 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
           <div className="grid gap-3 px-4 py-4">
             <QueryState query={ordenes}>
               {(o) => (o.items.length === 0 ? (
-                <p className="text-[11px] text-muted-foreground">No hay órdenes con reservas abiertas.</p>
+                <p className="text-xs text-muted-foreground">No hay órdenes con reservas abiertas.</p>
               ) : (
                 <CampoSelect label="Orden con reservas abiertas" value={orden} onChange={setOrden} testId="inv-surtir-orden"
                   options={o.items.map((x) => ({ value: x.order_id, label: `${x.folio} · ${x.patient ?? x.dentist}${x.customer ? ` · ${x.customer}` : ''} · ${x.open_reservations} abierta(s)${x.shortages ? ` · ${x.shortages} faltante(s)` : ''}${x.committed_due_date ? ` · compromiso ${fmtDate(x.committed_due_date)}` : ''}` }))} />
@@ -192,13 +192,13 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
               const abiertas = new Set((ordenes.data?.items ?? []).map((x) => x.order_id));
               const huerfanas = surtir && session && ordenes.data ? pendingIntents('surtido', session.user_id).filter((r) => !abiertas.has(r.order_id)) : [];
               return huerfanas.length > 0 && (
-                <div className="rounded-md border border-amber-300 bg-amber-50 p-2.5 text-[11px] text-amber-800" data-testid="inv-surtir-pendientes">
+                <div className="rounded-md border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-800" data-testid="inv-surtir-pendientes">
                   <p className="font-semibold">Surtidos sin resultado confirmado en órdenes que ya no tienen reservas abiertas</p>
                   <ul className="mt-1 space-y-1">
                     {huerfanas.map((r) => (
                       <li key={r.order_id} className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[10px]">{r.order_folio ?? r.order_id}</span>
-                        <Button size="sm" variant="outline" className="h-6 text-[10px]" onClick={() => setOrden(r.order_id)} data-testid="inv-surtir-pendiente-revisar">Revisar</Button>
+                        <span className="font-mono text-xs">{r.order_folio ?? r.order_id}</span>
+                        <Button size="sm" variant="outline" className="h-6 text-xs" onClick={() => setOrden(r.order_id)} data-testid="inv-surtir-pendiente-revisar">Revisar</Button>
                       </li>
                     ))}
                   </ul>
@@ -206,9 +206,9 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
               );
             })()}
             {orden && retenidos.length > 0 && (
-              <div className="rounded-md border border-amber-300 bg-amber-50 p-2.5 text-[11px] text-amber-800" data-testid="inv-surtir-retenidos">
+              <div className="rounded-md border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-800" data-testid="inv-surtir-retenidos">
                 <p className="font-semibold">Lotes retenidos de estos artículos: no los elijas.</p>
-                <ul className="mt-1 space-y-0.5 font-mono text-[10px]">
+                <ul className="mt-1 space-y-0.5 font-mono text-xs">
                   {retenidos.map((h) => <li key={h.id}>{h.sku_code} · {h.lot_code} · {HOLD_KINDS[h.kind]?.label ?? h.kind}{h.recall_folio ? ` · ${h.recall_folio}` : ''} · {h.warehouse_code ?? 'todos los almacenes'}</li>)}
                 </ul>
                 <p className="mt-1">En el panel aparecen como «No elegible» y no admiten cantidad; si se retienen mientras capturas, el servidor rechaza el surtido.</p>

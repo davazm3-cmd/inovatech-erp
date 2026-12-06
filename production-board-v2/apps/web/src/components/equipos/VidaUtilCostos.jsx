@@ -79,7 +79,7 @@ const VidaUtilCostos = ({ onOpenFicha, onNavigateModule }) => {
             <div className="overflow-hidden rounded-xl border bg-card">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-muted/40 text-[11px] text-muted-foreground">
+                  <thead className="bg-muted/40 text-xs text-muted-foreground">
                     <tr>
                       <th scope="col" className="px-3 py-2.5 font-medium">Equipo</th>
                       <th scope="col" className="px-3 py-2.5 font-medium">Años de uso</th>
@@ -102,7 +102,7 @@ const VidaUtilCostos = ({ onOpenFicha, onNavigateModule }) => {
                                 {onOpenFicha ? (
                                   <button type="button" onClick={() => onOpenFicha(e.id)} className="block text-left text-[13px] font-semibold text-foreground hover:underline">{e.name}</button>
                                 ) : <p className="text-[13px] font-semibold text-foreground">{e.name}</p>}
-                                <p className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+                                <p className="flex flex-wrap items-center gap-1.5 font-mono text-xs text-muted-foreground">
                                   {e.code}{e.status === 'retirado' && <StatusBadge status={e.status} />}
                                 </p>
                               </div>
@@ -118,9 +118,9 @@ const VidaUtilCostos = ({ onOpenFicha, onNavigateModule }) => {
                           </td>
                           <td className="px-3 py-3">
                             {rmeta
-                              ? <span className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium', toneBadge(rmeta.tone))}>{rmeta.label}</span>
+                              ? <span className={cn('whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', toneBadge(rmeta.tone))}>{rmeta.label}</span>
                               : <span className="text-muted-foreground">Sin recomendación</span>}
-                            {e.replacement_target_date && <p className="mt-1 text-[11px] text-muted-foreground">Reposición para {fechaLab(e.replacement_target_date)}</p>}
+                            {e.replacement_target_date && <p className="mt-1 text-xs text-muted-foreground">Reposición para {fechaLab(e.replacement_target_date)}</p>}
                           </td>
                           {conCosto && <td className="px-3 py-3 text-right font-mono tabular-nums">{money(costos.get(e.id))}</td>}
                           <td className="px-3 py-3 text-right">

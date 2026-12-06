@@ -58,7 +58,7 @@ function RolesUsuarioDialog({ usuario, roles, directos = [], onClose, onDone }) 
                     onCheckedChange={(v) => setMarcados((prev) => { const n = new Set(prev); if (v) n.add(r.id); else n.delete(r.id); return n; })} />
                   <span className="min-w-0">
                     <span className="block font-medium text-foreground">{r.label}{bloqueado && <Lock className="ml-1 inline h-3 w-3 text-amber-700" />}</span>
-                    <span className="block text-[11px] text-muted-foreground">{r.permisos.length} permisos · {r.miembros.length} miembros</span>
+                    <span className="block text-xs text-muted-foreground">{r.permisos.length} permisos · {r.miembros.length} miembros</span>
                   </span>
                 </label>
               </li>
@@ -106,13 +106,13 @@ function EnlaceInvitacion({ resultado, persona }) {
       </Aviso>
       <Campo label="Enlace de invitación" htmlFor="inv-enlace">
         <div className="flex gap-2">
-          <Input id="inv-enlace" readOnly value={resultado.enlace} onFocus={(e) => e.target.select()} className="h-8 font-mono text-[11px]" />
+          <Input id="inv-enlace" readOnly value={resultado.enlace} onFocus={(e) => e.target.select()} className="h-8 font-mono text-xs" />
           <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={copiar}>
             <Copy className="h-3.5 w-3.5" />{copiado ? 'Copiado' : 'Copiar'}
           </Button>
         </div>
       </Campo>
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         Si la persona no puede abrir el enlace, puede escribir este código en la página «Aceptar la invitación» (/auth/invitacion):
         <span className="ml-1 select-all break-all font-mono text-foreground">{resultado.codigo}</span>
       </p>
@@ -225,11 +225,11 @@ function NuevoEnlaceDialog({ invitacion, onClose, onDone }) {
 }
 
 function estadoCodigo(r) {
-  if (r.status === 'vinculada') return <span className="text-[11px] text-muted-foreground">{r.linked_user ? `Cuenta de ${r.linked_user}` : 'Vinculada'}{r.linked_at ? ` · ${fechaHora(r.linked_at)}` : ''}</span>;
-  if (r.status !== 'pendiente') return <span className="text-[11px] text-muted-foreground">—</span>;
-  if (!r.code_expires_at) return <span className="text-[11px] text-amber-700">Sin enlace: genera uno</span>;
-  if (!r.codigo_vigente) return <span className="text-[11px] text-amber-700">Enlace vencido · {fechaHora(r.code_expires_at)}</span>;
-  return <span className="text-[11px] text-muted-foreground">Vence {fechaHora(r.code_expires_at)}</span>;
+  if (r.status === 'vinculada') return <span className="text-xs text-muted-foreground">{r.linked_user ? `Cuenta de ${r.linked_user}` : 'Vinculada'}{r.linked_at ? ` · ${fechaHora(r.linked_at)}` : ''}</span>;
+  if (r.status !== 'pendiente') return <span className="text-xs text-muted-foreground">—</span>;
+  if (!r.code_expires_at) return <span className="text-xs text-amber-700">Sin enlace: genera uno</span>;
+  if (!r.codigo_vigente) return <span className="text-xs text-amber-700">Enlace vencido · {fechaHora(r.code_expires_at)}</span>;
+  return <span className="text-xs text-muted-foreground">Vence {fechaHora(r.code_expires_at)}</span>;
 }
 
 function Invitaciones({ puedeGestionar, version }) {
@@ -267,16 +267,16 @@ function Invitaciones({ puedeGestionar, version }) {
             emptyText={estado === 'pendiente' ? 'No hay invitaciones pendientes.' : 'Sin invitaciones.'}
             rows={data.items}
             columns={[
-              { key: 'email', label: 'Persona', render: (r) => (<div><p className="font-medium text-foreground">{r.display_name}</p><p className="text-[11px] text-muted-foreground">{r.email}</p></div>) },
+              { key: 'email', label: 'Persona', render: (r) => (<div><p className="font-medium text-foreground">{r.display_name}</p><p className="text-xs text-muted-foreground">{r.email}</p></div>) },
               { key: 'roles', label: 'Roles propuestos', render: (r) => <span className="text-foreground/80">{r.roles.map((x) => x.label).join(', ') || '—'}</span> },
               { key: 'status', label: 'Estado', render: (r) => <EstadoPill estado={r.status} /> },
               { key: 'codigo', label: 'Enlace', render: estadoCodigo },
-              { key: 'invited_by', label: 'Registrada', render: (r) => <span className="text-[11px] text-muted-foreground">{fechaHora(r.created_at)} · {r.invited_by}</span> },
+              { key: 'invited_by', label: 'Registrada', render: (r) => <span className="text-xs text-muted-foreground">{fechaHora(r.created_at)} · {r.invited_by}</span> },
               { key: 'acciones', label: '', className: 'w-10', render: (r) => r.status === 'pendiente' && (
                 <div className="flex gap-1">
-                  <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" disabled={!puedeGestionar}
+                  <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={!puedeGestionar}
                     title={puedeGestionar ? 'El enlace anterior deja de servir' : 'Requiere administrar accesos'} onClick={() => setEnlace(r)}>Enlace nuevo</Button>
-                  <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-red-700 hover:bg-red-50" disabled={!puedeGestionar}
+                  <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-red-700 hover:bg-red-50" disabled={!puedeGestionar}
                     title={puedeGestionar ? undefined : 'Requiere administrar accesos'} onClick={() => setCancelar(r)}>Cancelar</Button>
                 </div>
               ) },
@@ -334,7 +334,7 @@ export function UsuariosView() {
   return (
     <div className="pb-3">
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-3 pt-2">
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {extra.resumen ? `${extra.resumen.total} usuarios · ${extra.resumen.activos} activos · ${extra.resumen.suspendidos} suspendidos` : 'Cargando…'}
         </p>
         <div className="flex flex-wrap items-center gap-2">
@@ -365,18 +365,18 @@ export function UsuariosView() {
               <div>
                 <p className="font-medium text-foreground">
                   {r.display_name}
-                  {r.id === extra.actor_id && <span className="ml-1.5 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">Tú</span>}
+                  {r.id === extra.actor_id && <span className="ml-1.5 whitespace-nowrap rounded-full bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary">Tú</span>}
                 </p>
-                <p className="text-[11px] text-muted-foreground">{r.contact_email || 'Sin correo de contacto'}{r.position ? ` · ${r.position}` : ''}</p>
-                {!r.identidad_vinculada && <p className="text-[10px] text-amber-700">Sin cuenta de acceso vinculada</p>}
+                <p className="text-xs text-muted-foreground">{r.contact_email || 'Sin correo de contacto'}{r.position ? ` · ${r.position}` : ''}</p>
+                {!r.identidad_vinculada && <p className="text-xs text-amber-700">Sin cuenta de acceso vinculada</p>}
               </div>
             ) },
             { key: 'rol', label: 'Rol', render: (r) => (
               <span className="text-foreground/80">
                 {r.roles.length ? r.roles.map((x) => x.label).join(', ') : 'Sin rol'}
-                {r.administra_accesos && <span className="ml-1 inline-flex items-center gap-0.5 text-[10px] text-amber-700"><Lock className="h-2.5 w-2.5" /> administra accesos</span>}
+                {r.administra_accesos && <span className="ml-1 inline-flex items-center gap-0.5 text-xs text-amber-700"><Lock className="h-2.5 w-2.5" /> administra accesos</span>}
                 {dosLados.has(r.id) && (
-                  <span className="mt-0.5 flex items-start gap-1 text-[10px] text-amber-700" data-testid="conteos-dos-lados" title={`${textoOrigen(dosLados.get(r.id))}. ${DOS_LADOS}`}>
+                  <span className="mt-0.5 flex items-start gap-1 text-xs text-amber-700" data-testid="conteos-dos-lados" title={`${textoOrigen(dosLados.get(r.id))}. ${DOS_LADOS}`}>
                     <AlertTriangle className="mt-px h-2.5 w-2.5 shrink-0" /> Reúne política de conteos y ajustar inventario
                   </span>
                 )}
@@ -401,7 +401,7 @@ export function UsuariosView() {
       )}
       {lista.next && (
         <div className="flex justify-center pt-2">
-          <Button size="sm" variant="outline" className="h-7 text-[11px]" disabled={lista.loading} onClick={lista.cargarMas}>{lista.loading ? 'Cargando…' : 'Cargar más'}</Button>
+          <Button size="sm" variant="outline" className="h-7 text-xs" disabled={lista.loading} onClick={lista.cargarMas}>{lista.loading ? 'Cargando…' : 'Cargar más'}</Button>
         </div>
       )}
       <Invitaciones puedeGestionar={puede} version={version} />
@@ -476,18 +476,18 @@ function RolDialog({ rol, permisos, onClose, onDone }) {
           <Input id="rol-label" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={80} disabled={soloLectura} className="h-8 text-xs" />
         </Campo>
         <div className="space-y-2">
-          <p className="text-[11px] font-medium">Permisos <span className="text-muted-foreground">({marcados.size} seleccionados)</span></p>
+          <p className="text-xs font-medium">Permisos <span className="text-muted-foreground">({marcados.size} seleccionados)</span></p>
           <div className="grid gap-2 sm:grid-cols-2">
             {grupos.map(([grupo, lista]) => (
               <fieldset key={grupo} className="rounded-md border p-2">
-                <legend className="px-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{grupo}</legend>
+                <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{grupo}</legend>
                 <div className="space-y-1">
                   {lista.map((p) => (
-                    <label key={p.code} className={cn('flex items-center gap-2 text-[11px]', (p.protegido || soloLectura) && 'opacity-60')}
+                    <label key={p.code} className={cn('flex items-center gap-2 text-xs', (p.protegido || soloLectura) && 'opacity-60')}
                       title={p.protegido ? 'Solo lo concede el propietario' : undefined}>
                       <Checkbox checked={marcados.has(p.code)} disabled={p.protegido || soloLectura || ocupado} aria-label={p.code}
                         onCheckedChange={(v) => setMarcados((prev) => { const n = new Set(prev); if (v) n.add(p.code); else n.delete(p.code); return n; })} />
-                      <span className="min-w-0">{etiquetaPermiso(p.code)} <span className="font-mono text-[10px] text-muted-foreground">{p.code}</span>
+                      <span className="min-w-0">{etiquetaPermiso(p.code)} <span className="font-mono text-xs text-muted-foreground">{p.code}</span>
                         {p.protegido && <Lock className="ml-1 inline h-2.5 w-2.5 text-amber-700" />}</span>
                     </label>
                   ))}
@@ -531,11 +531,11 @@ function MiembrosDialog({ rol, actorId, puedeGestionar, onClose, onChanged }) {
         </DialogHeader>
         {!rol.asignable && <Aviso tono="ambar" icon={Lock}>Este rol incluye permisos que solo concede el propietario: no se pueden agregar miembros desde aquí.</Aviso>}
         <ul className="max-h-64 space-y-1 overflow-y-auto">
-          {rol.miembros.length === 0 && <li className="text-[11px] text-muted-foreground">Sin miembros.</li>}
+          {rol.miembros.length === 0 && <li className="text-xs text-muted-foreground">Sin miembros.</li>}
           {rol.miembros.map((m) => (
             <li key={m.user_id} className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs">
               <span>{m.display_name}{!m.active && <span className="ml-1.5"><EstadoPill estado="suspendido" /></span>}</span>
-              <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-red-700 hover:bg-red-50" disabled={!puedeGestionar || ocupado || m.user_id === actorId}
+              <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-red-700 hover:bg-red-50" disabled={!puedeGestionar || ocupado || m.user_id === actorId}
                 title={m.user_id === actorId ? 'No puedes cambiar tus propios roles' : undefined} onClick={() => cambiar(m.user_id, false, m.display_name)}>
                 Quitar
               </Button>
@@ -575,7 +575,7 @@ export function RolesView() {
         return (
           <div className="pb-3">
             <div className="flex items-center justify-between px-1 pb-3 pt-2">
-              <p className="text-[11px] text-muted-foreground">{data.items.length} roles · {data.permisos.length} permisos en el catálogo</p>
+              <p className="text-xs text-muted-foreground">{data.items.length} roles · {data.permisos.length} permisos en el catálogo</p>
               <Button size="sm" className="h-8 gap-1.5 text-xs" disabled={!data.puede_gestionar} title={data.puede_gestionar ? undefined : 'Requiere administrar accesos'}
                 onClick={() => setEditar({ rol: null })}>
                 <Plus className="h-3.5 w-3.5" /> Nuevo rol
@@ -599,7 +599,7 @@ export function RolesView() {
                 { key: 'rol', label: 'Rol', render: (r) => (
                   <div>
                     <p className="font-medium text-foreground">{r.label}{!r.administrable && <Lock className="ml-1 inline h-3 w-3 text-amber-700" />}</p>
-                    {!r.administrable && <p className="text-[10px] text-amber-700">{MOTIVOS[r.motivo_no_administrable]}</p>}
+                    {!r.administrable && <p className="text-xs text-amber-700">{MOTIVOS[r.motivo_no_administrable]}</p>}
                   </div>
                 ) },
                 { key: 'permisos', label: 'Permisos', render: (r) => (

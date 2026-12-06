@@ -36,7 +36,7 @@ export const money = (n) => (n === null || n === undefined || n === '' ? '—' :
 export const fechaHora = (iso) => fechaHoraLab(iso);
 
 export const Badge = ({ tone = 'slate', children, className }) => (
-  <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', toneBadge(tone), className)}>
+  <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', toneBadge(tone), className)}>
     {children}
   </span>
 );
@@ -74,8 +74,8 @@ export const EspecialidadBadge = ({ especialidad }) => {
 
 export const EstadoGeneralBadge = ({ estado }) => {
   const meta = ESTADO_GENERAL[estado];
-  if (!meta) return <span className="text-[11px] text-muted-foreground">{estado || '—'}</span>;
-  return <span className={cn('whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-medium', meta.cls)}>{meta.label}</span>;
+  if (!meta) return <span className="text-xs text-muted-foreground">{estado || '—'}</span>;
+  return <span className={cn('whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', meta.cls)}>{meta.label}</span>;
 };
 
 export const EstadoCobroBadge = ({ estado }) => {
@@ -86,14 +86,14 @@ export const EstadoCobroBadge = ({ estado }) => {
 
 export const Field = ({ label, value }) => (
   <div className="min-w-0">
-    <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
+    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
     <dd className="mt-0.5 truncate text-[13px] text-foreground">{value === 0 ? '0' : (typeof value === 'string' ? conFechas(value) : value) || '—'}</dd>
   </div>
 );
 
 // Importe restringido: el servidor no lo envía sin permiso de economía.
 export const Restringido = ({ className }) => (
-  <span className={cn('inline-flex items-center gap-1 text-[11px] text-muted-foreground', className)} title="Tu sesión no puede ver importes">
+  <span className={cn('inline-flex items-center gap-1 text-xs text-muted-foreground', className)} title="Tu sesión no puede ver importes">
     <Lock className="h-3 w-3" /> Restringido
   </span>
 );
@@ -108,7 +108,7 @@ export const Avatar = ({ nombre, size = 'md', tone = 'blue' }) => {
     .map((p) => p[0])
     .join('')
     .toUpperCase();
-  const dims = size === 'lg' ? 'h-14 w-14 text-base' : size === 'sm' ? 'h-8 w-8 text-[11px]' : 'h-10 w-10 text-[13px]';
+  const dims = size === 'lg' ? 'h-14 w-14 text-base' : size === 'sm' ? 'h-8 w-8 text-xs' : 'h-10 w-10 text-[13px]';
   const grad = {
     blue: 'from-blue-100 to-blue-200 text-blue-700',
     violet: 'from-violet-100 to-violet-200 text-violet-700',
@@ -275,7 +275,7 @@ export function Plegable({ titulo, icono: Icono, resumen, acciones, children, te
           <ChevronRight className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform', abierto && 'rotate-90')} aria-hidden="true" />
           {Icono && <Icono className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
           <span className="shrink-0 text-sm font-semibold">{titulo}</span>
-          {resumen && <span className="min-w-0 truncate text-[11px] text-muted-foreground">· {resumen}</span>}
+          {resumen && <span className="min-w-0 truncate text-xs text-muted-foreground">· {resumen}</span>}
         </button>
         {acciones && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{acciones}</div>}
       </div>

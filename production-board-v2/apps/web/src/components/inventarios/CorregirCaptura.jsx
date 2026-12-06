@@ -70,7 +70,7 @@ export default function CorregirCaptura({ movementId, onClose }) {
                 </>
               )}
               {d.corrections.length > 0 && (
-                <ul className="grid gap-0.5 text-[11px] text-muted-foreground">
+                <ul className="grid gap-0.5 text-xs text-muted-foreground">
                   {d.corrections.map((c) => <li key={c.id}>{c.folio} · {fmtQty(c.quantity, d.unit)} · {c.reason} · {c.created_by}, {fmtDateTime(c.created_at)}</li>)}
                 </ul>
               )}
