@@ -88,7 +88,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
 const JS = `
 (function(){
   const DATA = JSON.parse(document.getElementById('datos').textContent);
-  const ROL = 'laboratorio';
+  const ROL = DATA.rol || 'laboratorio';
   const $ = s => document.querySelector(s);
   const el = (tag, attrs = {}, ...hijos) => {
     const n = document.createElement(tag);
@@ -145,7 +145,7 @@ const JS = `
     const programar = () => { sucio = true; estado.className = 'estado'; estado.textContent = 'Escribiendo…'; clearTimeout(temp); temp = setTimeout(guardar, 900); pintarCuenta(); };
 
     const art = el('article', {class: 'ficha', id: 'p-' + key});
-    art.append(el('div', {class: 'meta'}, el('span', {class: 'chip', text: q.id}), el('span', {class: 'chip', text: 'Prioridad ' + q.prioridad})));
+    art.append(el('div', {class: 'meta'}, el('span', {class: 'chip', text: q.id}), DATA.grupos ? (q.ficha ? el('span', {class: 'chip', text: 'Ficha: ' + q.ficha}) : null) : el('span', {class: 'chip', text: 'Prioridad ' + q.prioridad})));
     art.append(el('h3', {text: q.titulo}));
     if (q.explica && q.explica.length) art.append(el('div', {class: 'explica'}, el('h4', {text: 'Para entender la pregunta'}), ...q.explica.map(t => { const m = t.match(/^\\*\\*(.+?)\\*\\*\\s*/); return m ? el('p', {}, el('b', {text: m[1]}), ' ' + t.slice(m[0].length)) : el('p', {text: t}); })));
     if (q.pregunta) art.append(el('p', {class: 'pregunta', text: q.pregunta}));
@@ -166,7 +166,7 @@ const JS = `
     const botones = [];
     if (q.opciones.length){
       const cont = el('div', {class: 'opciones', role: 'radiogroup', 'aria-label': 'Opciones para ' + q.id});
-      cont.append(el('h4', {text: 'Elija una opción'}));
+      cont.append(el('h4', {text: DATA.rol === 'david' ? 'Elige una' : 'Elija una opción'}));
       for (const o of q.opciones){
         const b = el('button', {type: 'button', class: 'op', role: 'radio', 'aria-checked': 'false', 'data-k': o.clave},
           el('span', {class: 'letra', 'aria-hidden': 'true'}),
@@ -179,10 +179,10 @@ const JS = `
     }
     const marcar = () => botones.forEach(b => b.setAttribute('aria-checked', String(b.dataset.k === est.opcion)));
     const cid = 'c-' + key;
-    const com = el('textarea', {id: cid, placeholder: 'Escriba aquí su propia respuesta, excepciones o lo que falte.'});
+    const com = el('textarea', {id: cid, placeholder: DATA.rol === 'david' ? 'Tu propia opción, o lo que quieras agregar.' : 'Escriba aquí su propia respuesta, excepciones o lo que falte.'});
     com.addEventListener('input', () => { est.comentario = com.value; programar(); });
     com.addEventListener('blur', () => { if (sucio) guardar(); });
-    art.append(el('div', {class: 'comentario'}, el('label', {for: cid, text: 'Otra / comentario'}), com));
+    art.append(el('div', {class: 'comentario'}, el('label', {for: cid, text: DATA.rol === 'david' ? 'Otra opción / comentario' : 'Otra / comentario'}), com));
     art.append(el('div', {class: 'pie-ficha'}, estado));
 
     const contada = () => !!(est.opcion || est.comentario.trim() || Object.values(est.incisos).some(v => v.trim()));
@@ -234,13 +234,13 @@ const JS = `
   }
 
   // ---------- Pintar ----------
-  const GRUPOS = [['P1', 'Necesarias para arrancar', 'Sin estas respuestas el sistema no puede arrancar.'],
+  const GRUPOS = DATA.grupos ? DATA.grupos.map(g => [g.clave, g.titulo, g.explica]) : [['P1', 'Necesarias para arrancar', 'Sin estas respuestas el sistema no puede arrancar.'],
                   ['P2', 'Después del arranque', 'Mejoras que se pueden contestar con más calma.'],
                   ['P3', 'Si da tiempo', 'Deseables; no detienen nada.']];
   const porContestar = $('#panel-contestar');
   for (const [p, tit, expl] of GRUPOS){
     const qs = DATA.abiertas.filter(q => q.prioridad === p); if (!qs.length) continue;
-    const g = el('section', {class: 'grupo', 'aria-label': tit}, el('div', {class: 'rotulo'}, el('h2', {text: tit}), el('p', {text: expl + ' (' + qs.length + ')'})));
+    const g = el('section', {class: 'grupo', 'aria-label': tit}, el('div', {class: 'rotulo'}, el('h2', {text: tit}), el('p', {text: (expl ? expl + ' ' : '') + '(' + qs.length + ')'})));
     for (const q of qs) g.append(fichaPregunta(q));
     porContestar.append(g);
   }
@@ -337,6 +337,14 @@ const REEMPLAZOS = [
   ['La ruta de Barras no está publicada; la de prueba no tiene esa prueba.', 'El recorrido de Barras todavía no está en el sistema y no incluye esa prueba.'],
   ['Barras tiene su plazo en Configuración, sin valor de fábrica.', 'El plazo de Barras todavía no está fijado en el sistema.'],
   [' efectivas (N9)', ' efectivas'],
+  // Captura (2026-12-06): sin ids, archivos ni decisiones internas.
+  [' (g2)', ''],
+  [', más allá de lo ya dicho en BAR-01, BAR-07 y la «prueba de CI» (BAR-13)?', ', más allá de lo que ya nos dijeron (prueba de rodillo en la removible, prueba según el acabado en PF2/PF3 y la «prueba de CI»)?'],
+  ['BAR-01 y BAR-07 fijan pruebas solo para las barras', 'Lo que ya nos dijeron fija pruebas solo para las barras'],
+  ['; el PLAN ya las daba como pendientes (PLAN-CAPTURA-SIMPLIFICADA.md:102).', '.'],
+  ['f8 da una revisión del diseño al diseño diagnóstico, pero la ruta corta de o2 (recepción', 'Nos dijeron que el diseño diagnóstico lleva una revisión del diseño, pero la ruta corta que nos dieron (recepción'],
+  [' Ya está decidido y no se pregunta: MXP no existe (David, 2026-10-31), las guardas se quitaron del catálogo (David, 2026-11-10) y en r8 el laboratorio dijo que no maneja estampados.', ' No preguntamos por guardas ni estampados: ya nos dijeron que no los manejan.'],
+  ['Rutas por construir con las de Fija y Removible;', 'Las rutas se arman con las de Fija y Removible;'],
 ];
 function limpia(s){
   for (const [a, b] of REEMPLAZOS) s = s.split(a).join(b);
@@ -350,6 +358,7 @@ function limpiaTodo(o, k) {
   return o;
 }
 function ajustes(d) {
+  if (d.tecnico) return d; // La página de David conserva ids y fichas: él sí los usa.
   for (const q of d.abiertas) { delete q.nota; delete q.relacionadas; }
   delete d.resueltas;
   // Entregas: sin rótulo de ids (son ids del registro); la clave de guardado (key) no cambia.
@@ -384,7 +393,7 @@ function pagina(d) {
 for (const f of fs.readdirSync(path.join(D, 'json'))) {
   const d = ajustes(JSON.parse(fs.readFileSync(path.join(D, 'json', f), 'utf8')));
   // Solo el texto que ve el laboratorio: el id propio de cada pregunta y las claves internas no cuentan.
-  const rest = JSON.stringify(d, (k, v) => SIN_LIMPIAR.has(k) ? undefined : v).match(TECNICO); if (rest) console.log('AVISO resto técnico en', d.slug, rest[0]);
+  const rest = !d.tecnico && JSON.stringify(d, (k, v) => SIN_LIMPIAR.has(k) ? undefined : v).match(TECNICO); if (rest) console.log('AVISO resto técnico en', d.slug, rest[0]);
   fs.writeFileSync(path.join(D, 'html', d.slug + '.html'), pagina(d));
   console.log('ok', d.slug);
 }

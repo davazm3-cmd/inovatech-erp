@@ -52,6 +52,8 @@ Las filas son unidades de respuesta (se desglosan incisos), no documentos de bas
 
 Notas del recuento: «Abierta» incluye las filas que además traen otra marca (por ejemplo parte sin construir); «Entregas» son respuestas que solo existen en `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md` (ya en dev, PR #255). El detalle por módulo está en `tasks.md`.
 
+Nota 2026-12-06: la fila PRO-T7 («Garantía de diseño») se borró por orden de David: no tenía definición en ningún documento. Los conteos de arriba son del 2026-11-28 y todavía la incluyen entre las abiertas.
+
 Nota 2026-11-28: de las 28 contradichas, tras releerlas quedan 9 temas reales (CX-01..09), todos decididos por David (manda la respuesta); el resto se descartó: ya decididas, el código ya cumple, choque solo de semilla, duplicadas o no son contradicción con el código.
 
 Segunda verificación independiente de las filas NOIMPL, SPEC sin código, parciales y CONTRA: 53 cambios de estado respecto de la primera pasada.
@@ -959,7 +961,6 @@ Cada fila del registro por ID (abiertas, «Ya resuelto» y «Decide David»). La
 | PRO-29 | docs/PREGUNTAS-LABORATORIO.md (Decide David) | Volumen y usuarios simultáneos para pruebas de carga (dato de partida: 100 órdenes/día). | ABIERTA | docs/PREGUNTAS-LABORATORIO.md | n.a. | Sin mención en DECISIONES-* (grep). El volumen real consta en AGENTS/memoria, no en una decisión anotada. |
 | D-PRO-04 | docs/PREGUNTAS-LABORATORIO.md (Decide David) | Pregunta de producción pendiente de David (fila agrupada con PRO-26 y PRO-29). | ABIERTA | docs/PREGUNTAS-LABORATORIO.md | n.a. | Sin mención en DECISIONES-* ni código. |
 | SUP-13 | docs/PREGUNTAS-LABORATORIO.md (Decide David) | Quién valida y publica las recetas (permiso «Mantener recetas»); propuesto: Coordinación de producción. | ABIERTA | docs/PREGUNTAS-LABORATORIO.md | n.a. | Opción «propuesto» NO se toma como respuesta. Depende de los roles de N5. |
-| PRO-T7 | docs/PREGUNTAS-LABORATORIO.md (Decide David) | Garantía de diseño. | ABIERTA | docs/PREGUNTAS-LABORATORIO.md | n.a. | Desglosada de la fila de 5 IDs. Sin respuesta en DECISIONES-*. |
 | D-DES-04 | docs/PREGUNTAS-LABORATORIO.md (Decide David) | Redondeo (entero o centavos, AUD-16). | ABIERTA | docs/PREGUNTAS-LABORATORIO.md | n.a. | Sin respuesta en DECISIONES-*. |
 | D-DES-09 | docs/PREGUNTAS-LABORATORIO.md (Decide David) | Periodicidad de la nómina (la práctica real se pide en la entrega ARR-10). | ABIERTA | docs/PREGUNTAS-LABORATORIO.md | n.a. | Sin respuesta en DECISIONES-*. |
 | D-DES-03/06/07 | docs/PREGUNTAS-LABORATORIO.md (Decide David) | Repetición con C7 frente a DEC (fila agrupada). | ABIERTA | docs/PREGUNTAS-LABORATORIO.md | n.a. | Agrupada en el registro; el texto no permite separar D-DES-03, -06 y -07 sin leer la fila completa: se deja una sola fila, ver «Verificación». |
