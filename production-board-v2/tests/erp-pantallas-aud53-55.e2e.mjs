@@ -314,7 +314,8 @@ test('AUD-55 · con un precio faltante, Coordinación (sin la economía) ve «Ap
   const revisar = async page => {
     await page.getByRole('button', {name: 'Revisar'}).click();
     const dialogo = page.getByRole('dialog', {name: `Revisión de ${orden.folio}`});
-    await dialogo.getByText(/Sugerida: \d{4}-\d{2}-\d{2}/).waitFor({timeout: 15000});
+    // B1 (2026-12-05): la fecha sugerida sale con el formato del laboratorio (lib/fechas), no ISO; «—» sería sin cotización.
+    await dialogo.getByText(/Sugerida: \d/).waitFor({timeout: 15000});
     return dialogo;
   };
   const hasta = async (condicion, mensaje) => {
