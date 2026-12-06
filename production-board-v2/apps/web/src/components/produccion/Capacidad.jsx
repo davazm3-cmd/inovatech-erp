@@ -103,7 +103,7 @@ const Hoy = ({ model, onOpenTimeline, onConfigurar }) => {
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-[12.5px]">
-            <thead className="text-left text-[11px] text-muted-foreground">
+            <thead className="text-left text-xs text-muted-foreground">
               <tr className="border-b">
                 <th className="w-8 px-3 py-2" />
                 <th className="px-2 py-2 font-medium">Estación</th>
@@ -128,7 +128,7 @@ const Hoy = ({ model, onOpenTimeline, onConfigurar }) => {
                       <td className="px-3 py-2 text-muted-foreground">{abiertaEsta ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}</td>
                       <td className="px-2 py-2">
                         <span className="flex flex-wrap items-center gap-1.5 font-semibold">{s.label}{cuello && <InsigniaCuello />}</span>
-                        <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><UserRound className="h-3 w-3" /> {s.responsable || '—'}</span>
+                        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><UserRound className="h-3 w-3" /> {s.responsable || '—'}</span>
                       </td>
                       <td className="px-2 py-2 text-right font-mono tabular-nums">{s.headcount}</td>
                       {sinCapEstacion ? (
@@ -167,7 +167,7 @@ const Hoy = ({ model, onOpenTimeline, onConfigurar }) => {
                                     <p className="truncate text-[12px]"><span className="font-mono font-semibold">{u.id}</span><span className="ml-1.5 text-muted-foreground">{u.tipo} · espera {fmtHours(u.waitingHours)}</span></p>
                                     <div className="mt-0.5"><SlaChip sla={u.sla} /></div>
                                   </div>
-                                  <Button variant="outline" size="sm" className="h-7 shrink-0 gap-1 px-2 text-[11px]" onClick={() => onOpenTimeline?.(u)}>
+                                  <Button variant="outline" size="sm" className="h-7 shrink-0 gap-1 px-2 text-xs" onClick={() => onOpenTimeline?.(u)}>
                                     <History className="h-3 w-3" /> Línea de tiempo
                                   </Button>
                                 </li>
@@ -193,13 +193,13 @@ const Hoy = ({ model, onOpenTimeline, onConfigurar }) => {
           <>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {trend.map((d) => (
-                <span key={d.day} title={`${d.fechaTxt} · ${d.label}`} className="inline-flex flex-col items-center gap-1 rounded-md border bg-muted/30 px-2 py-1.5 text-[10px]">
+                <span key={d.day} title={`${d.fechaTxt} · ${d.label}`} className="inline-flex flex-col items-center gap-1 rounded-md border bg-muted/30 px-2 py-1.5 text-xs">
                   <span className={cn('h-2 w-8 rounded-full', STATION_BAR[d.station] || 'bg-slate-400')} />
                   <span className="text-muted-foreground">{d.fechaTxt}</span>
                 </span>
               ))}
             </div>
-            <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+            <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
               {STATIONS.filter((s) => trendCounts[s.id]).map((s) => (
                 <span key={s.id} className="inline-flex items-center gap-1">
                   <span className={cn('h-1.5 w-1.5 rounded-full', s.bar)} /> {s.label}
@@ -244,7 +244,7 @@ const ProximaSemana = ({ pron, sinCap, onConfigurar }) => {
                 );
               })}
             </ul>
-            <p className="mt-3 text-[11.5px] text-muted-foreground">
+            <p className="mt-3 text-xs text-muted-foreground">
               Carga prevista en {pron.limitante.label}: <span className="font-mono text-foreground">{pron.cargaLimitante} UP</span> · capacidad efectiva: <span className="font-mono text-foreground">{pron.capacidadEfectiva} UP</span>
               {pron.demandaNoAtendida > 0 && <> · <span className="font-semibold text-orange-700">{pron.demandaNoAtendida} UP no alcanzan capacidad esta semana</span></>}
             </p>
@@ -272,8 +272,8 @@ const ProximaSemana = ({ pron, sinCap, onConfigurar }) => {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={pron.dias} barGap={2} barCategoryGap="26%">
                 <CartesianGrid vertical={false} stroke={CHART.grid} />
-                <XAxis dataKey="day" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: CHART.muted }} />
-                <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={28} tick={{ fontSize: 11, fill: CHART.muted }} />
+                <XAxis dataKey="day" tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: CHART.muted }} />
+                <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={28} tick={{ fontSize: 12, fill: CHART.muted }} />
                 <Tooltip cursor={{ fill: 'hsl(214 24% 93% / 0.6)' }} content={<ChartTip formatter={(v) => `${v} UP`} />} />
                 <Legend iconType="circle" iconSize={8} {...LEYENDA} />
                 <Bar dataKey="demanda" name="Carga conocida" fill={CHART.s1} radius={[4, 4, 0, 0]} />
@@ -287,7 +287,7 @@ const ProximaSemana = ({ pron, sinCap, onConfigurar }) => {
           <SectionHeader title="Saturación prevista por estación" />
           <table className="mt-3 w-full text-[12.5px]">
             <thead>
-              <tr className="text-left text-[11px] text-muted-foreground">
+              <tr className="text-left text-xs text-muted-foreground">
                 <th className="pb-1.5 font-medium">Estación</th>
                 <th className="pb-1.5 text-right font-medium">Carga</th>
                 <th className="pb-1.5 text-right font-medium">Capacidad</th>
@@ -304,7 +304,7 @@ const ProximaSemana = ({ pron, sinCap, onConfigurar }) => {
                     <div className="flex items-center gap-2">
                       <UtilizationBar pct={p.utilizacion} tone={p.saturacion.tone} className="flex-1" />
                       <span className={cn('w-11 text-right font-mono font-semibold tabular-nums', TONE[p.saturacion.tone].text)}>{p.utilizacion}%</span>
-                      <span className={cn('w-[96px] truncate text-[11px]', TONE[p.saturacion.tone].text)}>{p.saturacion.label}</span>
+                      <span className={cn('w-[96px] truncate text-xs', TONE[p.saturacion.tone].text)}>{p.saturacion.label}</span>
                     </div>
                   </td>
                 </tr>
@@ -370,7 +370,7 @@ const SemanaEnCurso = ({ model, onConfigurar }) => (sinCapacidad(model.capacity?
         </tbody>
       </table>
     </div>
-    <div className="mt-2 flex items-center gap-2 text-[11px] text-muted-foreground">
+    <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
       <span className="h-3 w-6 rounded-sm" style={heatStyle(30)} />
       <span className="h-3 w-6 rounded-sm" style={heatStyle(70)} />
       <span className="h-3 w-6 rounded-sm" style={heatStyle(100)} />

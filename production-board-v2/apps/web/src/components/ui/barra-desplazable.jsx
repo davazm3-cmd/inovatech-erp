@@ -160,7 +160,7 @@ const BarraDesplazable = ({ className, children, nombre = 'pestañas', fondo = '
           tabIndex={-1}
           aria-hidden="true"
           onClick={() => desplazar(dir)}
-          className="pointer-events-auto mx-1 flex h-6 shrink-0 items-center gap-0.5 rounded-full border border-primary/40 bg-card px-1 text-[10px] font-semibold text-primary shadow-sm transition-colors hover:bg-primary/10"
+          className="pointer-events-auto mx-1 flex h-6 shrink-0 items-center gap-0.5 rounded-full border border-primary/40 bg-card px-1 text-xs font-semibold text-primary shadow-sm transition-colors hover:bg-primary/10"
           title={`${n} ${nombre} más a la ${lado}`}
         >
           {dir < 0 && <Icono className="h-3.5 w-3.5" />}

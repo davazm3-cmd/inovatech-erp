@@ -151,7 +151,7 @@ test('H-109 · sin letra de 8–9 px, sin texto gris con opacidad ni colores de 
   // El color de los ejes de Recharts es el mismo gris del tema; las leyendas usan el color del texto.
   const flujo = await fuente('components/flow/shared.jsx');
   assert.match(flujo, /muted: 'hsl\(217 13% 38%\)'/);
-  assert.match(flujo, /export const LEYENDA = \{ wrapperStyle: \{ fontSize: 11 \}, formatter:/);
+  assert.match(flujo, /export const LEYENDA = \{ wrapperStyle: \{ fontSize: 12 \}, formatter:/);
 });
 
 // ── AUD-125 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────

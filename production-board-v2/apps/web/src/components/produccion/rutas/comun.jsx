@@ -67,13 +67,13 @@ export function estadoConsulta(query, { cargando = 'Cargando…', restringido, e
 }
 
 export const Chip = ({ tone = 'slate', className, children, title }) => (
-  <span title={title} className={cn('inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(tone), className)}>
+  <span title={title} className={cn('inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs font-medium', toneBadge(tone), className)}>
     {children}
   </span>
 );
 
 export const AvisoSoloLectura = ({ children }) => (
-  <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-800">
+  <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-800">
     <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
     <p>{children || 'Solo lectura: editar rutas, estaciones y líneas requiere el permiso «produccion.configurar».'}</p>
   </div>
@@ -113,7 +113,7 @@ export const SubHeader = ({ icon: Icon, title, count, children }) => (
     <div className="flex min-w-0 items-center gap-2">
       {Icon && <Icon className="h-4 w-4 shrink-0 text-primary" />}
       <h2 className="truncate text-sm font-semibold">{title}</h2>
-      {count !== undefined && <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{count}</span>}
+      {count !== undefined && <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{count}</span>}
     </div>
     {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
   </div>

@@ -83,7 +83,7 @@ const FilterBar = ({
               <SlidersHorizontal className="h-4 w-4" />
               Más filtros
               {advancedCount > 0 && (
-                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">{advancedCount}</span>
+                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-xs font-bold text-primary-foreground">{advancedCount}</span>
               )}
             </Button>
           </PopoverTrigger>

@@ -264,7 +264,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
   const noLeidos = useApiQuery(idsVisibles ? `/captura/mensajes/no-leidos?order_ids=${idsVisibles}` : null);
   const chatPendiente = useMemo(() => new Map((noLeidos.data?.items ?? []).filter((i) => i.unread_count > 0).map((i) => [i.order_id, i.unread_count])), [noLeidos.data]);
   const marcaChat = (id) => chatPendiente.get(id) ? (
-    <span className="inline-flex items-center gap-0.5 rounded-full bg-teal-600 px-1.5 py-0.5 text-[10px] font-semibold text-white" title={`${chatPendiente.get(id)} mensaje(s) sin leer en el chat`} data-testid="orden-chat-pendiente">
+    <span className="inline-flex items-center gap-0.5 rounded-full bg-teal-600 px-1.5 py-0.5 text-xs font-semibold text-white" title={`${chatPendiente.get(id)} mensaje(s) sin leer en el chat`} data-testid="orden-chat-pendiente">
       <MessageCircle className="h-3 w-3" />{chatPendiente.get(id)}
     </span>
   ) : null;
@@ -373,7 +373,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
     <div className="space-y-3 p-3">
       <p className="text-xs font-semibold">Filtros adicionales</p>
       <div className="space-y-1.5">
-        <p className="text-[11px] text-muted-foreground">Prioridad</p>
+        <p className="text-xs text-muted-foreground">Prioridad</p>
         <Select value={priority} onValueChange={setPriority}>
           <SelectTrigger className="h-9 bg-card">
             <SelectValue placeholder="Prioridad" />
@@ -392,7 +392,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
         </Select>
       </div>
       {economia && <div className="space-y-1.5">
-        <p className="text-[11px] text-muted-foreground">Cobranza</p>
+        <p className="text-xs text-muted-foreground">Cobranza</p>
         <Select value={admin} onValueChange={setAdmin}>
           <SelectTrigger className="h-9 bg-card" aria-label="Cobranza">
             <SelectValue placeholder="Cobranza" />
@@ -401,14 +401,14 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
             <SelectItem value="all">Toda cobranza</SelectItem>
             {Object.entries(ESTADOS_ADMIN).map(([k, v]) => (
               <SelectItem key={k} value={k}>
-                {v.icono ? <ChipCobranza ad={v} className="px-2 py-0.5 text-[11px]" data-testid="filtro-cobranza-chip" /> : v.label}
+                {v.icono ? <ChipCobranza ad={v} className="px-2 py-0.5 text-xs" data-testid="filtro-cobranza-chip" /> : v.label}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
       </div>}
       <div className="space-y-1.5">
-        <p className="text-[11px] text-muted-foreground">Dentista</p>
+        <p className="text-xs text-muted-foreground">Dentista</p>
         <Select value={doctor} onValueChange={setDoctor}>
           <SelectTrigger className="h-9 bg-card">
             <SelectValue placeholder="Dentista" />
@@ -422,7 +422,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
         </Select>
       </div>
       <div className="space-y-1.5">
-        <p className="text-[11px] text-muted-foreground">Clínica / origen</p>
+        <p className="text-xs text-muted-foreground">Clínica / origen</p>
         <Select value={clinica} onValueChange={setClinica}>
           <SelectTrigger className="h-9 bg-card">
             <SelectValue placeholder="Clínica" />
@@ -437,21 +437,21 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
       <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
         <div>
           <p className="text-xs font-medium">Solo prioridad alta</p>
-          <p className="text-[11px] text-muted-foreground">Órdenes con prioridad alta</p>
+          <p className="text-xs text-muted-foreground">Órdenes con prioridad alta</p>
         </div>
         <Switch checked={onlyHighPriority} onCheckedChange={setOnlyHighPriority} aria-label="Solo prioridad alta" />
       </div>
       <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
         <div>
           <p className="text-xs font-medium">Ingresadas hoy</p>
-          <p className="text-[11px] text-muted-foreground">Órdenes recibidas en el día</p>
+          <p className="text-xs text-muted-foreground">Órdenes recibidas en el día</p>
         </div>
         <Switch checked={onlyToday} onCheckedChange={setOnlyToday} aria-label="Ingresadas hoy" />
       </div>
       <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
         <div>
           <p className="text-xs font-medium">Atrasadas{counts.atrasadas != null ? ` · ${counts.atrasadas}` : ''}</p>
-          <p className="text-[11px] text-muted-foreground">Compromiso vencido sin entregar</p>
+          <p className="text-xs text-muted-foreground">Compromiso vencido sin entregar</p>
         </div>
         <Switch checked={onlyOverdue} onCheckedChange={setOnlyOverdue} aria-label="Solo atrasadas" data-testid="filtro-atrasadas" />
       </div>
@@ -517,7 +517,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
                   {t.label}
                   <span
                     className={cn(
-                      'ml-1.5 rounded-full px-1.5 py-0.5 font-mono text-[11px] font-semibold',
+                      'ml-1.5 rounded-full px-1.5 py-0.5 font-mono text-xs font-semibold',
                       activa ? 'bg-primary text-primary-foreground' : n > 0 ? 'bg-muted text-foreground' : 'bg-transparent text-muted-foreground',
                     )}
                   >
@@ -571,7 +571,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
                   <SlidersHorizontal className="h-4 w-4" />
                   Más filtros
                   {extraFiltersCount > 0 && (
-                    <span className="ml-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+                    <span className="ml-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground">
                       {extraFiltersCount}
                     </span>
                   )}
@@ -632,7 +632,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
 
         {/* ───────── Encabezado del listado + acciones de exportación ───────── */}
         {(doctor !== 'all' || clinica !== 'all') && (
-          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] text-sky-900 sm:mt-4">
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 sm:mt-4">
             <span className="font-medium">Filtro activo:</span>
             {doctor !== 'all' && <span>Dentista · {doctores.find((d) => d.id === doctor)?.label || 'seleccionado'}</span>}
             {clinica !== 'all' && (
@@ -695,15 +695,15 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="sm" data-testid="ordenes-columnas"
-                    className="hidden h-7 gap-1.5 px-2 text-[11px] text-muted-foreground md:inline-flex min-[1440px]:hidden">
+                    className="hidden h-7 gap-1.5 px-2 text-xs text-muted-foreground md:inline-flex min-[1440px]:hidden">
                     <Columns3 className="h-3.5 w-3.5" />
                     Columnas
                     {/* Solo cuenta las que esta sesión puede ver: una de dinero recordada de antes no suma sin economía (DEC-5). */}
-                    {elegidasVisibles > 0 && <span className="rounded-full bg-muted px-1.5 font-mono text-[10px] text-foreground">+{elegidasVisibles}</span>}
+                    {elegidasVisibles > 0 && <span className="rounded-full bg-muted px-1.5 font-mono text-xs text-foreground">+{elegidasVisibles}</span>}
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-60">
-                  <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">
+                  <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
                     Folio, Trabajo, Clínica, Estado, Fecha compromiso, Ingreso{economia ? ' y Cobranza' : ''} siempre se ven. Muestra también:
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
@@ -718,7 +718,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
             )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-[11px] text-muted-foreground">
+                <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-xs text-muted-foreground">
                   <FileText className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Exportar</span>
                 </Button>
@@ -737,7 +737,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-7 gap-1.5 px-2 text-[11px] text-muted-foreground"
+                className="h-7 gap-1.5 px-2 text-xs text-muted-foreground"
                 onClick={onOpenProduccion}
               >
                 <LayoutGrid className="h-3.5 w-3.5" />
@@ -923,7 +923,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
                               <SpecialtyBadge category={o.category} />
                             </TableCell>
                             <TableCell className={col('estado')}>
-                              <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium', eg.chip)}>
+                              <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', eg.chip)}>
                                 <span className={cn('h-1.5 w-1.5 rounded-full', eg.dot)} />
                                 {etiquetaEstadoGeneral(o)}
                               </span>
@@ -934,7 +934,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
                             </TableCell>
                             {economia && (
                               <TableCell className={col('cobranza')}>
-                                <ChipCobranza ad={ad} className="px-2 py-0.5 text-[10px]" data-testid="orden-cobranza" />
+                                <ChipCobranza ad={ad} className="px-2 py-0.5 text-xs" data-testid="orden-cobranza" />
                               </TableCell>
                             )}
                             <TableCell className={col('materiales')}>
@@ -1029,7 +1029,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
                         <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{o.work}</p>
                       </div>
 
-                      <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <Stethoscope className="h-3 w-3 shrink-0" />
                         <span className="line-clamp-1">{o.doctor}</span>
                       </div>
@@ -1037,12 +1037,12 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
                       <ClinicaCell order={o} compact />
 
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', eg.chip)}>
+                        <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium', eg.chip)}>
                           <span className={cn('h-1.5 w-1.5 rounded-full', eg.dot)} />
                           {etiquetaEstadoGeneral(o)}
                         </span>
                         {economia && (
-                          <ChipCobranza ad={ad} className="px-2 py-0.5 text-[10px]" data-testid="movil-cobranza" />
+                          <ChipCobranza ad={ad} className="px-2 py-0.5 text-xs" data-testid="movil-cobranza" />
                         )}
                         <MarcaPlazo order={o} umbral={umbralPorAceptar} />
                       </div>
@@ -1054,7 +1054,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
 
                       {/* Progreso productivo */}
                       <div>
-                        <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                        <div className="flex items-center justify-between text-xs text-muted-foreground">
                           <span>Progreso · {stationLabel(o.station)}</span>
                           <span className="font-medium">{progress}%</span>
                         </div>
@@ -1066,11 +1066,11 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
                       {/* Monto y saldo (solo con permiso de economía) */}
                       {economia && <div className="flex items-center justify-between border-t pt-2">
                         <div>
-                          <p className="text-[10px] text-muted-foreground">Monto</p>
+                          <p className="text-xs text-muted-foreground">Monto</p>
                           <p className="font-mono text-xs font-medium">{o.monto != null ? formatCurrency(o.monto) : '—'}</p>
                         </div>
                         <div className="text-right">
-                          <p className="text-[10px] text-muted-foreground">Saldo</p>
+                          <p className="text-xs text-muted-foreground">Saldo</p>
                           {o.saldo > 0 ? (
                             <p className={cn('font-mono text-xs font-medium', saldoClase(o, 'text-red-700'))}>
                               {formatCurrency(o.saldo)}
@@ -1089,7 +1089,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
           )}
         </div>
 
-        <p className="mt-3 text-[10px] text-muted-foreground">
+        <p className="mt-3 text-xs text-muted-foreground">
           Entregado ≠ pagado · saldo de cuentas por cobrar, no conciliación contable.
         </p>
       </div>
@@ -1150,7 +1150,7 @@ const OrderCardGrid = ({ orders, onSelect, materialMap, umbralPorAceptar = null 
                 <span className={cn('h-2 w-2 shrink-0 rounded-full', pr.dot)} title={`Prioridad ${pr.label}`} />
                 <span className="font-mono text-sm font-semibold text-foreground">{o.code}</span>
               </div>
-              <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', eg.chip)}>
+              <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium', eg.chip)}>
                 <span className={cn('h-1.5 w-1.5 rounded-full', eg.dot)} />
                 {etiquetaEstadoGeneral(o)}
               </span>
@@ -1163,7 +1163,7 @@ const OrderCardGrid = ({ orders, onSelect, materialMap, umbralPorAceptar = null 
             </div>
 
             {/* Dentista + clínica */}
-            <div className="space-y-1.5 text-[11px]">
+            <div className="space-y-1.5 text-xs">
               <div className="flex items-center gap-1.5 text-muted-foreground">
                 <Stethoscope className="h-3 w-3 shrink-0" />
                 <span className="line-clamp-1">{o.doctor}</span>
@@ -1174,7 +1174,7 @@ const OrderCardGrid = ({ orders, onSelect, materialMap, umbralPorAceptar = null 
             {/* Especialidad + fecha */}
             <div className="flex flex-wrap items-center gap-1.5">
               <SpecialtyBadge category={o.category} />
-              <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                 <CalendarDays className="h-3 w-3" />
                 {o.entered}
               </span>
@@ -1188,7 +1188,7 @@ const OrderCardGrid = ({ orders, onSelect, materialMap, umbralPorAceptar = null 
 
             {/* Progreso productivo */}
             <div className="mt-auto">
-              <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span className="line-clamp-1">{stationLabel(o.station)}</span>
                 <span className="font-medium">{progress}%</span>
               </div>
@@ -1210,7 +1210,7 @@ const PuCell = ({ units = [], total = units.length }) => {
   const worst = live.find((u) => u.sla === 'incumplido') ? 'incumplido' : live.find((u) => u.sla === 'en-riesgo') ? 'en-riesgo' : null;
   return (
     <span className="inline-flex items-center gap-1.5" title={units.length ? units.map((u) => `${u.id} · ${u.tipo}`).join('\n') : 'Consulta el detalle para ver las UP y su riesgo de entrega'}>
-      <span className="rounded-full border bg-card px-1.5 py-0.5 font-mono text-[10px] font-semibold">{total} UP</span>
+      <span className="rounded-full border bg-card px-1.5 py-0.5 font-mono text-xs font-semibold">{total} UP</span>
       {worst && <span className={cn('h-1.5 w-1.5 rounded-full', worst === 'incumplido' ? 'bg-red-500' : 'bg-amber-500')} title={`Riesgo de entrega: ${worst}`} />}
     </span>
   );
@@ -1240,13 +1240,13 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
 
       <div className="kanban-col-scroll flex-1 overflow-y-auto px-4 py-4">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium', eg.chip)}>
+          <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium', eg.chip)}>
             <span className={cn('h-1.5 w-1.5 rounded-full', eg.dot)} />{etiquetaEstadoGeneral(order)}
           </span>
           {economia && (
-            <ChipCobranza ad={ad} className="px-2.5 py-1 text-[11px]" data-testid="detalle-cobranza" />
+            <ChipCobranza ad={ad} className="px-2.5 py-1 text-xs" data-testid="detalle-cobranza" />
           )}
-          <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium', pr.chip)}>
+          <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium', pr.chip)}>
             <span className={cn('h-1.5 w-1.5 rounded-full', pr.dot)} />{pr.label}
           </span>
           <SpecialtyBadge category={order.category} size="md" />
@@ -1262,7 +1262,7 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
           <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
             <div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} />
           </div>
-          <p className="mt-1.5 text-[11px] text-muted-foreground" data-testid="orden-progreso-texto">
+          <p className="mt-1.5 text-xs text-muted-foreground" data-testid="orden-progreso-texto">
             {order.station === 'cancelada'
               ? `Orden cancelada${order.unitsCancelled ? `: ${order.unitsCancelled} unidad(es) cancelada(s), con su historia` : ''}. Ya no avanza.`
               : `Estación menos avanzada · ${stationLabel(order.station)}`}
@@ -1287,16 +1287,16 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
         {units.length > 0 && (
           <div className="mt-4">
             <div className="flex items-center justify-between">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Unidades de Producción · {units.length}</p>
-              <span className="text-[10px] text-muted-foreground">Lo que fluye en Producción</span>
+              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">Unidades de Producción · {units.length}</p>
+              <span className="text-xs text-muted-foreground">Lo que fluye en Producción</span>
             </div>
             <ul className="mt-2 divide-y rounded-xl border">
               {units.map((u) => (
                 <li key={u.id} className="flex items-center gap-2.5 px-3 py-2 text-xs">
                   <span className="font-mono font-semibold">{u.id}</span>
                   <span className="min-w-0 flex-1 truncate text-muted-foreground">{u.tipo}{u.detalle ? ` · ${u.detalle}` : ''}</span>
-                  <span className="hidden text-[10px] text-muted-foreground sm:inline">{u.delivered ? 'Entregada' : u.pendiente ? 'Por incorporar' : flowStationLabel(u.station)}</span>
-                  {!u.pendiente && <span className="hidden font-mono text-[10px] text-muted-foreground sm:inline" title="Tiempo de ciclo · espera">{fmtDays(u.leadTimeDays)} · {fmtHours(u.waitingHours)}</span>}
+                  <span className="hidden text-xs text-muted-foreground sm:inline">{u.delivered ? 'Entregada' : u.pendiente ? 'Por incorporar' : flowStationLabel(u.station)}</span>
+                  {!u.pendiente && <span className="hidden font-mono text-xs text-muted-foreground sm:inline" title="Tiempo de ciclo · espera">{fmtDays(u.leadTimeDays)} · {fmtHours(u.waitingHours)}</span>}
                   <SlaChip sla={u.sla} />
                 </li>
               ))}
@@ -1315,7 +1315,7 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
           </dl>
         )}
 
-        <p className="mt-3 text-[10px] text-muted-foreground">Saldo de cuentas por cobrar, no conciliación contable.</p>
+        <p className="mt-3 text-xs text-muted-foreground">Saldo de cuentas por cobrar, no conciliación contable.</p>
       </div>
 
       <div className="flex flex-col gap-2 border-t p-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1354,7 +1354,7 @@ const MarcaPlazo = ({ order, umbral = null, className }) => {
     <span
       data-testid={marca.tipo === 'atraso' ? 'orden-dias-atraso' : 'orden-dias-por-aceptar'}
       data-alerta={marca.alerta ? 'si' : 'no'}
-      className={cn('inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 font-sans text-[10px] font-medium',
+      className={cn('inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 font-sans text-xs font-medium',
         marca.alerta ? 'border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-900 dark:bg-orange-950/40 dark:text-orange-300'
           : 'border-border bg-muted text-muted-foreground', className)}
     >
@@ -1381,14 +1381,14 @@ const ClinicaCell = ({ order }) => {
   const en = enrichOrdenConClinica(order);
   if (!en.clinicaId) {
     return (
-      <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
         <Stethoscope className="h-3 w-3 shrink-0" />
         <span className="line-clamp-1">{order.customerName ? `Independiente · ${order.customerName}` : 'Cliente no indicado'}</span>
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 text-[11px]">
+    <span className="inline-flex items-center gap-1.5 text-xs">
       <Building2 className="h-3 w-3 shrink-0 text-muted-foreground" />
       <span className="line-clamp-1 text-muted-foreground">{en.clinicaNombre}</span>
     </span>
@@ -1406,19 +1406,19 @@ const RelacionClinica = ({ order }) => {
       </div>
       <dl className="mt-2.5 grid gap-x-4 gap-y-2 sm:grid-cols-2">
         <div className="min-w-0">
-          <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Cliente</dt>
+          <dt className="text-xs uppercase tracking-wide text-muted-foreground">Cliente</dt>
           <dd className="mt-0.5 truncate text-[12px] text-foreground">{order.customerName || 'No indicado (orden heredada v1)'}</dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Tipo</dt>
+          <dt className="text-xs uppercase tracking-wide text-muted-foreground">Tipo</dt>
           <dd className="mt-0.5 text-[12px] text-foreground">{en.cuentaMatriz ? 'Clínica' : en.origen === 'laboratorio' ? 'Laboratorio' : 'Dentista independiente'}</dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Dentista solicitante</dt>
+          <dt className="text-xs uppercase tracking-wide text-muted-foreground">Dentista solicitante</dt>
           <dd className="mt-0.5 truncate text-[12px] text-foreground">{order.doctor}</dd>
         </div>
       </dl>
-      <p className="mt-2.5 flex items-start gap-1.5 text-[11px] text-muted-foreground">
+      <p className="mt-2.5 flex items-start gap-1.5 text-xs text-muted-foreground">
         <Lock className="mt-0.5 h-3 w-3 shrink-0" />
         Los importes los ven, del lado del cliente, el dentista independiente y el administrador de la clínica; en el laboratorio, quien tiene permiso de economía. El servidor lo aplica en cada consulta.
       </p>

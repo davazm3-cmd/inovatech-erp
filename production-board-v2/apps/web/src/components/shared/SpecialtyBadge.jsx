@@ -29,8 +29,8 @@ export const SpecialtyBadge = ({ category, label, size = 'sm', className }) => {
   const chip = specialtyChip(category);
   const sizing =
     size === 'md'
-      ? 'px-2 py-0.5 text-[11px]'
-      : 'px-1.5 py-0.5 text-[10px]';
+      ? 'px-2 py-0.5 text-xs'
+      : 'px-1.5 py-0.5 text-xs';
   return (
     <span
       className={cn(

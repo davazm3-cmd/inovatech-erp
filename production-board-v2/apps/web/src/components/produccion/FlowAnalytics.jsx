@@ -20,7 +20,7 @@ import { CHART, FlowKpi, SectionHeader, ChartTip } from '@/components/flow/share
 
 const KPI_ORDER = ['throughput', 'leadTime', 'flowEff', 'wip', 'rework', 'otd', 'duwot', 'forecast'];
 
-const axisTick = { fontSize: 11, fill: CHART.muted };
+const axisTick = { fontSize: 12, fill: CHART.muted };
 const activeDot = { r: 4, strokeWidth: 2, stroke: '#fff' };
 
 const ChartCard = ({ title, description, children, className }) => (
@@ -64,7 +64,7 @@ const FlowAnalytics = ({ model }) => {
         ))}
       </div>
       {kEf && (
-        <p className="-mt-2 text-[11.5px] text-muted-foreground" data-cobertura-eficiencia={kEf.fuente ?? 'sin-datos'}>
+        <p className="-mt-2 text-xs text-muted-foreground" data-cobertura-eficiencia={kEf.fuente ?? 'sin-datos'}>
           <span className="font-medium text-foreground">Eficiencia de flujo{kEf.fuente === 'medida' ? ' medida' : kEf.fuente === 'estimada' ? ' (estimación, no medición)' : ''}</span>
           {kEf.cobertura ? <> · Cobertura: {kEf.cobertura}.</> : null}
         </p>
@@ -110,7 +110,7 @@ const FlowAnalytics = ({ model }) => {
             <YAxis tickLine={false} axisLine={false} width={28} tick={axisTick} domain={['dataMin - 4', 'dataMax + 4']} />
             <Tooltip content={<ChartTip formatter={(v) => `${v} UP`} />} />
             {wipNow != null && (
-              <ReferenceLine y={wipNow} stroke={CHART.s2} strokeDasharray="4 3" label={{ value: `Hoy ${wipNow}`, position: 'insideTopRight', fontSize: 10, fill: CHART.s2 }} />
+              <ReferenceLine y={wipNow} stroke={CHART.s2} strokeDasharray="4 3" label={{ value: `Hoy ${wipNow}`, position: 'insideTopRight', fontSize: 12, fill: CHART.s2 }} />
             )}
             <Line type="monotone" dataKey="wip" name="En proceso" stroke={CHART.s1} strokeWidth={2} dot={false} activeDot={activeDot} />
           </LineChart>
@@ -133,7 +133,7 @@ const FlowAnalytics = ({ model }) => {
             <YAxis tickLine={false} axisLine={false} width={40} tick={axisTick} domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
             <Tooltip content={<ChartTip formatter={(v) => `${v}%`} />} />
             {metaOtd != null && (
-              <ReferenceLine y={metaOtd} stroke={CHART.muted} strokeDasharray="4 3" label={{ value: `Meta ${metaOtd}%`, position: 'insideTopRight', fontSize: 10, fill: CHART.muted }} />
+              <ReferenceLine y={metaOtd} stroke={CHART.muted} strokeDasharray="4 3" label={{ value: `Meta ${metaOtd}%`, position: 'insideTopRight', fontSize: 12, fill: CHART.muted }} />
             )}
             <Line type="monotone" dataKey="otd" name="Entregas a Tiempo" stroke={CHART.s3} strokeWidth={2} dot={false} activeDot={activeDot} />
           </LineChart>

@@ -74,7 +74,7 @@ const Archivos = ({ ordenId, economia, onChanged, cerrada = false }) => {
           <Button size="sm" className="h-8 gap-1.5" disabled={subiendo} onClick={() => input.current?.click()}>
             {subiendo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} Adjuntar archivo
           </Button>
-          <span className="text-[11px] text-muted-foreground">PNG, JPG, WEBP, PDF, STL, PLY, DCM · límites según la política del laboratorio</span>
+          <span className="text-xs text-muted-foreground">PNG, JPG, WEBP, PDF, STL, PLY, DCM · límites según la política del laboratorio</span>
         </div>
       )}
       {items.length === 0 ? (
@@ -90,7 +90,7 @@ const Archivos = ({ ordenId, economia, onChanged, cerrada = false }) => {
                 ) : (
                   <a href={`/api/v1/archivos/${f.id}/contenido`} target="_blank" rel="noreferrer" className="truncate font-medium text-primary hover:underline">{f.file_name}</a>
                 )}
-                <p className="text-[10px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {VISIBILIDAD[f.visibility]} · {tamano(f.byte_size)} · {f.uploaded_by} · {fmtFechaHora(f.uploaded_at)}
                   {f.withdrawn_at && ` · retirado ${fmtFechaHora(f.withdrawn_at)}: ${f.withdraw_reason}`}
                 </p>

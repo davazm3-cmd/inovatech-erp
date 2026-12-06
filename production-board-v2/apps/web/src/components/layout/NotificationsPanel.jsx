@@ -106,7 +106,7 @@ const NotificationsPanel = () => {
           {unreadCount > 0 && (
             <span
               data-tono={criticosSinLeer > 0 ? 'bloqueo' : 'riesgo'}
-              className={cn('absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold text-white',
+              className={cn('absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-xs font-bold text-white',
                 // B3: rojo solo si hay un aviso crítico sin leer; si no, naranja.
                 tonoDeSeveridad(criticosSinLeer > 0 ? 'critica' : 'advertencia').punto)}
             >
@@ -125,7 +125,7 @@ const NotificationsPanel = () => {
             <Bell className="h-4 w-4 text-primary" />
             <p className="text-sm font-semibold">Notificaciones</p>
             {unreadCount > 0 && (
-              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
+              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-xs font-bold text-primary-foreground">
                 {unreadCount}
               </span>
             )}
@@ -201,15 +201,15 @@ const NotificationsPanel = () => {
 
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2">
-                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                             <span className={cn('h-1.5 w-1.5 rounded-full', sev.dot)} />
                             {type.label}
                           </span>
                           {/* AUD-23: aviso dirigido solo a esta persona (p. ej., ajustes suyos que una cancelación descartó). */}
                           {n.dirigido && (
-                            <span className="rounded-full border border-primary/30 bg-primary/5 px-1.5 py-0.5 text-[10px] font-medium text-primary">Para ti</span>
+                            <span className="rounded-full border border-primary/30 bg-primary/5 px-1.5 py-0.5 text-xs font-medium text-primary">Para ti</span>
                           )}
-                          <span className="ms-auto text-[11px] text-muted-foreground">
+                          <span className="ms-auto text-xs text-muted-foreground">
                             {relTime(n.created_at)}
                           </span>
                         </span>
@@ -221,7 +221,7 @@ const NotificationsPanel = () => {
                             {conFechas(n.body)}
                           </span>
                         )}
-                        <span className="mt-1.5 block text-[11px] font-medium text-muted-foreground">
+                        <span className="mt-1.5 block text-xs font-medium text-muted-foreground">
                           {sev.label}
                         </span>
                       </span>
@@ -237,7 +237,7 @@ const NotificationsPanel = () => {
           )}
         </ScrollArea>
 
-        <div className="border-t px-4 py-2.5 text-center text-[11px] text-muted-foreground">
+        <div className="border-t px-4 py-2.5 text-center text-xs text-muted-foreground">
           {/* B3: el pie usa el mismo «sin leer» que la campana. */}
           {data?.counts ? `${data.counts.total} avisos · ${data.counts.no_leidos} sin leer` : '—'} · sin correo ni push en este entorno
         </div>

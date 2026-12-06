@@ -78,7 +78,7 @@ export function EntregaDialog({ target, onOpenChange, onConfirm }) {
               </label>
             ))}
           </div>
-          {target.pendientes > 0 && <p className="text-[11px] text-amber-700">{target.pendientes} UP de esta orden siguen en flujo: la entrega será parcial.</p>}
+          {target.pendientes > 0 && <p className="text-xs text-amber-700">{target.pendientes} UP de esta orden siguen en flujo: la entrega será parcial.</p>}
           <div className="grid gap-1.5"><Label className="text-xs">Recibe</Label>
             <Input value={recibe} maxLength={160} onChange={(e) => setRecibe(e.target.value)} placeholder="Nombre de quien recibe" /></div>
           <div className="grid gap-1.5"><Label className="text-xs">Evidencia (opcional)</Label>

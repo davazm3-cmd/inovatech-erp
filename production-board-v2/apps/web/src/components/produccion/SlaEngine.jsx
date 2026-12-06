@@ -117,15 +117,15 @@ const SlaEngine = ({ model, onOpenTimeline, onConfigurar }) => {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="text-[11px]">Unidad</TableHead>
-                <TableHead className="text-[11px]">Tipo</TableHead>
-                <TableHead className="text-[11px]">Orden</TableHead>
-                <TableHead className="text-[11px]">Dentista</TableHead>
-                <TableHead className="text-[11px]">Estación actual</TableHead>
-                <TableHead className="text-[11px]">Entrega estimada</TableHead>
-                <TableHead className="text-[11px]">Fecha compromiso</TableHead>
-                <TableHead className="text-right text-[11px]">Margen</TableHead>
-                <TableHead className="text-[11px]">Estado</TableHead>
+                <TableHead className="text-xs">Unidad</TableHead>
+                <TableHead className="text-xs">Tipo</TableHead>
+                <TableHead className="text-xs">Orden</TableHead>
+                <TableHead className="text-xs">Dentista</TableHead>
+                <TableHead className="text-xs">Estación actual</TableHead>
+                <TableHead className="text-xs">Entrega estimada</TableHead>
+                <TableHead className="text-xs">Fecha compromiso</TableHead>
+                <TableHead className="text-right text-xs">Margen</TableHead>
+                <TableHead className="text-xs">Estado</TableHead>
                 <TableHead className="w-[90px]" />
               </TableRow>
             </TableHeader>
@@ -141,13 +141,13 @@ const SlaEngine = ({ model, onOpenTimeline, onConfigurar }) => {
                     <TableCell className="py-2 text-[12px]">{STATIONS[u.stationIndex]?.label || u.station}</TableCell>
                     <TableCell className={cn('py-2 font-mono text-[12px]', neg && 'text-orange-700')}>
                       {fmtDateTime(u.etaTs)}
-                      {u.estimacionIncompleta && <span className="block font-sans text-[11px] text-amber-700">estimación incompleta</span>}
+                      {u.estimacionIncompleta && <span className="block font-sans text-xs text-amber-700">estimación incompleta</span>}
                     </TableCell>
                     <TableCell className="py-2 font-mono text-[12px] text-muted-foreground">{fmtDateTime(u.dueTs)}</TableCell>
                     <TableCell className={cn('py-2 text-right font-mono text-[12.5px] font-semibold tabular-nums', neg ? 'text-orange-700' : 'text-amber-700')}>{margen(u.bufferH)}</TableCell>
                     <TableCell className="py-2"><SlaChip sla={u.sla} /></TableCell>
                     <TableCell className="py-2 text-right">
-                      <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-[11px]" onClick={() => onOpenTimeline?.(u)}><History className="h-3 w-3" /> Línea de tiempo</Button>
+                      <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => onOpenTimeline?.(u)}><History className="h-3 w-3" /> Línea de tiempo</Button>
                     </TableCell>
                   </TableRow>
                 );
@@ -158,12 +158,12 @@ const SlaEngine = ({ model, onOpenTimeline, onConfigurar }) => {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="text-[11px]">Orden</TableHead>
-                <TableHead className="text-[11px]">Paciente</TableHead>
-                <TableHead className="text-[11px]">Dentista</TableHead>
-                <TableHead className="text-[11px]">Fecha compromiso</TableHead>
-                <TableHead className="text-right text-[11px]">Menor margen</TableHead>
-                <TableHead className="text-[11px]">Unidades en riesgo</TableHead>
+                <TableHead className="text-xs">Orden</TableHead>
+                <TableHead className="text-xs">Paciente</TableHead>
+                <TableHead className="text-xs">Dentista</TableHead>
+                <TableHead className="text-xs">Fecha compromiso</TableHead>
+                <TableHead className="text-right text-xs">Menor margen</TableHead>
+                <TableHead className="text-xs">Unidades en riesgo</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -178,7 +178,7 @@ const SlaEngine = ({ model, onOpenTimeline, onConfigurar }) => {
                       <div className="flex flex-wrap gap-1">
                         {o.units.map((u) => (
                           <button key={u.id} type="button" onClick={() => onOpenTimeline?.(u)} title={`${u.tipo} · ver detalle`}
-                            className="rounded-full border bg-muted/40 px-2 py-0.5 font-mono text-[11px] font-medium hover:border-primary/40 hover:text-primary">{u.id}</button>
+                            className="rounded-full border bg-muted/40 px-2 py-0.5 font-mono text-xs font-medium hover:border-primary/40 hover:text-primary">{u.id}</button>
                         ))}
                       </div>
                     </TableCell>

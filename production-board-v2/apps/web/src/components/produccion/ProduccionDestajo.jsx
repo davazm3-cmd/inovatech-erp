@@ -54,7 +54,7 @@ import { conFechas } from '@/lib/fechas';
 const SinMontosBanner = () => (
   <div className="flex shrink-0 items-start gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 sm:px-5" data-testid="destajo-sin-montos">
     <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
-    <p className="text-[11px] leading-relaxed text-amber-900">
+    <p className="text-xs leading-relaxed text-amber-900">
       Registras quién participó en cada estación. Los montos (estimado, reparto por persona y tarifas) solo los ve quien tiene el rol
       «Pagos y costos». De fábrica, el permiso de ver esos montos lo trae Dirección; el administrador del laboratorio decide quién más lo tiene.
     </p>
@@ -64,7 +64,7 @@ const SinMontosBanner = () => (
 const OwnershipBanner = () => (
   <div className="flex shrink-0 items-start gap-2 border-b bg-muted/30 px-4 py-2.5 sm:px-5">
     <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-    <p className="text-[11px] leading-relaxed text-muted-foreground">
+    <p className="text-xs leading-relaxed text-muted-foreground">
       <span className="font-semibold text-foreground">Producción registra la evidencia.</span>{' '}
       Aquí se documenta quién participó en cada estación completada por cada Unidad de Producción, con unidades,
       tiempo de trabajo y completitud. La participación es un hecho de la visita de la UP. La <span className="font-medium">estimación</span> es solo referencia;
@@ -75,7 +75,7 @@ const OwnershipBanner = () => (
 );
 
 const Chip = ({ tone = 'slate', children, title }) => (
-  <span title={title} className={cn('inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(tone))}>
+  <span title={title} className={cn('inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs font-medium', toneBadge(tone))}>
     <span className={cn('h-1.5 w-1.5 rounded-full', toneDot(tone))} />
     {children}
   </span>
@@ -104,11 +104,11 @@ const ParticipacionCard = ({ visita, canEdit, onAccion }) => {
       {/* Cabecera de la estación */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">{visita.estacion.label}</span>
-          <span className="text-[11px] text-muted-foreground">{visita.nodo.label} · {p.linea.label}</span>
+          <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{visita.estacion.label}</span>
+          <span className="text-xs text-muted-foreground">{visita.nodo.label} · {p.linea.label}</span>
           {/* decisión de David, 2026-10-21: «Reproceso» (R-131 reserva «repetición» para la orden de repetición) */}{visita.reproceso && <Chip tone="orange" title="La UP volvió a pasar por este nodo">Reproceso {visita.visita_numero}</Chip>}
           {p.complejidad && p.complejidad !== 'simple' && (
-            <span className="rounded-full border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-700">
+            <span className="rounded-full border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-xs font-medium text-violet-700">
               Complejidad {COMPLEJIDAD_LABEL[p.complejidad].toLowerCase()}
             </span>
           )}
@@ -119,7 +119,7 @@ const ParticipacionCard = ({ visita, canEdit, onAccion }) => {
           <Chip tone={completitud.tone}>{completitud.label}</Chip>
         </div>
       </div>
-      <p className="mt-1 font-mono text-[10px] text-muted-foreground">{p.participation_code} · versión {p.revision} · salida {fecha(visita.fecha)}</p>
+      <p className="mt-1 font-mono text-xs text-muted-foreground">{p.participation_code} · versión {p.revision} · salida {fecha(visita.fecha)}</p>
 
       {/* Persona */}
       <div className="mt-2 divide-y">
@@ -129,19 +129,19 @@ const ParticipacionCard = ({ visita, canEdit, onAccion }) => {
       {/* Métricas operativas */}
       <div className="mt-2 grid grid-cols-3 gap-2 border-t pt-2 text-center">
         <div>
-          <p className="flex items-center justify-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+          <p className="flex items-center justify-center gap-1 text-xs uppercase tracking-wide text-muted-foreground">
             <Package className="h-3 w-3" /> Unidades
           </p>
           <p className="font-mono text-[13px] font-semibold text-foreground">{cantidad(p.unidades)}</p>
         </div>
         <div>
-          <p className="flex items-center justify-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+          <p className="flex items-center justify-center gap-1 text-xs uppercase tracking-wide text-muted-foreground">
             <Clock className="h-3 w-3" /> Tiempo trabajo
           </p>
           <p className="font-mono text-[13px] font-semibold text-foreground">{p.tiempo_min ?? '—'} min</p>
         </div>
         <div>
-          <p className="flex items-center justify-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+          <p className="flex items-center justify-center gap-1 text-xs uppercase tracking-wide text-muted-foreground">
             {p.evidencia || p.archivos > 0 ? <CheckCircle2 className="h-3 w-3" /> : <AlertCircle className="h-3 w-3" />} Evidencia
           </p>
           <p className={cn('text-[12px] font-semibold', p.evidencia || p.archivos > 0 ? 'text-emerald-700' : 'text-amber-700')}>
@@ -151,15 +151,15 @@ const ParticipacionCard = ({ visita, canEdit, onAccion }) => {
       </div>
 
       {p.marcas.length > 0 && (
-        <p className="mt-2 text-[10px] text-muted-foreground">Marcas: {p.marcas.map((m) => MARCA_LABEL[m] ?? m).join(', ')}</p>
+        <p className="mt-2 text-xs text-muted-foreground">Marcas: {p.marcas.map((m) => MARCA_LABEL[m] ?? m).join(', ')}</p>
       )}
       {pagable ? (
-        <p className="mt-2 flex items-center gap-1.5 text-[10px] text-emerald-700">
+        <p className="mt-2 flex items-center gap-1.5 text-xs text-emerald-700">
           <Calculator className="h-3 w-3 shrink-0" />
           {conMontos ? `Estimado: ${calc.lineas.map((l) => `${l.nombre} ${dinero(l.monto)}`).join(' · ')}` : `Genera pago: ${calc.lineas.map((l) => l.nombre).join(' · ')}`}
         </p>
       ) : (
-        <p className={cn('mt-2 flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[10px]', calc?.resultado === 'incidencia' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700')}>
+        <p className={cn('mt-2 flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs', calc?.resultado === 'incidencia' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700')}>
           <ShieldAlert className="h-3 w-3 shrink-0" />
           {calc?.resultado === 'incidencia' ? 'Incidencia: ' : 'No genera pago: '}
           {calc?.detalle ? conFechas(calc.detalle) : MOTIVO_LABEL[calc?.motivo] || 'sin cálculo'}
@@ -168,7 +168,7 @@ const ParticipacionCard = ({ visita, canEdit, onAccion }) => {
       {p.advertencias.length > 0 && (
         <ul className="mt-1.5 space-y-0.5">
           {p.advertencias.map((a, i) => (
-            <li key={i} className="flex items-center gap-1 text-[10px] text-amber-700"><AlertCircle className="h-3 w-3 shrink-0" /> {conFechas(a.mensaje)}</li>
+            <li key={i} className="flex items-center gap-1 text-xs text-amber-700"><AlertCircle className="h-3 w-3 shrink-0" /> {conFechas(a.mensaje)}</li>
           ))}
         </ul>
       )}
@@ -176,23 +176,23 @@ const ParticipacionCard = ({ visita, canEdit, onAccion }) => {
       {/* Acciones */}
       <div className="mt-2 flex flex-wrap items-center gap-1 border-t pt-2">
         {editable && !p.anulada && (
-          <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px]" onClick={() => onAccion('corregir', p)}>
+          <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => onAccion('corregir', p)}>
             <Pencil className="h-3.5 w-3.5" /> Corregir
           </Button>
         )}
-        <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px]" onClick={() => onAccion('evidencia', p)}>
+        <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => onAccion('evidencia', p)}>
           <Paperclip className="h-3.5 w-3.5" /> Evidencia
         </Button>
-        <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px]" onClick={() => onAccion('historial', p)}>
+        <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => onAccion('historial', p)}>
           <HistoryIcon className="h-3.5 w-3.5" /> Historial
         </Button>
         {editable && (
           p.anulada ? (
-            <Button variant="ghost" size="sm" className="ml-auto h-7 gap-1 px-2 text-[11px]" onClick={() => onAccion('restaurar', p)}>
+            <Button variant="ghost" size="sm" className="ml-auto h-7 gap-1 px-2 text-xs" onClick={() => onAccion('restaurar', p)}>
               <RotateCcw className="h-3.5 w-3.5" /> Restaurar
             </Button>
           ) : (
-            <Button variant="ghost" size="sm" className="ml-auto h-7 gap-1 px-2 text-[11px] text-red-700 hover:text-red-700" onClick={() => onAccion('anular', p)}>
+            <Button variant="ghost" size="sm" className="ml-auto h-7 gap-1 px-2 text-xs text-red-700 hover:text-red-700" onClick={() => onAccion('anular', p)}>
               <Ban className="h-3.5 w-3.5" /> Anular
             </Button>
           )
@@ -207,21 +207,21 @@ const EstacionSinRegistro = ({ visita, canEdit, onRegistrar }) => (
   <div className="flex flex-col gap-1.5 rounded-lg border border-dashed border-amber-300 bg-amber-50/40 p-3" data-testid={`sin-registro-${visita.seq}`}>
     <div className="flex items-center justify-between gap-2">
       <div className="min-w-0">
-        <p className="text-[11px] font-semibold text-amber-800">{visita.estacion.label} · {visita.nodo.label}</p>
-        <p className="text-[10px] text-amber-700">Estación completada el {fecha(visita.fecha)} sin participación registrada.</p>
+        <p className="text-xs font-semibold text-amber-800">{visita.estacion.label} · {visita.nodo.label}</p>
+        <p className="text-xs text-amber-700">Estación completada el {fecha(visita.fecha)} sin participación registrada.</p>
       </div>
       {canEdit && (
         <button
           type="button"
           onClick={() => onRegistrar(visita)}
-          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-300 bg-card px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100"
+          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-300 bg-card px-2 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100"
         >
           <UserPlus className="h-3.5 w-3.5" /> Registrar
         </button>
       )}
     </div>
     {visita.cuarentena && (
-      <p className="flex items-start gap-1 text-[10px] text-red-700">
+      <p className="flex items-start gap-1 text-xs text-red-700">
         <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" /> La participación enviada desde el tablero quedó en cuarentena: {visita.cuarentena}
       </p>
     )}
@@ -231,8 +231,8 @@ const EstacionSinRegistro = ({ visita, canEdit, onRegistrar }) => (
 // ── Estación cuya visita nace de un adelanto o de una corrección de ubicación: no genera destajo (AUD-08, 062) ──
 const EstacionSinDestajo = ({ visita }) => (
   <div className="flex flex-col gap-1 rounded-lg border border-dashed bg-muted/30 p-3" data-testid={`sin-destajo-${visita.seq}`}>
-    <p className="text-[11px] font-semibold text-muted-foreground">{visita.estacion.label} · {visita.nodo.label}</p>
-    <p className="text-[10px] text-muted-foreground">Salida del {fecha(visita.fecha)}. {visita.sin_destajo.texto}.</p>
+    <p className="text-xs font-semibold text-muted-foreground">{visita.estacion.label} · {visita.nodo.label}</p>
+    <p className="text-xs text-muted-foreground">Salida del {fecha(visita.fecha)}. {visita.sin_destajo.texto}.</p>
   </div>
 );
 
@@ -248,7 +248,7 @@ const EstadoChip = ({ unidad, flowUnit }) => {
     const meta = UP_ESTADOS[flowUnit.estadoCodigo];
     const t = TONE[meta.tone] || TONE.slate;
     return (
-      <span className={cn('inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-semibold', t.border, t.bg, t.text)}>
+      <span className={cn('inline-flex items-center rounded-full border px-1.5 py-0.5 text-xs font-semibold', t.border, t.bg, t.text)}>
         {flowUnit.estado || meta.label}
       </span>
     );
@@ -281,7 +281,7 @@ const UnidadDestajoDetalle = ({ unitId, flowUnit, onBack, canEdit, onOpenTimelin
       <div className="shrink-0 border-b bg-card px-4 py-3 sm:px-5">
         <button
           onClick={onBack}
-          className="mb-1 inline-flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground lg:hidden"
+          className="mb-1 inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground lg:hidden"
         >
           ← Volver a la lista
         </button>
@@ -296,10 +296,10 @@ const UnidadDestajoDetalle = ({ unitId, flowUnit, onBack, canEdit, onOpenTimelin
             {u.unit_code}
           </button>
           <EstadoChip unidad={u} flowUnit={flowUnit} />
-          <Badge variant="outline" className="text-[10px]">{d.registros} registro(s) · {u.visitas} estación(es) completadas</Badge>
+          <Badge variant="outline" className="text-xs">{d.registros} registro(s) · {u.visitas} estación(es) completadas</Badge>
           {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
         </div>
-        <p className="mt-0.5 text-[11px] text-muted-foreground">
+        <p className="mt-0.5 text-xs text-muted-foreground">
           {u.trabajo} · {u.linea.label} · Orden <span className="font-mono">{u.folio}</span>
           {u.paciente ? ` · ${u.paciente}` : ''}{u.dentista ? ` · ${u.dentista}` : ''}
         </p>
@@ -307,7 +307,7 @@ const UnidadDestajoDetalle = ({ unitId, flowUnit, onBack, canEdit, onOpenTimelin
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
         <h3 className="text-sm font-semibold">Participantes por estación</h3>
-        <p className="mt-0.5 text-[11px] text-muted-foreground">
+        <p className="mt-0.5 text-xs text-muted-foreground">
           Estación actual: <span className="font-medium text-foreground">{u.estado === 'entregada' ? 'Entregada' : `${u.estacion_actual.label} · ${u.estacion_actual.nodo}`}</span>.
           Solo las estaciones ya completadas (con salida registrada) generan evidencia pagable.
         </p>
@@ -318,7 +318,7 @@ const UnidadDestajoDetalle = ({ unitId, flowUnit, onBack, canEdit, onOpenTimelin
               ? <EstacionSinDestajo key={v.visita_id} visita={v} />
               : <EstacionSinRegistro key={v.visita_id} visita={v} canEdit={registrables} onRegistrar={(visita) => setDialogo({ tipo: 'registrar', visita })} />))}
           {data.visitas.length === 0 && (
-            <p className="col-span-full rounded-lg border border-dashed p-4 text-center text-[11px] text-muted-foreground">
+            <p className="col-span-full rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
               La unidad aún no ha completado ninguna estación; no hay trabajo que registrar.
             </p>
           )}
@@ -330,26 +330,26 @@ const UnidadDestajoDetalle = ({ unitId, flowUnit, onBack, canEdit, onOpenTimelin
             <Calculator className="h-4 w-4 text-primary" />
             <h3 className="text-sm font-semibold">Estimación de destajo de la unidad</h3>
           </div>
-          <p className="mt-1 text-[11px] text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground">
             Cálculo referencial del servidor con la configuración vigente a la fecha de cada trabajo. No es pago aprobado.
           </p>
           <div className="mt-3 grid grid-cols-3 gap-2 text-center">
             <div className="rounded-md border bg-card p-2">
-              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Estaciones pagables</p>
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">Estaciones pagables</p>
               <p className="font-mono text-[15px] font-semibold text-foreground">{d.pagables}/{d.registros}</p>
             </div>
             <div className="rounded-md border bg-card p-2">
-              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">No pagables · sin registro</p>
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">No pagables · sin registro</p>
               <p className="font-mono text-[15px] font-semibold text-amber-700">{d.no_pagables + d.incidencias} · {u.visitas_sin_registro}</p>
             </div>
             <div className="rounded-md border bg-card p-2">
-              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Estimado</p>
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">Estimado</p>
               <p className="font-mono text-[15px] font-semibold text-emerald-700">{dinero(d.estimado)}</p>
             </div>
           </div>
           {d.por_persona.length > 0 && (
             <div className="mt-3">
-              <p className="mb-1.5 text-[11px] font-medium text-foreground">Reparto estimado por persona</p>
+              <p className="mb-1.5 text-xs font-medium text-foreground">Reparto estimado por persona</p>
               <ul className="space-y-1">
                 {d.por_persona.map((e) => (
                   <li key={e.staff_id} className="flex items-center justify-between text-[12px]">
@@ -361,7 +361,7 @@ const UnidadDestajoDetalle = ({ unitId, flowUnit, onBack, canEdit, onOpenTimelin
             </div>
           )}
           {(d.no_pagables > 0 || d.incidencias > 0 || u.visitas_sin_registro > 0) && (
-            <p className="mt-3 flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-[10px] text-amber-700">
+            <p className="mt-3 flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-700">
               <AlertCircle className="h-3 w-3 shrink-0" />
               {d.no_pagables} registro(s) no pagables, {d.incidencias} con incidencia (sin tarifa o configuración) y {u.visitas_sin_registro} estación(es) sin registro no entran en la estimación.
             </p>
@@ -412,20 +412,20 @@ const UnidadCard = ({ unidad, flowUnit, active, onClick }) => {
           <span className="font-mono text-xs font-semibold text-foreground">{unidad.unit_code}</span>
           <EstadoChip unidad={unidad} flowUnit={flowUnit} />
         </span>
-        <span className="font-mono text-[11px] font-semibold text-emerald-700">{dinero(d.estimado)}</span>
+        <span className="font-mono text-xs font-semibold text-emerald-700">{dinero(d.estimado)}</span>
       </div>
-      <p className="mt-1 truncate text-[11px] text-foreground/80">{unidad.trabajo} · <span className="font-mono">{unidad.folio}</span></p>
-      <p className="mt-1 text-[11px] text-muted-foreground">
+      <p className="mt-1 truncate text-xs text-foreground/80">{unidad.trabajo} · <span className="font-mono">{unidad.folio}</span></p>
+      <p className="mt-1 text-xs text-muted-foreground">
         {d.registros} registro(s) · {d.pagables} pagables · {unidad.visitas} estación(es) completadas
       </p>
       {d.personas.length > 0 && (
-        <p className="mt-1.5 line-clamp-1 text-[11px] text-foreground/80">
+        <p className="mt-1.5 line-clamp-1 text-xs text-foreground/80">
           <Users className="mr-1 inline h-3 w-3 text-muted-foreground" />
           {d.personas.join(', ')}
         </p>
       )}
       {(d.no_pagables > 0 || d.incidencias > 0 || unidad.visitas_sin_registro > 0) && (
-        <p className="mt-1 inline-flex items-center gap-1 text-[10px] text-amber-700">
+        <p className="mt-1 inline-flex items-center gap-1 text-xs text-amber-700">
           <AlertCircle className="h-3 w-3" /> {d.no_pagables} no pagable(s) · {unidad.visitas_sin_registro} sin registro
           {d.incidencias > 0 ? ` · ${d.incidencias} incidencia(s)` : ''}
         </p>
@@ -490,7 +490,7 @@ const ProduccionDestajo = ({ canInspect, model, onOpenTimeline }) => {
         <div className="flex items-center gap-2">
           <Users className="h-4 w-4 text-primary" />
           <h2 className="text-sm font-semibold">Destajo · Participantes por Unidad de Producción</h2>
-          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
             {agg.unidades} unidades
           </span>
         </div>
@@ -514,30 +514,30 @@ const ProduccionDestajo = ({ canInspect, model, onOpenTimeline }) => {
       {/* KPIs de evidencia (calculados en el servidor) */}
       <div className="grid shrink-0 grid-cols-2 gap-2 border-b bg-muted/20 px-4 py-2.5 sm:grid-cols-4 sm:px-5">
         <div className="rounded-md border bg-card px-3 py-2">
-          <p className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+          <p className="flex items-center gap-1 text-xs uppercase tracking-wide text-muted-foreground">
             <Calculator className="h-3 w-3" /> Estimado total
           </p>
           <p className="font-mono text-[15px] font-semibold text-emerald-700">{dinero(agg.estimado_total)}</p>
         </div>
         <div className="rounded-md border bg-card px-3 py-2">
-          <p className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+          <p className="flex items-center gap-1 text-xs uppercase tracking-wide text-muted-foreground">
             <CheckCircle2 className="h-3 w-3" /> Trabajos pagables
           </p>
           <p className="font-mono text-[15px] font-semibold text-foreground">{agg.pagables}/{agg.registros}</p>
         </div>
         <div className="rounded-md border bg-card px-3 py-2" title="Registros que la regla vigente no paga (sin evidencia o parciales) y con incidencia (sin tarifa)">
-          <p className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+          <p className="flex items-center gap-1 text-xs uppercase tracking-wide text-muted-foreground">
             <AlertCircle className="h-3 w-3" /> Sin evidencia
           </p>
           <p className="font-mono text-[15px] font-semibold text-amber-700">
-            {agg.no_pagables}{agg.incidencias > 0 && <span className="text-[11px] font-normal text-orange-700"> · {agg.incidencias} incidencia(s)</span>}
+            {agg.no_pagables}{agg.incidencias > 0 && <span className="text-xs font-normal text-orange-700"> · {agg.incidencias} incidencia(s)</span>}
           </p>
         </div>
         <div className="rounded-md border bg-card px-3 py-2">
-          <p className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+          <p className="flex items-center gap-1 text-xs uppercase tracking-wide text-muted-foreground">
             <ShieldAlert className="h-3 w-3" /> Estaciones sin registro
           </p>
-          <p className="font-mono text-[15px] font-semibold text-amber-700">{agg.visitas_sin_registro} <span className="text-[11px] font-normal text-muted-foreground">en {agg.unidades_sin_registro} UP sin ningún registro</span></p>
+          <p className="font-mono text-[15px] font-semibold text-amber-700">{agg.visitas_sin_registro} <span className="text-xs font-normal text-muted-foreground">en {agg.unidades_sin_registro} UP sin ningún registro</span></p>
         </div>
       </div>
 
@@ -587,7 +587,7 @@ const ProduccionDestajo = ({ canInspect, model, onOpenTimeline }) => {
       )}
 
       {!canEdit && (
-        <div className="flex shrink-0 items-center gap-1.5 border-t bg-amber-50/60 px-4 py-2 text-[11px] text-amber-700 sm:px-5">
+        <div className="flex shrink-0 items-center gap-1.5 border-t bg-amber-50/60 px-4 py-2 text-xs text-amber-700 sm:px-5">
           <Lock className="h-3 w-3" /> Modo solo lectura: puedes consultar la evidencia pero no registrar participantes.
         </div>
       )}

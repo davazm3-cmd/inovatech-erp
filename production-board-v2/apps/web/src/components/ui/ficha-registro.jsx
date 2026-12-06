@@ -29,7 +29,7 @@ export function FichaRegistro({
               </div>
             )}
             <h2 className="mt-1 text-base font-bold leading-snug tracking-tight text-foreground">{titulo}</h2>
-            {subtitulo && <div className="text-[11px] text-muted-foreground">{subtitulo}</div>}
+            {subtitulo && <div className="text-xs text-muted-foreground">{subtitulo}</div>}
           </div>
           {acciones && <div className="flex flex-wrap items-center gap-2">{acciones}</div>}
         </div>
@@ -41,7 +41,7 @@ export function FichaRegistro({
                 className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 border-b-2 px-3 text-xs font-medium transition-colors',
                   pestana === p.id ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground')}>
                 {p.label}
-                {p.contador != null && <span className="rounded-full bg-muted px-1.5 font-mono text-[10px] text-muted-foreground">{p.contador}</span>}
+                {p.contador != null && <span className="rounded-full bg-muted px-1.5 font-mono text-xs text-muted-foreground">{p.contador}</span>}
               </button>
             ))}
           </div>
