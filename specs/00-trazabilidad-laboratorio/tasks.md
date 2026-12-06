@@ -1,5 +1,7 @@
 # Tareas derivadas de la trazabilidad
 
+> **Nota del 2026-12-06:** desde esa fecha `docs/PREGUNTAS-LABORATORIO.md` ya no tiene tablas «Ya resuelto» ni las filas contestadas (David, 2026-12-06). Las respuestas están en los `docs/DECISIONES-RESPUESTAS-LABORATORIO-*.md`; lo que solo constaba en el registro se pasó a `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261206-REGISTRO.md`. PRO-21 y D-DES-10 volvieron a «Decide David». Las citas de este documento a líneas y filas del registro describen su versión del 2026-11-28 (`git show origin/dev~:docs/PREGUNTAS-LABORATORIO.md` antes del 2026-12-06) y no se reescribieron.
+
 Generado de `trazabilidad.md` (misma fecha y base). Solo documentación: ninguna tarea se ejecuta sin autorización de David, las filas «Abierta» no se construyen y ninguna se resuelve sin la respuesta del laboratorio. Las discrepancias entre SPEC y código siguen el procedimiento de `AGENTS.md` (se presentan a David con sus tres salidas; no se corrige por cuenta propia). Para cada tarea, `ID` y `Fuente` remiten a la fila de la sección indicada de `trazabilidad.md`.
 
 Resumen: contradichas 28; no implementadas ni anotadas 117; no implementadas pero anotadas 14; parciales 34; solo en SPEC sin código hallado 70; en el archivo de entregas 31; abiertas (espera al laboratorio) 200; respuestas del laboratorio sin transcribir 73.

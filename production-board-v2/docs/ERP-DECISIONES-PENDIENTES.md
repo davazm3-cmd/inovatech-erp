@@ -955,7 +955,7 @@ minimizar el nombre del paciente (CLI-05).
 - **Filas:** :175.
 - **En parte decidida por David (2026-10-06), AUD-16:** el importe a pagar siempre va en centavos; «Sin redondeo» deja de ofrecerse para pagar. Por línea o por total sigue abierta.
 
-**DES-05 [M] · Unidades de pago** · **Superada (2026-12-06): el laboratorio y David decidieron que se paga por la cantidad del trabajo (D-DES-05, `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md`).**
+**DES-05 [M] · Unidades de pago** · **Superada (2026-12-06): se paga por la cantidad del trabajo (D-DES-05, anotada en `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261206-REGISTRO.md` §2; la referencia «10-30» que traía el registro no la contiene).**
 - **Pregunta:** ¿Se paga por la cantidad del trabajo de la UP o por las piezas que registra cada técnico?
 - **Hoy:** por defecto, la cantidad del trabajo (informe Destajo §6). R-DES-18 advierte riesgo de doble pago si se
   registran piezas además de UP.
@@ -1096,7 +1096,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 - **Cambio:** Código + migración.
 - **Filas:** 6 (:360).
 
-**INV-03 [M] · Cierre de unidades abiertas por el técnico** · **Superada (2026-12-06): era un defecto y se corrigió (DEF-02, bloque A, `ERP-PENDIENTES.md`).**
+**INV-03 [M] · Cierre de unidades abiertas por el técnico** · **Aplicada por omisión, revisable (2026-12-06): el defecto se corrigió (DEF-02, bloque A, `ERP-PENDIENTES.md`), pero la pregunta de fondo (¿el técnico puede cerrar una unidad abierta con merma?) sigue sin respuesta de David y está en «Decide David» de `docs/PREGUNTAS-LABORATORIO.md`.**
 - **Reclasificación (fase 4, `docs/ERP-PENDIENTES.md`):** es un defecto (DEF-02): registrar una merma ya exige `inventario.ajustar` y el cierre de una unidad abierta la registra con `produccion.operar`. Cerrarla aplica la regla existente. **Bloque A (2026-10-03):** corregido; con remanente, cerrar exige `inventario.ajustar` (403 sin efectos) y la interfaz oculta el control. Sigue abierta la pregunta de fondo (¿debe el técnico poder cerrar con merma?), que ahora parte de la regla vigente.
 - **Pregunta:** ¿El técnico puede cerrar una unidad abierta, con el remanente registrado como merma, o debe hacerlo
   Almacén?
@@ -4971,7 +4971,7 @@ petición explícita (D-A5e y sprint 5).
   aplica el valor por omisión (estricta) hasta que David decida; con el refrescador (D-A5b) la espera solo ocurre si la
   escritura cae dentro de ese intervalo antes de la lectura.
 
-**D-A2 [O] · Frescura de la auditoría de inventario que calcula Salud** · **Superada (2026-12-06): valor por omisión aplicado y construido (`docs/ERP-P7-SPRINT-4A-INFORME.md`, `docs/ERP-P7-INFORME-FINAL.md`).**
+**D-A2 [O] · Frescura de la auditoría de inventario que calcula Salud** · **Aplicada por omisión, revisable (2026-12-06): valor por omisión aplicado y construido (`docs/ERP-P7-SPRINT-4A-INFORME.md`, `docs/ERP-P7-INFORME-FINAL.md`); sin respuesta de David. Confirmación en «Decide David» de `docs/PREGUNTAS-LABORATORIO.md`.**
 - **Hoy:** se recalcula entera en el siguiente GET de Salud tras cualquier marca.
 - **Por decidir:** estricta (un solo productor con espera) o acotada (último estado auditado con marca visible).
 - **Afecta a:** sprints 1b y 4a. **Fecha límite:** fin del sprint 1. **Valor por omisión:** estricta.
@@ -5070,7 +5070,7 @@ petición explícita (D-A5e y sprint 5).
 - **Extensión confirmada (David, 2026-10-15):** el refrescador de lecturas (Salud, auditoría, consumo, diferencias y
   corte de Órdenes) y el arranque en caliente quedan como están.
 
-**D-A5c [T] · Temporizador interno en fronteras temporales** · **Superada (2026-12-06): aplicada por omisión el 2026-10-15 (`docs/ERP-P7-SPRINT-3-INFORME.md`).**
+**D-A5c [T] · Temporizador interno en fronteras temporales** · **Aplicada por omisión, revisable (2026-12-06): aplicada por omisión el 2026-10-15 (`docs/ERP-P7-SPRINT-3-INFORME.md`); sin respuesta de David. Confirmación en «Decide David» de `docs/PREGUNTAS-LABORATORIO.md`.**
 - **Hoy (antes):** la caducidad en la hora en punto, el día y la ventana de 30 días la pagaba el primer lector.
 - **Cifras medidas (tanda 2 del sprint 1, 2026-10-15):** en la copia anual un evento sale de la ventana móvil de 30 días cada ≈12 s en horario activo (≈289 por hora en el borde), así que la versión caduca entre oleadas aunque no haya escrituras; en 2 de 4 corridas con escritura en t=0 el Resumen de la oleada siguiente subió a 947–1 163 ms por `expired` (meta ≤ 500). Con el volumen real (≈100 órdenes/día) la frecuencia es del mismo orden.
 - **Aplicada por omisión (2026-10-15, derivada de D-A5b; revisable):** el refrescador recibe la vigencia de cada versión producida y, al vencer, reserva y reconstruye como si hubiera una marca (`refrescador-tablero.js`, contadores `fronteras_programadas`; prueba «frontera de la ventana de 30 días»). Se apaga con el refrescador. Costo esperado en la copia anual: ≈1 refresco cada ≈12 s (≈1,4 s de productor en caliente), medido en la tanda 3. Alternativa si el costo resulta alto: cuantizar la frontera de la ventana al minuto (decisión de producto: una UP saldría de «últimos 30 días» hasta 59 s tarde).
@@ -5098,7 +5098,7 @@ petición explícita (D-A5e y sprint 5).
   **Valor por omisión:** se mide con dos supuestos (1 escritura cada 10 s y 1 por segundo) y la pregunta entra al
   cuestionario de levantamiento como bloqueante.
 
-**D-A7 [T] · Marcas que invalidan Producción sin cambiar su fuente** · **Superada (2026-12-06): valor por omisión: no se hace (`docs/ERP-P7-SPRINT-0-INFORME.md`).**
+**D-A7 [T] · Marcas que invalidan Producción sin cambiar su fuente** · **Aplicada por omisión, revisable (2026-12-06): valor por omisión, no se hace (`docs/ERP-P7-SPRINT-0-INFORME.md`); sin respuesta de David. Confirmación en «Decide David» de `docs/PREGUNTAS-LABORATORIO.md`.**
 - **Hoy:** cualquier transacción que deje marca en `health_changes` (comandos confirmados y rechazados, outbox,
   planificador, notificaciones) invalida el tablero; solo unidades e historial tienen marcas por alcance (100 y 101).
 - **Por decidir:** migración nueva al estilo de la 096 que exima las marcas sin efecto sobre Producción.
@@ -5108,7 +5108,7 @@ petición explícita (D-A5e y sprint 5).
   planificador apagado. Sin cola pendiente no hay marcas espurias que justifiquen una migración ahora; se aplica el valor
   por omisión.
 
-**D-A8 [O] · Reloj del corte de Producción** · **Superada (2026-12-06): valor por omisión: el del POST (`docs/ERP-P7-SPRINT-1-INFORME.md`).**
+**D-A8 [O] · Reloj del corte de Producción** · **Aplicada por omisión, revisable (2026-12-06): valor por omisión, el del POST (`docs/ERP-P7-SPRINT-1-INFORME.md`); sin respuesta de David. Confirmación en «Decide David» de `docs/PREGUNTAS-LABORATORIO.md`.**
 - **Hoy:** el del POST (`corte` = `transaction_timestamp` del POST; SLA y riesgo calculados con él).
 - **Por decidir:** conservarlo o usar el de la versión por generación.
 - **Afecta a:** sprint 2. **Fecha límite:** fin del sprint 1. **Valor por omisión:** el del POST.

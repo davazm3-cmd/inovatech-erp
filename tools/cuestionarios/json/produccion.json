@@ -10,7 +10,7 @@
    "prioridad": "P1",
    "titulo": "Productos y rutas",
    "explica": [],
-   "pregunta": "Ya tenemos sus hojas de zirconio y disilicato, metal-porcelana, metal-cerámico y NPG, cerómero, sobre implante, removibles y placas, y sabemos que el encerado y el diseño diagnóstico siguen la ruta corta y que las placas y las flexibles siguen Removible sin impresión de metal. Falta confirmar:",
+   "pregunta": "Ya tenemos sus hojas de zirconio y disilicato, metal-porcelana, metal-cerámico y NPG, cerómero, sobre implante, removibles y placas, y sabemos que el encerado y el diseño diagnóstico siguen la ruta corta. Falta confirmar:",
    "incisos": [
     {
      "k": "a",
@@ -22,10 +22,14 @@
     },
     {
      "k": "c",
-     "texto": "¿Qué flujo siguen los rebases?"
+     "texto": "¿Las prótesis totales y parciales siguen el de «Placas»?"
+    },
+    {
+     "k": "d",
+     "texto": "¿Qué flujo siguen las prótesis flexibles y los rebases?"
     }
    ],
-   "hoy": "Las hojas del laboratorio del 2026-11-03 («Flujos de producción del laboratorio») ya dan los flujos de zirconio y disilicato, metal-porcelana, metal-cerámico y NPG (incrustaciones y coronas de metal), cerómero, sobre implante, removibles y placas; la lista de precios llama «placa total» a la prótesis total. El laboratorio dijo (2026-10-30) que el encerado y el diseño diagnóstico siguen la ruta corta y que las placas y las flexibles siguen Removible sin impresión de metal; que no manejan guardas ni ortodoncia y que los modelos van dentro de cada línea. No dicen nada de la carilla, el inlay de cerámica o resina ni los rebases.",
+   "hoy": "Las hojas del laboratorio del 2026-11-03 («Flujos de producción del laboratorio») ya dan los flujos de zirconio y disilicato, metal-porcelana, metal-cerámico y NPG (incrustaciones y coronas de metal), cerómero, sobre implante, removibles y placas; la lista de precios llama «placa total» a la prótesis total. El laboratorio dijo (2026-10-30) que el encerado y el diseño diagnóstico siguen la ruta corta y que «las placas y las flexibles siguen Removible sin impresión de metal» (esa frase no dice si las parciales siguen Placas ni qué pasa con los rebases); que no manejan guardas ni ortodoncia y que los modelos van dentro de cada línea. No dicen nada de la carilla ni del inlay de cerámica o resina.",
    "opciones": [
     {
      "clave": "A",
