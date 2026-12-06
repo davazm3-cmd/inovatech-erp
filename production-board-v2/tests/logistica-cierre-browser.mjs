@@ -579,7 +579,10 @@ try {
   await c.reload();
   await modulo(c, 'Órdenes de trabajo');
   await c.getByPlaceholder(BUSCAR_ORDENES).fill(up.D.folio);
-  await c.locator('table tbody tr').first().click();
+  // Recargar conserva el registro de la dirección (Fase 1): el panel de la orden que se abrió antes puede volver abierto solo y su
+  // fondo tapa la lista; si no volvió, se abre desde la lista.
+  const panelOrden = c.getByRole('dialog').filter({hasText: up.D.folio});
+  if (!(await panelOrden.first().waitFor({timeout: 8000}).then(() => true, () => false))) await c.locator('table tbody tr').first().click();
   await c.getByRole('dialog').getByText(up.D.folio).first().waitFor();
   assert.equal(await c.getByRole('dialog').getByRole('button', {name: /^Entregar/}).count(), 0);
   log('Órdenes (coordinador): tras la entrega de Logística la orden ya no ofrece «Entregar»');
