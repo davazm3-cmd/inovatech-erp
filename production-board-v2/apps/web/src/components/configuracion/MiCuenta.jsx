@@ -68,7 +68,7 @@ function Perfil({ datos, onGuardado }) {
       {fila({ id: 'contact_email', label: 'Correo de contacto', microcopy: 'Correo para avisos y contacto. El correo con el que inicias sesión lo gestiona el proveedor de identidad.' },
         <Input value={form.contact_email} onChange={set('contact_email')} maxLength={255} aria-label="Correo de contacto" className="h-8 w-full max-w-xs text-xs" />)}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t py-2.5">
-        <span className="text-[10px] text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {datos.perfil.revision === '0' ? 'Perfil sin guardar todavía' : `Revisión ${datos.perfil.revision} · ${fechaHora(datos.perfil.updated_at)}`}
         </span>
         <div className="flex gap-2">
@@ -99,15 +99,15 @@ function Sesion({ datos, onCerradas }) {
   const idp = 'Se gestiona en el proveedor de identidad; no está disponible desde el ERP en este entorno.';
   return (
     <ConfigSection section={{ title: 'Sesión y seguridad personal', description: 'Contraseña, verificación y sesiones abiertas.' }}>
-      <SettingRow field={{ label: 'Contraseña y correo de acceso', microcopy: 'El ERP no guarda contraseñas: la identidad se valida en el proveedor de identidad.' }}>
-        <span className="inline-flex items-center gap-1.5 rounded-md border bg-muted/30 px-2.5 py-1.5 text-[11px] text-muted-foreground"><KeyRound className="h-3.5 w-3.5" /> {idp}</span>
+      <SettingRow field={{ label: 'Contraseña y correo de acceso', microcopy: 'Se cambian en el proveedor de identidad.' }}>
+        <span className="inline-flex items-center gap-1.5 rounded-md border bg-muted/30 px-2.5 py-1.5 text-xs text-muted-foreground"><KeyRound className="h-3.5 w-3.5" /> {idp}</span>
       </SettingRow>
       <SettingRow field={{ label: 'Verificación en dos pasos', microcopy: 'Código adicional al iniciar sesión desde un dispositivo nuevo.' }}>
-        <span className="inline-flex max-w-xs items-center rounded-md border bg-muted/30 px-2.5 py-1.5 text-[11px] text-muted-foreground">{idp}</span>
+        <span className="inline-flex max-w-xs items-center rounded-md border bg-muted/30 px-2.5 py-1.5 text-xs text-muted-foreground">{idp}</span>
       </SettingRow>
       <SettingRow field={{ label: 'Cerrar todas las demás sesiones', danger: true,
         microcopy: `Cierra tu sesión del ERP en los demás dispositivos; esta sesión sigue abierta. Otras sesiones activas: ${otras}. La sesión del proveedor de identidad no se cierra desde aquí.` }}>
-        <Button variant="outline" size="sm" className="h-8 gap-1.5 border-red-200 text-[11px] text-red-700 hover:bg-red-50" onClick={() => setConfirmar(true)}>
+        <Button variant="outline" size="sm" className="h-8 gap-1.5 border-red-200 text-xs text-red-700 hover:bg-red-50" onClick={() => setConfirmar(true)}>
           <LogOut className="h-3.5 w-3.5" /> Cerrar las demás sesiones
         </Button>
       </SettingRow>
@@ -135,7 +135,7 @@ export default function MiCuenta({ onBack, embedded = false }) {
         <div className="max-w-3xl space-y-3">
           <Perfil datos={datos} onGuardado={recargar} />
           <Sesion datos={datos} onCerradas={query.reload} />
-          <p className="px-1 text-[11px] text-muted-foreground">
+          <p className="px-1 text-xs text-muted-foreground">
             Roles asignados: {datos.roles.length ? datos.roles.join(' · ') : 'ninguno'}. Los asigna quien administra los accesos del laboratorio.
           </p>
         </div>

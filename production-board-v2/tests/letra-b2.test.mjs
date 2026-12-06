@@ -1,18 +1,18 @@
-// B2 de la auditoría de UX (docs/ERP-GUIA-MODULOS.md, «B2. Letra»): nada por debajo de 12 px en los módulos que ya
-// pasaron por su fase B2. Un módulo que pasó no vuelve a bajar. Los que faltan siguen con el mínimo de 10 px de H-109
-// (tests/ux-resto-etapa6.test.mjs). Al terminar la fase B2 de otro módulo, se agregan aquí sus carpetas.
+// B2 de la auditoría de UX (docs/ERP-GUIA-MODULOS.md, «B2. Letra»): nada por debajo de 12 px en el portal. Ya pasaron todos
+// los módulos; no vuelven a bajar.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const RAIZ = 'apps/web/src';
-// Producción y Órdenes (David, 2026-12-06, «dale a B2») y las piezas comunes que se ven en sus pantallas.
-const YA_PASARON = [
-  'components/produccion', 'components/flow', 'components/kanban', 'components/ordenes',
-  'components/layout', 'components/ui', 'components/shared', 'lib',
-  'pages/EstacionPage.jsx', 'pages/BandejaPorAceptarPage.jsx', 'pages/DashboardPage.jsx', 'pages/OrdenesCapturaPage.jsx',
-];
+// Todo el portal (David, 2026-12-06: Producción y Órdenes primero, el resto la misma noche). Fuera: lo impreso en papel, que se mide
+// en mm o es una plantilla de impresión (etiquetas de unidad y de bulto, hoja del odontograma).
+const YA_PASARON = ['.'];
+const IMPRESION = new Set([
+  'components/produccion/imprimirEtiqueta.js', 'components/produccion/etiquetaUnidad.js',
+  'components/logistica/etiquetaBulto.js', 'components/captura/odontogramaImpresion.mjs',
+]);
 
 async function archivos(ruta) {
   const completa = join(RAIZ, ruta);
@@ -21,7 +21,7 @@ async function archivos(ruta) {
   for (const e of await readdir(completa, { withFileTypes: true })) {
     const hija = join(ruta, e.name);
     if (e.isDirectory()) salida.push(...await archivos(hija));
-    else if (/\.(jsx?|mjs|css)$/.test(e.name)) salida.push(join(RAIZ, hija));
+    else if (/\.(jsx?|mjs|css)$/.test(e.name) && !IMPRESION.has(hija.replace(/^\.\//, ''))) salida.push(join(RAIZ, hija));
   }
   return salida;
 }
@@ -35,7 +35,7 @@ const REGLAS = [
   [/font-size: ?(0?\.\d+)r?em/g, (n) => n * 16 < 12, 'CSS en rem'],
 ];
 
-test('B2 · Producción, Órdenes y lo común: ninguna letra por debajo de 12 px', async () => {
+test('B2 · todo el portal: ninguna letra por debajo de 12 px (salvo lo impreso)', async () => {
   const problemas = [];
   for (const ruta of YA_PASARON) {
     for (const archivo of await archivos(ruta)) {

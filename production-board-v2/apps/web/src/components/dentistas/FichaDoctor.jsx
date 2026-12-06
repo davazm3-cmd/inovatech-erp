@@ -57,9 +57,9 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                   <div className="flex min-w-0 items-start gap-3">
                     <Avatar nombre={d.nombre} size="lg" />
                     <div className="min-w-0">
-                      <p className="font-mono text-[10px] text-muted-foreground">{d.codigo || 'Sin código'}</p>
+                      <p className="font-mono text-xs text-muted-foreground">{d.codigo || 'Sin código'}</p>
                       <h3 className="mt-0.5 truncate text-sm font-bold tracking-tight">{d.nombre}</h3>
-                      <p className="truncate text-[11px] text-muted-foreground">{clinicas.map((v) => v.nombre).join(', ') || (d.cuenta_independiente ? 'Doctor independiente' : 'Sin clínica')}</p>
+                      <p className="truncate text-xs text-muted-foreground">{clinicas.map((v) => v.nombre).join(', ') || (d.cuenta_independiente ? 'Doctor independiente' : 'Sin clínica')}</p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         <EspecialidadBadge especialidad={d.especialidad} />
                         <SegmentoBadge segmento={d.segmento} />
@@ -81,7 +81,7 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                             <span className={cn('mt-1 h-1.5 w-1.5 shrink-0 rounded-full', severidadMeta(a.severidad).dot)} />
                             <span className="min-w-0 flex-1">{a.texto}</span>
                             {perms.notas && (
-                              <button type="button" className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-medium underline-offset-2 hover:underline" onClick={() => resolver(a)}>
+                              <button type="button" className="inline-flex shrink-0 items-center gap-0.5 text-xs font-medium underline-offset-2 hover:underline" onClick={() => resolver(a)}>
                                 <CheckCircle2 className="h-3 w-3" /> Resolver
                               </button>
                             )}
@@ -111,23 +111,23 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                     resumen={d.vinculos.length === 0 ? 'Sin vínculos' : `${clinicas.length} ${clinicas.length === 1 ? 'clínica' : 'clínicas'}${d.cuenta_independiente ? ' · cuenta propia' : ''}`}
                     acciones={perms.gestionar && (
                       <>
-                        <button type="button" onClick={() => setVincular(true)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"><Plus className="h-3 w-3" /> Asociar a clínica</button>
-                        {!d.cuenta_independiente && <button type="button" onClick={() => setCuenta(true)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"><UserPlus className="h-3 w-3" /> Cuenta independiente</button>}
+                        <button type="button" onClick={() => setVincular(true)} className="inline-flex items-center gap-1 text-xs text-primary hover:underline"><Plus className="h-3 w-3" /> Asociar a clínica</button>
+                        {!d.cuenta_independiente && <button type="button" onClick={() => setCuenta(true)} className="inline-flex items-center gap-1 text-xs text-primary hover:underline"><UserPlus className="h-3 w-3" /> Cuenta independiente</button>}
                       </>
                     )}>
                     {d.vinculos.length === 0 ? (
-                      <p className="mt-2 text-[11px] text-muted-foreground">Sin vínculos: el doctor no puede ser solicitante de órdenes hasta asociarse a una clínica o tener cuenta propia.</p>
+                      <p className="mt-2 text-xs text-muted-foreground">Sin vínculos: el doctor no puede ser solicitante de órdenes hasta asociarse a una clínica o tener cuenta propia.</p>
                     ) : (
                       <div className="mt-2 divide-y rounded-lg border">
                         {d.vinculos.map((v) => (
                           <div key={v.cliente_id} className={cn('flex items-center justify-between gap-2 px-3 py-2', !v.activo && 'opacity-60')}>
                             <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onOpenClinica?.(v.cliente_id)}>
                               <p className="truncate text-[12px] font-medium hover:underline">{v.nombre}</p>
-                              <p className="text-[11px] text-muted-foreground">{v.tipo === 'clinic' ? 'Clínica' : v.tipo === 'laboratorio' ? 'Cuenta de laboratorio' : 'Cuenta independiente'}{v.activo ? '' : ' · vínculo inactivo'}</p>
+                              <p className="text-xs text-muted-foreground">{v.tipo === 'clinic' ? 'Clínica' : v.tipo === 'laboratorio' ? 'Cuenta de laboratorio' : 'Cuenta independiente'}{v.activo ? '' : ' · vínculo inactivo'}</p>
                             </button>
                             <ClinicaEstadoBadge estado={v.estado} />
                             {perms.gestionar && v.activo && v.tipo === 'clinic' && (
-                              <Button variant="ghost" size="sm" className="h-7 shrink-0 px-1.5 text-[11px] text-red-700" onClick={() => { envio.setError(null); setDesvincular(v); }} aria-label={`Desvincular de ${v.nombre}`}><Unlink className="h-3 w-3" /></Button>
+                              <Button variant="ghost" size="sm" className="h-7 shrink-0 px-1.5 text-xs text-red-700" onClick={() => { envio.setError(null); setDesvincular(v); }} aria-label={`Desvincular de ${v.nombre}`}><Unlink className="h-3 w-3" /></Button>
                             )}
                           </div>
                         ))}
@@ -137,9 +137,9 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
 
                   <Plegable titulo="Preferencias técnicas" icono={SlidersHorizontal} testId="ficha-seccion-preferencias"
                     resumen={(p.tecnicas ?? []).length === 0 ? 'Sin registrar' : `${p.tecnicas.length} ${p.tecnicas.length === 1 ? 'preferencia' : 'preferencias'}`}
-                    acciones={perms.gestionar && <button type="button" onClick={() => setPrefs(true)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"><Pencil className="h-3 w-3" /> Editar preferencias</button>}>
+                    acciones={perms.gestionar && <button type="button" onClick={() => setPrefs(true)} className="inline-flex items-center gap-1 text-xs text-primary hover:underline"><Pencil className="h-3 w-3" /> Editar preferencias</button>}>
                     {(p.tecnicas ?? []).length === 0 ? (
-                      <p className="mt-2 text-[11px] text-muted-foreground">Sin preferencias técnicas registradas.</p>
+                      <p className="mt-2 text-xs text-muted-foreground">Sin preferencias técnicas registradas.</p>
                     ) : (
                       <ul className="mt-2 space-y-1.5">
                         {p.tecnicas.map((t, i) => (
@@ -175,13 +175,13 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                     resumen={d.casos.length === 0 ? 'Sin órdenes' : `${est.casos_activos} ${est.casos_activos === 1 ? 'activo' : 'activos'} · ${d.casos.length} recientes`}
                     acciones={(
                       <>
-                        {perms.ordenes && <button type="button" onClick={() => onOpenOrdenes?.({ doctorId: d.id, ...(clinicaUnica ? { clinicaId: clinicaUnica } : {}) })} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">Ver en Órdenes <ExternalLink className="h-3 w-3" /></button>}
-                        {perms.produccion && <button type="button" onClick={() => onOpenProduccion?.({ doctorId: d.id })} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">Ver en Producción <ExternalLink className="h-3 w-3" /></button>}
-                        <button type="button" onClick={() => { onClose(); onNavigateTab?.('historial', { dentista: d.id }); }} className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:underline">Historial</button>
+                        {perms.ordenes && <button type="button" onClick={() => onOpenOrdenes?.({ doctorId: d.id, ...(clinicaUnica ? { clinicaId: clinicaUnica } : {}) })} className="inline-flex items-center gap-1 text-xs text-primary hover:underline">Ver en Órdenes <ExternalLink className="h-3 w-3" /></button>}
+                        {perms.produccion && <button type="button" onClick={() => onOpenProduccion?.({ doctorId: d.id })} className="inline-flex items-center gap-1 text-xs text-primary hover:underline">Ver en Producción <ExternalLink className="h-3 w-3" /></button>}
+                        <button type="button" onClick={() => { onClose(); onNavigateTab?.('historial', { dentista: d.id }); }} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:underline">Historial</button>
                       </>
                     )}>
                     {d.casos.length === 0 ? (
-                      <p className="mt-2 text-[11px] text-muted-foreground">Sin órdenes registradas como solicitante.</p>
+                      <p className="mt-2 text-xs text-muted-foreground">Sin órdenes registradas como solicitante.</p>
                     ) : (
                       <div className="mt-2 divide-y rounded-lg border">
                         {d.casos.map((o) => (
@@ -190,7 +190,7 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                             className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-muted/40 disabled:cursor-default">
                             <div className="min-w-0">
                               <p className="truncate text-[12px] font-medium text-foreground">{o.trabajo || 'Sin trabajos'}</p>
-                              <p className="font-mono text-[10px] text-muted-foreground">{o.folio} · {fechaLab(o.fecha)} · {o.cliente ?? 'Sin cliente'}</p>
+                              <p className="font-mono text-xs text-muted-foreground">{o.folio} · {fechaLab(o.fecha)} · {o.cliente ?? 'Sin cliente'}</p>
                             </div>
                             <EstadoGeneralBadge estado={o.estado_general} />
                           </button>
@@ -220,20 +220,20 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                     <Plegable titulo="Saldo" icono={Wallet} testId="ficha-seccion-saldo" resumen={`${money(d.economia.saldo_ordenes)} por cobrar de sus órdenes`}
                       acciones={perms.finanzas && (
                         <AccesoEstadoCuenta cuentas={cuentas} onVer={verEstadoCuenta} boton={({ onClick, lista }) => (
-                          <button type="button" onClick={onClick} data-testid="ficha-ver-estado-cuenta" className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">
+                          <button type="button" onClick={onClick} data-testid="ficha-ver-estado-cuenta" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
                             Ver estado de cuenta en Finanzas {lista ? <ChevronDown className="h-3 w-3" /> : <ExternalLink className="h-3 w-3" />}
                           </button>
                         )} />
                       )}>
                       <div className="flex items-center justify-between">
-                        <span className="text-[11px] text-muted-foreground">Facturado en total</span>
+                        <span className="text-xs text-muted-foreground">Facturado en total</span>
                         <span className="font-mono text-[13px] font-semibold tabular-nums">{money(d.economia.facturado_total)}</span>
                       </div>
                       <div className="mt-1 flex items-center justify-between">
-                        <span className="text-[11px] text-muted-foreground">Saldo de sus órdenes</span>
+                        <span className="text-xs text-muted-foreground">Saldo de sus órdenes</span>
                         <span className="font-mono text-[12px] tabular-nums">{money(d.economia.saldo_ordenes)}</span>
                       </div>
-                      <p className="mt-1.5 text-[11px] text-muted-foreground">El saldo es de quien responde por cada orden: la clínica o la cuenta propia del doctor.</p>
+                      <p className="mt-1.5 text-xs text-muted-foreground">El saldo es de quien responde por cada orden: la clínica o la cuenta propia del doctor.</p>
                     </Plegable>
                   )}
 
@@ -253,7 +253,7 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                         </Button>
                       )} />
                     )}
-                    {!perms.gestionar && <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><Lock className="h-3 w-3" /> Solo lectura</span>}
+                    {!perms.gestionar && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Lock className="h-3 w-3" /> Solo lectura</span>}
                   </div>
                 </div>
 
@@ -293,7 +293,7 @@ const AccesoEstadoCuenta = ({ cuentas, onVer, boton }) => {
         {cuentas.map((v) => (
           <DropdownMenuItem key={v.cliente_id} onSelect={() => onVer(v.cliente_id)} className="text-xs">
             <span className="min-w-0 flex-1 truncate">{v.nombre}</span>
-            <span className="shrink-0 text-[10px] text-muted-foreground">{v.tipo === 'clinic' ? 'Clínica' : 'Cuenta propia'}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{v.tipo === 'clinic' ? 'Clínica' : 'Cuenta propia'}</span>
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

@@ -54,16 +54,16 @@ const Tarjeta = ({ item, onClick }) => (
       </span>
       <PrioridadBadge prioridad={item.prioridad} />
     </div>
-    {item.shipment_code && <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">{item.shipment_code}</p>}
-    <p className="mt-1 truncate text-[11px] text-muted-foreground">{item.concepto}</p>
-    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+    {item.shipment_code && <p className="mt-0.5 font-mono text-xs text-muted-foreground">{item.shipment_code}</p>}
+    <p className="mt-1 truncate text-xs text-muted-foreground">{item.concepto}</p>
+    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
       <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" /> {item.destino}</span>
       <span className="inline-flex items-center gap-1">
         <Package className="h-3 w-3" /> {item.kind === 'envio' ? `${item.bultos} bulto${item.bultos === 1 ? '' : 's'}` : `${item.units.length} trabajo${item.units.length === 1 ? '' : 's'}`}
       </span>
     </div>
     <div className="mt-2 flex items-center justify-between">
-      <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
+      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
         <Clock className="h-3 w-3" /> {item.ventana ? `${item.ventana.start}–${item.ventana.end}` : 'Sin ventana'}
       </span>
       <span className="inline-flex items-center gap-1" title="Liberado por Calidad · listo para salir">
@@ -73,12 +73,12 @@ const Tarjeta = ({ item, onClick }) => (
     </div>
     <ResguardoAviso resguardo={item.resguardo} className="mt-2" />
     {item.atrasada && (
-      <p className="mt-2 flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-[10px] text-red-700">
+      <p className="mt-2 flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs text-red-700">
         <CalendarClock className="h-3 w-3 shrink-0" /> Fecha compromiso {fechaLab(item.committed_due_date)} vencida
       </p>
     )}
     {item.bloqueo && (
-      <p className="mt-2 flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-[10px] text-red-700">
+      <p className="mt-2 flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs text-red-700">
         <AlertTriangle className="h-3 w-3 shrink-0" /> <span className="line-clamp-2">{item.bloqueo}</span>
       </p>
     )}
@@ -91,10 +91,10 @@ const Requisito = ({ ok, label, detalle }) => (
       {ok ? <ShieldCheck className="h-4 w-4 text-emerald-700" /> : <Lock className="h-4 w-4 text-amber-700" />}
       <span>
         {label}
-        {detalle && <span className="block text-[10px] text-muted-foreground">{detalle}</span>}
+        {detalle && <span className="block text-xs text-muted-foreground">{detalle}</span>}
       </span>
     </span>
-    <span className={cn('text-[10px] font-semibold', ok ? 'text-emerald-700' : 'text-amber-700')}>{ok ? 'Hecho' : 'Pendiente'}</span>
+    <span className={cn('text-xs font-semibold', ok ? 'text-emerald-700' : 'text-amber-700')}>{ok ? 'Hecho' : 'Pendiente'}</span>
   </div>
 );
 
@@ -180,7 +180,7 @@ const Tablero = () => {
                   <RotateCcw className="h-3 w-3" /> Quitar filtros
                 </Button>
               )}
-              <span className="ml-auto text-[11px] text-muted-foreground">Mostrando {filtered.length} de {cards.length}</span>
+              <span className="ml-auto text-xs text-muted-foreground">Mostrando {filtered.length} de {cards.length}</span>
             </div>
 
             <div className="kanban-scroll min-h-0 flex-1 overflow-x-auto px-4 py-4 sm:px-6">
@@ -192,14 +192,14 @@ const Tablero = () => {
                     <div key={etapa} className="flex w-64 shrink-0 flex-col rounded-xl border bg-muted/20" data-testid={`centro-col-${etapa}`}>
                       <div className="flex shrink-0 items-center justify-between border-b px-3 py-2.5">
                         <div className="flex items-center gap-2">
-                          <span className={cn('flex h-6 w-6 items-center justify-center rounded-md border text-[10px] font-bold', COL_TILE[etapa])}>{meta.paso}</span>
+                          <span className={cn('flex h-6 w-6 items-center justify-center rounded-md border text-xs font-bold', COL_TILE[etapa])}>{meta.paso}</span>
                           <span className="text-[12px] font-semibold text-foreground">{meta.label}</span>
                         </div>
-                        <span className="rounded-full bg-card px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">{items.length}</span>
+                        <span className="rounded-full bg-card px-1.5 py-0.5 text-xs font-semibold text-muted-foreground">{items.length}</span>
                       </div>
                       <div className="kanban-col-scroll flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
                         {items.length === 0 ? (
-                          <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed py-6 text-center text-[10px] text-muted-foreground">Sin trabajo en este paso</div>
+                          <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed py-6 text-center text-xs text-muted-foreground">Sin trabajo en este paso</div>
                         ) : (
                           items.map((item) => <Tarjeta key={item.id} item={item} onClick={abrirTarjeta} />)
                         )}
@@ -233,7 +233,7 @@ const Tablero = () => {
                       <Field label="Ruta" value={selected.route ? `${selected.route.code} · ${selected.route.courier}` : '—'} />
                     </dl>
                     <div className="rounded-lg border p-3">
-                      <p className="text-[11px] font-semibold text-foreground">Listo para salir</p>
+                      <p className="text-xs font-semibold text-foreground">Listo para salir</p>
                       <div className="mt-2 space-y-2">
                         <Requisito ok={selected.liberacion_tecnica} label="Liberado por Calidad" />
                         <Requisito ok={selected.readiness.empacado} label="Empaque sellado" />
@@ -245,16 +245,16 @@ const Tablero = () => {
                       </div>
                     </div>
                     <div className="rounded-lg border p-3">
-                      <p className="text-[11px] font-semibold text-foreground">Trabajos</p>
-                      <ul className="mt-1.5 space-y-1 text-[11px]">
+                      <p className="text-xs font-semibold text-foreground">Trabajos</p>
+                      <ul className="mt-1.5 space-y-1 text-xs">
                         {selected.units.map((u) => (
                           <li key={u.unit_id} className="flex justify-between gap-2"><span className="font-mono">{u.unit_code}</span><span className="truncate text-muted-foreground">{u.work_name} · {u.station_label}</span></li>
                         ))}
                       </ul>
                     </div>
-                    <ResguardoAviso resguardo={selected.resguardo} className="px-2.5 py-2 text-[11px]" />
+                    <ResguardoAviso resguardo={selected.resguardo} className="px-2.5 py-2 text-xs" />
                     {selected.bloqueo && (
-                      <p className="flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2.5 py-2 text-[11px] text-red-700">
+                      <p className="flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2.5 py-2 text-xs text-red-700">
                         <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> {selected.bloqueo}
                       </p>
                     )}

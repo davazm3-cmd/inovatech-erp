@@ -6,7 +6,7 @@ import { KpiGrid, Section, VistaConsulta, EstadoSeccion, money, num, pct, period
 
 const FilterSelect = ({ label, value, onChange, options, disabled, title }) => (
   <div className="flex flex-col gap-1" title={title}>
-    <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
+    <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
     <select
       value={value}
       onChange={(e) => onChange(e.target.value)}
@@ -20,8 +20,8 @@ const FilterSelect = ({ label, value, onChange, options, disabled, title }) => (
 );
 
 const MuestraTag = ({ suficiente, minima }) => (
-  suficiente == null ? <span className="text-[10px] text-muted-foreground" title="Pocos trabajos: solo referencia">—</span> : (
-    <span className={cn('inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium',
+  suficiente == null ? <span className="text-xs text-muted-foreground" title="Pocos trabajos: solo referencia">—</span> : (
+    <span className={cn('inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs font-medium',
       suficiente ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-700')}
     title={suficiente ? 'Hay trabajos suficientes para comparar' : 'Pocos trabajos: es referencia, no posición'}>
       {suficiente ? `Suficiente (≥${minima})` : `Pocos trabajos (<${minima})`}
@@ -89,7 +89,7 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
                     Quitar filtros
                   </button>
                 )}
-                <div className="ml-auto self-end text-[10px] text-muted-foreground">Periodo: <span className="font-medium text-foreground">{periodoTexto(data.periodo)}</span></div>
+                <div className="ml-auto self-end text-xs text-muted-foreground">Periodo: <span className="font-medium text-foreground">{periodoTexto(data.periodo)}</span></div>
               </div>
             </div>
 
@@ -99,14 +99,14 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
 
             <Section title="Por estación" description="Pasos completados, tiempo en estación, no conformidades detectadas y retrabajos dirigidos a la estación.">
               {hasFilters && data.opciones.estaciones.length > 0 && (
-                <p className="mb-2 text-[11px] text-muted-foreground" data-mostrando="por-estacion">
+                <p className="mb-2 text-xs text-muted-foreground" data-mostrando="por-estacion">
                   Mostrando {data.por_estacion.length} de {Math.max(data.opciones.estaciones.length, data.por_estacion.length)} estaciones
                 </p>
               )}
               <div className="overflow-x-auto rounded-xl border bg-card">
                 <table className="w-full min-w-[900px] text-[12px]" data-tabla="por-estacion">
                   <thead>
-                    <tr className="border-b bg-muted/40 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                    <tr className="border-b bg-muted/40 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                       <th className="px-3 py-2 text-left">Estación</th>
                       <th className="px-3 py-2 text-right">Pasos compl.</th>
                       <th className="px-3 py-2 text-right">Trabajos</th>
@@ -126,10 +126,10 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
                         <td className="px-3 py-2.5">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-medium text-foreground">{e.label}</span>
-                            {masProd?.estacion === e.estacion && <span className="rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">+ pasos</span>}
-                            {menosProd?.estacion === e.estacion && <span className="rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">− pasos</span>}
-                            {masRet?.estacion === e.estacion && e.retrabajos > 0 && <span className="rounded-full border border-orange-200 bg-orange-50 px-1.5 py-0.5 text-[10px] font-medium text-orange-700">+ retrabajos</span>}
-                            {masNc?.estacion === e.estacion && e.nc_detectadas > 0 && <span className="rounded-full border border-orange-200 bg-orange-50 px-1.5 py-0.5 text-[10px] font-medium text-orange-700">+ no conformidades</span>}
+                            {masProd?.estacion === e.estacion && <span className="rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700">+ pasos</span>}
+                            {menosProd?.estacion === e.estacion && <span className="rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs font-medium text-slate-600">− pasos</span>}
+                            {masRet?.estacion === e.estacion && e.retrabajos > 0 && <span className="rounded-full border border-orange-200 bg-orange-50 px-1.5 py-0.5 text-xs font-medium text-orange-700">+ retrabajos</span>}
+                            {masNc?.estacion === e.estacion && e.nc_detectadas > 0 && <span className="rounded-full border border-orange-200 bg-orange-50 px-1.5 py-0.5 text-xs font-medium text-orange-700">+ no conformidades</span>}
                           </div>
                         </td>
                         <td className="px-3 py-2.5 text-right tabular-nums text-foreground">{e.pasos}</td>
@@ -139,11 +139,11 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
                           {e.horas_desde_inicio == null ? 'sin registro' : `${num(e.horas_desde_inicio)} h`}
                         </td>
                         <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">{e.nc_detectadas}</td>
-                        <td className="px-3 py-2.5 text-right text-[10px] text-muted-foreground">sin dato</td>
+                        <td className="px-3 py-2.5 text-right text-xs text-muted-foreground">sin dato</td>
                         <td className="px-3 py-2.5 text-right tabular-nums text-foreground">{e.retrabajos}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground" data-consumos={e.consumos}>
                           <p>{e.consumos} reg.</p>
-                          {e.consumo_costo != null && <p className="text-[10px]">{money(e.consumo_costo)}</p>}
+                          {e.consumo_costo != null && <p className="text-xs">{money(e.consumo_costo)}</p>}
                         </td>
                         <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground" data-equipos={e.equipos ? `${e.equipos.disponibles}/${e.equipos.operativos}` : ''}>
                           {e.equipos ? `${e.equipos.disponibles}/${e.equipos.operativos}` : '—'}
@@ -160,17 +160,17 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
               <EstadoSeccion seccion={data.por_persona}>
                 {(pp) => (
                   <div className="space-y-2">
-                    <p className="text-[11px] text-muted-foreground" data-resumen-personas={pp.total}>
+                    <p className="text-xs text-muted-foreground" data-resumen-personas={pp.total}>
                       {pp.participaciones} participación(es) vigentes · {pp.anuladas} anulada(s) excluida(s) · {pp.total} persona(s)
                       {pp.items.length !== pp.total ? ` · Mostrando ${pp.items.length} de ${pp.total}` : ''}
                     </p>
                     {!pp.items.length ? (
-                      <div className="rounded-xl border border-dashed bg-muted/20 px-3 py-6 text-[11px] text-muted-foreground">Sin participaciones en el periodo con estos filtros.</div>
+                      <div className="rounded-xl border border-dashed bg-muted/20 px-3 py-6 text-xs text-muted-foreground">Sin participaciones en el periodo con estos filtros.</div>
                     ) : (
                       <div className="overflow-x-auto rounded-xl border bg-card">
                         <table className="w-full min-w-[980px] text-[12px]" data-tabla="por-persona">
                           <thead>
-                            <tr className="border-b bg-muted/40 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                            <tr className="border-b bg-muted/40 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                               <th className="px-3 py-2 text-left">Persona</th>
                               <th className="px-3 py-2 text-left">Estaciones · líneas</th>
                               <th className="px-3 py-2 text-right">Particip.</th>
@@ -189,21 +189,21 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
                               <tr key={p.staff_id} className="hover:bg-muted/30" data-persona={p.codigo} data-participaciones={p.participaciones}>
                                 <td className="px-3 py-2.5">
                                   <p className="font-medium text-foreground">{p.nombre}{p.activo ? '' : ' (inactivo)'}</p>
-                                  <p className="text-[10px] text-muted-foreground">{p.codigo}{p.puesto ? ` · ${p.puesto}` : ''}{p.especialidades?.length ? ` · ${p.especialidades.join(', ')}` : ' · sin especialidad'}</p>
+                                  <p className="text-xs text-muted-foreground">{p.codigo}{p.puesto ? ` · ${p.puesto}` : ''}{p.especialidades?.length ? ` · ${p.especialidades.join(', ')}` : ' · sin especialidad'}</p>
                                 </td>
-                                <td className="px-3 py-2.5 text-[11px] text-muted-foreground">{p.estaciones.join(', ') || '—'}<p className="text-[10px]">{p.lineas.join(', ')}</p></td>
+                                <td className="px-3 py-2.5 text-xs text-muted-foreground">{p.estaciones.join(', ') || '—'}<p className="text-xs">{p.lineas.join(', ')}</p></td>
                                 <td className="px-3 py-2.5 text-right tabular-nums text-foreground">{p.participaciones}</td>
                                 <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">{p.ups}</td>
                                 <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">{num(p.pasos_equivalentes)}</td>
                                 <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground" title={`${p.con_tiempo} de ${p.participaciones} participaciones con tiempo`}>
                                   {p.minutos_registrados == null ? 'sin registro' : `${num(p.minutos_registrados)} min`}
                                 </td>
-                                <td className="px-3 py-2.5 text-[11px] text-muted-foreground">{COMPLEJIDAD(p)}</td>
+                                <td className="px-3 py-2.5 text-xs text-muted-foreground">{COMPLEJIDAD(p)}</td>
                                 <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">{p.en_revisitas}</td>
                                 <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground" title={`${p.ups_aprobadas_primera} de ${p.ups_inspeccionadas} trabajos inspeccionados`}>
-                                  {p.fpy_ups == null ? '—' : pct(p.fpy_ups)}<p className="text-[10px]">n={p.ups_inspeccionadas}</p>
+                                  {p.fpy_ups == null ? '—' : pct(p.fpy_ups)}<p className="text-xs">n={p.ups_inspeccionadas}</p>
                                 </td>
-                                <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">{p.consumos} reg.{p.consumo_costo != null && <p className="text-[10px]">{money(p.consumo_costo)}</p>}</td>
+                                <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">{p.consumos} reg.{p.consumo_costo != null && <p className="text-xs">{money(p.consumo_costo)}</p>}</td>
                                 <td className="px-3 py-2.5 text-center"><MuestraTag suficiente={p.muestra_suficiente} minima={minima} /></td>
                               </tr>
                             ))}
@@ -211,7 +211,7 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
                         </table>
                       </div>
                     )}
-                    <p className="text-[10px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       Sin montos: el pago por destajo es de Nómina y la mano de obra con costo, de Finanzas. No hay «retrabajos confirmados por persona» porque Calidad no registra la causa
                       confirmada; la 1.ª pasada de los trabajos en que alguien participó es contexto, no atribución.
                     </p>
@@ -222,7 +222,7 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
 
             <Section title="Retrabajo por línea de producción" description="Trabajos inspeccionados y retrabajos abiertos en el periodo. El color indica si la tasa pide atención.">
               <div className="overflow-hidden rounded-xl border bg-card">
-                <div className="grid grid-cols-12 border-b bg-muted/40 px-3 py-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                <div className="grid grid-cols-12 border-b bg-muted/40 px-3 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                   <span className="col-span-4">Línea</span>
                   <span className="col-span-3 text-right">Inspeccionadas</span>
                   <span className="col-span-2 text-right">Retrabajos</span>
@@ -244,13 +244,13 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
                   ))}
                 </div>
               </div>
-              {!umbral && <p className="text-[10px] text-muted-foreground">Falta definir desde qué tasa se pide atención: las barras se muestran sin color.</p>}
+              {!umbral && <p className="text-xs text-muted-foreground">Falta definir desde qué tasa se pide atención: las barras se muestran sin color.</p>}
             </Section>
 
             <Section title="Advertencias y contexto" description="Generadas con los datos del periodo; se muestran como advertencia, no como ranking.">
               <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
                 {data.advertencias.map((a) => (
-                  <div key={a.id} className={cn('flex items-start gap-2 rounded-lg border px-3 py-2.5 text-[11px]', ADV_TONE[a.tipo] || 'border-slate-200 bg-slate-50 text-slate-700')}>
+                  <div key={a.id} className={cn('flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs', ADV_TONE[a.tipo] || 'border-slate-200 bg-slate-50 text-slate-700')}>
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <div>
                       <p className="font-semibold">{a.titulo}</p>

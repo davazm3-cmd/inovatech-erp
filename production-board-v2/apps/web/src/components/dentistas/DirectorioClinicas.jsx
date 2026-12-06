@@ -68,7 +68,7 @@ const DirectorioClinicas = ({ perms, opciones, version, onChanged, onOpenClinica
 
       <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
         <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {meta ? `Mostrando ${meta.filtrados} de ${meta.total} clínicas` : 'Clínicas'} · elige una para ver su ficha.
         </p>
       </div>
@@ -100,18 +100,18 @@ const DirectorioClinicas = ({ perms, opciones, version, onChanged, onOpenClinica
                   <ClinicaIcon />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-[11px] text-muted-foreground">{c.codigo || 'Sin código'}</span>
+                      <span className="font-mono text-xs text-muted-foreground">{c.codigo || 'Sin código'}</span>
                       <ClinicaEstadoBadge estado={c.estado} />
                       {c.alertas > 0 && (
-                        <span className="inline-flex items-center gap-0.5 rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700"><AlertTriangle className="h-2.5 w-2.5" /> {c.alertas}</span>
+                        <span className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-700"><AlertTriangle className="h-2.5 w-2.5" /> {c.alertas}</span>
                       )}
                     </div>
                     <p className="mt-1 line-clamp-1 text-[13px] font-semibold text-foreground">{c.nombre}</p>
-                    <p className="line-clamp-1 text-[11px] text-muted-foreground">{c.razon_social || 'Sin razón social'}</p>
+                    <p className="line-clamp-1 text-xs text-muted-foreground">{c.razon_social || 'Sin razón social'}</p>
                   </div>
                   <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
                 </div>
-                <div className="mt-3 flex items-center gap-1.5 text-[11px] text-muted-foreground"><MapPin className="h-3 w-3 shrink-0" /><span className="line-clamp-1">{c.direccion || 'Sin dirección'}</span></div>
+                <div className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground"><MapPin className="h-3 w-3 shrink-0" /><span className="line-clamp-1">{c.direccion || 'Sin dirección'}</span></div>
                 <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t pt-3">
                   <Field label="Doctores" value={`${c.doctores}`} />
                   <Field label="Órdenes activas" value={`${c.ordenes_activas}`} />
@@ -125,10 +125,10 @@ const DirectorioClinicas = ({ perms, opciones, version, onChanged, onOpenClinica
                   {c.economia.visible && Number(c.economia.por_decidir) > 0 && <Badge tone="amber">Por decidir {money(c.economia.por_decidir)}</Badge>}
                 </div>
                 <div className="mt-3 flex items-center gap-2 border-t pt-3">
-                  <Button size="sm" variant="outline" className="h-7 flex-1 gap-1.5 text-[11px]" onClick={(e) => { e.stopPropagation(); onOpenPortal(c.id); }}>
+                  <Button size="sm" variant="outline" className="h-7 flex-1 gap-1.5 text-xs" onClick={(e) => { e.stopPropagation(); onOpenPortal(c.id); }}>
                     <LayoutDashboard className="h-3 w-3" /> Abrir portal
                   </Button>
-                  <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground"><Building2 className="h-3 w-3" /> Cuenta matriz</span>
+                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Building2 className="h-3 w-3" /> Cuenta matriz</span>
                 </div>
               </div>
             ))}

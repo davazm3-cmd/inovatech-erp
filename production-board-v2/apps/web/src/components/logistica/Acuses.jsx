@@ -90,7 +90,7 @@ const Acuses = () => {
                 <RotateCcw className="h-3 w-3" /> Quitar filtros
               </Button>
             )}
-            <span className="ml-auto text-[11px] text-muted-foreground">
+            <span className="ml-auto text-xs text-muted-foreground">
               Mostrando {filtered.length} de {total}{d.caja_visible ? '' : ' · importes de cobro solo con permiso de caja'}
             </span>
           </div>
@@ -116,12 +116,12 @@ const Acuses = () => {
                 <TableBody>
                   {filtered.map((r) => (
                     <TableRow key={r.id} data-testid={`acuse-${r.code}`}>
-                      <TableCell className="font-mono text-[11px] text-muted-foreground">{r.code}<p className="text-foreground">{(r.folios ?? []).join(', ')}</p><p>{r.shipment_code}</p></TableCell>
-                      <TableCell className="text-[12px] font-medium text-foreground">{r.destino}<p className="text-[10px] font-normal text-muted-foreground">Recibe: {r.received_by ?? '—'}</p><ResguardoAviso resguardo={r.resguardo} className="mt-1 font-normal" /></TableCell>
-                      <TableCell className="font-mono text-[11px] text-foreground/80">{r.route_code}<p className="font-sans text-[10px] text-muted-foreground">{r.courier}</p></TableCell>
-                      <TableCell className="text-center font-mono text-[11px] tabular-nums">
+                      <TableCell className="font-mono text-xs text-muted-foreground">{r.code}<p className="text-foreground">{(r.folios ?? []).join(', ')}</p><p>{r.shipment_code}</p></TableCell>
+                      <TableCell className="text-[12px] font-medium text-foreground">{r.destino}<p className="text-xs font-normal text-muted-foreground">Recibe: {r.received_by ?? '—'}</p><ResguardoAviso resguardo={r.resguardo} className="mt-1 font-normal" /></TableCell>
+                      <TableCell className="font-mono text-xs text-foreground/80">{r.route_code}<p className="font-sans text-xs text-muted-foreground">{r.courier}</p></TableCell>
+                      <TableCell className="text-center font-mono text-xs tabular-nums">
                         <span className={cn(r.delivered_count < r.packages_count && r.delivered_count > 0 ? 'text-violet-600' : 'text-foreground')}>{r.delivered_count}/{r.packages_count}</span>
-                        {r.returned_count > 0 && <p className="text-[10px] text-orange-700">{r.returned_count} devuelto(s)</p>}
+                        {r.returned_count > 0 && <p className="text-xs text-orange-700">{r.returned_count} devuelto(s)</p>}
                       </TableCell>
                       <TableCell><EntregaBadge estado={r.status} /></TableCell>
                       <TableCell className="text-right font-mono text-[12px] tabular-nums">
@@ -130,16 +130,16 @@ const Acuses = () => {
                         ))}
                       </TableCell>
                       <TableCell>
-                        {r.evidencias > 0 ? <span className="inline-flex items-center gap-1 text-[11px] text-foreground/80"><Camera className="h-3 w-3" /> {r.evidencias} archivo(s)</span>
-                          : <span className="text-[11px] text-muted-foreground">Sin evidencia</span>}
-                        {r.return_reason && <p className="text-[10px] text-orange-700">Devolución: {r.return_reason}</p>}
+                        {r.evidencias > 0 ? <span className="inline-flex items-center gap-1 text-xs text-foreground/80"><Camera className="h-3 w-3" /> {r.evidencias} archivo(s)</span>
+                          : <span className="text-xs text-muted-foreground">Sin evidencia</span>}
+                        {r.return_reason && <p className="text-xs text-orange-700">Devolución: {r.return_reason}</p>}
                       </TableCell>
                       <TableCell>
                         <DotBadge tone={CIERRE[r.cierre].tone}>{CIERRE[r.cierre].label}</DotBadge>
-                        {r.closed_at && <p className="text-[10px] text-muted-foreground">{fechaHora(r.closed_at)}</p>}
+                        {r.closed_at && <p className="text-xs text-muted-foreground">{fechaHora(r.closed_at)}</p>}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button variant="ghost" size="sm" className="h-9 gap-1 px-2 text-[11px] text-emerald-700 hover:bg-emerald-50" data-testid={`cerrar-${r.code}`}
+                        <Button variant="ghost" size="sm" className="h-9 gap-1 px-2 text-xs text-emerald-700 hover:bg-emerald-50" data-testid={`cerrar-${r.code}`}
                           disabled={r.cierre === 'cerrado' || r.pendientes > 0 || !operar || busy}
                           title={r.pendientes > 0 ? 'Quedan bultos con el mensajero' : undefined}
                           onClick={() => pedir({

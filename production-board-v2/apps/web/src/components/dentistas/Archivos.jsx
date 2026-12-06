@@ -40,7 +40,7 @@ const Archivos = ({ perms, opciones, version, onChanged, onOpenClinica, onOpenDo
         <div className="inline-flex rounded-lg border bg-muted/30 p-0.5" role="group" aria-label="Origen">
           {[['all', 'Todos', null], ['cliente', 'Clínicas', Building2], ['dentista', 'Doctores', Stethoscope]].map(([v, l, Icon]) => (
             <button key={v} type="button" onClick={() => setOrigen(v)} aria-pressed={origen === v}
-              className={cn('inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors', origen === v ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground')}>
+              className={cn('inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors', origen === v ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground')}>
               {Icon && <Icon className="h-3 w-3" />} {l}
             </button>
           ))}
@@ -54,7 +54,7 @@ const Archivos = ({ perms, opciones, version, onChanged, onOpenClinica, onOpenDo
 
       <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
         <FolderOpen className="h-3.5 w-3.5 text-muted-foreground" />
-        <p className="text-[11px] text-muted-foreground">{lista.meta ? `Mostrando ${lista.items?.length ?? 0} de ${lista.meta.filtrados} archivos` : 'Archivos'} de clínicas y doctores{lista.meta && !lista.meta.economia_visible ? ' · los comerciales no se muestran a tu sesión' : ''}.</p>
+        <p className="text-xs text-muted-foreground">{lista.meta ? `Mostrando ${lista.items?.length ?? 0} de ${lista.meta.filtrados} archivos` : 'Archivos'} de clínicas y doctores{lista.meta && !lista.meta.economia_visible ? ' · los comerciales no se muestran a tu sesión' : ''}.</p>
       </div>
 
       {lista.error && !lista.meta ? (
@@ -73,14 +73,14 @@ const Archivos = ({ perms, opciones, version, onChanged, onOpenClinica, onOpenDo
                   {f.entidad === 'cliente' ? <ClinicaIcon size="sm" /> : <Avatar nombre={f.entidad_nombre} size="sm" />}
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-mono text-[12px] font-medium text-foreground" title={f.nombre}>{f.nombre}</p>
-                    <button type="button" className="truncate text-[11px] text-muted-foreground hover:underline" onClick={() => abrir(f)}>{f.entidad_nombre}</button>
+                    <button type="button" className="truncate text-xs text-muted-foreground hover:underline" onClick={() => abrir(f)}>{f.entidad_nombre}</button>
                   </div>
                 </div>
                 <div className="mt-3 flex items-center justify-between border-t pt-3">
                   <Badge tone={TIPO_TONE[f.categoria] ?? 'slate'}>{f.categoria_label || 'Sin clasificar'}</Badge>
-                  <span className="font-mono text-[10px] text-muted-foreground">{fechaHora(f.subido, perms.zona)}</span>
+                  <span className="font-mono text-xs text-muted-foreground">{fechaHora(f.subido, perms.zona)}</span>
                 </div>
-                <p className="mt-1 text-[10px] text-muted-foreground">{tamano(f.byte_size)} · {f.visibilidad} · subido por {f.subido_por}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{tamano(f.byte_size)} · {f.visibilidad} · subido por {f.subido_por}</p>
                 <div className="mt-2"><AccionesArchivo archivo={f} puedeRetirar={perms.gestionar} onRetirar={setRetirar} /></div>
               </div>
             ))}
@@ -90,7 +90,7 @@ const Archivos = ({ perms, opciones, version, onChanged, onOpenClinica, onOpenDo
       )}
 
       <div className="flex shrink-0 items-center justify-between border-t bg-card px-4 py-2.5 sm:px-5">
-        <p className="text-[11px] text-muted-foreground">Retirar un archivo no se puede deshacer y queda registrado.</p>
+        <p className="text-xs text-muted-foreground">Retirar un archivo no se puede deshacer y queda registrado.</p>
         {perms.gestionar && <Button size="sm" className="gap-1.5" onClick={() => setSubir(true)}><Upload className="h-3.5 w-3.5" /> Subir archivo</Button>}
       </div>
       <SubirArchivoDialog open={subir} onClose={() => setSubir(false)} opciones={opciones} economia={perms.economia} onSaved={() => onChanged?.()} />

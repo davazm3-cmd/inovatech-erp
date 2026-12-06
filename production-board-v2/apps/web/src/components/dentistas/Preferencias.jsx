@@ -39,7 +39,7 @@ const Preferencias = ({ perms, version, onChanged, onOpenDoctor }) => {
 
       <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
         <SlidersHorizontal className="h-3.5 w-3.5 text-muted-foreground" />
-        <p className="text-[11px] text-muted-foreground">Preferencias por doctor: técnicas frecuentes, entrega y comunicación. Texto del laboratorio; no son reglas de producción.</p>
+        <p className="text-xs text-muted-foreground">Preferencias por doctor: técnicas frecuentes, entrega y comunicación. Texto del laboratorio; no son reglas de producción.</p>
       </div>
 
       {lista.error && !lista.meta ? (
@@ -63,37 +63,37 @@ const Preferencias = ({ perms, version, onChanged, onOpenDoctor }) => {
                         <p className="text-[13px] font-semibold text-foreground">{d.nombre}</p>
                         <EspecialidadBadge especialidad={d.especialidad} />
                       </div>
-                      <p className="text-[11px] text-muted-foreground">{vinculoPrincipal(d.vinculos)}</p>
+                      <p className="text-xs text-muted-foreground">{vinculoPrincipal(d.vinculos)}</p>
                     </div>
                     {perms.gestionar && (
-                      <Button variant="ghost" size="sm" className="h-8 shrink-0 gap-1.5 text-[11px]" onClick={() => setEditar(d)}><Pencil className="h-3 w-3" /> Editar</Button>
+                      <Button variant="ghost" size="sm" className="h-8 shrink-0 gap-1.5 text-xs" onClick={() => setEditar(d)}><Pencil className="h-3 w-3" /> Editar</Button>
                     )}
-                    <Button variant="ghost" size="sm" className="h-8 shrink-0 gap-1.5 text-[11px] text-primary" onClick={() => onOpenDoctor(d.id)}>Ver ficha <ArrowRight className="h-3 w-3" /></Button>
+                    <Button variant="ghost" size="sm" className="h-8 shrink-0 gap-1.5 text-xs text-primary" onClick={() => onOpenDoctor(d.id)}>Ver ficha <ArrowRight className="h-3 w-3" /></Button>
                   </div>
                   <div className="mt-3 grid gap-3 lg:grid-cols-3">
                     <div className="rounded-lg border bg-muted/20 p-3">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Técnicas frecuentes</p>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Técnicas frecuentes</p>
                       <ul className="mt-2 space-y-1.5">
                         {(p.tecnicas ?? []).map((t, i) => (
-                          <li key={`${i}-${t}`} className="flex items-start gap-1.5 text-[11px] text-foreground"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" /><span>{t}</span></li>
+                          <li key={`${i}-${t}`} className="flex items-start gap-1.5 text-xs text-foreground"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" /><span>{t}</span></li>
                         ))}
-                        {(p.tecnicas ?? []).length === 0 && <li className="text-[11px] text-muted-foreground">Sin registrar.</li>}
+                        {(p.tecnicas ?? []).length === 0 && <li className="text-xs text-muted-foreground">Sin registrar.</li>}
                       </ul>
                     </div>
                     <div className="rounded-lg border bg-muted/20 p-3">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Entrega</p>
-                      <dl className="mt-2 space-y-1.5 text-[11px]">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Entrega</p>
+                      <dl className="mt-2 space-y-1.5 text-xs">
                         <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Horario</dt><dd className="text-right text-foreground">{p.entrega?.horario || '—'}</dd></div>
                         <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Frecuencia</dt><dd className="text-right text-foreground">{p.entrega?.frecuencia || '—'}</dd></div>
                         <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Vía</dt><dd className="text-right text-foreground">{p.entrega?.via || '—'}</dd></div>
                       </dl>
-                      {p.entrega?.observaciones && <p className="mt-2 text-[11px] text-muted-foreground">{p.entrega.observaciones}</p>}
+                      {p.entrega?.observaciones && <p className="mt-2 text-xs text-muted-foreground">{p.entrega.observaciones}</p>}
                     </div>
                     <div className="rounded-lg border bg-muted/20 p-3">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Comunicación</p>
-                      <div className="mt-2 flex items-center gap-1.5"><CanalBadge canal={d.canal} /><span className="text-[11px] text-muted-foreground">{p.comunicacion?.horario || ''}</span></div>
-                      <p className="mt-2 text-[11px] text-foreground">{p.comunicacion?.reportes || 'Sin preferencia de reportes'}</p>
-                      <p className="mt-1 text-[11px] text-muted-foreground">Copia: {p.comunicacion?.copia || '—'}</p>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Comunicación</p>
+                      <div className="mt-2 flex items-center gap-1.5"><CanalBadge canal={d.canal} /><span className="text-xs text-muted-foreground">{p.comunicacion?.horario || ''}</span></div>
+                      <p className="mt-2 text-xs text-foreground">{p.comunicacion?.reportes || 'Sin preferencia de reportes'}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">Copia: {p.comunicacion?.copia || '—'}</p>
                     </div>
                   </div>
                 </div>
@@ -105,8 +105,8 @@ const Preferencias = ({ perms, version, onChanged, onOpenDoctor }) => {
       )}
 
       <div className="flex shrink-0 items-center justify-between border-t bg-card px-4 py-2.5 sm:px-5">
-        <p className="text-[11px] text-muted-foreground">Envíos por WhatsApp, correo o llamada: no disponibles en este entorno.</p>
-        {!perms.gestionar && <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><Lock className="h-3 w-3" /> Solo lectura</span>}
+        <p className="text-xs text-muted-foreground">Envíos por WhatsApp, correo o llamada: no disponibles en este entorno.</p>
+        {!perms.gestionar && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Lock className="h-3 w-3" /> Solo lectura</span>}
       </div>
       {editar && <PreferenciasDialog doctor={editar} onClose={() => setEditar(null)} onSaved={() => onChanged?.()} />}
     </div>

@@ -89,7 +89,7 @@ export default function ArticuloForm({ open, onOpenChange, articulo = null, onSa
             <CampoTexto label="Rendimiento por unidad" value={f.yield_per_unit} onChange={set('yield_per_unit')} placeholder="8" hint="Piezas por unidad física (unidades abiertas)" error={errNum('yield_per_unit')} />
             <CampoTexto label="Etiqueta del rendimiento" value={f.yield_label} onChange={set('yield_label')} placeholder="restauraciones" />
           </div>
-          {!coherente && <p className="text-[11px] text-amber-700">Unidad de compra y factor, así como rendimiento y su etiqueta, se capturan juntos.</p>}
+          {!coherente && <p className="text-xs text-amber-700">Unidad de compra y factor, así como rendimiento y su etiqueta, se capturan juntos.</p>}
           {permisos.costos ? (
             <CampoTexto label="Costo de referencia (MXN por unidad de existencia)" value={f.reference_cost} onChange={set('reference_cost')} placeholder="0.00" error={errNum('reference_cost')}
               hint="Base del método estándar y respaldo cuando una entrada no trae costo de compra. Vacío o en cero: sin referencia, y esos lotes quedan «sin costo» (no suman al valor; nunca valen $0)." />

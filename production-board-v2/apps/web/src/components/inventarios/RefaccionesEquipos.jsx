@@ -69,11 +69,11 @@ const Contenido = ({ onNavigateModule }) => {
                   <button key={e.id} onClick={() => setSelectedId(e.id)}
                     className={cn('w-full rounded-lg border bg-card p-3 text-left transition-colors', active ? 'border-primary ring-1 ring-primary/30' : 'border-border hover:border-primary/40')}>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11px] text-muted-foreground">{e.code}</span>
-                      <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(meta?.tone))}>{meta?.label}</span>
+                      <span className="font-mono text-xs text-muted-foreground">{e.code}</span>
+                      <span className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium', toneBadge(meta?.tone))}>{meta?.label}</span>
                     </div>
                     <p className="mt-1.5 line-clamp-1 text-[13px] font-medium text-foreground">{e.name}</p>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">{[SEDES_ACTIVAS ? (e.site_name ?? 'Sin sede') : null, e.station_label].filter(Boolean).join(' · ')}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{[SEDES_ACTIVAS ? (e.site_name ?? 'Sin sede') : null, e.station_label].filter(Boolean).join(' · ')}</p>
                   </button>
                 );
               })}
@@ -102,26 +102,26 @@ const RefaccionesDe = ({ equipo }) => {
       <div className="shrink-0 border-b bg-card px-4 py-3 sm:px-5">
         <div className="flex items-center gap-2">
           <span className="font-mono text-xs text-muted-foreground">{equipo.code}</span>
-          <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-medium', toneBadge(meta?.tone))}>{meta?.label}</span>
+          <span className={cn('whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', toneBadge(meta?.tone))}>{meta?.label}</span>
         </div>
         <h2 className="mt-1 text-base font-bold tracking-tight">{equipo.name}</h2>
-        <p className="text-[11px] text-muted-foreground">{equipo.location ?? (SEDES_ACTIVAS ? equipo.site_name : null) ?? '—'}</p>
+        <p className="text-xs text-muted-foreground">{equipo.location ?? (SEDES_ACTIVAS ? equipo.site_name : null) ?? '—'}</p>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
         <h3 className="text-sm font-semibold">Refacciones registradas</h3>
-        <p className="mt-1 flex items-start gap-1.5 text-[11px] text-muted-foreground"><Info className="mt-0.5 h-3 w-3 shrink-0" /> Texto y costo de las órdenes de mantenimiento; Equipos no descuenta existencias.</p>
+        <p className="mt-1 flex items-start gap-1.5 text-xs text-muted-foreground"><Info className="mt-0.5 h-3 w-3 shrink-0" /> Texto y costo de las órdenes de mantenimiento; Equipos no descuenta existencias.</p>
         <Separator className="my-3" />
-        {refacciones.length === 0 ? <p className="text-[11px] text-muted-foreground">{ordenes.loading ? 'Cargando…' : 'Sin refacciones registradas.'}</p> : (
+        {refacciones.length === 0 ? <p className="text-xs text-muted-foreground">{ordenes.loading ? 'Cargando…' : 'Sin refacciones registradas.'}</p> : (
           <div className="divide-y rounded-lg border">
             {refacciones.map((r) => (
               <div key={r.id} className="flex items-center justify-between px-3 py-2">
                 <div>
-                  <div className="font-mono text-[11px] text-muted-foreground">{r.ot}</div>
+                  <div className="font-mono text-xs text-muted-foreground">{r.ot}</div>
                   <div className="text-[12px] font-medium text-foreground">{r.description}{r.quantity && <span className="text-muted-foreground"> × {Number(r.quantity)}</span>}</div>
                 </div>
                 {/* H-103: la misma solicitud de compra que «Solicitar repuesto» de la ficha técnica (mismo comando y permiso). */}
-                <Button variant="ghost" size="sm" className="h-7 gap-1 text-[11px] text-primary" disabled={!puedeComprar}
+                <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-primary" disabled={!puedeComprar}
                   title={puedeComprar ? undefined : 'Requiere el permiso de compras de Inventarios'}
                   onClick={() => setRepuesto({ detalle: `${r.ot} · ${r.description}${r.quantity ? ` × ${Number(r.quantity)}` : ''}` })} data-testid={`equipo-refaccion-solicitar-${r.id}`}>
                   <Send className="h-3 w-3" /> Solicitar

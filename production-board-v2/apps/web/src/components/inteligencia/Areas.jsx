@@ -15,7 +15,7 @@ const Tarjeta = ({ id, titulo, descripcion, modulo, etiquetaIr, onNavigateModule
     <div data-area={id}>
       <Section title={titulo} description={descripcion}
         action={ir && (
-          <Button variant="outline" size="sm" className="h-7 gap-1.5 text-[11px]" onClick={() => onNavigateModule(modulo)}>
+          <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs" onClick={() => onNavigateModule(modulo)}>
             {etiquetaIr} <ArrowRight className="h-3 w-3" />
           </Button>
         )}>

@@ -57,7 +57,7 @@ export function ChecklistView() {
 
   return (
     <Consulta query={query} label="Cargando checklist…" restricted="Tu perfil no puede consultar los checklists de Calidad.">
-      {() => !cl || !borrador ? <p className="py-6 text-center text-[11px] text-muted-foreground">No hay checklists registrados.</p> : (
+      {() => !cl || !borrador ? <p className="py-6 text-center text-xs text-muted-foreground">No hay checklists registrados.</p> : (
         <div className="pb-3">
           <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-3 pt-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -66,7 +66,7 @@ export function ChecklistView() {
                   {lista.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                 </NativeSelect>
               )}
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 {cl.name} · versión {cl.current_version} · {borrador.length} puntos{cl.line_code ? ` · línea ${cl.line_code}` : ''} · {fechaHora(cl.version_at)}
               </p>
             </div>
@@ -75,10 +75,10 @@ export function ChecklistView() {
               <Plus className="h-3.5 w-3.5" /> Agregar punto
             </Button>
           </div>
-          <p className="px-1 pb-2 text-[10px] text-muted-foreground">Motivo de la versión vigente: {cl.reason}</p>
+          <p className="px-1 pb-2 text-xs text-muted-foreground">Motivo de la versión vigente: {cl.reason}</p>
           {nuevo && (
             <div className="mb-3 rounded-lg border border-dashed border-primary/40 bg-primary/5 p-3">
-              <p className="mb-2 text-[11px] font-medium text-primary">Nuevo punto de inspección</p>
+              <p className="mb-2 text-xs font-medium text-primary">Nuevo punto de inspección</p>
               <div className="grid gap-2 sm:grid-cols-[8rem_1fr_7rem_auto]">
                 <Input value={nuevo.id} onChange={(e) => setNuevo((n) => ({ ...n, id: e.target.value }))} placeholder="clave" aria-label="Clave del punto" maxLength={40}
                   className={cn('h-8 font-mono text-xs', nuevo.id && !CLAVE.test(nuevo.id) && 'border-red-400')} />
@@ -86,22 +86,22 @@ export function ChecklistView() {
                 <NativeSelect value={nuevo.type} onChange={(e) => setNuevo((n) => ({ ...n, type: e.target.value }))} aria-label="Tipo de punto">
                   <option value="check">Casilla</option><option value="text">Texto</option>
                 </NativeSelect>
-                <label className="flex items-center gap-1.5 text-[11px]"><Switch checked={nuevo.required} onCheckedChange={(v) => setNuevo((n) => ({ ...n, required: v }))} aria-label="Obligatorio" /> Obligatorio</label>
+                <label className="flex items-center gap-1.5 text-xs"><Switch checked={nuevo.required} onCheckedChange={(v) => setNuevo((n) => ({ ...n, required: v }))} aria-label="Obligatorio" /> Obligatorio</label>
               </div>
-              {nuevo.id && borrador.some((i) => i.id === nuevo.id) && <p className="mt-1 text-[10px] text-red-700">Esa clave ya existe en el checklist.</p>}
+              {nuevo.id && borrador.some((i) => i.id === nuevo.id) && <p className="mt-1 text-xs text-red-700">Esa clave ya existe en el checklist.</p>}
               <div className="mt-2 flex gap-2">
-                <Button size="sm" className="h-7 gap-1.5 text-[11px]" disabled={!CLAVE.test(nuevo.id) || !nuevo.label.trim() || borrador.some((i) => i.id === nuevo.id)}
+                <Button size="sm" className="h-7 gap-1.5 text-xs" disabled={!CLAVE.test(nuevo.id) || !nuevo.label.trim() || borrador.some((i) => i.id === nuevo.id)}
                   onClick={() => { setBorrador((b) => [...b, { ...nuevo, label: nuevo.label.trim() }]); setNuevo(null); }}>
                   <Plus className="h-3 w-3" /> Agregar al checklist
                 </Button>
-                <Button size="sm" variant="ghost" className="h-7 text-[11px]" onClick={() => setNuevo(null)}>Cancelar</Button>
+                <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setNuevo(null)}>Cancelar</Button>
               </div>
             </div>
           )}
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-[12px]">
               <thead>
-                <tr className="border-b text-[10px] uppercase tracking-wide text-muted-foreground">
+                <tr className="border-b text-xs uppercase tracking-wide text-muted-foreground">
                   <th className="px-3 py-2 font-semibold">Clave</th><th className="px-3 py-2 font-semibold">Punto de inspección</th>
                   <th className="px-3 py-2 font-semibold">Tipo</th><th className="px-3 py-2 font-semibold">Obligatorio</th><th className="w-24" />
                 </tr>
@@ -109,7 +109,7 @@ export function ChecklistView() {
               <tbody className="divide-y">
                 {borrador.map((it, i) => (
                   <tr key={it.id}>
-                    <td className="px-3 py-2 align-top font-mono text-[11px] text-muted-foreground">{it.id}</td>
+                    <td className="px-3 py-2 align-top font-mono text-xs text-muted-foreground">{it.id}</td>
                     <td className="px-3 py-2 align-top">
                       {puede ? <Input value={it.label} onChange={(e) => set(i, 'label', e.target.value)} maxLength={200} aria-label={`Punto ${it.id}`} className="h-7 text-xs" />
                         : <span className="font-medium text-foreground">{it.label}</span>}
@@ -139,12 +139,12 @@ export function ChecklistView() {
               </tbody>
             </table>
           </div>
-          {!puede && <p className="mt-2 px-1 text-[10px] text-muted-foreground">Solo lectura: publicar una versión requiere el permiso de configuración de Calidad.</p>}
+          {!puede && <p className="mt-2 px-1 text-xs text-muted-foreground">Solo lectura: publicar una versión requiere el permiso de configuración de Calidad.</p>}
           {puede && dirty && (
             <div className="mt-3 space-y-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2">
               {problemas.length > 0 && <Aviso tono="rojo">{problemas.join(' ')}</Aviso>}
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-medium text-amber-800">Cambios sin publicar</span>
+                <span className="text-xs font-medium text-amber-800">Cambios sin publicar</span>
                 <Input value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={500} placeholder="Motivo de la nueva versión (obligatorio)" aria-label="Motivo de la nueva versión"
                   className="h-8 min-w-[200px] flex-1 bg-card text-xs" />
                 <Button size="sm" variant="ghost" className="h-8 text-xs" disabled={ocupado} onClick={() => { setBorrador(cl.items.map((x) => ({ ...x }))); setMotivo(''); }}>Descartar</Button>
@@ -152,7 +152,7 @@ export function ChecklistView() {
                   {ocupado ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} Publicar versión {cl.current_version + 1}
                 </Button>
               </div>
-              <p className="text-[10px] text-amber-800/80">Las inspecciones ya registradas conservan la versión con la que se hicieron.</p>
+              <p className="text-xs text-amber-800/80">Las inspecciones ya registradas conservan la versión con la que se hicieron.</p>
             </div>
           )}
         </div>

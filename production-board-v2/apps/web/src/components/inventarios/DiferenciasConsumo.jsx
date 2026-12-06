@@ -61,7 +61,7 @@ export default function DiferenciasConsumo() {
           {FILTROS.map(([f, label]) => (
             <Button key={f} variant={estado === f ? 'default' : 'outline'} size="sm" className="h-7 gap-1.5 px-2.5 text-xs" onClick={() => setEstado(f)}
               data-testid={`dif-filtro-${f}`}>
-              {label}{cuenta(f) ? <span className="rounded-full bg-background/20 px-1.5 font-mono text-[10px]">{cuenta(f)}</span> : null}
+              {label}{cuenta(f) ? <span className="rounded-full bg-background/20 px-1.5 font-mono text-xs">{cuenta(f)}</span> : null}
             </Button>
           ))}
           <div className="relative ml-auto min-w-[180px] flex-1 sm:max-w-xs">
@@ -96,15 +96,15 @@ export default function DiferenciasConsumo() {
                   <TableRow key={`${x.work_id}|${x.sku.id}`} className="cursor-pointer hover:bg-muted/40" onClick={() => setSel({ work_id: x.work_id, sku_id: x.sku.id })}
                     data-testid="dif-fila" data-linea={`${x.folio}|${x.sku.code}`}>
                     <TableCell>
-                      <div className="font-mono text-[11px] text-primary">{x.folio} · trabajo {x.position}{x.units.length ? ` · ${x.units.map((u) => u.code).join(', ')}` : ''}</div>
-                      <div className="truncate text-[11px] text-muted-foreground">{x.work_name} · versión {x.work_revision}</div>
+                      <div className="font-mono text-xs text-primary">{x.folio} · trabajo {x.position}{x.units.length ? ` · ${x.units.map((u) => u.code).join(', ')}` : ''}</div>
+                      <div className="truncate text-xs text-muted-foreground">{x.work_name} · versión {x.work_revision}</div>
                     </TableCell>
-                    <TableCell className="text-[12px]"><span className="font-mono text-[11px]">{x.sku.code}</span><div className="truncate text-[11px] text-muted-foreground">{x.sku.name}</div></TableCell>
+                    <TableCell className="text-[12px]"><span className="font-mono text-xs">{x.sku.code}</span><div className="truncate text-xs text-muted-foreground">{x.sku.name}</div></TableCell>
                     <TableCell className="text-right font-mono text-[12px] tabular-nums">{fmtQty(x.estimated, x.sku.unit)}</TableCell>
                     <TableCell className="text-right font-mono text-[12px] tabular-nums">{fmtQty(x.real, x.sku.unit)}</TableCell>
                     <TableCell className="text-right font-mono text-[12px] tabular-nums text-emerald-700">
                       {Number(x.accepted) > 0 ? fmtQty(x.accepted, x.sku.unit) : '—'}
-                      {Number(x.duplicated) > 0 && <div className="text-[10px] text-orange-700">vigente {fmtQty(x.accepted_effective, x.sku.unit)}</div>}
+                      {Number(x.duplicated) > 0 && <div className="text-xs text-orange-700">vigente {fmtQty(x.accepted_effective, x.sku.unit)}</div>}
                     </TableCell>
                     <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', Number(x.pending) > 0 && 'font-semibold text-amber-700')}
                       title={x.open_unit ? 'No aplica: fuera de D20 (unidad abierta, D7)' : undefined}>{x.open_unit ? 'no aplica' : fmtQty(x.pending, x.sku.unit)}</TableCell>
@@ -148,40 +148,40 @@ function LineaDetalle({ sel, onClose }) {
                     ['Pendiente', l.pending, Number(l.pending) > 0 ? 'text-amber-700' : '']]),
                   ['Superior', l.excess, Number(l.excess) > 0 ? 'text-orange-700' : '']].map(([k, v, tono]) => (
                   <div key={k} className="rounded-md border bg-muted/20 p-2">
-                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{k}</p>
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">{k}</p>
                     <p className={cn('font-mono text-sm font-semibold tabular-nums', tono)} data-testid={`dif-cantidad-${k.toLowerCase()}`}>{v === null ? 'no aplica' : fmtQty(v, l.sku.unit)}</p>
                   </div>
                 ))}
               </div>
               {l.open_unit && (
-                <p className="flex items-start gap-1.5 rounded-md border border-blue-200 bg-blue-50 p-2 text-[11px] text-blue-800" data-testid="dif-fuera-d20">
+                <p className="flex items-start gap-1.5 rounded-md border border-blue-200 bg-blue-50 p-2 text-xs text-blue-800" data-testid="dif-fuera-d20">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   Fuera de D20 mientras D7 siga sin decidir: el material de esta línea lo atribuyó una unidad abierta (rendimiento estimado, no una medición). No se
                   concilia ni se acepta aquí; el estado de materiales la da por cubierta con la regla de la unidad abierta.
                 </p>
               )}
               {Number(l.duplicated) > 0 && (
-                <p className="flex items-start gap-1.5 rounded-md border border-orange-200 bg-orange-50 p-2 text-[11px] text-orange-800" data-testid="dif-cobertura-duplicada">
+                <p className="flex items-start gap-1.5 rounded-md border border-orange-200 bg-orange-50 p-2 text-xs text-orange-800" data-testid="dif-cobertura-duplicada">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   Cobertura duplicada: un consumo registrado después de aceptar cubrió {fmtQty(l.duplicated, l.sku.unit)} de lo aceptado. La diferencia sigue registrada por
                   {' '}{fmtQty(l.accepted, l.sku.unit)} y su parte vigente es {fmtQty(l.accepted_effective, l.sku.unit)}. El costo de la orden ya es el real; qué hacer con la
                   aceptación (ajustarla, revocarla o revisarla) es la decisión D25, sin aprobar.
                 </p>
               )}
-              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
                 <Pill meta={ESTADO_LINEA[l.status]} />
                 {d.reservation && <span className="text-muted-foreground">Reserva abierta {fmtQty(d.reservation.pending, l.sku.unit)} ({d.reservation.status}, {d.reservation.warehouse_code})</span>}
                 {!d.measurable && <span className="text-amber-700">El criterio del material indica que no puede medirse: la diferencia requiere revisión técnica.</span>}
               </div>
               {custodiaPendiente && (
-                <p className="flex items-start gap-1.5 rounded-md border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800" data-testid="dif-custodia-pendiente">
+                <p className="flex items-start gap-1.5 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800" data-testid="dif-custodia-pendiente">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   En la custodia del trabajo hay {fmtQty(l.custody.assigned, l.sku.unit)} asignados y {fmtQty(l.custody.pending, l.sku.unit)} por resolver: regístralo como consumo,
                   devuélvelo o resuélvelo{l.open_unit ? ' (Almacén lo ve como sobrante si el trabajo ya se entregó).' : ' antes de cerrar la diferencia. Aceptar no libera ese material ni lo vuelve disponible.'}
                 </p>
               )}
               {d.requirements.length > 0 && (
-                <div className="rounded-md border p-2 text-[11px]">
+                <div className="rounded-md border p-2 text-xs">
                   <p className="mb-1 font-semibold">Requisitos técnicos registrados</p>
                   <ul className="space-y-0.5">{d.requirements.map((r) => <li key={r.codigo}><span className="font-mono">{r.codigo}</span> · {r.descripcion}{r.minimo ? ` · mínimo ${fmtQty(r.minimo, l.sku.unit)}` : ''}{r.referencia ? ` · ${r.referencia}` : ''}</li>)}</ul>
                 </div>
@@ -192,14 +192,14 @@ function LineaDetalle({ sel, onClose }) {
                     <CheckCircle2 className="h-3.5 w-3.5" /> Aceptar diferencia
                   </Button>
                 )}
-                {!d.permissions.aceptar && Number(l.pending) > 0 && <span className="text-[11px] text-muted-foreground">Aceptar requiere el permiso «Producción · Aceptar diferencias de material».</span>}
+                {!d.permissions.aceptar && Number(l.pending) > 0 && <span className="text-xs text-muted-foreground">Aceptar requiere el permiso «Producción · Aceptar diferencias de material».</span>}
               </div>
               <div>
-                <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold"><History className="h-3.5 w-3.5" /> Diferencias registradas</p>
-                {d.differences.length === 0 ? <p className="text-[11px] text-muted-foreground">Ninguna.</p> : (
+                <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold"><History className="h-3.5 w-3.5" /> Diferencias registradas</p>
+                {d.differences.length === 0 ? <p className="text-xs text-muted-foreground">Ninguna.</p> : (
                   <ul className="space-y-2">
                     {d.differences.map((x) => (
-                      <li key={x.id} className="rounded-md border p-2 text-[11px]" data-testid={`dif-registro-${x.folio}`}>
+                      <li key={x.id} className="rounded-md border p-2 text-xs" data-testid={`dif-registro-${x.folio}`}>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-mono font-semibold">{x.folio}</span>
                           <span className="flex items-center gap-1.5">
@@ -226,12 +226,12 @@ function LineaDetalle({ sel, onClose }) {
                         )}
                         <div className="mt-1.5 flex gap-2">
                           {x.status === 'en_revision' && d.permissions.revisar && (
-                            <Button size="sm" variant="outline" className="h-7 gap-1 text-[11px]" onClick={() => setDialogo({ tipo: 'revisar', x })} data-testid={`dif-revisar-${x.folio}`}>
+                            <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => setDialogo({ tipo: 'revisar', x })} data-testid={`dif-revisar-${x.folio}`}>
                               <ShieldCheck className="h-3.5 w-3.5" /> Revisión técnica
                             </Button>
                           )}
                           {!x.vigente && x.status !== 'no_confirmada' && d.permissions.aceptar && Number(l.pending) > 0 && !enRevisionVigente && (
-                            <Button size="sm" variant="outline" className="h-7 text-[11px]" disabled={custodiaPendiente} onClick={() => setDialogo({ tipo: 'aceptar', previa: x })}
+                            <Button size="sm" variant="outline" className="h-7 text-xs" disabled={custodiaPendiente} onClick={() => setDialogo({ tipo: 'aceptar', previa: x })}
                               data-testid={`dif-reevaluar-${x.folio}`}>Reevaluar en la versión vigente</Button>
                           )}
                         </div>
@@ -241,9 +241,9 @@ function LineaDetalle({ sel, onClose }) {
                 )}
               </div>
               <div>
-                <p className="mb-1 text-[11px] font-semibold">Consumos de la versión vigente</p>
-                {d.consumptions.length === 0 ? <p className="text-[11px] text-muted-foreground">Sin consumo registrado.</p> : (
-                  <ul className="space-y-0.5 text-[11px]">
+                <p className="mb-1 text-xs font-semibold">Consumos de la versión vigente</p>
+                {d.consumptions.length === 0 ? <p className="text-xs text-muted-foreground">Sin consumo registrado.</p> : (
+                  <ul className="space-y-0.5 text-xs">
                     {d.consumptions.map((co) => (
                       <li key={co.id}>
                         <span className="font-mono">{co.folio}</span> · {fmtQty(co.quantity, co.unit)} {co.desde_custodia ? 'desde lo entregado' : 'directo'}{co.unit_code ? ` · ${co.unit_code}` : ''}
@@ -312,16 +312,16 @@ function AceptarDialog({ d, previa, onClose }) {
           {sustitucion && (
             <div className="grid gap-2 rounded-md border p-2">
               {skus.length === 0 ? (
-                <p className="text-[11px] text-amber-700">No hay consumo de otro material en este trabajo: registra primero el consumo real del material utilizado.</p>
+                <p className="text-xs text-amber-700">No hay consumo de otro material en este trabajo: registra primero el consumo real del material utilizado.</p>
               ) : (
                 <>
                   <CampoSelect label="Material utilizado" value={v.sku} onChange={(x) => setV((cur) => ({ ...cur, sku: x, ids: [] }))} testId="dif-sustituto"
                     options={skus.map((c) => ({ value: c.sku_id, label: `${c.sku_code} · ${c.sku_name}` }))} />
                   {v.sku && (
                     <div className="grid gap-1">
-                      <p className="text-[11px] font-medium">Consumo real del material utilizado</p>
+                      <p className="text-xs font-medium">Consumo real del material utilizado</p>
                       {candidatos.filter((c) => c.sku_id === v.sku).map((c) => (
-                        <label key={c.id} className="flex items-center gap-2 text-[11px]">
+                        <label key={c.id} className="flex items-center gap-2 text-xs">
                           <Checkbox checked={v.ids.includes(c.id)} onCheckedChange={(on) => set('ids', on ? [...v.ids, c.id] : v.ids.filter((x) => x !== c.id))}
                             data-testid={`dif-sustituto-consumo-${c.folio}`} />
                           {c.folio} · {fmtQty(c.quantity, c.unit)}{Number(c.excess_quantity) > 0 ? ` (superior ${fmtQty(c.excess_quantity, c.unit)})` : ''}
@@ -336,11 +336,11 @@ function AceptarDialog({ d, previa, onClose }) {
             </div>
           )}
           {revision.length > 0 && (
-            <p className="rounded-md border border-violet-200 bg-violet-50 p-2 text-[11px] text-violet-800" data-testid="dif-requiere-revision">
+            <p className="rounded-md border border-violet-200 bg-violet-50 p-2 text-xs text-violet-800" data-testid="dif-requiere-revision">
               Requiere revisión técnica ({revision.join(', ')}): la línea sigue pendiente hasta que Calidad o el responsable técnico la confirme.
             </p>
           )}
-          {errores.length > 0 && <ul className="space-y-0.5 text-[11px] text-red-700">{errores.map((x) => <li key={x}>{x}</li>)}</ul>}
+          {errores.length > 0 && <ul className="space-y-0.5 text-xs text-red-700">{errores.map((x) => <li key={x}>{x}</li>)}</ul>}
         </div>
         <DialogFooter>
           <Button variant="outline" size="sm" onClick={onClose}>Cancelar</Button>
@@ -390,7 +390,7 @@ function RevisarDialog({ d, x, onClose }) {
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 text-xs">
-          {x.substitution && <p className="text-[11px]">Material utilizado: {x.substitution.sku_code} ({x.substitution.consumptions.map((co) => co.folio).join(', ')}) · sustituye {fmtQty(x.substitution.quantity, x.unit)}</p>}
+          {x.substitution && <p className="text-xs">Material utilizado: {x.substitution.sku_code} ({x.substitution.consumptions.map((co) => co.folio).join(', ')}) · sustituye {fmtQty(x.substitution.quantity, x.unit)}</p>}
           <CampoSelect label="Resultado" value={v.result} onChange={(y) => set('result', y)} testId="dif-revision-resultado"
             options={[{ value: 'confirmada', label: 'Confirmar' }, { value: 'no_confirmada', label: 'No confirmar (la solicitud regresa; la línea sigue pendiente)' }]} />
           {noConfirmar && (
@@ -401,9 +401,9 @@ function RevisarDialog({ d, x, onClose }) {
           )}
           {!noConfirmar && x.requirements.length > 0 && (
             <div className="grid gap-1 rounded-md border p-2">
-              <p className="text-[11px] font-medium">Requisitos técnicos verificados</p>
+              <p className="text-xs font-medium">Requisitos técnicos verificados</p>
               {x.requirements.map((r) => (
-                <label key={r.codigo} className="flex items-center gap-2 text-[11px]">
+                <label key={r.codigo} className="flex items-center gap-2 text-xs">
                   <Checkbox checked={v.reqs.includes(r.codigo)} onCheckedChange={(on) => set('reqs', on ? [...v.reqs, r.codigo] : v.reqs.filter((y) => y !== r.codigo))}
                     data-testid={`dif-requisito-${r.codigo}`} />
                   {r.codigo} · {r.descripcion}{r.minimo ? ` (mínimo ${fmtQty(r.minimo, x.unit)})` : ''}
@@ -413,7 +413,7 @@ function RevisarDialog({ d, x, onClose }) {
           )}
           {!noConfirmar && debajo.length > 0 && (
             <div className="grid gap-1.5 rounded-md border border-amber-200 bg-amber-50 p-2 text-amber-900" data-testid="dif-revision-debajo">
-              <p className="text-[11px]">
+              <p className="text-xs">
                 El consumo registrado ({fmtQty(x.consumed, x.unit)}) queda debajo del requisito técnico {debajo.map((r) => `${r.codigo} (mínimo ${fmtQty(r.minimo, x.unit)})`).join(', ')}.
                 Para confirmarla, escribe el motivo: la diferencia y la bitácora quedan marcadas «debajo del requisito técnico».
               </p>
@@ -424,7 +424,7 @@ function RevisarDialog({ d, x, onClose }) {
             </div>
           )}
           <Campo label="Nota de la revisión"><Textarea value={v.note} onChange={(y) => set('note', y.target.value)} className="min-h-[56px] text-xs" data-testid="dif-revision-nota" /></Campo>
-          {errores.length > 0 && <ul className="space-y-0.5 text-[11px] text-red-700">{errores.map((y) => <li key={y}>{y}</li>)}</ul>}
+          {errores.length > 0 && <ul className="space-y-0.5 text-xs text-red-700">{errores.map((y) => <li key={y}>{y}</li>)}</ul>}
         </div>
         <DialogFooter>
           <Button variant="outline" size="sm" onClick={onClose}>Cancelar</Button>

@@ -372,7 +372,7 @@ export async function alertas(c, ctx) {
     const x = {n: (await vencidasHabiles(c, ctx, calendario)).length};
     if (x.n > 0) items.push({id: 'ordenes_vencidas', tipo: 'ordenes_vencidas', severidad: vencidas.severidad, modulo: 'Órdenes', accion: 'Ver órdenes',
       titulo: `${x.n} orden(es) con fecha compromiso vencida sin entregar`, conteo: x.n,
-      detalle: calendario ? 'Fecha compromiso confirmada al aprobar, con al menos un día hábil de atraso.' : 'Fecha compromiso confirmada al aprobar, anterior a hoy.'});
+      detalle: 'Fecha compromiso vencida.'});
   }
   const porVencer = reglas.ordenes_por_vencer;
   if (porVencer?.activa) {
@@ -390,7 +390,7 @@ export async function alertas(c, ctx) {
         [ctx.lab, ctx.hoy, ctx.tz, ctx.diasPorAceptar]);
       if (x.n > 0) items.push({id: 'ordenes_revision_vieja', tipo: 'ordenes_revision_vieja', severidad: revisionVieja.severidad, modulo: 'Órdenes', accion: 'Ver por aceptar',
         titulo: `${x.n} pedido(s) en revisión con ${ctx.diasPorAceptar} día(s) o más sin aceptar`, conteo: x.n,
-        detalle: `Días naturales desde el envío · umbral en Configuración → Captura de órdenes: ${ctx.diasPorAceptar} día(s).`});
+        detalle: `Días desde el envío sin aceptar (límite: ${ctx.diasPorAceptar} día(s)).`});
     }
   }
   const faltantes = reglas.materiales_faltantes;
@@ -1404,7 +1404,7 @@ export const METODO_PRONOSTICO = 'media_semanal_entregas';
 export async function pronostico(c, ctx) {
   const semanas = ctx.tablero?.semanas_base_pronostico ?? null;
   if (!semanas || !ctx.inicioSemana) {
-    return {configurado: false, detalle: !semanas ? 'Configura las semanas base del pronóstico (inteligencia.tablero).' : 'Configura el día de inicio de semana (laboratorio.operacion).'};
+    return {configurado: false, detalle: !semanas ? 'Configura las semanas base del pronóstico.' : 'Configura el día de inicio de semana (laboratorio.operacion).'};
   }
   const base = await filas(c, `WITH b AS (SELECT (clock_timestamp() AT TIME ZONE $2)::date AS hoy),s AS (SELECT b.hoy-((extract(isodow FROM b.hoy)::int-$3::int+7)%7) AS actual FROM b),
     w AS (SELECT (s.actual-7*g)::date AS inicio FROM s,generate_series(1,$4::int) g)

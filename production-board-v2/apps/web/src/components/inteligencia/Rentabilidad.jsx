@@ -23,7 +23,7 @@ const Barras = ({ filas }) => {
           <div className="mt-1 flex h-3 overflow-hidden rounded-full bg-muted">
             <div className="h-full bg-primary/70" style={{ width: `${(Math.max(0, Number(f.ingreso)) / max) * 100}%` }} />
           </div>
-          <div className="mt-1 flex justify-between text-[10px] text-muted-foreground">
+          <div className="mt-1 flex justify-between text-xs text-muted-foreground">
             {f.id === 'cancelada_se_cobra'
               ? <span>Decidido por cobranza{f.decisiones != null ? ` · ${f.decisiones} movimiento(s)` : ''}</span>
               : <span>Ingreso cargado{f.cargos != null ? ` · ${f.cargos} cargo(s)` : ''}{f.notas_credito ? ` · ${f.notas_credito} nota(s) de crédito` : ''}</span>}
@@ -42,25 +42,23 @@ const Barras = ({ filas }) => {
 // posteriores a la decisión, cada uno en su fecha.
 const Canceladas = ({ canceladas, enProduccion, seCobra }) => (
   <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
-    <div className="flex items-start gap-2 rounded-xl border bg-card px-3 py-2.5 text-[11px] text-muted-foreground" data-seccion="canceladas">
+    <div className="flex items-start gap-2 rounded-xl border bg-card px-3 py-2.5 text-xs text-muted-foreground" data-seccion="canceladas">
       <Ban className="mt-0.5 h-3.5 w-3.5 shrink-0" />
       <p>
         <span className="font-semibold text-foreground">Canceladas antes de producción en el periodo: {canceladas.ordenes} orden(es) · {money(canceladas.importe)}.</span>{' '}
-        No cuentan en el ingreso ni en ninguna cifra de ningún periodo; aparecen aquí en el periodo en que se cancelaron.
       </p>
     </div>
     {enProduccion && (
-      <div className="flex items-start gap-2 rounded-xl border bg-card px-3 py-2.5 text-[11px] text-muted-foreground" data-seccion="canceladas-produccion">
+      <div className="flex items-start gap-2 rounded-xl border bg-card px-3 py-2.5 text-xs text-muted-foreground" data-seccion="canceladas-produccion">
         <Factory className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <p>
           <span className="font-semibold text-foreground">Canceladas en producción en el periodo: {enProduccion.ordenes} orden(es) · {money(enProduccion.neto)} neto.</span>{' '}
-          Cuentan como venta por lo que no se acredite: su cargo ({money(enProduccion.importe)}) en el periodo en que se emitió y cada nota de crédito
-          ({money(enProduccion.notas_credito)} a la fecha) en el suyo.
+          Cargo {money(enProduccion.importe)} · notas de crédito {money(enProduccion.notas_credito)}.
         </p>
       </div>
     )}
     {seCobra && (seCobra.movimientos ?? seCobra.decisiones + seCobra.reversiones) > 0 && (
-      <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50/50 px-3 py-2.5 text-[11px] text-muted-foreground" data-seccion="canceladas-se-cobra">
+      <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50/50 px-3 py-2.5 text-xs text-muted-foreground" data-seccion="canceladas-se-cobra">
         <BadgeDollarSign className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-700" />
         <p>
           <span className="font-semibold text-foreground">{seCobra.etiqueta} en el periodo: {money(seCobra.importe)} · {seCobra.decisiones} decisión(es)
@@ -87,7 +85,7 @@ const Rentabilidad = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
               {data.canceladas && <Canceladas canceladas={data.canceladas} enProduccion={data.canceladas_en_produccion} seCobra={data.canceladas_se_cobra} />}
               {irRentabilidad && (
                 <div>
-                  <Button variant="outline" size="sm" className="h-7 gap-1.5 text-[11px]" onClick={() => onNavigateModule('finanzas', 'rentabilidad')}>
+                  <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs" onClick={() => onNavigateModule('finanzas', 'rentabilidad')}>
                     Ver margen por orden en Finanzas <ExternalLink className="h-3 w-3" />
                   </Button>
                 </div>

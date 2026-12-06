@@ -80,7 +80,7 @@ export default function CorregirConsumo({ consumptionId, onClose }) {
                   </>
                 )}
                 {d.corrections.length > 0 && (
-                  <ul className="grid gap-0.5 text-[11px] text-muted-foreground">
+                  <ul className="grid gap-0.5 text-xs text-muted-foreground">
                     {d.corrections.map((c) => (
                       <li key={c.id}>{c.folio} · {fmtQty(c.quantity, d.unit)}{c.target ? ` · ${DESTINO_CORTO[c.target === 'asignado' ? 'asignado' : 'pendiente']}` : ''} · {c.reason} · {c.created_by}, {fmtDateTime(c.created_at)}</li>
                     ))}

@@ -49,9 +49,9 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                   <div className="flex min-w-0 items-start gap-3">
                     <ClinicaIcon size="lg" />
                     <div className="min-w-0">
-                      <p className="font-mono text-[10px] text-muted-foreground">{c.codigo || 'Sin código'} · {TIPO_CLIENTE[c.tipo]}</p>
+                      <p className="font-mono text-xs text-muted-foreground">{c.codigo || 'Sin código'} · {TIPO_CLIENTE[c.tipo]}</p>
                       <h3 className="mt-0.5 truncate text-sm font-bold tracking-tight">{c.nombre}</h3>
-                      <p className="truncate text-[11px] text-muted-foreground">{c.razon_social || 'Sin razón social'}</p>
+                      <p className="truncate text-xs text-muted-foreground">{c.razon_social || 'Sin razón social'}</p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">
                         <ClinicaEstadoBadge estado={c.estado} />
                         {!c.activo && <Badge tone="slate">Cuenta desactivada</Badge>}
@@ -103,9 +103,9 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
 
                     <Plegable titulo="Contactos" icono={Phone} testId="ficha-seccion-contactos"
                       resumen={c.contactos.length === 0 ? 'Sin contactos' : `${c.contactos.length} ${c.contactos.length === 1 ? 'contacto' : 'contactos'}`}
-                      acciones={perms.gestionar && <button type="button" onClick={() => setContacto(null)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"><Plus className="h-3 w-3" /> Agregar contacto</button>}>
+                      acciones={perms.gestionar && <button type="button" onClick={() => setContacto(null)} className="inline-flex items-center gap-1 text-xs text-primary hover:underline"><Plus className="h-3 w-3" /> Agregar contacto</button>}>
                       {c.contactos.length === 0 ? (
-                        <p className="text-[11px] text-muted-foreground">Sin contactos registrados.</p>
+                        <p className="text-xs text-muted-foreground">Sin contactos registrados.</p>
                       ) : (
                         <div className="divide-y rounded-lg border">
                           {c.contactos.map((ct) => (
@@ -118,14 +118,14 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                                   {ct.id === c.portal?.responsable_id && <Badge tone="violet">Responsable financiero</Badge>}
                                   {!ct.activo && <Badge tone="slate">Inactivo</Badge>}
                                 </p>
-                                <p className="text-[11px] text-muted-foreground">{ct.rol || 'Sin rol'}</p>
-                                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+                                <p className="text-xs text-muted-foreground">{ct.rol || 'Sin rol'}</p>
+                                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
                                   <span className="inline-flex items-center gap-1"><Phone className="h-3 w-3" /> {ct.telefono || '—'}</span>
                                   <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3" /> {ct.email || '—'}</span>
                                 </div>
                               </div>
                               {perms.gestionar && (
-                                <Button variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-[11px]" onClick={() => setContacto(ct)} aria-label={`Editar contacto ${ct.nombre}`}><Pencil className="h-3 w-3" /></Button>
+                                <Button variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-xs" onClick={() => setContacto(ct)} aria-label={`Editar contacto ${ct.nombre}`}><Pencil className="h-3 w-3" /></Button>
                               )}
                             </div>
                           ))}
@@ -138,37 +138,37 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                       acciones={(
                         <>
                           {perms.ordenes && (
-                            <button type="button" onClick={() => onOpenOrdenes?.({ clinicaId: c.id })} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">Ver en Órdenes <ExternalLink className="h-3 w-3" /></button>
+                            <button type="button" onClick={() => onOpenOrdenes?.({ clinicaId: c.id })} className="inline-flex items-center gap-1 text-xs text-primary hover:underline">Ver en Órdenes <ExternalLink className="h-3 w-3" /></button>
                           )}
                           {perms.produccion && (
-                            <button type="button" onClick={() => onOpenProduccion?.({ clinicaId: c.id })} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">Ver en Producción <ExternalLink className="h-3 w-3" /></button>
+                            <button type="button" onClick={() => onOpenProduccion?.({ clinicaId: c.id })} className="inline-flex items-center gap-1 text-xs text-primary hover:underline">Ver en Producción <ExternalLink className="h-3 w-3" /></button>
                           )}
                         </>
                       )}>
                       {c.doctores.length === 0 ? (
-                        <p className="text-[11px] text-muted-foreground">Sin doctores asociados.</p>
+                        <p className="text-xs text-muted-foreground">Sin doctores asociados.</p>
                       ) : (
                         <div className="divide-y rounded-lg border">
                           {c.doctores.map((d) => (
                             <div key={d.id} className={cn('flex items-center justify-between gap-2 px-3 py-2.5', !d.vinculo_activo && 'opacity-60')}>
                               <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onOpenDoctor?.(d.id)}>
                                 <p className="truncate text-[12px] font-medium text-foreground hover:underline">{d.nombre}</p>
-                                <p className="text-[11px] text-muted-foreground">{ESPECIALIDADES[d.especialidad] ?? 'Sin especialidad'}{d.vinculo_activo ? '' : ' · vínculo inactivo'}{d.ultima_orden ? ` · última ${fechaLab(d.ultima_orden)}` : ''}</p>
+                                <p className="text-xs text-muted-foreground">{ESPECIALIDADES[d.especialidad] ?? 'Sin especialidad'}{d.vinculo_activo ? '' : ' · vínculo inactivo'}{d.ultima_orden ? ` · última ${fechaLab(d.ultima_orden)}` : ''}</p>
                               </button>
                               {perms.ordenes ? (
-                                <button type="button" onClick={() => onOpenOrdenes?.({ doctorId: d.id, clinicaId: c.id })} className="shrink-0 text-[11px] font-medium text-primary hover:underline">
+                                <button type="button" onClick={() => onOpenOrdenes?.({ doctorId: d.id, clinicaId: c.id })} className="shrink-0 text-xs font-medium text-primary hover:underline">
                                   {d.casos_activos} {d.casos_activos === 1 ? 'caso' : 'casos'}
                                 </button>
-                              ) : <span className="shrink-0 text-[11px] text-muted-foreground">{d.casos_activos} {d.casos_activos === 1 ? 'caso' : 'casos'}</span>}
+                              ) : <span className="shrink-0 text-xs text-muted-foreground">{d.casos_activos} {d.casos_activos === 1 ? 'caso' : 'casos'}</span>}
                               {perms.gestionar && d.vinculo_activo && (
-                                <Button variant="ghost" size="sm" className="h-7 shrink-0 px-1.5 text-[11px] text-red-700" onClick={() => { envio.setError(null); setDesvincular(d); }} aria-label={`Desvincular ${d.nombre}`}><Unlink className="h-3 w-3" /></Button>
+                                <Button variant="ghost" size="sm" className="h-7 shrink-0 px-1.5 text-xs text-red-700" onClick={() => { envio.setError(null); setDesvincular(d); }} aria-label={`Desvincular ${d.nombre}`}><Unlink className="h-3 w-3" /></Button>
                               )}
                             </div>
                           ))}
                         </div>
                       )}
                       {perms.gestionar && c.tipo === 'clinic' && (
-                        <Button variant="outline" size="sm" className="mt-2 h-7 gap-1 text-[11px]" onClick={() => setVincular(true)}><Plus className="h-3 w-3" /> Asociar doctor</Button>
+                        <Button variant="outline" size="sm" className="mt-2 h-7 gap-1 text-xs" onClick={() => setVincular(true)}><Plus className="h-3 w-3" /> Asociar doctor</Button>
                       )}
                     </Plegable>
 
@@ -177,11 +177,11 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                         resumen={c.portal ? `Responsable: ${responsable?.nombre ?? 'sin asignar'}` : 'Sin configurar'}
                         acciones={(
                           <>
-                            {perms.gestionar && <button type="button" onClick={() => setPortal(true)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"><ShieldCheck className="h-3 w-3" /> Qué ve la clínica</button>}
-                            <button type="button" onClick={() => onOpenPortal?.(c.id)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">Abrir portal <ExternalLink className="h-3 w-3" /></button>
+                            {perms.gestionar && <button type="button" onClick={() => setPortal(true)} className="inline-flex items-center gap-1 text-xs text-primary hover:underline"><ShieldCheck className="h-3 w-3" /> Qué ve la clínica</button>}
+                            <button type="button" onClick={() => onOpenPortal?.(c.id)} className="inline-flex items-center gap-1 text-xs text-primary hover:underline">Abrir portal <ExternalLink className="h-3 w-3" /></button>
                           </>
                         )}>
-                        <p className="text-[11px] text-muted-foreground">La clínica sigue las órdenes de sus dentistas. Por ahora el portal solo lo ve el laboratorio, como vista previa.</p>
+                        <p className="text-xs text-muted-foreground">La clínica sigue las órdenes de sus dentistas. Por ahora el portal solo lo ve el laboratorio, como vista previa.</p>
                         {c.portal ? (
                           <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2.5">
                             <Field label="Quién crea órdenes" value={QUIEN_CREA_ORDENES[c.portal.quien_crea]} />
@@ -190,7 +190,7 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                             <Field label="Responsable financiero" value={responsable?.nombre} />
                           </dl>
                         ) : (
-                          <p className="mt-2 text-[11px] text-muted-foreground">Sin configuración de cuenta matriz.</p>
+                          <p className="mt-2 text-xs text-muted-foreground">Sin configuración de cuenta matriz.</p>
                         )}
                       </Plegable>
                     )}
@@ -201,10 +201,10 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                         resumen={`${money(c.economia.saldo)} por cobrar${vencido ? ` · ${money(c.economia.vencido)} vencido` : ''}`}
                         acciones={perms.finanzas && (
                           <button type="button" onClick={() => onNavigateModule?.('finanzas', 'estados', { customerId: c.id })} data-testid="ficha-ver-estado-cuenta"
-                            className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">Ver estado de cuenta en Finanzas <ExternalLink className="h-3 w-3" /></button>
+                            className="inline-flex items-center gap-1 text-xs text-primary hover:underline">Ver estado de cuenta en Finanzas <ExternalLink className="h-3 w-3" /></button>
                         )}>
                         <div className="flex items-center justify-between">
-                          <span className="text-[11px] text-muted-foreground">Saldo por cobrar</span>
+                          <span className="text-xs text-muted-foreground">Saldo por cobrar</span>
                           <span className={cn('font-mono text-[13px] font-semibold tabular-nums', vencido ? 'text-orange-700' : 'text-foreground')}>{money(c.economia.saldo)}</span>
                         </div>
                         <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2">
@@ -220,7 +220,7 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                           <Field label="Días de crédito" value={c.condiciones.dias_credito ?? 'Valor por defecto'} />
                         </dl>
                         <div className="mt-2 flex items-center gap-2"><EstadoCobroBadge estado={c.economia.estado_cobro} />
-                          {c.economia.ultimo_pago && <span className="text-[11px] text-muted-foreground">Último pago {fechaLab(c.economia.ultimo_pago.fecha)} · {money(c.economia.ultimo_pago.monto)}</span>}</div>
+                          {c.economia.ultimo_pago && <span className="text-xs text-muted-foreground">Último pago {fechaLab(c.economia.ultimo_pago.fecha)} · {money(c.economia.ultimo_pago.monto)}</span>}</div>
                       </Plegable>
                     )}
 
@@ -245,7 +245,7 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                       <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setNota(true)}><StickyNote className="h-3.5 w-3.5" /> Agregar nota</Button>
                     )}
                     {!perms.gestionar && (
-                      <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><Lock className="h-3 w-3" /> Solo lectura</span>
+                      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Lock className="h-3 w-3" /> Solo lectura</span>
                     )}
                   </div>
                 </div>

@@ -178,7 +178,7 @@ const TONOS = {
   verde: 'border-emerald-200 bg-emerald-50/70 text-emerald-800',
 };
 export const Aviso = ({ tono = 'info', icon: Icon = Info, children, className, role }) => (
-  <div role={role} className={cn('flex items-start gap-2 rounded-lg border px-3 py-2 text-[11px] leading-relaxed', TONOS[tono], className)}>
+  <div role={role} className={cn('flex items-start gap-2 rounded-lg border px-3 py-2 text-xs leading-relaxed', TONOS[tono], className)}>
     <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
     <div className="min-w-0 flex-1">{children}</div>
   </div>
@@ -198,7 +198,7 @@ const ESTADOS = {
 export const EstadoPill = ({ estado, label }) => {
   const [texto, cls] = ESTADOS[estado] || [estado, 'border-border bg-muted text-muted-foreground'];
   return (
-    <span className={cn('inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-medium', cls)}>
+    <span className={cn('inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', cls)}>
       {label || texto}
     </span>
   );
@@ -225,7 +225,7 @@ export const SettingRow = ({ field, onNavigateModule, error, children }) => {
             <button
               type="button"
               onClick={() => onNavigateModule(field.afecta)}
-              className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+              className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-border bg-muted/40 px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
               title={`Ir a ${afecta}`}
             >
               {afecta}
@@ -233,23 +233,23 @@ export const SettingRow = ({ field, onNavigateModule, error, children }) => {
             </button>
           )}
           {afecta && !irAfectado && (
-            <span className="inline-flex items-center rounded-full border border-border bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+            <span className="inline-flex items-center whitespace-nowrap rounded-full border border-border bg-muted/40 px-1.5 py-0.5 text-xs font-medium text-muted-foreground"
               title={`Afecta a ${afecta}`} data-afecta={field.afecta}>
               {afecta}
             </span>
           )}
           {field.pendiente && (
-            <span title={typeof field.pendiente === 'string' ? field.pendiente : undefined} className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
+            <span title={typeof field.pendiente === 'string' ? field.pendiente : undefined} className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-700">
               <Clock3 className="h-2.5 w-2.5" /> Sin efecto todavía
             </span>
           )}
         </div>
         {field.microcopy && (
-          <p className={cn('mt-1 max-w-xl text-[11px] leading-relaxed', isDanger ? 'text-red-700' : 'text-muted-foreground')}>
+          <p className={cn('mt-1 max-w-xl text-xs leading-relaxed', isDanger ? 'text-red-700' : 'text-muted-foreground')}>
             {field.microcopy}
           </p>
         )}
-        {error && <p role="alert" className="mt-1 text-[11px] font-medium text-red-700">{error}</p>}
+        {error && <p role="alert" className="mt-1 text-xs font-medium text-red-700">{error}</p>}
       </div>
       {/* Ancho máximo: un control que puede crecer (p. ej., fichas de muchas categorías) salta de línea sin aplastar la etiqueta. */}
       <div className="flex min-w-0 shrink-0 items-start sm:max-w-[60%] sm:justify-end">{children}</div>
@@ -271,7 +271,7 @@ export const ConfigSection = ({ section, children, defaultOpen = true, meta }) =
         <div className="min-w-0">
           <p className="text-[13px] font-semibold text-foreground">{section.title}</p>
           {section.description && (
-            <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{section.description}</p>
+            <p className="mt-0.5 text-xs leading-snug text-muted-foreground">{section.description}</p>
           )}
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -309,7 +309,7 @@ export const SaveBar = ({ dirtyCount, onSave, onDiscard, saving }) => {
       aria-label="Cambios sin guardar"
       className="flex shrink-0 flex-col gap-2 border-t bg-card px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-6"
     >
-      <p className="flex items-center gap-1.5 text-[11px] font-medium text-amber-700">
+      <p className="flex items-center gap-1.5 text-xs font-medium text-amber-700">
         <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
         Tienes cambios sin guardar en {dirtyCount} {dirtyCount === 1 ? 'sección' : 'secciones'}
       </p>
@@ -340,13 +340,13 @@ export const SaveBar = ({ dirtyCount, onSave, onDiscard, saving }) => {
 // ── Tabla compacta reutilizable ─────────────────────────────────────────────────────────────────────────────────────
 export const CompactTable = ({ columns, rows, emptyText = 'Sin registros.', rowKey = (r, i) => r.id || i, rowClassName }) => {
   if (!rows || rows.length === 0) {
-    return <p className="py-6 text-center text-[11px] text-muted-foreground">{emptyText}</p>;
+    return <p className="py-6 text-center text-xs text-muted-foreground">{emptyText}</p>;
   }
   return (
     <div className="overflow-x-auto">
       <table className="w-full border-collapse text-left text-[12px]">
         <thead>
-          <tr className="border-b text-[10px] uppercase tracking-wide text-muted-foreground">
+          <tr className="border-b text-xs uppercase tracking-wide text-muted-foreground">
             {columns.map((c) => (
               <th key={c.key} className={cn('whitespace-nowrap px-3 py-2 font-semibold', c.className)}>{c.label}</th>
             ))}
@@ -431,10 +431,10 @@ export const Campo = ({ label, hint, error, children, className, htmlFor, requir
   const { hijos, idControl, idAyuda, idError } = useControlAsociado(children, { htmlFor, required, error, hint: ayuda });
   return (
     <div className={cn('space-y-1', className)}>
-      <label htmlFor={idControl ?? undefined} className={cn('block text-[11px] font-medium text-foreground', required && CLASE_OBLIGATORIO)}>{label}</label>
+      <label htmlFor={idControl ?? undefined} className={cn('block text-xs font-medium text-foreground', required && CLASE_OBLIGATORIO)}>{label}</label>
       {hijos}
-      {ayuda && <p id={idAyuda} className="text-[10px] leading-snug text-muted-foreground">{ayuda}</p>}
-      {error && <p id={idError} role="alert" className="text-[10px] font-medium leading-snug text-red-700">{error}</p>}
+      {ayuda && <p id={idAyuda} className="text-xs leading-snug text-muted-foreground">{ayuda}</p>}
+      {error && <p id={idError} role="alert" className="text-xs font-medium leading-snug text-red-700">{error}</p>}
     </div>
   );
 };
@@ -462,7 +462,7 @@ export const Fichas = ({ opciones, valor, onChange, disabled, ariaLabel }) => (
           title={o.title}
           onClick={() => onChange(activo ? valor.filter((v) => v !== o.value) : [...valor, o.value])}
           className={cn(
-            'rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+            'whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
             activo ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-background text-muted-foreground hover:text-foreground',
           )}
         >

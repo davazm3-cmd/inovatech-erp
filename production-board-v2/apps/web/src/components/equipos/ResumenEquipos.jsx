@@ -60,7 +60,7 @@ export default function ResumenEquipos({ onElegir }) {
                 <li key={e.key}>
                   <button type="button" onClick={() => elegir(e.vista)}
                     className="flex h-10 w-full items-center gap-2 rounded-lg px-2 text-left text-[13.5px] hover:bg-muted">
-                    <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', e.cls)}>{e.label}</span>
+                    <span className={cn('whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium', e.cls)}>{e.label}</span>
                     <span className="ms-auto font-mono font-semibold">{m[e.key] ?? 0}</span>
                   </button>
                 </li>

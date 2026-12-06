@@ -18,8 +18,8 @@ const Tile = ({ icon: Icon, label, value, sub }) => (
   <div className="flex flex-col rounded-xl border bg-card p-4">
     <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600"><Icon className="h-4 w-4" strokeWidth={1.8} /></span>
     <p className="mt-3 text-xl font-bold tracking-tight tabular-nums">{value}</p>
-    <p className="text-[11px] text-muted-foreground">{label}</p>
-    {sub && <p className="mt-0.5 text-[11px] text-muted-foreground">{sub}</p>}
+    <p className="text-xs text-muted-foreground">{label}</p>
+    {sub && <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>}
   </div>
 );
 
@@ -27,7 +27,7 @@ const Tile = ({ icon: Icon, label, value, sub }) => (
 // Un valor negativo (un mes con solo notas de crédito de cargos anteriores, AUD-25) se muestra con su cifra y sin barra.
 const Barras = ({ rows, formato = (v) => v, vacio = 'Sin datos en el periodo.' }) => {
   const max = Math.max(...rows.map((r) => Number(r.valor) || 0), 0);
-  if (!rows.length || !rows.some((r) => Number(r.valor))) return <p className="text-[11px] text-muted-foreground">{vacio}</p>;
+  if (!rows.length || !rows.some((r) => Number(r.valor))) return <p className="text-xs text-muted-foreground">{vacio}</p>;
   return (
     <div className="space-y-2.5">
       {rows.map((r) => (
@@ -79,7 +79,7 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
         <div className="inline-flex rounded-lg border bg-muted/30 p-0.5" role="group" aria-label="Periodo">
           {PERIODOS.map((p) => (
             <button key={p.id} type="button" onClick={() => setPeriodo(p.id)} aria-pressed={periodo === p.id}
-              className={cn('rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors', periodo === p.id ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground')}>{p.label}</button>
+              className={cn('rounded-md px-2.5 py-1 text-xs font-medium transition-colors', periodo === p.id ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground')}>{p.label}</button>
           ))}
         </div>
         <select value={cliente} onChange={(e) => setCliente(e.target.value)} className="h-8 max-w-[220px] rounded-md border border-input bg-card px-2 text-xs" aria-label="Filtrar por cliente">
@@ -98,8 +98,8 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
           const facturadoMes = e.economia.visible ? e.economia.por_mes.map((m) => ({ key: m.mes, label: mesLabel(m.mes), valor: m.facturado })) : [];
           return (
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-              <p className="mb-4 text-[11px] text-muted-foreground">
-                Periodo: {e.desde ? `${fechaLab(e.desde)} a ${fechaLab(e.hasta)}` : `todo hasta ${fechaLab(e.hasta)}`} · órdenes por su fecha de envío; facturado por la fecha de cada cargo y de cada nota de crédito (zona del laboratorio).
+              <p className="mb-4 text-xs text-muted-foreground">
+                Periodo: {e.desde ? `${fechaLab(e.desde)} a ${fechaLab(e.hasta)}` : `todo hasta ${fechaLab(e.hasta)}`}
               </p>
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <Tile icon={Activity} label="Órdenes del periodo" value={e.ordenes.total} sub={`${e.ordenes.activas} activas`} />
@@ -110,14 +110,13 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
               </div>
               {e.economia.visible && (
                 <div className="mt-3 grid gap-2 lg:grid-cols-2">
-                  <div className="flex items-start gap-2 rounded-lg border bg-card px-3 py-2 text-[11px] text-muted-foreground" data-testid="dent-canceladas">
+                  <div className="flex items-start gap-2 rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground" data-testid="dent-canceladas">
                     <Ban className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <p>
                       <span className="font-semibold text-foreground">Canceladas antes de producción en el periodo: {e.economia.canceladas.ordenes} orden(es) · {money(e.economia.canceladas.importe)}.</span>{' '}
-                      No cuentan como facturado en ningún periodo (ni su cargo ni sus notas de crédito); aparecen aquí en el periodo de su cancelación.
                     </p>
                   </div>
-                  <div className="flex items-start gap-2 rounded-lg border bg-card px-3 py-2 text-[11px] text-muted-foreground" data-testid="dent-canceladas-produccion">
+                  <div className="flex items-start gap-2 rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground" data-testid="dent-canceladas-produccion">
                     <Factory className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <p>
                       <span className="font-semibold text-foreground">Canceladas en producción en el periodo: {e.economia.canceladas_en_produccion.ordenes} orden(es) · {money(e.economia.canceladas_en_produccion.neto)} neto.</span>
@@ -126,7 +125,7 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
                   {/* AUD-71, AUD-81 y AUD-83: lo decidido «se cobra» de canceladas antes de producción, dentro del facturado y aparte; aparece con
                       cualquier movimiento del periodo (decisión, reversión, nota de crédito o reverso de pago posteriores). */}
                   {(e.economia.canceladas_se_cobra?.movimientos ?? 0) > 0 && (
-                    <div className="flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50/50 px-3 py-2 text-[11px] text-muted-foreground" data-testid="dent-canceladas-se-cobra">
+                    <div className="flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50/50 px-3 py-2 text-xs text-muted-foreground" data-testid="dent-canceladas-se-cobra">
                       <BadgeDollarSign className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-700" />
                       <p>
                         <span className="font-semibold text-foreground">{e.economia.canceladas_se_cobra.etiqueta} en el periodo: {money(e.economia.canceladas_se_cobra.importe)}.</span>
@@ -141,7 +140,7 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
                 <Tarjeta icon={BarChart3} title="Trabajos por categoría"><Barras rows={categorias} /></Tarjeta>
                 <Tarjeta icon={Clock} title="Órdenes recibidas por mes"><Barras rows={meses} /></Tarjeta>
                 {e.economia.visible ? (
-                  <Tarjeta icon={TrendingUp} title="Facturado por mes (cargos y notas de crédito en su fecha)"><Barras rows={facturadoMes} formato={money} vacio="Sin facturado en el periodo." /></Tarjeta>
+                  <Tarjeta icon={TrendingUp} title="Facturado por mes"><Barras rows={facturadoMes} formato={money} vacio="Sin facturado en el periodo." /></Tarjeta>
                 ) : (
                   <Tarjeta icon={TrendingUp} title="Facturado por mes"><Restringido /></Tarjeta>
                 )}
@@ -153,7 +152,7 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
                     {[['Unidades incorporadas', e.calidad.unidades], ['Unidades con retrabajo', e.calidad.unidades_con_retrabajo], ['Retrabajos', e.calidad.retrabajos],
                       ['Tasa de retrabajo', e.calidad.tasa_retrabajo !== null ? `${e.calidad.tasa_retrabajo}%` : '—'], ['Inspecciones', e.calidad.inspecciones],
                       ['Rechazos en inspección', `${e.calidad.rechazos}${e.calidad.tasa_rechazo !== null ? ` (${e.calidad.tasa_rechazo}%)` : ''}`]].map(([k, v]) => (
-                      <div key={k}><dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{k}</dt><dd className="mt-0.5 font-mono text-[13px] tabular-nums">{v}</dd></div>
+                      <div key={k}><dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{k}</dt><dd className="mt-0.5 font-mono text-[13px] tabular-nums">{v}</dd></div>
                     ))}
                   </dl>
                 </Tarjeta>
@@ -163,7 +162,7 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
                 {e.top_doctores.length > 0 && (
                   <Tarjeta icon={BarChart3} title={e.economia.visible ? 'Doctores por facturación' : 'Doctores por órdenes'}>
                     <table className="w-full text-left text-[12px]">
-                      <thead className="text-[10px] uppercase tracking-wide text-muted-foreground"><tr><th className="pb-2 font-medium">Doctor</th><th className="pb-2 text-right font-medium">Órdenes</th>
+                      <thead className="text-xs uppercase tracking-wide text-muted-foreground"><tr><th className="pb-2 font-medium">Doctor</th><th className="pb-2 text-right font-medium">Órdenes</th>
                         <th className="pb-2 text-right font-medium">Entregadas</th>{e.economia.visible && <th className="pb-2 text-right font-medium">Facturado</th>}</tr></thead>
                       <tbody className="divide-y">
                         {e.top_doctores.map((d) => (
@@ -179,12 +178,12 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
                 {e.top_clientes.length > 0 && (
                   <Tarjeta icon={BarChart3} title={e.economia.visible ? 'Clientes por facturación' : 'Clientes por órdenes'}>
                     <table className="w-full text-left text-[12px]">
-                      <thead className="text-[10px] uppercase tracking-wide text-muted-foreground"><tr><th className="pb-2 font-medium">Cliente</th><th className="pb-2 text-right font-medium">Órdenes</th>
+                      <thead className="text-xs uppercase tracking-wide text-muted-foreground"><tr><th className="pb-2 font-medium">Cliente</th><th className="pb-2 text-right font-medium">Órdenes</th>
                         <th className="pb-2 text-right font-medium">Entregadas</th>{e.economia.visible && <th className="pb-2 text-right font-medium">Facturado</th>}</tr></thead>
                       <tbody className="divide-y">
                         {e.top_clientes.map((c) => (
                           <tr key={c.id} className="cursor-pointer hover:bg-muted/20" onClick={() => onOpenClinica?.(c.id)}>
-                            <td className="py-2 pr-2 text-foreground">{c.nombre}<span className="ml-1 text-[10px] text-muted-foreground">{TIPO_CLIENTE[c.tipo]}</span></td>
+                            <td className="py-2 pr-2 text-foreground">{c.nombre}<span className="ml-1 text-xs text-muted-foreground">{TIPO_CLIENTE[c.tipo]}</span></td>
                             <td className="py-2 text-right font-mono tabular-nums">{c.ordenes}</td><td className="py-2 text-right font-mono tabular-nums">{c.entregadas}</td>
                             {e.economia.visible && <td className="py-2 text-right font-mono tabular-nums">{money(c.facturado)}</td>}
                           </tr>

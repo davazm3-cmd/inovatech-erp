@@ -55,19 +55,19 @@ export default function EvidenciaDialog({ open, onOpenChange, participacion, pue
         {error && <p className="flex items-center gap-1.5 text-xs text-red-700"><AlertCircle className="h-3.5 w-3.5" /> {describeError(error)}</p>}
         {data && (
           <ul className="divide-y rounded-lg border">
-            {data.items.length === 0 && <li className="px-3 py-4 text-center text-[11px] text-muted-foreground">Sin archivos adjuntos.</li>}
+            {data.items.length === 0 && <li className="px-3 py-4 text-center text-xs text-muted-foreground">Sin archivos adjuntos.</li>}
             {data.items.map((a) => (
               <li key={a.id} className="flex items-center gap-2 px-3 py-2">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-medium">{a.file_name}</p>
-                  <p className="text-[10px] text-muted-foreground">{fechaHora(a.uploaded_at)} · {a.uploaded_by} · {Math.ceil(Number(a.byte_size) / 1024)} KiB</p>
+                  <p className="text-xs text-muted-foreground">{fechaHora(a.uploaded_at)} · {a.uploaded_by} · {Math.ceil(Number(a.byte_size) / 1024)} KiB</p>
                 </div>
-                <Button variant="ghost" size="sm" className="h-7 gap-1 text-[11px]" aria-label={`Descargar ${a.file_name}`}
+                <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs" aria-label={`Descargar ${a.file_name}`}
                   onClick={() => download(`/archivos/${a.id}/contenido`, a.file_name).catch((e) => toast.error(describeError(e)))}>
                   <Download className="h-3.5 w-3.5" />
                 </Button>
                 {editable && (
-                  <Button variant="ghost" size="sm" className="h-7 text-[11px] text-red-700" aria-label={`Retirar ${a.file_name}`} onClick={() => { setRetiro(a); setMotivo(''); }}>
+                  <Button variant="ghost" size="sm" className="h-7 text-xs text-red-700" aria-label={`Retirar ${a.file_name}`} onClick={() => { setRetiro(a); setMotivo(''); }}>
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
                 )}
@@ -89,14 +89,14 @@ export default function EvidenciaDialog({ open, onOpenChange, participacion, pue
 
         {editable ? (
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[10px] text-muted-foreground">PNG, JPG, WEBP o PDF (límites de Configuración → Archivos).</p>
+            <p className="text-xs text-muted-foreground">PNG, JPG, WEBP o PDF (límites de Configuración → Archivos).</p>
             <input ref={input} type="file" className="hidden" accept=".png,.jpg,.jpeg,.webp,.pdf" onChange={(e) => subir(e.target.files?.[0])} aria-label="Archivo de evidencia" />
             <Button size="sm" className="h-8 gap-1.5 text-xs" disabled={subiendo} onClick={() => input.current?.click()}>
               {subiendo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} Adjuntar evidencia
             </Button>
           </div>
         ) : (
-          <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Lock className="h-3 w-3" />
             {participacion?.liquidada ? `Liquidada en ${participacion.liquidada.code}: su evidencia ya no cambia.` : 'Solo lectura: no tienes permiso para registrar destajo.'}
           </p>

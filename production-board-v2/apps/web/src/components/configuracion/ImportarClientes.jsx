@@ -49,7 +49,7 @@ export default function ImportarClientes() {
   return (
     <section className="grid gap-3 py-3 text-xs" aria-label="Importar clientes desde Excel" data-testid="importar-clientes">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <p className="max-w-prose text-[11px] text-muted-foreground">
+        <p className="max-w-prose text-xs text-muted-foreground">
           Suba un libro de Excel (.xlsx) con una clínica por fila. Primero se revisa el archivo y cada fila sin registrar nada; la carga entra completa o no entra.
           No se aceptan archivos con macros (.xlsm), formato antiguo (.xls), fórmulas, vínculos externos ni objetos incrustados.
         </p>
@@ -66,8 +66,8 @@ export default function ImportarClientes() {
           accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-testid="importar-clientes-archivo"
           onChange={(e) => elegir(e.target.files?.[0])} />
       </div>
-      {error && <p className="text-[11px] text-red-700" role="alert" data-testid="importar-clientes-error">{error}</p>}
-      {aviso && <p className="text-[11px] text-emerald-700" role="status" data-testid="importar-clientes-aviso">{aviso}</p>}
+      {error && <p className="text-xs text-red-700" role="alert" data-testid="importar-clientes-error">{error}</p>}
+      {aviso && <p className="text-xs text-emerald-700" role="status" data-testid="importar-clientes-aviso">{aviso}</p>}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" className="h-8 text-xs" disabled={!archivo || validando} onClick={validar} data-testid="importar-clientes-validar">
           {validando ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <FileUp className="mr-1 h-3.5 w-3.5" />}Validar
@@ -78,14 +78,14 @@ export default function ImportarClientes() {
       </div>
       {validacion && (
         <div className="grid gap-2" data-testid="importar-clientes-resultado">
-          {validacion.general_errors.map((e) => <p key={e} className="text-[11px] text-red-700">{e}</p>)}
+          {validacion.general_errors.map((e) => <p key={e} className="text-xs text-red-700">{e}</p>)}
           {listo && (
             <>
-              <p className="text-[11px]" data-testid="importar-clientes-resumen">
+              <p className="text-xs" data-testid="importar-clientes-resumen">
                 {validacion.summary.lines} clientes · <span className={validacion.summary.with_errors ? 'font-semibold text-red-700' : 'text-emerald-700'}>{validacion.summary.with_errors} con errores</span>
               </p>
               <div className="max-h-[360px] overflow-y-auto rounded-md border">
-                <table className="w-full text-left text-[11px]">
+                <table className="w-full text-left text-xs">
                   <thead><tr className="border-b"><th className="p-2">Fila</th><th className="p-2">Nombre</th><th className="p-2">Estado</th><th className="p-2">Resultado</th></tr></thead>
                   <tbody>{validacion.lines.map((l) => (
                     <tr key={l.line} className="border-b last:border-b-0" data-testid="importar-clientes-linea" data-estado={l.errors.length ? 'error' : 'ok'}>
