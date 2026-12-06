@@ -52,11 +52,12 @@ async function abrir(page, entrada) {
   let contenedor;
   if (entrada === 'ficha') {
     await tarjeta.click();
-    contenedor = page.getByRole('dialog', {name: 'Ficha de clínica'});
-    // SPEC-DENTISTAS: el acceso vive en la sección «Cuenta matriz» de la ficha, con el nombre «Qué ve la clínica» (antes «Permisos»).
+    // Paneles Fase 4: el panel angosto solo trae lo esencial; «Cuenta matriz» vive en la página completa de la clínica.
+    await page.getByRole('dialog', {name: 'Ficha de clínica'}).getByTestId('detalle-completo').click();
+    contenedor = page.getByTestId('ficha-clinica-pagina');
+    await contenedor.getByRole('tab', {name: 'Cuenta matriz'}).click();
     const matriz = contenedor.getByTestId('ficha-seccion-matriz');
     await matriz.waitFor();
-    if ((await matriz.getAttribute('data-abierto')) === 'no') await matriz.locator('button[aria-expanded]').first().click();
     await matriz.getByRole('button', {name: 'Qué ve la clínica'}).click();
   } else {
     await tarjeta.getByRole('button', {name: 'Abrir portal'}).click();

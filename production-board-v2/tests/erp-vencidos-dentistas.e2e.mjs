@@ -77,9 +77,9 @@ const texto = async (locator) => (await locator.innerText()).replace(/\s+/g, ' '
 // SPEC-DENTISTAS: las vistas de Dentistas son pestañas con data-testid `dent-tab-<clave>`; el Resumen es un emergente y las secciones de la ficha, plegables.
 const pestana = (page, clave) => page.getByTestId(`dent-tab-${clave}`).click();
 async function seccion(ficha, clave) {
-  const sec = ficha.getByTestId(`ficha-seccion-${clave}`);
-  if ((await sec.getAttribute('data-abierto')) === 'no') await sec.locator('button[aria-expanded]').first().click();
-  return sec;
+  // Paneles Fase 4: cada sección de la ficha de la clínica es una pestaña de su página completa.
+  await ficha.getByRole('tab', {name: /^Saldo/}).click();
+  return ficha.getByTestId(`ficha-seccion-${clave}`);
 }
 async function abrirTarjeta(page) {
   await pestana(page, 'clinicas');
@@ -121,7 +121,8 @@ test('Dentistas: lo por decidir sale de los vencidos y se muestra aparte; el por
 
   // Ficha: sin el aviso «Saldo vencido»; lo por decidir, aparte del vencido.
   await card.click();
-  const ficha = page.getByRole('dialog', {name: 'Ficha de clínica'});
+  await page.getByRole('dialog', {name: 'Ficha de clínica'}).getByTestId('detalle-completo').click();
+  const ficha = page.getByTestId('ficha-clinica-pagina');
   // SPEC-DENTISTAS: «Estado de cuenta (resumen)» es la sección plegable «Saldo» de la ficha.
   const saldoSec = await seccion(ficha, 'saldo');
   await saldoSec.getByText('Saldo por cobrar', {exact: true}).waitFor({timeout: 20000});

@@ -28,7 +28,7 @@ export function useResolverAlerta(onDone) {
 }
 
 // Notas internas y alertas de una clínica o doctor (lectura con dentistas.leer; alta y resolución con dentistas.notas).
-export function SeccionNotas({ entidad, entidadId, nombre, perms, opciones, version = 0, onChanged }) {
+export function SeccionNotas({ entidad, entidadId, nombre, perms, opciones, version = 0, onChanged, plano = false }) {
   const q = useApiQuery(`/dentistas/notas?entidad=${entidad}&entidad_id=${entidadId}&limit=100`);
   const [nueva, setNueva] = useState(false);
   const { resolver, dialog } = useResolverAlerta(() => { q.reload(); onChanged?.(); });
@@ -38,7 +38,7 @@ export function SeccionNotas({ entidad, entidadId, nombre, perms, opciones, vers
   const resumen = !q.data ? null : items.length === 0 ? 'Sin notas'
     : `${items.length} ${items.length === 1 ? 'nota' : 'notas'}${abiertas ? ` · ${abiertas} ${abiertas === 1 ? 'alerta abierta' : 'alertas abiertas'}` : ''}`;
   return (
-    <Plegable titulo="Notas internas" icono={StickyNote} resumen={resumen} testId="ficha-seccion-notas"
+    <Plegable titulo="Notas internas" icono={StickyNote} resumen={resumen} plano={plano} testId="ficha-seccion-notas"
       acciones={perms.notas && <button type="button" onClick={() => setNueva(true)} className="text-xs text-primary hover:underline">Agregar nota</button>}>
       <p className="flex items-center gap-1 text-xs text-muted-foreground"><Lock className="h-3 w-3" /> Solo las ve el laboratorio.</p>
       {q.error && !q.data ? (
@@ -109,14 +109,14 @@ export const AccionesArchivo = ({ archivo, puedeRetirar, onRetirar }) => (
 );
 
 // Archivos de una clínica o doctor. Subir y retirar exigen dentistas.gestionar; los comerciales, permiso de economía.
-export function SeccionArchivos({ entidad, entidadId, nombre, perms, opciones, onChanged }) {
+export function SeccionArchivos({ entidad, entidadId, nombre, perms, opciones, onChanged, plano = false }) {
   const q = useApiQuery(`/dentistas/archivos?entidad=${entidad}&entidad_id=${entidadId}&limit=100`);
   const [subir, setSubir] = useState(false);
   const [retirar, setRetirar] = useState(null);
   const items = q.data?.items ?? [];
   const resumen = !q.data ? null : items.length === 0 ? 'Sin archivos' : `${items.length} ${items.length === 1 ? 'archivo' : 'archivos'}`;
   return (
-    <Plegable titulo="Archivos" icono={FileText} resumen={resumen} testId="ficha-seccion-archivos"
+    <Plegable titulo="Archivos" icono={FileText} resumen={resumen} plano={plano} testId="ficha-seccion-archivos"
       acciones={perms.gestionar && (
         <button type="button" onClick={() => setSubir(true)} className="inline-flex items-center gap-1 text-xs text-primary hover:underline"><Upload className="h-3 w-3" /> Subir archivo</button>
       )}>

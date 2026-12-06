@@ -70,10 +70,28 @@ async function cerrarResumen(page) {
   await page.getByRole('button', {name: 'Cerrar resumen'}).click();
   await page.getByTestId('resumen-dentistas').waitFor({state: 'detached'});
 }
+// Paneles Fase 4: el panel de la ficha solo trae lo esencial (datos, saldo, contacto principal y las acciones del pie); las secciones
+// son pestañas de la página completa («Detalle completo»). `completa` pasa del panel a la página; `seccion` abre la pestaña de la sección.
+async function completa(page, panel, tipo) {
+  await panel.getByTestId('detalle-completo').click();
+  const pagina = page.getByTestId(tipo === 'doctor' ? 'ficha-doctor-pagina' : 'ficha-clinica-pagina');
+  await pagina.waitFor();
+  return pagina;
+}
+const PESTANA_DE = {contacto: /^Contacto y horarios/, contactos: /^Contactos/, doctores: /^Doctores asociados/, matriz: /^Cuenta matriz/, saldo: /^Saldo/,
+  notas: /^Notas internas/, archivos: /^Archivos/, clinicas: /^Clínicas y cuenta propia/, preferencias: /^Preferencias/, casos: /^Casos/, cifras: /^Cifras/};
 async function seccion(ficha, clave) {
-  const s = ficha.getByTestId(`ficha-seccion-${clave}`);
-  if ((await s.getAttribute('data-abierto')) === 'no') await s.locator('button[aria-expanded]').first().click();
-  return s;
+  await ficha.getByRole('tab', {name: PESTANA_DE[clave]}).click();
+  return ficha.getByTestId(`ficha-seccion-${clave}`);
+}
+// Cierra la ficha abierta: la página (si la hay) regresa al panel y el panel se cierra.
+async function cerrarFicha(page) {
+  const pagina = page.getByTestId('ficha-clinica-pagina').or(page.getByTestId('ficha-doctor-pagina'));
+  if (await pagina.count()) {
+    await pagina.getByTestId('ficha-volver').click();
+    await pagina.waitFor({state: 'detached'});
+  }
+  await page.getByRole('dialog', {name: /^Ficha de (clínica|doctor)$/}).getByRole('button', {name: 'Cerrar ficha'}).click();
 }
 // Los avisos (sonner) tapan unos segundos el pie de los cajones y se pausan con el puntero encima.
 async function sinAvisos(page) {
@@ -171,7 +189,9 @@ try {
 
   // Archivo (PDF) desde la sección de archivos de la ficha.
   await sinAvisos(page);
-  await ficha.getByRole('button', {name: 'Subir archivo'}).click();
+  const paginaA = await completa(page, ficha, 'clinica');
+  await paginaA.getByRole('tab', {name: /^Archivos/}).click();
+  await paginaA.getByRole('button', {name: 'Subir archivo'}).click();
   const dlgArchivo = page.getByRole('dialog', {name: 'Subir archivo'});
   await dlgArchivo.getByLabel('Archivo').setInputFiles(pdf);
   await dlgArchivo.getByLabel('Tipo de documento').click();
@@ -184,7 +204,7 @@ try {
   ev.archivo = arch;
   await page.screenshot({path: `${SHOTS}/A-03-ficha-con-nota-archivo.png`});
   await sinAvisos(page);
-  await ficha.getByRole('button', {name: 'Cerrar ficha'}).click();
+  await cerrarFicha(page);
 
   // Recarga completa: el dato persiste y se vuelve a leer del servidor.
   await page.reload();
@@ -194,15 +214,16 @@ try {
   await page.getByRole('button', {name: `Abrir ficha de ${nombre}`}).click();
   const ficha2 = page.getByRole('dialog', {name: 'Ficha de clínica'});
   await ficha2.getByRole('heading', {name: nombre}).waitFor();
+  const pagina2 = await completa(page, ficha2, 'clinica');
   // SPEC-DENTISTAS RD-20: la nota y el archivo están en secciones plegables; se abren antes de comprobar su contenido.
-  await (await seccion(ficha2, 'notas')).getByText('Prefiere recolección por la tarde (recorrido)').waitFor();
-  await (await seccion(ficha2, 'archivos')).getByText('contrato-recorrido.pdf').waitFor();
-  assert.equal(await ficha2.getByText('Activo', {exact: true}).count() > 0, true);
+  await (await seccion(pagina2, 'notas')).getByText('Prefiere recolección por la tarde (recorrido)').waitFor();
+  await (await seccion(pagina2, 'archivos')).getByText('contrato-recorrido.pdf').waitFor();
+  assert.equal(await pagina2.getByText('Activo', {exact: true}).count() > 0, true);
   await page.screenshot({path: `${SHOTS}/A-04-tras-recargar.png`});
 
   // Portal (vista previa interna): editar permisos de visualización.
   await sinAvisos(page);
-  await ficha2.getByRole('button', {name: 'Abrir portal de clínica'}).click();
+  await pagina2.getByRole('button', {name: 'Abrir portal de clínica'}).click();
   const portal = page.getByRole('dialog', {name: 'Vista previa del portal de la clínica'});
   // Regresión de `tipos: null`: la clínica sin «Tipos de trabajo» abre el portal sin que truene.
   await portal.getByTestId('portal-tab-inicio').waitFor({state: 'visible'});
@@ -265,8 +286,9 @@ try {
   await page.screenshot({path: `${SHOTS}/B-01-nuevo-doctor.png`});
   await dlg.getByRole('button', {name: 'Registrar doctor'}).click();
   await page.getByText('Doctor registrado').first().waitFor();
-  const ficha = page.getByRole('dialog', {name: 'Ficha de doctor'});
-  await ficha.getByRole('heading', {name: nombre}).waitFor();
+  const fichaPanel = page.getByRole('dialog', {name: 'Ficha de doctor'});
+  await fichaPanel.getByRole('heading', {name: nombre}).waitFor();
+  const ficha = await completa(page, fichaPanel, 'doctor');
   const [doc] = await q(`SELECT d.id,d.display_name,dp.code,dp.specialty,dp.preferred_channel,
       (SELECT array_agg(cu.kind||':'||cu.display_name ORDER BY cu.kind) FROM customer_dentists cd JOIN customers cu ON cu.id=cd.customer_id WHERE cd.dentist_id=d.id AND cd.active) AS vinculos
     FROM dentists d JOIN dentist_profiles dp ON dp.dentist_id=d.id WHERE dp.code=$1`, [`DREC-${suf}`]);
@@ -318,7 +340,7 @@ try {
   assert.equal(al2.resuelta, true);
   ev.alerta = {id: al.id, resuelta_por: al2.por, aviso: notif[0].title};
   await sinAvisos(page);
-  await ficha.getByRole('button', {name: 'Cerrar ficha'}).click();
+  await cerrarFicha(page);
 
   // Notas: filtro de alertas resueltas muestra la recién resuelta.
   await vista(page, 'Notas internas');
@@ -419,8 +441,9 @@ const [cli] = await q("SELECT cu.id,cu.display_name FROM customers cu JOIN custo
     await vista(page, 'Clínicas');
     await page.getByLabel('Buscar clínica').fill(cli.display_name.slice(0, 24));
     await page.getByRole('button', {name: `Abrir ficha de ${cli.display_name}`}).click();
-    const ficha = page.getByRole('dialog', {name: 'Ficha de clínica'});
-    await ficha.getByRole('heading', {name: cli.display_name}).waitFor();
+    const fichaPanel = page.getByRole('dialog', {name: 'Ficha de clínica'});
+    await fichaPanel.getByRole('heading', {name: cli.display_name}).waitFor();
+    const ficha = await completa(page, fichaPanel, 'clinica');
     // SPEC-DENTISTAS RD-20: el saldo de la clínica vive en la sección plegable «Saldo» de la ficha.
     await (await seccion(ficha, 'saldo')).getByText('Saldo por cobrar', {exact: true}).waitFor();
     await ficha.getByRole('button', {name: 'Editar ficha'}).click();
@@ -507,7 +530,7 @@ const fmt = v => Number(v).toLocaleString('es-MX', {style: 'currency', currency:
     await vista(page, 'Doctores');
     await page.getByTestId('dent-sub-preferencias').click();
     await page.getByRole('button', {name: 'Ver ficha'}).first().click();
-    await (await seccion(page.getByRole('dialog', {name: 'Ficha de doctor'}), 'preferencias')).getByText('Preferencias técnicas', {exact: true}).waitFor(); // SPEC-DENTISTAS: «Preferencias técnicas frecuentes» pasó a «Preferencias técnicas»
+    await (await seccion(await completa(page, page.getByRole('dialog', {name: 'Ficha de doctor'}), 'doctor'), 'preferencias')).getByText('Preferencias técnicas', {exact: true}).waitFor(); // SPEC-DENTISTAS: «Preferencias técnicas frecuentes» pasó a «Preferencias técnicas»
     ev.preferencias_ver_ficha = 'abre la ficha del doctor';
     await page.screenshot({path: `${SHOTS}/D-03-preferencias-ver-ficha.png`});
     ev.recepcion_errores = errores.filter(e => !e.includes('/api/v1/session') && !e.includes('401'));
@@ -561,8 +584,9 @@ try {
   await vista(page, 'Clínicas');
   await page.getByLabel('Buscar clínica').fill(cli.display_name.slice(0, 24));
   await page.getByRole('button', {name: `Abrir ficha de ${cli.display_name}`}).click();
-  const ficha = page.getByRole('dialog', {name: 'Ficha de clínica'});
-  await ficha.getByRole('heading', {name: cli.display_name}).waitFor();
+  const fichaPanel = page.getByRole('dialog', {name: 'Ficha de clínica'});
+  await fichaPanel.getByRole('heading', {name: cli.display_name}).waitFor();
+  const ficha = await completa(page, fichaPanel, 'clinica');
   // Vincular. SPEC-DENTISTAS: los doctores y contactos viven en secciones plegables de la ficha.
   await seccion(ficha, 'doctores');
   await ficha.getByRole('button', {name: 'Asociar doctor'}).click();
@@ -595,6 +619,7 @@ try {
   await page.screenshot({path: `${SHOTS}/F-01-ficha-tras-cambios.png`});
   // «Ver en Órdenes»: cambia al módulo de Órdenes (el filtro viaja con el UUID de la clínica).
   await sinAvisos(page);
+  await seccion(ficha, 'doctores');
   await ficha.getByRole('button', {name: /Ver en Órdenes/}).first().click();
   await esperarModulo(page, /Órdenes/);
   await page.waitForTimeout(500);
@@ -626,7 +651,7 @@ try {
   await vista(page, 'Doctores');
   await page.getByLabel('Buscar doctor').fill(dm.display_name.slice(0, 20));
   await page.getByRole('button').filter({hasText: dm.display_name}).first().click();
-  const fichaD = page.getByRole('dialog', {name: 'Ficha de doctor'});
+  const fichaD = await completa(page, page.getByRole('dialog', {name: 'Ficha de doctor'}), 'doctor');
   const cifras = await seccion(fichaD, 'cifras');
   assert.equal(Number(await cifras.getByText('Órdenes totales', {exact: true}).locator('xpath=following-sibling::*[1]').innerText()), dm.n);
   await seccion(fichaD, 'saldo');
@@ -656,7 +681,8 @@ const cuenta = `Laboratorio ${doc.nombre}`;
     await vista(page, 'Doctores');
     await page.getByLabel('Buscar doctor').fill(`Fresadora ${suf}`);
     await page.getByRole('button').filter({hasText: doc.nombre}).first().click();
-    const ficha = page.getByRole('dialog', {name: 'Ficha de doctor'});
+    const ficha = await completa(page, page.getByRole('dialog', {name: 'Ficha de doctor'}), 'doctor');
+    await seccion(ficha, 'clinicas');
     await ficha.getByRole('button', {name: 'Cuenta independiente'}).click();
     const dlg = page.getByRole('dialog', {name: 'Cuenta como doctor independiente'});
     await dlg.getByLabel('Tipo de cliente').click();
@@ -666,7 +692,7 @@ const cuenta = `Laboratorio ${doc.nombre}`;
     await page.getByText('Cuenta de laboratorio creada').first().waitFor();
     const [fila] = await q("SELECT cu.kind,cu.display_name FROM customers cu WHERE cu.display_name=$1", [cuenta]);
     assert.equal(fila.kind, 'laboratorio');
-    await page.keyboard.press('Escape');
+    await cerrarFicha(page);
     // SPEC-DENTISTAS: el Resumen es un Popover de la barra.
     const resG = await abrirResumen(page);
     await resG.getByText('Laboratorios', {exact: true}).first().waitFor();
@@ -689,8 +715,9 @@ const cuenta = `Laboratorio ${doc.nombre}`;
     await vista(page, 'Doctores');
     await page.getByLabel('Buscar doctor').fill(`Fresadora ${suf}`);
     await page.getByRole('button').filter({hasText: doc.nombre}).first().click();
-    const ficha = page.getByRole('dialog', {name: 'Ficha de doctor'});
+    const ficha = await completa(page, page.getByRole('dialog', {name: 'Ficha de doctor'}), 'doctor');
     await ficha.getByRole('heading', {name: doc.nombre}).waitFor();
+    await seccion(ficha, 'clinicas');
     assert.equal(await ficha.getByRole('button', {name: 'Cuenta independiente'}).count(), 0, 'sin dentistas.gestionar no hay alta de cuenta');
     assert.deepEqual(errores.filter(e => !e.includes('/api/v1/session') && !e.includes('401')), []);
   } finally { await browser.close(); }
