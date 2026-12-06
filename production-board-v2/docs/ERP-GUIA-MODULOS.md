@@ -282,6 +282,10 @@ revisión». El tablero no la usa.
   - El pie de botones va en `PiePanel` (`@/components/ui/pie-panel`), que pasa los botones a otra fila si no caben.
   - «Detalle completo» es `BotonDetalleCompleto`, con el mismo texto, ícono y lugar (encabezado del panel) en todos lados.
   - Pestañas subrayadas = secciones de un registro; pastillas = solo filtros o subvistas.
+  - Producción (David, 2026-12-05, Fase 5): la tarjeta de la UP abre un panel amplio (`UnitTimelineSheet`) y «Detalle completo»
+    abre la página de la UP (`PaginaUnidad`, con `FichaRegistro`); las secciones y las acciones son las mismas en los dos
+    (`components/flow/DetalleUnidad.jsx`). La dirección lleva `registro=<código UP>` y, en la página, `vista=detalle`
+    (`useRegistroPanelPagina`, `@/lib/useRegistro`): el panel reemplaza la entrada y la página agrega una.
 - **Diálogos y paneles** (H-52, H-107 y H-116): un panel lateral propio usa `<Cajon>` (`@/components/ui/cajon`), no un
   `div` con `role="dialog"`. Dialog, Sheet, AlertDialog y Cajon devuelven el foco al botón que los abrió
   (`useRetornoFoco`, `@/components/ui/foco`). Una acción de un clic que no se deshace pide confirmación con

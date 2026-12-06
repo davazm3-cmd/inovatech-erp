@@ -11,6 +11,7 @@ const ARCHIVOS = [
   'components/ordenes/OrdenesPage.jsx', 'components/ordenes/columnas.js', 'components/ordenes/impresion.js',
   'components/ordenes/OrdenesSinAvance.jsx', 'components/ordenes/AccionesOrden.jsx', 'components/ordenes/CorreccionOrden.jsx',
   'components/produccion/orden/Resumen.jsx', 'components/produccion/SlaEngine.jsx', 'components/flow/UnitTimelineSheet.jsx',
+  'components/flow/DetalleUnidad.jsx', 'components/flow/PaginaUnidad.jsx',
   'components/flow/ContenidoProductivoUnidad.jsx', 'components/logistica/Tablero.jsx', 'components/logistica/Custodia.jsx',
   'components/logistica/ResumenLogistica.jsx', 'components/ordenes/OrdenesAutorizadas.jsx', 'lib/mensajesError.js',
 ];
@@ -43,8 +44,8 @@ test('CA-121: Órdenes, detalle e impresión exigen los términos literales', ()
 
 test('CA-121: tablero, logística y cambio de fechas usan «Fecha compromiso» y «Fecha de recepción»', () => {
   assert.match(leer('components/produccion/SlaEngine.jsx'), />Fecha compromiso<\/TableHead>/);
-  // Detalle de la unidad (SPEC-PRODUCCION RP-14): «Fecha compromiso» es la etiqueta de su dato en «Dónde va».
-  assert.match(leer('components/flow/UnitTimelineSheet.jsx'), />Fecha compromiso<\/dt>/);
+  // Detalle de la unidad (SPEC-PRODUCCION RP-14; sus secciones viven en DetalleUnidad.jsx): «Fecha compromiso» es la etiqueta de su dato en «Dónde va».
+  assert.match(leer('components/flow/DetalleUnidad.jsx'), />Fecha compromiso<\/dt>/);
   // Logística (SPEC-LOGISTICA 2026-12-03): el Tablero sustituye al Centro y a «Flujo y Entregas»; dice «Fecha compromiso» en el
   // detalle de la tarjeta y en el aviso de vencida.
   const tablero = leer('components/logistica/Tablero.jsx');
