@@ -126,10 +126,10 @@ const ReturnStationDialog = ({ unit, open, onOpenChange, onConfirm }) => {
               </SelectContent>
             </Select>
             {causasCatalogo.error && (
-              <p className="text-[11px] text-amber-700" role="status">No se pudieron cargar las causas; elige «Otro» y escribe la causa.</p>
+              <p className="text-xs text-amber-700" role="status">No se pudieron cargar las causas; elige «Otro» y escribe la causa.</p>
             )}
             {sinCausasDelLaboratorio && (
-              <p className="text-[11px] text-amber-700" data-testid="ret-causas-vacias">
+              <p className="text-xs text-amber-700" data-testid="ret-causas-vacias">
                 El laboratorio aún no define causas de regreso en Configuración; elige «Otro» y escribe la causa.
               </p>
             )}
@@ -140,7 +140,7 @@ const ReturnStationDialog = ({ unit, open, onOpenChange, onConfirm }) => {
             <Textarea id="ret-note" value={nota} maxLength={causa === CAUSA_OTRO ? 500 : 2000} onChange={(e) => setNota(e.target.value)} rows={2} placeholder="Describe brevemente" className="bg-card text-sm" />
           </div>
 
-          <p className="rounded-lg border bg-muted/50 px-3 py-2 text-[11px] text-muted-foreground">
+          <p className="rounded-lg border bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
             El regreso quedará registrado en la línea de tiempo de la Unidad de Producción.
             {tipo === 'retrabajo' && ' Un retrabajo crea su registro en Calidad y la inspección se repite al volver.'}
           </p>

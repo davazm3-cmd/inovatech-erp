@@ -33,7 +33,7 @@ const StationColumn = ({ station, units, isConstraint, plegada = false, onPlegar
           <ChevronsLeftRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
           <span className="max-h-[60vh] truncate [writing-mode:vertical-rl]">{station.label}</span>
           {isConstraint && <AlertTriangle className="h-4 w-4 shrink-0 text-orange-700" role="img" aria-label="Cuello de botella" />}
-          <span className="rounded-full border bg-card px-1 font-mono text-[11px] font-semibold">{total}</span>
+          <span className="rounded-full border bg-card px-1 font-mono text-xs font-semibold">{total}</span>
         </button>
       </section>
     );
@@ -51,7 +51,7 @@ const StationColumn = ({ station, units, isConstraint, plegada = false, onPlegar
       <section aria-label={`Estación ${station.label}`}
         className={cn('flex h-11 w-[230px] shrink-0 self-start items-center gap-2 rounded-xl border bg-muted/40 px-3 text-[12.5px] text-muted-foreground',
           isConstraint ? 'border-orange-300' : 'border-border/70')}>
-        <span className="rounded-full border bg-card px-1.5 font-mono text-[11px] font-semibold">{total}</span>
+        <span className="rounded-full border bg-card px-1.5 font-mono text-xs font-semibold">{total}</span>
         <span className="truncate">{station.label} · {total > 0 ? 'ninguna con este filtro' : 'sin unidades'}</span>
         {isConstraint && <Insignia />}
         <span className="ml-auto">{plegar}</span>
@@ -77,7 +77,7 @@ const StationColumn = ({ station, units, isConstraint, plegada = false, onPlegar
           <span className="shrink-0 rounded-full border bg-card px-2 py-0.5 font-mono text-xs font-semibold" aria-label={`${total} unidades`}>{total}</span>
           {plegar}
         </div>
-        <div className="mt-1 flex items-center justify-between gap-2 text-[11.5px] text-muted-foreground">
+        <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
           <span>Espera promedio <strong className={cn('font-mono font-semibold', espera >= 3 ? 'text-orange-700' : espera >= 1.5 ? 'text-amber-700' : 'text-foreground')}>{fmtHours(espera)}</strong></span>
           <button type="button" onClick={() => setAbierta((a) => !a)} aria-expanded={abierta}
             className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline">
@@ -86,7 +86,7 @@ const StationColumn = ({ station, units, isConstraint, plegada = false, onPlegar
           </button>
         </div>
         {abierta && (
-          <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 border-t pt-2 text-[11.5px]">
+          <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 border-t pt-2 text-xs">
             <Indicador label="Responsable" value={station.responsable || '—'} />
             <Indicador label="Técnicos" value={station.headcount ?? '—'} />
             <Indicador label="Capacidad" value={sinCap ? 'Sin configurar' : `${station.capacityUsed} / ${station.capacityTotal} UP`} tone={!sinCap && station.sobrecapacidad > 0 ? 'orange' : undefined} />

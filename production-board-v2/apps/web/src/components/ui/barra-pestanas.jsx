@@ -16,7 +16,7 @@ const claseVista = (activa) => cn(
     : 'font-medium text-muted-foreground hover:text-foreground',
 );
 const Conteo = ({ n }) => (typeof n === 'number' ? n > 0 : Boolean(n))
-  ? <span className="rounded-full bg-muted px-1.5 font-mono text-[11px] font-semibold text-foreground">{n}</span> : null;
+  ? <span className="rounded-full bg-muted px-1.5 font-mono text-xs font-semibold text-foreground">{n}</span> : null;
 
 const ContenidoMas = ({ etiqueta, conteo, abierto }) => (
   <>

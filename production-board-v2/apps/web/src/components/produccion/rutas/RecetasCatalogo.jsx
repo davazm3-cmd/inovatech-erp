@@ -42,7 +42,7 @@ function Editor({ detalle, articulos, onPublicada }) {
     onConflict: onPublicada }).then((r) => { if (r) onPublicada(); });
   return (
     <section className="grid gap-2 rounded-lg border p-3" data-testid="receta-editor">
-      <p className="text-[11px] text-muted-foreground">Nueva versión de la receta. La vigente sigue aplicando a las órdenes ya enviadas; la nueva aplica a las que se envíen después.
+      <p className="text-xs text-muted-foreground">Nueva versión de la receta. La vigente sigue aplicando a las órdenes ya enviadas; la nueva aplica a las que se envíen después.
         Por línea: cantidad por pieza, o rendimiento (piezas por unidad de existencia, p. ej. coronas por disco), con el que la orden pide la fracción que usa.</p>
       {lineas.map((l) => (
         <div key={l.key} className="grid grid-cols-12 items-end gap-2 text-xs" data-testid="receta-linea-editor">
@@ -81,7 +81,7 @@ function Editor({ detalle, articulos, onPublicada }) {
           </Button>
         </div>
       ))}
-      {repetidos > 0 && <p className="text-[11px] text-red-700">Un material aparece dos veces: deja una sola línea por material.</p>}
+      {repetidos > 0 && <p className="text-xs text-red-700">Un material aparece dos veces: deja una sola línea por material.</p>}
       <Button size="sm" variant="outline" className="h-7 w-fit text-xs" onClick={() => setLineas((xs) => [...xs, nuevaLinea()])}><Plus className="mr-1 h-3.5 w-3.5" />Material</Button>
       <Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo del cambio (p. ej., recetas del laboratorio entregadas el …)" className="min-h-[48px] text-xs"
         aria-label="Motivo del cambio" />
@@ -125,7 +125,7 @@ const RecetasCatalogo = () => {
                   <span className="min-w-0 flex-1 truncate font-medium">{i.name}</span>
                   <Origen source={i.source} />
                 </span>
-                <span className="truncate text-[10px] text-muted-foreground">
+                <span className="truncate text-xs text-muted-foreground">
                   {CATEGORIAS[i.category] ?? i.category} · {i.lines} material(es){i.lines_with_yield ? ` · ${i.lines_with_yield} con rendimiento` : ''}
                 </span>
               </button>
@@ -139,17 +139,17 @@ const RecetasCatalogo = () => {
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-sm font-semibold">{d.name}</h3>
                 <Chip>{CATEGORIAS[d.category] ?? d.category}</Chip>
-                <span className="text-[11px] text-muted-foreground">Versión {d.recipe_version}{d.route_code ? ` · ruta ${d.route_code}` : ''} · por {d.unit}</span>
+                <span className="text-xs text-muted-foreground">Versión {d.recipe_version}{d.route_code ? ` · ruta ${d.route_code}` : ''} · por {d.unit}</span>
               </div>
               <div className="overflow-x-auto">
               <table className="w-full text-xs" data-testid="receta-lineas">
-                <thead><tr className="text-left text-[10px] text-muted-foreground"><th className="py-1">Material</th><th>Por pieza</th><th>Rendimiento</th><th>Paso</th><th>Nota</th></tr></thead>
+                <thead><tr className="text-left text-xs text-muted-foreground"><th className="py-1">Material</th><th>Por pieza</th><th>Rendimiento</th><th>Paso</th><th>Nota</th></tr></thead>
                 <tbody>{d.lines.map((l) => (
                   <tr key={l.line} className="border-t">
                     <td className="py-1.5"><span className="font-mono">{l.sku_code}</span> <span className="text-muted-foreground">{l.sku_name}</span></td>
                     <td>{l.quantity.replace(/\.?0+$/, '')} {l.unit}</td>
                     <td>{l.yield_pieces ? `${l.yield_pieces.replace(/\.?0+$/, '')} ${Number(l.yield_pieces) === 1 ? 'pieza' : 'piezas'} por ${l.unit}` : '—'}
-                      {l.rendimiento_difiere && <span className="block text-[10px] text-amber-700" data-testid="receta-rendimiento-difiere">La ficha dice {l.yield_per_unit_ficha.replace(/\.?0+$/, '')}: manda la receta</span>}</td>
+                      {l.rendimiento_difiere && <span className="block text-xs text-amber-700" data-testid="receta-rendimiento-difiere">La ficha dice {l.yield_per_unit_ficha.replace(/\.?0+$/, '')}: manda la receta</span>}</td>
                     <td>{d.nodes.find((n) => n.code === l.route_node)?.label ?? l.route_node ?? '—'}</td>
                     <td className="max-w-[220px] truncate text-muted-foreground" title={l.note ?? ''}>{l.note ?? '—'}</td>
                   </tr>
@@ -158,13 +158,13 @@ const RecetasCatalogo = () => {
               </div>
               {!d.lines.length && <p className="text-xs text-red-700">Sin receta: la orden queda sin demanda de material{d.critical ? ' y su evento se detiene para revisión' : ''}.</p>}
               {d.versions[0]?.notes && (
-                <div className={cn('whitespace-pre-line rounded-lg border px-3 py-2 text-[11px]', d.versions[0].source === 'referencia' ? 'border-amber-200 bg-amber-50/60 text-amber-900' : 'bg-muted/30')}
+                <div className={cn('whitespace-pre-line rounded-lg border px-3 py-2 text-xs', d.versions[0].source === 'referencia' ? 'border-amber-200 bg-amber-50/60 text-amber-900' : 'bg-muted/30')}
                   data-testid="receta-notas">
                   <p className="mb-0.5 font-medium">Notas de la versión {d.versions[0].version}</p>
                   {d.versions[0].notes}
                 </div>
               )}
-              <details className="text-[11px]">
+              <details className="text-xs">
                 <summary className="cursor-pointer text-muted-foreground">Historial ({d.versions.length} versiones)</summary>
                 <ul className="mt-1 grid gap-0.5">{d.versions.map((v) => (
                   <li key={v.version}>v{v.version} · {v.source_label} · {v.lines} materiales · {v.reason}{v.created_by ? ` · ${v.created_by}` : ''}</li>
@@ -172,7 +172,7 @@ const RecetasCatalogo = () => {
               </details>
               {d.can_edit
                 ? <Editor detalle={d} articulos={articulos.data?.items ?? []} onPublicada={() => { detalle.reload(); lista.reload(); }} />
-                : <p className="text-[11px] text-muted-foreground">Solo consulta: mantener recetas requiere el permiso «Mantener recetas» de Producción.</p>}
+                : <p className="text-xs text-muted-foreground">Solo consulta: mantener recetas requiere el permiso «Mantener recetas» de Producción.</p>}
             </>
           )))}
         </div>

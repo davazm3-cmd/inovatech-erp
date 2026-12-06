@@ -23,7 +23,7 @@ export default function ForzarBloqueoDialog({ pedido, onResolver }) {
           <Label htmlFor="forzar-motivo" className="text-xs">Motivo para forzar la entrada (obligatorio):</Label>
           <Textarea id="forzar-motivo" data-testid="forzar-bloqueo-motivo" value={motivo} maxLength={500} rows={3}
             onChange={(e) => setMotivo(e.target.value)} placeholder="Por qué se permite entrar a pesar del bloqueo" className="bg-card text-sm" />
-          <p className="text-[11px] text-muted-foreground">Queda en la bitácora de la UP con tu nombre y la fecha.</p>
+          <p className="text-xs text-muted-foreground">Queda en la bitácora de la UP con tu nombre y la fecha.</p>
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={cerrar}>Cancelar</Button>

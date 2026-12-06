@@ -60,7 +60,7 @@ const StatusPipeline = ({ partida }) => {
       {steps.map((s, i) => (
         <div key={s.label} className="flex flex-1 items-stretch gap-2">
           <div className={cn('flex flex-1 flex-col rounded-lg border px-3 py-2', s.rejected ? 'border-red-200 bg-red-50' : s.done ? 'border-emerald-200 bg-emerald-50' : 'border-border bg-muted/40')}>
-            <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               <span className={cn('h-1.5 w-1.5 rounded-full', toneDot(s.tone))} />
               {s.label}
             </span>
@@ -81,15 +81,15 @@ const PartidaCard = ({ partida, active, onClick }) => (
   >
     <div className="flex items-center justify-between gap-2">
       <span className="font-mono text-xs font-semibold text-foreground">{partida.id} · {partida.ordenCode}</span>
-      <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', PRIORITY_BADGE[partida.priority])}>
+      <span className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium', PRIORITY_BADGE[partida.priority])}>
         {partida.priority === 'alta' ? 'Alta' : 'Normal'}
       </span>
     </div>
-    <p className="mt-1 text-[11px] text-muted-foreground">{partida.partidaLabel}</p>
+    <p className="mt-1 text-xs text-muted-foreground">{partida.partidaLabel}</p>
     <p className="mt-1.5 line-clamp-1 text-[13px] font-medium text-foreground">{partida.work}</p>
-    <p className="mt-0.5 line-clamp-1 text-[11px] text-muted-foreground">{partida.patient} · {partida.doctor}</p>
-    <div className="mt-2 flex items-center gap-2 text-[10px] text-muted-foreground">
-      <span className={cn('rounded-full border px-1.5 py-0.5 font-medium', toneBadge(QUALITY_STATUS[partida.qualityStatus]?.tone))}>
+    <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{partida.patient} · {partida.doctor}</p>
+    <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+      <span className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 font-medium', toneBadge(QUALITY_STATUS[partida.qualityStatus]?.tone))}>
         {QUALITY_STATUS[partida.qualityStatus]?.label}
       </span>
       {!partida.materialsComplete && (
@@ -110,7 +110,7 @@ const Checklist = ({ criteria, setCriteria, extra, setExtra, disabled, version }
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-sm font-semibold">Checklist de inspección</h3>
-          <p className="text-[11px] text-muted-foreground">Criterios configurados por el laboratorio (versión {version}). No son criterios clínicos predefinidos.</p>
+          <p className="text-xs text-muted-foreground">Criterios configurados por el laboratorio (versión {version}). No son criterios clínicos predefinidos.</p>
         </div>
         <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-xs" disabled={disabled || extra.length >= 20}
           onClick={() => setExtra((prev) => [...prev, { key: `x-${Date.now()}`, label: '', checked: false }])}>
@@ -128,7 +128,7 @@ const Checklist = ({ criteria, setCriteria, extra, setExtra, disabled, version }
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-1.5 text-[13px] text-foreground">
                 {c.label}
-                {c.required && <span className="text-[10px] font-medium text-muted-foreground">(obligatorio)</span>}
+                {c.required && <span className="text-xs font-medium text-muted-foreground">(obligatorio)</span>}
               </p>
               {c.type === 'text' && (
                 <Textarea value={c.value || ''} onChange={(e) => setText(c.id, e.target.value)} disabled={disabled} maxLength={500} placeholder="Observaciones…" className="mt-1.5 min-h-[52px] text-xs" />
@@ -148,7 +148,7 @@ const Checklist = ({ criteria, setCriteria, extra, setExtra, disabled, version }
         ))}
       </div>
       {requiredPending > 0 && (
-        <p className="mt-2 flex items-center gap-1.5 text-[11px] text-amber-700">
+        <p className="mt-2 flex items-center gap-1.5 text-xs text-amber-700">
           <AlertCircle className="h-3.5 w-3.5" /> {requiredPending} criterio(s) obligatorio(s) sin verificar antes de liberar.
         </p>
       )}
@@ -171,7 +171,7 @@ const NoConformidadForm = ({ onSubmit, onCancel, busy, categorias }) => {
   return (
     <div className="rounded-lg border border-red-200 bg-red-50/50 p-3">
       <div className="flex items-center gap-2 text-sm font-semibold text-red-700"><XCircle className="h-4 w-4" /> Registrar no conformidad</div>
-      <p className="mt-1 text-[11px] text-red-700">El rechazo registra una no conformidad y deja la UP rechazada en Calidad. El retrabajo se crea desde Retrabajos.</p>
+      <p className="mt-1 text-xs text-red-700">El rechazo registra una no conformidad y deja la UP rechazada en Calidad. El retrabajo se crea desde Retrabajos.</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div className="grid gap-1.5">
           <Label className="text-xs">Severidad</Label>
@@ -204,7 +204,7 @@ const NoConformidadForm = ({ onSubmit, onCancel, busy, categorias }) => {
 
 const Field = ({ label, value }) => (
   <div className="min-w-0">
-    <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
+    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
     <dd className="mt-0.5 truncate text-[13px] text-foreground">{value || '—'}</dd>
   </div>
 );
@@ -237,7 +237,7 @@ const Evidencias = ({ partida, canUpload, onUploaded }) => {
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-sm font-semibold">Evidencias</h3>
-          <p className="text-[11px] text-muted-foreground">Fotos o documentos de respaldo (PNG, JPG, WEBP, PDF, STL, PLY, DCM según la política de archivos).</p>
+          <p className="text-xs text-muted-foreground">Fotos o documentos de respaldo (PNG, JPG, WEBP, PDF, STL, PLY, DCM según la política de archivos).</p>
         </div>
         <input ref={input} type="file" className="hidden" onChange={elegir} accept=".png,.jpg,.jpeg,.webp,.pdf,.stl,.ply,.dcm" />
         <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-xs" disabled={!canUpload || subiendo} onClick={() => input.current?.click()}>
@@ -245,15 +245,15 @@ const Evidencias = ({ partida, canUpload, onUploaded }) => {
         </Button>
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
-        {files.loading && !files.data && <p className="text-[11px] text-muted-foreground">Cargando…</p>}
-        {files.error && <p className="text-[11px] text-destructive">{describeError(files.error)}</p>}
+        {files.loading && !files.data && <p className="text-xs text-muted-foreground">Cargando…</p>}
+        {files.error && <p className="text-xs text-destructive">{describeError(files.error)}</p>}
         {items.map((f) => (
           <a key={f.id} href={`/api/v1/archivos/${f.id}/contenido`} target="_blank" rel="noreferrer"
-            className="flex max-w-[12rem] items-center gap-1.5 rounded-md border bg-muted/40 px-2 py-1.5 text-[11px] hover:bg-muted" title={`${f.file_name} · ${f.uploaded_by}`}>
+            className="flex max-w-[12rem] items-center gap-1.5 rounded-md border bg-muted/40 px-2 py-1.5 text-xs hover:bg-muted" title={`${f.file_name} · ${f.uploaded_by}`}>
             <FileText className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{f.file_name}</span>
           </a>
         ))}
-        {files.data && items.length === 0 && <p className="text-[11px] text-muted-foreground">Sin evidencias adjuntas.</p>}
+        {files.data && items.length === 0 && <p className="text-xs text-muted-foreground">Sin evidencias adjuntas.</p>}
       </div>
     </div>
   );
@@ -350,13 +350,13 @@ const InspeccionDetalle = ({ partida, checklist, categorias, onBack, canInspect,
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
       <div className="shrink-0 border-b bg-card px-4 py-3 sm:px-5">
-        <button onClick={onBack} className="mb-1 inline-flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground lg:hidden">
+        <button onClick={onBack} className="mb-1 inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground lg:hidden">
           <ArrowLeft className="h-3.5 w-3.5" /> Volver a la lista
         </button>
         <div className="flex items-center gap-2">
           <span className="font-mono text-base font-bold text-foreground">{partida.id}</span>
           <span className="font-mono text-xs text-muted-foreground">{partida.ordenCode}</span>
-          <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-medium', toneBadge(QUALITY_STATUS[partida.qualityStatus]?.tone))}>{QUALITY_STATUS[partida.qualityStatus]?.label}</span>
+          <span className={cn('rounded-full border px-2 py-0.5 text-xs font-medium', toneBadge(QUALITY_STATUS[partida.qualityStatus]?.tone))}>{QUALITY_STATUS[partida.qualityStatus]?.label}</span>
         </div>
         <p className="mt-0.5 text-xs text-muted-foreground">{partida.partidaLabel}{SEDES_ACTIVAS && partida.sede ? ` · Sede ${partida.sede}` : ''}</p>
         <div className="mt-3"><StatusPipeline partida={partida} /></div>
@@ -407,16 +407,16 @@ const InspeccionDetalle = ({ partida, checklist, categorias, onBack, canInspect,
         <Separator className="my-4" />
         <div>
           <h3 className="text-sm font-semibold">Historial de la unidad</h3>
-          {(intentos.loading || eventos.loading) && !historial.length && <p className="mt-2 text-[11px] text-muted-foreground">Cargando…</p>}
+          {(intentos.loading || eventos.loading) && !historial.length && <p className="mt-2 text-xs text-muted-foreground">Cargando…</p>}
           <ol className="mt-2 space-y-2.5">
-            {!intentos.loading && !eventos.loading && historial.length === 0 && <li className="text-[11px] text-muted-foreground">Sin eventos registrados.</li>}
+            {!intentos.loading && !eventos.loading && historial.length === 0 && <li className="text-xs text-muted-foreground">Sin eventos registrados.</li>}
             {historial.map((h) => (
               <li key={h.id} className="flex gap-2.5">
                 <span className={cn('mt-1 h-2 w-2 shrink-0 rounded-full', h.tipo === 'decisión' ? 'bg-primary' : 'bg-slate-400')} />
                 <div className="min-w-0">
                   <p className="text-xs font-medium text-foreground">{h.titulo}</p>
-                  {h.detalle && <p className="text-[11px] text-muted-foreground">{h.detalle}</p>}
-                  <p className="text-[10px] text-muted-foreground">{h.actor} · {fmtFechaHora(new Date(h.ts).toISOString())}</p>
+                  {h.detalle && <p className="text-xs text-muted-foreground">{h.detalle}</p>}
+                  <p className="text-xs text-muted-foreground">{h.actor} · {fmtFechaHora(new Date(h.ts).toISOString())}</p>
                 </div>
               </li>
             ))}
@@ -431,7 +431,7 @@ const InspeccionDetalle = ({ partida, checklist, categorias, onBack, canInspect,
           ) : showReturn ? (
             <div className="rounded-lg border bg-muted/40 p-3">
               <div className="flex items-center gap-2 text-sm font-semibold"><Undo2 className="h-4 w-4" /> Devolver a estación</div>
-              <p className="mt-1 text-[11px] text-muted-foreground">La UP vuelve a un paso anterior de su ruta. No es un retrabajo ni una no conformidad.</p>
+              <p className="mt-1 text-xs text-muted-foreground">La UP vuelve a un paso anterior de su ruta. No es un retrabajo ni una no conformidad.</p>
               <div className="mt-3 flex flex-wrap items-end gap-2">
                 <div className="grid gap-1.5">
                   <Label className="text-xs">Paso de destino</Label>
@@ -473,7 +473,7 @@ const InspeccionDetalle = ({ partida, checklist, categorias, onBack, canInspect,
 
       {readOnly && (
         <div className="shrink-0 border-t bg-muted/30 px-4 py-2.5 sm:px-5">
-          <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />
             {enCalidad
               ? `UP ${QUALITY_STATUS[partida.qualityStatus]?.label?.toLowerCase()}. Para volver a inspeccionarla, primero debe pasar por su retrabajo.`
@@ -482,7 +482,7 @@ const InspeccionDetalle = ({ partida, checklist, categorias, onBack, canInspect,
         </div>
       )}
       {!canInspect && pendiente && (
-        <div className="shrink-0 border-t bg-muted/30 px-4 py-2.5 text-[11px] text-muted-foreground sm:px-5">Tu perfil puede consultar, pero no inspeccionar (permiso calidad.inspeccionar).</div>
+        <div className="shrink-0 border-t bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground sm:px-5">Tu perfil puede consultar, pero no inspeccionar (permiso calidad.inspeccionar).</div>
       )}
     </div>
   );
@@ -532,15 +532,15 @@ const Inspeccion = ({ model, canInspect, canReturn, listFilter = 'pendiente', fi
         <div className="flex items-center gap-2">
           <ClipboardCheck className="h-4 w-4 text-primary" />
           <h2 className="text-sm font-semibold">{listFilter === 'pendiente' ? 'Pendientes de inspección' : 'Inspección'}</h2>
-          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{total ?? list.length}</span>
+          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{total ?? list.length}</span>
           {filterLabel && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-accent px-2 py-0.5 text-[10px] font-medium text-primary">
+            <span className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-accent px-2 py-0.5 text-xs font-medium text-primary">
               {filterLabel}
               {onClearFilter && <button type="button" onClick={onClearFilter} className="transition-colors hover:text-primary/70" aria-label="Quitar filtro del resumen">×</button>}
             </span>
           )}
         </div>
-        {!canInspect && <span className="text-[11px] text-muted-foreground">Solo lectura</span>}
+        {!canInspect && <span className="text-xs text-muted-foreground">Solo lectura</span>}
       </div>
 
       {list.length === 0 && !selected ? (

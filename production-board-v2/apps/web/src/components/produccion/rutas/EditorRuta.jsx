@@ -173,7 +173,7 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
         <div className="flex min-w-0 items-center gap-2">
-          <button onClick={onBack} className="inline-flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground">
+          <button onClick={onBack} className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground">
             <ArrowLeft className="h-3.5 w-3.5" /> Rutas
           </button>
           <span className="text-muted-foreground">/</span>
@@ -205,13 +205,13 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
         {!puedeEditar && <div className="mb-3"><AvisoSoloLectura /></div>}
         {conflicto && (
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2.5 text-[11px] text-orange-800">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2.5 text-xs text-orange-800">
             <span className="inline-flex items-center gap-1.5"><AlertTriangle className="h-4 w-4" /> Otra persona modificó esta ruta mientras la editabas. Tus cambios no se guardaron.</span>
             <Button size="sm" variant="outline" className="h-7 gap-1.5 bg-card text-xs" onClick={recargar}><RotateCcw className="h-3.5 w-3.5" /> Recargar la versión vigente</Button>
           </div>
         )}
         {!esNueva && !borrador && (
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/60 px-3 py-2.5 text-[11px] text-blue-800">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/60 px-3 py-2.5 text-xs text-blue-800">
             <span className="inline-flex items-center gap-1.5">
               <Info className="h-4 w-4 shrink-0" />
               {publicada
@@ -256,7 +256,7 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
               </SelectContent>
             </Select>
           </div>
-          <div className="flex items-end gap-2 text-[11px] text-muted-foreground">
+          <div className="flex items-end gap-2 text-xs text-muted-foreground">
             {esNueva
               ? <span>El código se asigna al guardar · se crea el borrador v1</span>
               : <><span className="font-mono">{data.route.code}</span> · <span>{vista ? `v${vista.version}` : 'sin versiones'}</span> · <span>revisión {data.route.revision}</span></>}
@@ -275,12 +275,12 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
           <h3 className="flex items-center gap-1.5 text-sm font-semibold">
             <MapPin className="h-4 w-4 text-muted-foreground" /> Estaciones físicas disponibles
           </h3>
-          <p className="mt-0.5 text-[11px] text-muted-foreground">
+          <p className="mt-0.5 text-xs text-muted-foreground">
             Puestos de trabajo reales del laboratorio. Un nodo de ruta referencia una estación física, pero no es lo mismo. Se administran en «Estaciones y líneas».
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {stations.filter((s) => s.active).map((s) => (
-              <span key={s.id} className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-1 text-[11px] text-muted-foreground" title={s.description || undefined}>
+              <span key={s.id} className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-1 text-xs text-muted-foreground" title={s.description || undefined}>
                 <MapPin className="h-3 w-3" /> {s.label}
                 {(s.kind !== 'operativa' && s.label !== TIPOS_ESTACION[s.kind].label) && <span className="text-muted-foreground">· {TIPOS_ESTACION[s.kind].label}</span>}
                 {s.description && <span className="text-muted-foreground">· {s.description}</span>}
@@ -296,12 +296,12 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
           <div>
             <h3 className="flex items-center gap-1.5 text-sm font-semibold">
               <CircleDot className="h-4 w-4 text-primary" /> Secuencia de nodos de ruta
-              {vista && !esNueva && <span className="text-[11px] font-normal text-muted-foreground">· v{vista.version} {ESTADO_VERSION[vista.status]?.label.toLowerCase()}</span>}
+              {vista && !esNueva && <span className="text-xs font-normal text-muted-foreground">· v{vista.version} {ESTADO_VERSION[vista.status]?.label.toLowerCase()}</span>}
             </h3>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
+            <p className="mt-0.5 text-xs text-muted-foreground">
               {editableNodos ? 'Ordena con las flechas. ' : ''}El tipo (obligatorio, opcional, condicional, paralelo o decisión) queda registrado; el motor actual recorre todos los nodos en secuencia.
             </p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
+            <p className="mt-0.5 text-xs text-muted-foreground">
               El tiempo de cada paso se carga en Configuración → Estaciones y rutas → Tiempos de producción, sin sacar otra versión de la ruta.
             </p>
           </div>
@@ -328,7 +328,7 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
               <li key={n.key} data-nodo={i + 1} className={cn('rounded-lg border bg-card p-3', errores[n.key] && 'border-red-300 ring-1 ring-red-200')}>
                 <div className="flex items-start gap-3">
                   <div className="flex flex-col items-center gap-1 pt-1">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 font-mono text-[11px] font-semibold text-primary">{i + 1}</span>
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 font-mono text-xs font-semibold text-primary">{i + 1}</span>
                     {editableNodos && (
                       <div className="flex flex-col">
                         <button onClick={() => moveNodo(n.key, -1)} disabled={i === 0} className="text-muted-foreground transition-colors hover:text-foreground disabled:opacity-30" aria-label="Subir">
@@ -343,12 +343,12 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
 
                   <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[1fr_170px_130px]">
                     <div className="grid min-w-0 gap-1">
-                      <Label className="text-[10px] text-muted-foreground">Etiqueta del nodo</Label>
+                      <Label className="text-xs text-muted-foreground">Etiqueta del nodo</Label>
                       <Input value={n.label} disabled={!editableNodos} maxLength={120} aria-label={`Etiqueta del nodo ${i + 1}`}
                         onChange={(e) => updateNodo(n.key, 'label', e.target.value)} className="h-8 text-xs" />
                     </div>
                     <div className="grid min-w-0 gap-1">
-                      <Label className="text-[10px] text-muted-foreground">Estación física</Label>
+                      <Label className="text-xs text-muted-foreground">Estación física</Label>
                       <Select value={n.station_id || 'none'} disabled={!editableNodos} onValueChange={(v) => updateNodo(n.key, 'station_id', v === 'none' ? null : v)}>
                         <SelectTrigger className="h-8 min-w-0 text-xs" aria-label={`Estación del nodo ${i + 1}`}><SelectValue /></SelectTrigger>
                         <SelectContent>
@@ -362,7 +362,7 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
                       </Select>
                     </div>
                     <div className="grid min-w-0 gap-1">
-                      <Label className="text-[10px] text-muted-foreground">Tipo de nodo</Label>
+                      <Label className="text-xs text-muted-foreground">Tipo de nodo</Label>
                       <Select value={n.node_type} disabled={!editableNodos} onValueChange={(v) => updateNodo(n.key, 'node_type', v)}>
                         <SelectTrigger className="h-8 min-w-0 text-xs" aria-label={`Tipo del nodo ${i + 1}`}><SelectValue /></SelectTrigger>
                         <SelectContent>
@@ -379,7 +379,7 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
                   )}
                 </div>
 
-                <div className="mt-2 flex flex-wrap items-center gap-2 pl-9 text-[10px]">
+                <div className="mt-2 flex flex-wrap items-center gap-2 pl-9 text-xs">
                   <Chip tone={tipo.tone}>{tipo.label}</Chip>
                   {st ? (
                     <span className={cn('inline-flex items-center gap-1', st.active ? 'text-muted-foreground' : 'text-red-700')}>
@@ -392,12 +392,12 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
                     ? <span className="font-mono text-muted-foreground" title="Código estable del nodo (lo usan las recetas)">{n.node_code}</span>
                     : <span className="text-muted-foreground">código al guardar</span>}
                 </div>
-                {errores[n.key] && <p className="mt-1.5 pl-9 text-[11px] text-red-700">{errores[n.key]}</p>}
+                {errores[n.key] && <p className="mt-1.5 pl-9 text-xs text-red-700">{errores[n.key]}</p>}
                 {mats.length > 0 && (
                   <div className="mt-1.5 flex flex-wrap items-center gap-1 pl-9">
-                    <span className="inline-flex items-center gap-1 text-[10px] font-medium text-muted-foreground"><Package className="h-3 w-3" /> Material sugerido (recetas):</span>
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground"><Package className="h-3 w-3" /> Material sugerido (recetas):</span>
                     {mats.map((m, k) => (
-                      <span key={`${m.sku_code}-${k}`} title={m.variant} className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                      <span key={`${m.sku_code}-${k}`} title={m.variant} className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-1.5 py-0.5 text-xs text-muted-foreground">
                         <span className="font-mono">{m.sku_code}</span> · {cantidad(m.quantity)} {m.unit}
                       </span>
                     ))}
@@ -422,14 +422,14 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
                 ? <Chip tone="emerald"><CheckCircle2 className="h-3 w-3" /> Listo para publicar</Chip>
                 : <Chip tone="red"><AlertTriangle className="h-3 w-3" /> Con pendientes</Chip>}
             </div>
-            {sucio && <p className="mt-1 text-[11px] text-orange-700">Guarda el borrador para actualizar la validación.</p>}
+            {sucio && <p className="mt-1 text-xs text-orange-700">Guarda el borrador para actualizar la validación.</p>}
             <ul className="mt-2 space-y-1">
               {data.validation.reglas.filter((r) => !r.ok).map((r) => (
-                <li key={r.id} className={cn('text-[11px]', r.severidad === 'bloqueante' ? 'text-red-700' : 'text-amber-700')}>
+                <li key={r.id} className={cn('text-xs', r.severidad === 'bloqueante' ? 'text-red-700' : 'text-amber-700')}>
                   {r.severidad === 'bloqueante' ? '✕' : '!'} {r.label}: {r.detalle}
                 </li>
               ))}
-              {data.validation.reglas.every((r) => r.ok) && <li className="text-[11px] text-emerald-700">Todas las verificaciones se cumplen.</li>}
+              {data.validation.reglas.every((r) => r.ok) && <li className="text-xs text-emerald-700">Todas las verificaciones se cumplen.</li>}
             </ul>
             <Button variant="outline" size="sm" className="mt-2 h-7 gap-1.5 text-xs" onClick={() => onVersiones(data.route.id)}>
               <GitBranch className="h-3.5 w-3.5" /> Publicar desde Versiones
@@ -437,7 +437,7 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
           </div>
         )}
 
-        <div className="mt-4 flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50/60 px-3 py-2.5 text-[11px] text-blue-700">
+        <div className="mt-4 flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50/60 px-3 py-2.5 text-xs text-blue-700">
           <Info className="mt-0.5 h-4 w-4 shrink-0" />
           <p>
             <span className="font-semibold">Estación física ≠ nodo de ruta.</span> Una estación física es el puesto de trabajo; un nodo es el paso lógico en la secuencia. Varios nodos pueden ocurrir en la misma estación.

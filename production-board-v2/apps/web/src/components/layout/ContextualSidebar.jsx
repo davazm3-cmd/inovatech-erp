@@ -55,7 +55,7 @@ const ContextualSidebar = ({
         </div>
         <div className="min-w-0">
           <p className="truncate text-sm font-bold leading-tight tracking-tight" data-testid="nombre-laboratorio">{session?.laboratory_name || 'Mancilla InovvaTech'}</p>
-          <p className="truncate text-[11px] leading-tight text-muted-foreground">
+          <p className="truncate text-xs leading-tight text-muted-foreground">
             {moduleLabel}
           </p>
         </div>
@@ -66,7 +66,7 @@ const ContextualSidebar = ({
       {/* Los resúmenes del panel son una foto compartida con hasta 1 minuto de atraso (P7 frescura). */}
       <ActualizadoHace
         iso={activeModule === 'ordenes' ? calculadoEn?.ordenes : null}
-        className="shrink-0 px-5 pb-2 text-[11px] text-muted-foreground"
+        className="shrink-0 px-5 pb-2 text-xs text-muted-foreground"
       />
 
     </div>

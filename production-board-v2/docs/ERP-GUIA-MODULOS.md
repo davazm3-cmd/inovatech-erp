@@ -328,6 +328,9 @@ Auditoría de UX, decisiones de David del 2026-12-05. Toda pantalla nueva o que 
 - **B2. Letra.** Texto normal de 14 px y secundario de 12 px como mínimo; nada por debajo de 12 px. Se aplica en una fase
   aparte, módulo por módulo y con capturas (Producción y Órdenes primero). Mientras un módulo no pasa por esa fase, sigue
   el mínimo de 10 px de H-109; uno que ya pasó no vuelve a bajar.
+  Ya pasaron Producción y Órdenes, con la barra, las pestañas, los avisos y los componentes comunes (2026-12-06);
+  `tests/letra-b2.test.mjs` lista sus carpetas y falla con cualquier letra de menos de 12 px. Al terminar otro módulo se
+  agregan las suyas. La Captura (`captura-orden.css`, Pedidos por aceptar) y la impresión de etiquetas van en su propio paso.
 - **B3. Colores de estado y alarmas** (`TONO_ESTADO` y `tonoDeSeveridad`, `@/components/ui/tono-estado`):
   - **Rojo (`bloqueo`)**: solo lo que impide producir o entregar hoy: bloqueo de equipo, cuarentena, retiro de lote,
     incidencia de entrega y entrega atrasada de Logística («ponla en rojo», David, 2026-12-05). También el reorden crítico cuando lo disponible es 0 y la no conformidad que bloquea la unidad

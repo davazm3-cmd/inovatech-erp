@@ -34,13 +34,13 @@ function Plegable({ titulo, icono: Icono, abiertoInicial = true, nivel = 'bloque
     <section data-testid={testId} data-abierto={abierto ? 'si' : 'no'} className={grupo ? '' : 'rounded-lg border bg-background'}>
       <button type="button" aria-expanded={abierto} onClick={() => setAbierto((a) => !a)}
         className={cn('flex w-full items-center gap-2 text-left', grupo
-          ? 'py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground'
+          ? 'py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground'
           : 'px-3 py-2.5 text-xs font-semibold hover:bg-muted/30')}>
         {Icono && <Icono className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />}
         <span className="min-w-0 flex-1 truncate">{titulo}</span>
         <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform', abierto && 'rotate-180')} aria-hidden="true" />
       </button>
-      {abierto && <div className={grupo ? 'mt-1.5' : 'px-3 pb-3 text-[11px] text-muted-foreground'}>{children}</div>}
+      {abierto && <div className={grupo ? 'mt-1.5' : 'px-3 pb-3 text-xs text-muted-foreground'}>{children}</div>}
     </section>
   );
 }
@@ -90,7 +90,7 @@ const ConfiguracionSummary = ({ activeKey, onNav }) => {
                           type="button"
                           onClick={() => click(cat.id)}
                           className={cn(
-                            'rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors',
+                            'rounded-full border px-2 py-0.5 text-xs font-medium transition-colors',
                             active
                               ? 'border-primary/50 bg-primary/10 text-primary'
                               : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground',
@@ -117,7 +117,7 @@ const ConfiguracionSummary = ({ activeKey, onNav }) => {
             <div className="mt-1.5 flex flex-wrap gap-1">
               {pendientes.map((a) => (
                 <button key={a.scope} type="button" onClick={() => categoriaDe(a.scope) && click(categoriaDe(a.scope))}
-                  className="rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700 hover:border-amber-400">
+                  className="rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-xs text-amber-700 hover:border-amber-400">
                   {a.titulo} · pendiente
                 </button>
               ))}
@@ -143,8 +143,8 @@ const ConfiguracionSummary = ({ activeKey, onNav }) => {
               <li key={a.scope}>
                 <button type="button" onClick={() => categoriaDe(a.scope) && click(categoriaDe(a.scope))} className="block w-full text-left hover:text-foreground">
                   <span className="font-medium text-foreground/90">{a.titulo}</span>
-                  <span className="ml-1 font-mono text-[10px]">rev. {a.revision}</span>
-                  <span className="block text-[10px]">{a.updated_by} · {relativo(a.updated_at)}</span>
+                  <span className="ml-1 font-mono text-xs">rev. {a.revision}</span>
+                  <span className="block text-xs">{a.updated_by} · {relativo(a.updated_at)}</span>
                 </button>
               </li>
             ))}
@@ -161,8 +161,8 @@ const ConfiguracionSummary = ({ activeKey, onNav }) => {
                   <li key={e.id}>
                     <button type="button" onClick={() => click('seguridad')} className="block w-full text-left hover:text-foreground">
                       <span className="font-medium text-foreground/90">{humano(e.action)}</span>
-                      <span className="ml-1 text-[10px]">· {modulo(e.module)}</span>
-                      <span className="block text-[10px]">{e.actor_name} · {relativo(e.occurred_at)}</span>
+                      <span className="ml-1 text-xs">· {modulo(e.module)}</span>
+                      <span className="block text-xs">{e.actor_name} · {relativo(e.occurred_at)}</span>
                     </button>
                   </li>
                 ))}

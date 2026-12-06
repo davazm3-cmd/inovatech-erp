@@ -44,7 +44,7 @@ export function RutasTrabajos({ works, eleccion, onChange, disabled = false }) {
   return (
     <div className="grid min-w-0 gap-2 rounded-lg border px-3 py-2 text-xs" data-testid="rutas-trabajos">
       <p className="flex items-center gap-1.5 font-medium"><Route className="h-3.5 w-3.5 text-primary" /> Ruta de cada trabajo</p>
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         Por omisión, la ruta propuesta del catálogo. Solo se cambia a una ruta alterna que el laboratorio declaró para el producto
         (Producción → Rutas de producción → Ruteo del catálogo), y el cambio exige motivo.
       </p>
@@ -54,10 +54,10 @@ export function RutasTrabajos({ works, eleccion, onChange, disabled = false }) {
         const cambio = ajustada(w, e);
         return (
           <div key={w.work_id} className="grid min-w-0 gap-1.5 border-t pt-2" data-testid="ruta-trabajo" data-trabajo={w.position}>
-            <span className="break-words text-[11px] font-medium">Trabajo {w.position} · {w.display_name}</span>
+            <span className="break-words text-xs font-medium">Trabajo {w.position} · {w.display_name}</span>
             {w.alternates?.length && w.catalog ? (
               <Select disabled={disabled} value={actual} onValueChange={(v) => onChange(w.work_id, { route_id: v, reason: e.reason ?? '' })}>
-                <SelectTrigger className="h-8 w-full min-w-0 text-[11px] [&>span]:truncate" aria-label={`Ruta del trabajo ${w.position}`}><SelectValue placeholder="Elige la ruta" /></SelectTrigger>
+                <SelectTrigger className="h-8 w-full min-w-0 text-xs [&>span]:truncate" aria-label={`Ruta del trabajo ${w.position}`}><SelectValue placeholder="Elige la ruta" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={w.catalog.route_id}>{w.catalog.code} · {w.catalog.name} (propuesta del catálogo)</SelectItem>
                   {w.alternates.map((a) => (
@@ -68,7 +68,7 @@ export function RutasTrabajos({ works, eleccion, onChange, disabled = false }) {
                 </SelectContent>
               </Select>
             ) : (
-              <span className="text-[11px] text-muted-foreground">{w.catalog ? `${w.catalog.code} · ${w.catalog.name}` : 'Sin ruta asignada'}</span>
+              <span className="text-xs text-muted-foreground">{w.catalog ? `${w.catalog.code} · ${w.catalog.name}` : 'Sin ruta asignada'}</span>
             )}
             {cambio && <div>
               <Input disabled={disabled} value={e.reason ?? ''} aria-invalid={longitudTexto(e.reason)>500} onChange={(ev) => onChange(w.work_id, { route_id: actual, reason: ev.target.value })}
