@@ -186,7 +186,7 @@ Fuentes: `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md` y `produc
 | IVA en la lista (C-8) | La lista se pide «con IVA» (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`). | El módulo no calcula impuestos. | Fuera de este módulo. |
 | BAR-11 (botón de dudas del dentista) | Solo menciona el botón de dudas del dentista (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127.md`). | No hay botón de dudas del dentista en este módulo. | Fuera de este módulo. |
 
-Además, `docs/PREGUNTAS-LABORATORIO.md` trae filas COB-06 (54), ARR-08 (64), COB-01 y COB-03 (67) y COB-02 (68): son las dudas de §9.3 y no se repiten aquí.
+Además, COB-06 está abierta en `docs/PREGUNTAS-LABORATORIO.md`, COB-02 está en sus entregas de Arranque, y ARR-08, COB-01 y COB-03 constan en `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md` §1: son las dudas de §9.3 y no se repiten aquí.
 
 ### 9.4 Siguen abiertas
 

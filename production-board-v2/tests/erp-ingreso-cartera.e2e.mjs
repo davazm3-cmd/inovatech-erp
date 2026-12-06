@@ -22,6 +22,7 @@ import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, procesarEventos,
 
 import {abrirModulo, abrirVistaFinanzas, barraFinanzas, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
 import {poolRuntime} from '../apps/api/src/conexiones.js';
+import {fecha} from '../apps/web/src/lib/fechas.js';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -263,7 +264,7 @@ test('Finanzas › Rentabilidad: la pérdida registrada un periodo después de l
   const fila = page.getByTestId(`rent-costo-cancelada-${posterior.folio}`);
   await fila.waitFor({timeout: 20000});
   const f = await texto(fila);
-  assert.ok(f.includes(`material ${dinero(posterior.material)}`) && f.includes(`cancelada antes de producción el ${posterior.p1Dia}`), f);
+  assert.ok(f.includes(`material ${dinero(posterior.material)}`) && f.includes(`cancelada antes de producción el ${fecha(posterior.p1Dia)}`), f);
   await fila.scrollIntoViewIfNeeded();
   await captura(page, '5-finanzas-costo-canceladas');
   assert.deepEqual(errores, []);

@@ -36,7 +36,8 @@ import { FLOW_COSTS } from '@/data/flow';
 import { useSession } from '@/lib/session';
 import { pestanaVisible } from '@/lib/orderConfig';
 import { salirConGuarda } from '@/lib/guardaSalida';
-import { useRegistro } from '@/lib/useRegistro';
+import { useRegistroPanelPagina } from '@/lib/useRegistro';
+import PaginaUnidad from '@/components/flow/PaginaUnidad';
 import Inspeccion from './Inspeccion';
 import NoConformidades from './NoConformidades';
 import Retrabajos from './Retrabajos';
@@ -106,8 +107,9 @@ const ProduccionPage = ({
   const tabsVisibles = useMemo(() => TABS.filter((t) => pestanaVisible('produccion', t.id, can)), [can]);
   const [tab, setTab] = useState('tablero');
   const [summaryKey, setSummaryKey] = useState(null); // navegación rápida desde el resumen
-  // UP abierta en la línea de tiempo: su código vive en la dirección (`registro`); el panel no agrega entrada de historial.
-  const { registro: upRegistro, abrir: abrirUp, cerrar: cerrarUp } = useRegistro({ pagina: false });
+  // UP abierta: su código vive en la dirección (`registro`). Se abre en un panel amplio (no agrega entrada de historial) y
+  // «Detalle completo» la pasa a su página (`vista=detalle`, agrega una entrada: «Atrás» regresa al panel). Paneles Fase 5.
+  const { registro: upRegistro, enPagina: upEnPagina, abrirPanel: abrirUp, abrirPagina: abrirPaginaUp, volverAlPanel: volverDeUp, cerrar: cerrarUp } = useRegistroPanelPagina();
   const ultimaUp = useRef(null);
   const [ordenAbierta, setOrdenAbierta] = useState(null); // orden abierta desde la unidad (D-P6)
   const [returnUnit, setReturnUnit] = useState(null); // UP a regresar de estación
@@ -219,6 +221,9 @@ const ProduccionPage = ({
     () => (upRegistro ? flowModel.units.find((u) => u.id === upRegistro) ?? (ultimaUp.current?.id === upRegistro ? ultimaUp.current : null) : null),
     [upRegistro, flowModel.units],
   );
+  // La página de la UP reemplaza el contenido de la vista; el panel queda cerrado mientras tanto. «← vista» regresa al panel.
+  const paginaUp = upEnPagina && timelineUnit ? timelineUnit : null;
+  const etiquetaVista = TABS.find((t) => t.id === tab)?.label ?? 'Producción';
   // Un código de la dirección que no existe entre las unidades cargadas se quita.
   useEffect(() => {
     if (upRegistro && !timelineUnit && !pagina.loading && pagina.data) cerrarUp();
@@ -310,6 +315,18 @@ const ProduccionPage = ({
       <SubpestanasCalidad tabs={tabsVisibles} value={tab} onChange={(id) => { setTab(id); setSummaryKey(null); }} counts={counts} />
 
       <div className="flex min-h-0 flex-1 flex-col" onScrollCapture={handleScrollCapture}>
+        {paginaUp && (
+          <PaginaUnidad
+            unit={paginaUp}
+            volver={{ etiqueta: etiquetaVista, onClick: volverDeUp }}
+            onOpenOrder={(u) => { setTimelineUnit(null); setOrdenAbierta(u.orderId); }}
+            onComplete={completarUnidad} onReturn={setReturnUnit} onDeliver={abrirEntrega}
+            onInspect={(u) => { setTimelineUnit(null); abrirInspeccion(u); }}
+            onMove={(unit, node) => setAdelanto({ unit, node })}
+            onStart={async u => trasComando(await onStartUnit(u), {iniciada: true})} onOpenInventarios={onOpenInventarios}
+          />
+        )}
+        {!paginaUp && <>
           {tab === 'tablero' && (
             <>
               {/* Filtros + estado de compromiso en UNA línea; en modo compacto
@@ -459,6 +476,7 @@ const ProduccionPage = ({
         )}
         {tab === 'rutas' && <RutasProduccion onConfigurar={onConfigurar} />}
         {tab === 'historial' && <Historial onOpenTimeline={setTimelineUnit} />}
+        </>}
       </div>
 
       <ReturnStationDialog
@@ -476,9 +494,10 @@ const ProduccionPage = ({
         onCompletar={async u => {setConsumo(null); trasComando(await onCompleteUnit(u));}}
       />
 
-      <UnitTimelineSheet unit={timelineUnit} open={!!timelineUnit} onOpenChange={(o) => { if (!o) setTimelineUnit(null); }}
-        onOpenOrder={(u) => { setTimelineUnit(null); setOrdenAbierta(u.orderId); }}
+      <UnitTimelineSheet unit={timelineUnit} open={!!timelineUnit && !upEnPagina} onOpenChange={(o) => { if (!o) setTimelineUnit(null); }}
+        onOpenOrder={(u) => { setTimelineUnit(null); setOrdenAbierta(u.orderId); }} onDetalleCompleto={abrirPaginaUp}
         onComplete={completarUnidad} onReturn={setReturnUnit} onDeliver={abrirEntrega} onInspect={abrirInspeccion}
+        onMove={(unit, node) => setAdelanto({ unit, node })}
         onStart={async u => trasComando(await onStartUnit(u), {iniciada: true})} onOpenInventarios={onOpenInventarios} />
 
       {/* La orden se abre desde la unidad (D-P6), con el mismo detalle que usa Órdenes. */}

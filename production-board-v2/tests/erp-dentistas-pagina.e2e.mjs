@@ -1,6 +1,6 @@
 // Dentistas › Clínicas y Doctores (Fase 4 de paneles, David 2026-12-05): clic en una clínica o un doctor = panel ANGOSTO con lo esencial
 // (datos generales, saldo y contacto principal; `registro=<id>`, reemplaza la entrada del historial); «Detalle completo» = PÁGINA
-// completa (`registro=<id>&vista=completo`, agrega entrada) con FichaRegistro y pestañas («Resumen» primero); recargar conserva lo
+// completa (`registro=<id>&vista=detalle`, agrega entrada) con FichaRegistro y pestañas («Resumen» primero); recargar conserva lo
 // abierto; «Atrás» regresa al panel; Esc cierra el panel; un id que no existe se quita de la dirección; las acciones del panel siguen en
 // la página con los mismos permisos. Con el arnés aislado, desde production-board-v2:
 //   node --env-file-if-exists=.env dev/erp/entorno-prueba.mjs --caso pf4 --web 3026 --api 3126 -- \
@@ -104,7 +104,7 @@ for (const e of ['clinica', 'doctor']) {
       await ENTIDADES[e].tarjeta(s.page).click();
       await panel(s.page, e).waitFor({timeout: 20000});
       await s.page.waitForFunction(() => new URL(location.href).searchParams.has('registro'));
-      assert.equal(consulta(s.page).vista, undefined, 'el panel no lleva vista=completo');
+      assert.equal(consulta(s.page).vista, undefined, 'el panel no lleva vista=detalle');
       assert.equal(await largo(s.page), antes, 'abrir el panel no agrega entrada');
       const p = panel(s.page, e);
       await p.getByRole('heading', {level: 3}).waitFor();
@@ -130,7 +130,7 @@ for (const e of ['clinica', 'doctor']) {
     const botonesPanel = (await panel(s.page, e).getByRole('button').allInnerTexts()).map(t => t.trim()).filter(t => ['Editar ficha', 'Agregar nota', 'Cambiar estado', 'Abrir portal de clínica'].includes(t)).sort();
     await panel(s.page, e).getByTestId('detalle-completo').click();
     await pagina(s.page, e).waitFor({timeout: 20000});
-    await s.page.waitForFunction(() => new URL(location.href).searchParams.get('vista') === 'completo');
+    await s.page.waitForFunction(() => new URL(location.href).searchParams.get('vista') === 'detalle');
     assert.equal(consulta(s.page).registro, id, 'el id sigue en la dirección');
     assert.equal(await largo(s.page), antes + 1, 'la página completa agrega una entrada');
     assert.equal(await panel(s.page, e).count(), 0, 'ya no está el panel');
@@ -158,7 +158,7 @@ for (const e of ['clinica', 'doctor']) {
     await recargar(s.page);
     await pagina(s.page, e).waitFor({timeout: 30000});
     assert.equal(consulta(s.page).registro, id, 'recargar conserva el registro');
-    assert.equal(consulta(s.page).vista, 'completo', 'recargar conserva la página');
+    assert.equal(consulta(s.page).vista, 'detalle', 'recargar conserva la página');
 
     await s.page.goBack();
     await panel(s.page, e).waitFor({timeout: 20000});
@@ -177,7 +177,7 @@ for (const e of ['clinica', 'doctor']) {
   test(`${e}: «←» de una página abierta por enlace quita el registro; un id inexistente se quita de la dirección`, async () => {
     const s = await login('recepcion');
     const id = await abrirPanel(s.page, e);
-    await s.page.goto(`${BASE}/?modulo=dentistas&pestana=${ENTIDADES[e].pestana}&registro=${id}&vista=completo`);
+    await s.page.goto(`${BASE}/?modulo=dentistas&pestana=${ENTIDADES[e].pestana}&registro=${id}&vista=detalle`);
     await pagina(s.page, e).waitFor({timeout: 30000});
     await pagina(s.page, e).getByTestId('ficha-volver').click();
     await ENTIDADES[e].tarjeta(s.page).waitFor({timeout: 30000});
@@ -185,7 +185,7 @@ for (const e of ['clinica', 'doctor']) {
     assert.equal(consulta(s.page).vista, undefined);
     assert.equal(await pagina(s.page, e).count(), 0);
     // Un id que el servidor no conoce: ni panel ni página, y se quita de la dirección.
-    for (const vista of ['', '&vista=completo']) {
+    for (const vista of ['', '&vista=detalle']) {
       await s.page.goto(`${BASE}/?modulo=dentistas&pestana=${ENTIDADES[e].pestana}&registro=00000000-0000-4000-8000-000000000999${vista}`);
       await ENTIDADES[e].tarjeta(s.page).waitFor({timeout: 30000});
       await s.page.waitForFunction(() => !new URL(location.href).searchParams.has('registro'), null, {timeout: 20000});
@@ -211,7 +211,7 @@ test('Una acción funciona desde la página: «Agregar nota» en el encabezado y
   await s.page.getByText('Nota interna registrada').first().waitFor({timeout: 20000});
   await pg.getByRole('tab', {name: /^Notas internas/}).click();
   await pg.getByText(texto).waitFor({timeout: 20000});
-  assert.equal(consulta(s.page).vista, 'completo', 'la acción no cierra la página');
+  assert.equal(consulta(s.page).vista, 'detalle', 'la acción no cierra la página');
   // «← Doctores» regresa con «Atrás» (la entrada la agregó este tablero) al panel.
   await pg.getByTestId('ficha-volver').click();
   await panel(s.page, 'doctor').waitFor({timeout: 20000});

@@ -17,9 +17,9 @@ test('Logística: el envío abierto es un panel con el código en la dirección'
 
 test('Dentistas: las fichas usan el id interno como registro y solo con su pestaña', () => {
   const p = web('dentistas/DentistasPage.jsx');
-  // Paneles Fase 4: el panel reemplaza la entrada y `vista=completo` la agrega (página completa de la clínica o del doctor).
+  // Paneles Fase 4: el panel reemplaza la entrada y `vista=detalle` la agrega (página completa de la clínica o del doctor).
   assert.match(p, /useDireccion\(\)/);
-  assert.match(p, /VISTA_COMPLETA = 'completo'/);
+  assert.match(p, /VISTA_PAGINA/);
   assert.match(p, /\{ nueva: true, marcar: true \}/);
   assert.match(p, /tab === 'clinicas' && registro/);
   assert.match(p, /tab === 'doctores' && registro/);

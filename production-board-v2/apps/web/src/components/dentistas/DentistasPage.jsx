@@ -16,7 +16,7 @@ import Historial from './Historial';
 import Estadisticas from './Estadisticas';
 import Notas from './Notas';
 import Archivos from './Archivos';
-import { useDireccion } from '@/lib/useRegistro';
+import { useDireccion, VISTA_PAGINA } from '@/lib/useRegistro';
 import FichaClinica from './FichaClinica';
 import FichaDoctor from './FichaDoctor';
 import PortalClinica from './PortalClinica';
@@ -33,7 +33,6 @@ const TABS = [
   { id: 'notas', label: 'Notas internas' },
   { id: 'archivos', label: 'Archivos' },
 ];
-const VISTA_COMPLETA = 'completo';
 const VISTA_DE = { resumen: 'clinicas', cuenta: 'clinicas', preferencias: 'doctores' };
 const SUBVISTA_DE = { preferencias: 'preferencias' };
 export const vistaDentistas = (key) => {
@@ -54,14 +53,14 @@ const DentistasPage = ({ volver, onNavigateModule, quickNav, onOpenOrdenes, onOp
   const [subDoctores, setSubDoctores] = useState(inicial?.tab === 'doctores' ? inicial.sub ?? 'directorio' : 'directorio');
   // Fichas de clínica y doctor (Paneles Fase 4, David 2026-12-05): `registro` = ID INTERNO (CLN y DOC son editables) con la pestaña
   // vigente: clínica en «clinicas», doctor en «doctores». Sin `vista` es el panel angosto (reemplaza la entrada del historial); con
-  // `vista=completo` es la página completa (agrega entrada: «Atrás» regresa al panel). Una ficha que se abre desde otra pestaña
+  // `vista=detalle` es la página completa (agrega entrada: «Atrás» regresa al panel). Una ficha que se abre desde otra pestaña
   // (Resumen, Historial, la ficha de otra entidad) no cabe en la dirección y usa estado local (panel); su «Detalle completo» pasa a la
   // pestaña propia de la entidad. Cambiar de pestaña quita el registro.
   const [clinicaLocal, setClinicaLocal] = useState(null);
   const [doctorLocal, setDoctorLocal] = useState(null);
   const { parametros, escribir, location: ubicacion, navigate: ir } = useDireccion();
   const registro = parametros.registro ?? null;
-  const enPagina = registro != null && parametros.vista === VISTA_COMPLETA;
+  const enPagina = registro != null && parametros.vista === VISTA_PAGINA;
   const cerrarRegistro = useCallback(() => escribir({ registro: null, vista: null }), [escribir]);
   const abrirRegistro = useCallback((id) => escribir({ registro: id, vista: null }), [escribir]);
   // La página que agregó este tablero regresa con «Atrás» (al panel de donde salió); si llegó por enlace o recarga, quita el registro.
@@ -72,7 +71,7 @@ const DentistasPage = ({ volver, onNavigateModule, quickNav, onOpenOrdenes, onOp
   const abrirDetalle = useCallback((id, pestanaDestino) => {
     setClinicaLocal(null); setDoctorLocal(null);
     setTab(pestanaDestino);
-    escribir({ pestana: pestanaDestino, registro: id, vista: VISTA_COMPLETA }, { nueva: true, marcar: true });
+    escribir({ pestana: pestanaDestino, registro: id, vista: VISTA_PAGINA }, { nueva: true, marcar: true });
   }, [escribir]);
   const clinicaId = (tab === 'clinicas' && registro) || clinicaLocal;
   const doctorId = (tab === 'doctores' && registro) || doctorLocal;
@@ -138,7 +137,7 @@ const DentistasPage = ({ volver, onNavigateModule, quickNav, onOpenOrdenes, onOp
   const comunes = { perms, opciones: opciones.data, version, onChanged: cambiado, onNavigateModule, onNavigateTab: irA, onOpenOrdenes, onOpenProduccion,
     onOpenClinica: setClinicaId, onOpenDoctor: setDoctorId, onOpenPortal: setPortalId };
 
-  // Página completa de la clínica o del doctor (`registro=<id>&vista=completo`).
+  // Página completa de la clínica o del doctor (`registro=<id>&vista=detalle`).
   if (clinicaPagina || doctorPagina) {
     const props = { ...comunes, pagina: true, onClose: cerrarPagina, onInvalido: cerrarRegistro };
     return (

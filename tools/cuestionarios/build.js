@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path');
 const D = __dirname;
 fs.mkdirSync(path.join(D, 'html'), { recursive: true });
-// Sin «Ya resuelto» (David, 2026-11-27): el laboratorio solo ve lo que le falta contestar; el registro completo sigue en
+// Sin lo ya contestado (David, 2026-11-27): el laboratorio solo ve lo que le falta contestar; el registro completo sigue en
 // docs/PREGUNTAS-LABORATORIO.md. Tampoco ve ids de otras preguntas, archivos, letras de opción ni estados internos.
 const CSS = `
 /* Layout: una columna de lectura con lo que falta contestar; cada pregunta es una ficha con opciones y campo libre. */
