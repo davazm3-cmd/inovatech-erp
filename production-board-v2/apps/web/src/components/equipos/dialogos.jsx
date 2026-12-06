@@ -29,10 +29,10 @@ export const Campo = ({ label, required, hint, children, className, error }) => 
   const { hijos, idAyuda, idError } = useControlAsociado(children, { required, error, hint });
   return (
     <label className={cn('grid gap-1.5', className)}>
-      <span className="text-[11px] font-medium text-foreground">{label}{required && <span aria-hidden="true" className="text-red-700"> *</span>}</span>
+      <span className="text-xs font-medium text-foreground">{label}{required && <span aria-hidden="true" className="text-red-700"> *</span>}</span>
       {hijos}
       <ErrorCampo id={idError}>{error}</ErrorCampo>
-      {hint && <span id={idAyuda} className="text-[10px] leading-snug text-muted-foreground">{hint}</span>}
+      {hint && <span id={idAyuda} className="text-xs leading-snug text-muted-foreground">{hint}</span>}
     </label>
   );
 };
@@ -200,7 +200,7 @@ export const EquipoFormSheet = ({ open, onOpenChange, equipo, onSaved }) => {
             <SheetDescription className="text-xs">Datos del equipo.</SheetDescription>
           </SheetHeader>
           {Object.keys(cambiados).length > 0 && (
-            <p className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900" role="status" data-testid="equipo-conflicto">
+            <p className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900" role="status" data-testid="equipo-conflicto">
               Otra persona guardó esta ficha mientras la editabas. Se conservó lo que escribiste; revisa los campos marcados y vuelve a guardar.
             </p>
           )}
@@ -293,10 +293,10 @@ export const PlanSheet = ({ open, onOpenChange, equipo, plan, onSaved }) => {
           )}
           <div className="grid gap-2">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium">Checklist preventivo</span>
-              <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 text-[11px]" onClick={agregar}><Plus className="h-3 w-3" /> Agregar punto</Button>
+              <span className="text-xs font-medium">Checklist preventivo</span>
+              <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={agregar}><Plus className="h-3 w-3" /> Agregar punto</Button>
             </div>
-            {items.length === 0 && <p className="text-[11px] text-muted-foreground">Sin puntos de checklist.</p>}
+            {items.length === 0 && <p className="text-xs text-muted-foreground">Sin puntos de checklist.</p>}
             {items.map((it, i) => (
               <div key={it.id} className="flex items-center gap-2">
                 <Input value={it.label} onChange={(e) => setItems((p) => p.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} className="h-8 text-xs" maxLength={200} aria-label={`Punto ${i + 1}`} />
@@ -435,14 +435,14 @@ export const FallaDialog = ({ open, onOpenChange, equipoId, onCreated }) => {
               <span className="font-medium">Bloquear la estación del equipo mientras se resuelve</span>
               <Switch checked={f.bloquear || automatico} onCheckedChange={set('bloquear')} disabled={automatico} />
             </label>
-            {automatico && <p className="mt-1.5 text-[11px] text-orange-700">La configuración del laboratorio bloquea automáticamente ante una falla de severidad alta.</p>}
+            {automatico && <p className="mt-1.5 text-xs text-orange-700">La configuración del laboratorio bloquea automáticamente ante una falla de severidad alta.</p>}
             {(f.bloquear || automatico) && (
               <div className="mt-3 grid grid-cols-2 gap-3">
                 <Campo label="Motivo del bloqueo" className="col-span-2" hint="Si lo dejas vacío, se usa el título."><Input value={f.motivo ?? ''} onChange={set('motivo')} className="h-9 text-xs" maxLength={1000} /></Campo>
                 <Campo label="Vigente hasta" hint="Si lo dejas vacío, dura hasta que lo liberes."><Input type="datetime-local" value={f.fin ?? ''} onChange={set('fin')} className="h-9 text-xs" /></Campo>
               </div>
             )}
-            <p className="mt-2 text-[10px] text-muted-foreground">Mientras dure el bloqueo, la estación puede dejar de recibir piezas.</p>
+            <p className="mt-2 text-xs text-muted-foreground">Mientras dure el bloqueo, la estación puede dejar de recibir piezas.</p>
           </div>
           <DialogFooter className="gap-2"><Pie busy={busy} onCancel={() => onOpenChange(false)} submitLabel="Registrar" /></DialogFooter>
         </form>
@@ -485,7 +485,7 @@ export const BloqueoDialog = ({ open, onOpenChange, equipoId }) => {
             <Campo label="Reportado por"><Selector value={f.reported} onChange={set('reported')} ninguno="No indicado" options={opcionesPersonal(personal, f.reported)} ariaLabel="Reportado por" /></Campo>
             <Campo label="Orden relacionada"><Selector value={f.orden} onChange={set('orden')} ninguno="Ninguna" options={(ordenes.data?.items ?? []).map((w) => ({ value: w.id, label: `${w.code} · ${w.title}` }))} ariaLabel="Orden relacionada" /></Campo>
           </div>
-          <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Mientras dure el bloqueo, la estación puede dejar de recibir piezas.</p>
+          <p className="flex items-start gap-1.5 text-xs text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Mientras dure el bloqueo, la estación puede dejar de recibir piezas.</p>
           <DialogFooter className="gap-2"><Pie busy={busy} onCancel={() => onOpenChange(false)} submitLabel="Bloquear" /></DialogFooter>
         </form>
       </DialogContent>
@@ -603,27 +603,27 @@ export const Adjuntos = ({ entidad, id, puedeGestionar, categoria, visibilidad =
   return (
     <div className={cn('rounded-lg border bg-card', compacto ? 'p-2.5' : 'p-3')}>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-foreground">{titulo}</span>
+        <span className="text-xs font-medium text-foreground">{titulo}</span>
         {puedeGestionar && (
           <>
             <input ref={input} type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" className="hidden" onChange={elegir} aria-label={`Adjuntar a ${titulo}`} />
-            <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px] text-primary" disabled={subiendo} onClick={() => input.current?.click()}>
+            <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs text-primary" disabled={subiendo} onClick={() => input.current?.click()}>
               {subiendo ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />} Adjuntar
             </Button>
           </>
         )}
       </div>
-      {q.loading && !q.data ? <p className="mt-2 text-[11px] text-muted-foreground">Cargando archivos…</p>
-        : q.error ? <p className="mt-2 text-[11px] text-red-700">{describeError(q.error)}</p>
-          : items.length === 0 ? <p className="mt-2 text-[11px] text-muted-foreground">{vacio}</p>
+      {q.loading && !q.data ? <p className="mt-2 text-xs text-muted-foreground">Cargando archivos…</p>
+        : q.error ? <p className="mt-2 text-xs text-red-700">{describeError(q.error)}</p>
+          : items.length === 0 ? <p className="mt-2 text-xs text-muted-foreground">{vacio}</p>
             : (
               <ul className="mt-2 space-y-1.5">
                 {items.map((a) => (
                   <li key={a.id} className="flex items-center gap-2 text-[12px]">
                     <Paperclip className="h-3.5 w-3.5 shrink-0 text-primary" />
-                    <span className="min-w-0 flex-1 truncate font-mono text-[11px]" title={`${a.file_name} · ${a.uploaded_by}`}>{a.file_name}</span>
+                    <span className="min-w-0 flex-1 truncate font-mono text-xs" title={`${a.file_name} · ${a.uploaded_by}`}>{a.file_name}</span>
                     {['application/pdf', 'image/png', 'image/jpeg', 'image/webp'].includes(a.media_type) && (
-                      <Button type="button" variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-[11px] text-primary" onClick={() => window.open(`/api/v1/archivos/${a.id}/contenido?ver=1`, '_blank', 'noopener')}>
+                      <Button type="button" variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-xs text-primary" onClick={() => window.open(`/api/v1/archivos/${a.id}/contenido?ver=1`, '_blank', 'noopener')}>
                         <ExternalLink className="h-3 w-3" /> Abrir
                       </Button>
                     )}
@@ -658,10 +658,10 @@ const LineasEditor = ({ lineas, setLineas, verEconomia }) => (
         <Button type="button" variant="ghost" size="icon" className="col-span-1 h-9 w-9" onClick={() => setLineas((p) => p.filter((_, j) => j !== i))} aria-label="Quitar línea"><Trash2 className="h-3.5 w-3.5" /></Button>
       </div>
     ))}
-    <Button type="button" variant="ghost" size="sm" className="h-7 w-fit gap-1 text-[11px]" onClick={() => setLineas((p) => [...p, nuevaLinea()])}>
+    <Button type="button" variant="ghost" size="sm" className="h-7 w-fit gap-1 text-xs" onClick={() => setLineas((p) => [...p, nuevaLinea()])}>
       <Plus className="h-3 w-3" /> Agregar refacción o costo
     </Button>
-    {!verEconomia && <p className="text-[10px] text-muted-foreground">Los importes los registra Finanzas o Administración (permiso económico).</p>}
+    {!verEconomia && <p className="text-xs text-muted-foreground">Los importes los registra Finanzas o Administración (permiso económico).</p>}
   </div>
 );
 const lineasBody = (lineas) => {
@@ -748,7 +748,7 @@ export const CierreSheet = ({ open, onOpenChange, orden, liberarPorDefecto = fal
           </SheetHeader>
           {(orden.checklist ?? []).length > 0 && (
             <div className="grid gap-1.5">
-              <span className="text-[11px] font-medium">Checklist del plan</span>
+              <span className="text-xs font-medium">Checklist del plan</span>
               {orden.checklist.map((i) => (
                 <label key={i.id} className="flex items-center gap-2.5 rounded-lg border bg-card px-3 py-2 text-[12px]">
                   <Checkbox checked={Boolean(checks[i.id])} onCheckedChange={(v) => setChecks((p) => ({ ...p, [i.id]: v === true }))} />
@@ -761,7 +761,7 @@ export const CierreSheet = ({ open, onOpenChange, orden, liberarPorDefecto = fal
           <Adjuntos entidad="equipo_ot" id={orden.id} puedeGestionar={puedeGestionar} categoria="evidencia" visibilidad="interna" onCount={setEvidencias}
             titulo={`Evidencia${exigeEvidencia ? ' (obligatoria para cerrar)' : ''}`} vacio="Sin evidencia adjunta (PDF o imagen)." />
           <div className="grid gap-1.5">
-            <span className="text-[11px] font-medium">Refacciones y costos</span>
+            <span className="text-xs font-medium">Refacciones y costos</span>
             <LineasEditor lineas={lineas} setLineas={setLineas} verEconomia={verEconomia} />
           </div>
           {orden.open_blocks?.length > 0 && (
@@ -770,7 +770,7 @@ export const CierreSheet = ({ open, onOpenChange, orden, liberarPorDefecto = fal
               <Switch checked={liberar} onCheckedChange={setLiberar} />
             </label>
           )}
-          {exigeEvidencia && evidencias === 0 && <p className="text-[11px] text-amber-700">Adjunta al menos un archivo de evidencia antes de cerrar.</p>}
+          {exigeEvidencia && evidencias === 0 && <p className="text-xs text-amber-700">Adjunta al menos un archivo de evidencia antes de cerrar.</p>}
           <SheetFooter className="gap-2 pb-4"><Pie busy={busy} onCancel={() => onOpenChange(false)} submitLabel={<><CheckCircle2 className="h-4 w-4" /> Cerrar orden</>} disabled={exigeEvidencia && evidencias === 0} /></SheetFooter>
         </form>
       </SheetContent>
@@ -780,7 +780,7 @@ export const CierreSheet = ({ open, onOpenChange, orden, liberarPorDefecto = fal
 
 // Línea de costo con su anulación (contramovimiento).
 export const LineaCosto = ({ l, verEconomia, puedeAnular, onAnular }) => (
-  <div className={cn('flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px]', (l.reversed || l.reverses_line_id) && 'text-muted-foreground')}>
+  <div className={cn('flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs', (l.reversed || l.reverses_line_id) && 'text-muted-foreground')}>
     <span className="min-w-0 truncate">
       <span className="font-medium text-foreground/80">{CONCEPTO_COSTO[l.concept]}</span> · {l.description}
       {l.quantity && <span> × {Number(l.quantity)}</span>}
@@ -790,7 +790,7 @@ export const LineaCosto = ({ l, verEconomia, puedeAnular, onAnular }) => (
     <span className="flex shrink-0 items-center gap-2">
       {verEconomia && <span className="font-mono tabular-nums">{l.amount === null ? 'sin costo' : money(l.amount)}</span>}
       {puedeAnular && !l.reversed && !l.reverses_line_id && (
-        <Button type="button" variant="ghost" size="sm" className="h-6 px-1.5 text-[10px]" onClick={() => onAnular(l)}>Anular</Button>
+        <Button type="button" variant="ghost" size="sm" className="h-6 px-1.5 text-xs" onClick={() => onAnular(l)}>Anular</Button>
       )}
     </span>
   </div>

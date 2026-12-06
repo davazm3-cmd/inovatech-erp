@@ -282,7 +282,11 @@ revisión». El tablero no la usa.
   - El pie de botones va en `PiePanel` (`@/components/ui/pie-panel`), que pasa los botones a otra fila si no caben.
   - «Detalle completo» es `BotonDetalleCompleto`, con el mismo texto, ícono y lugar (encabezado del panel) en todos lados.
   - Pestañas subrayadas = secciones de un registro; pastillas = solo filtros o subvistas.
-  - Órdenes de trabajo (Fase 3): clic en una orden abre un panel angosto (`registro=<folio>`, reemplaza la entrada) y «Detalle completo» abre la página completa con `FichaRegistro` (`registro=<folio>&vista=completo`, agrega entrada); `OrdenDetalle` con `pagina` es esa página.
+  - Órdenes de trabajo (Fase 3): clic en una orden abre un panel angosto (`registro=<folio>`, reemplaza la entrada) y «Detalle completo» abre la página completa con `FichaRegistro` (`registro=<folio>&vista=detalle`, agrega entrada; el mismo valor que Producción, `VISTA_PAGINA` de `@/lib/useRegistro`); `OrdenDetalle` con `pagina` es esa página.
+  - Producción (David, 2026-12-05, Fase 5): la tarjeta de la UP abre un panel amplio (`UnitTimelineSheet`) y «Detalle completo»
+    abre la página de la UP (`PaginaUnidad`, con `FichaRegistro`); las secciones y las acciones son las mismas en los dos
+    (`components/flow/DetalleUnidad.jsx`). La dirección lleva `registro=<código UP>` y, en la página, `vista=detalle`
+    (`useRegistroPanelPagina`, `@/lib/useRegistro`): el panel reemplaza la entrada y la página agrega una.
 - **Diálogos y paneles** (H-52, H-107 y H-116): un panel lateral propio usa `<Cajon>` (`@/components/ui/cajon`), no un
   `div` con `role="dialog"`. Dialog, Sheet, AlertDialog y Cajon devuelven el foco al botón que los abrió
   (`useRetornoFoco`, `@/components/ui/foco`). Una acción de un clic que no se deshace pide confirmación con
@@ -327,11 +331,10 @@ Auditoría de UX, decisiones de David del 2026-12-05. Toda pantalla nueva o que 
   revisan el código; `tests/erp-fechas-visibles.e2e.mjs` (en el humo del CI) abre cada pestaña de cada módulo y falla si
   ve una fecha «2026-12-01» o un mes «2026-11» en pantalla (David, 2026-12-05).
 - **B2. Letra.** Texto normal de 14 px y secundario de 12 px como mínimo; nada por debajo de 12 px. Se aplica en una fase
-  aparte, módulo por módulo y con capturas (Producción y Órdenes primero). Mientras un módulo no pasa por esa fase, sigue
-  el mínimo de 10 px de H-109; uno que ya pasó no vuelve a bajar.
-  Ya pasaron Producción y Órdenes, con la barra, las pestañas, los avisos y los componentes comunes (2026-12-06);
-  `tests/letra-b2.test.mjs` lista sus carpetas y falla con cualquier letra de menos de 12 px. Al terminar otro módulo se
-  agregan las suyas. La Captura (`captura-orden.css`, Pedidos por aceptar) y la impresión de etiquetas van en su propio paso.
+  aparte, módulo por módulo y con capturas (Producción y Órdenes primero).
+  Ya pasaron todos los módulos (Producción y Órdenes primero, el resto la misma noche; David, 2026-12-06), incluida la
+  Captura y su odontograma. `tests/letra-b2.test.mjs` revisa todo `apps/web/src` y falla con cualquier letra de menos de
+  12 px. Fuera queda solo lo impreso en papel (etiquetas de unidad y de bulto, en mm, y la hoja impresa del odontograma).
 - **B3. Colores de estado y alarmas** (`TONO_ESTADO` y `tonoDeSeveridad`, `@/components/ui/tono-estado`):
   - **Rojo (`bloqueo`)**: solo lo que impide producir o entregar hoy: bloqueo de equipo, cuarentena, retiro de lote,
     incidencia de entrega y entrega atrasada de Logística («ponla en rojo», David, 2026-12-05). También el reorden crítico cuando lo disponible es 0 y la no conformidad que bloquea la unidad

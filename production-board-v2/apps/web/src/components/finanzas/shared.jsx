@@ -87,7 +87,7 @@ export const toneBadge = (tone) => TONE_BADGE[tone] || TONE_BADGE.slate;
 export const toneDot = (tone) => TONE_DOT[tone] || TONE_DOT.slate;
 
 export const Badge = ({ tone = 'slate', children, className }) => (
-  <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', toneBadge(tone), className)}>
+  <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', toneBadge(tone), className)}>
     {children}
   </span>
 );
@@ -222,7 +222,7 @@ export const EstadoVista = ({ sim, onRetry, restrictedDescription, children }) =
 
 export const Field = ({ label, value }) => (
   <div className="min-w-0">
-    <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
+    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
     <dd className="mt-0.5 truncate text-[13px] text-foreground">{typeof value === 'string' ? conFechas(value) : value}</dd>
   </div>
 );

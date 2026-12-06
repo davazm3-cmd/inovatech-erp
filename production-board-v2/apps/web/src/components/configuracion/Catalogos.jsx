@@ -28,7 +28,7 @@ function AtributosZona({ value, disabled, onChange }) {
       <Campo label="Días de reparto" htmlFor="zona-dias">
         <div id="zona-dias" className="flex flex-wrap gap-1.5">
           {[1, 2, 3, 4, 5, 6, 7].map((d) => (
-            <label key={d} className="flex items-center gap-1 text-[11px]">
+            <label key={d} className="flex items-center gap-1 text-xs">
               <input type="checkbox" disabled={disabled} checked={dias.includes(d)}
                 onChange={(e) => onChange({ ...value, color: value?.color ?? null, dias: e.target.checked ? [...dias, d].sort((a, b) => a - b) : dias.filter((x) => x !== d) })} />
               {DIAS_REPARTO[d].nombre}
@@ -41,7 +41,7 @@ function AtributosZona({ value, disabled, onChange }) {
 }
 const ChipColor = ({ clave }) => {
   const c = muestraColor(clave);
-  return c ? <span className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase" style={{ background: c.fondo, color: c.texto }}>{c.nombre}</span> : <span className="text-muted-foreground">—</span>;
+  return c ? <span className="rounded px-1.5 py-0.5 text-xs font-bold uppercase" style={{ background: c.fondo, color: c.texto }}>{c.nombre}</span> : <span className="text-muted-foreground">—</span>;
 };
 
 // Catálogo técnico (tech_catalog_items). El código es la identidad estable que guardan los documentos: no se edita y
@@ -124,9 +124,9 @@ export function CatalogoView({ clave }) {
       {(data) => (
         <div className="pb-3">
           <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-3 pt-2">
-            <p className="text-[11px] text-muted-foreground">{data.items.length} registros{inactivos ? ' (incluye inactivos)' : ' activos'}</p>
+            <p className="text-xs text-muted-foreground">{data.items.length} registros{inactivos ? ' (incluye inactivos)' : ' activos'}</p>
             <div className="flex items-center gap-3">
-              <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Switch checked={inactivos} onCheckedChange={setInactivos} aria-label={`Mostrar inactivos de ${data.titulo}`} /> Mostrar inactivos
               </label>
               <Button size="sm" className="h-8 gap-1.5 text-xs" disabled={!data.puede_editar} title={data.puede_editar ? undefined : 'Tu perfil no puede editar este catálogo'}
@@ -139,14 +139,14 @@ export function CatalogoView({ clave }) {
             rows={data.items}
             rowClassName={(r) => (r.active ? undefined : 'opacity-60')}
             columns={[
-              ...(interno?[]:[{ key: 'code', label: 'Clave', render: (r) => <span className="font-mono text-[11px] text-muted-foreground">{r.code}</span> }]),
+              ...(interno?[]:[{ key: 'code', label: 'Clave', render: (r) => <span className="font-mono text-xs text-muted-foreground">{r.code}</span> }]),
               { key: 'label', label: 'Nombre', render: (r) => <span className="font-medium text-foreground">{r.label}</span> },
               ...(clave==='zonas'?[
                 { key: 'color', label: 'Color', render: (r) => <ChipColor clave={r.attributes?.color} /> },
-                { key: 'dias', label: 'Días', render: (r) => <span className="text-muted-foreground">{(r.attributes?.dias ?? []).map((d) => DIAS_REPARTO[d]?.nombre.slice(0, 3)).join(' · ') || '—'}</span> },
+                { key: 'dias', label: 'Días', render: (r) => <span className="whitespace-nowrap text-muted-foreground">{(r.attributes?.dias ?? []).map((d) => DIAS_REPARTO[d]?.nombre.slice(0, 3)).join(' · ') || '—'}</span> },
               ]:[]),
               { key: 'description', label: 'Descripción', render: (r) => <span className="text-muted-foreground">{r.description || '—'}</span> },
-              { key: 'estado', label: 'Estado', render: (r) => <EstadoPill estado={r.active ? 'activo' : 'inactivo'} /> },
+              { key: 'estado', label: 'Estado', cellClassName: 'whitespace-nowrap', render: (r) => <EstadoPill estado={r.active ? 'activo' : 'inactivo'} /> },
               { key: 'acciones', label: '', className: 'w-10', render: (r) => (
                 <RowMenu label={`Acciones de ${r.label}`} acciones={[
                   ...(captura?[{label:'Ver versiones…',onSelect:()=>setHistorial(r)}]:[]),

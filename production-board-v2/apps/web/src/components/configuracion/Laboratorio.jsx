@@ -92,7 +92,7 @@ export function SedesView() {
       {(data) => (
         <div className="pb-3">
           <div className="flex items-center justify-between px-1 pb-3 pt-2">
-            <p className="text-[11px] text-muted-foreground">{data.items.filter((s) => s.active).length} sedes activas · {data.items.length} registradas</p>
+            <p className="text-xs text-muted-foreground">{data.items.filter((s) => s.active).length} sedes activas · {data.items.length} registradas</p>
             <Button size="sm" className="h-8 gap-1.5 text-xs" disabled={!data.puede_gestionar} title={data.puede_gestionar ? undefined : 'Requiere gestionar la configuración'} onClick={() => setDialogo({ sede: null })}>
               <Plus className="h-3.5 w-3.5" /> Agregar sede
             </Button>
@@ -101,9 +101,9 @@ export function SedesView() {
             emptyText="Sin sedes registradas: el laboratorio opera con una sola ubicación."
             rows={data.items}
             columns={[
-              { key: 'code', label: 'Clave', render: (r) => <span className="font-mono text-[11px] text-muted-foreground">{r.code}</span> },
-              { key: 'nombre', label: 'Sede', render: (r) => (<div><p className="font-medium text-foreground">{r.display_name}</p><p className="text-[11px] text-muted-foreground">{r.address || 'Sin dirección'}</p></div>) },
-              { key: 'uso', label: 'Uso', render: (r) => <span className="text-[11px] text-muted-foreground">{r.personal_activo} personas · {r.clientes} clientes</span> },
+              { key: 'code', label: 'Clave', render: (r) => <span className="font-mono text-xs text-muted-foreground">{r.code}</span> },
+              { key: 'nombre', label: 'Sede', render: (r) => (<div><p className="font-medium text-foreground">{r.display_name}</p><p className="text-xs text-muted-foreground">{r.address || 'Sin dirección'}</p></div>) },
+              { key: 'uso', label: 'Uso', render: (r) => <span className="text-xs text-muted-foreground">{r.personal_activo} personas · {r.clientes} clientes</span> },
               { key: 'estado', label: 'Estado', render: (r) => <EstadoPill estado={r.active ? 'activa' : 'baja'} /> },
               { key: 'acciones', label: '', className: 'w-10', render: (r) => (
                 <RowMenu label={`Acciones de ${r.display_name}`} acciones={[
@@ -305,11 +305,11 @@ export function PersonalView() {
               emptyText="Nadie coincide con el filtro."
               rows={data.items}
               columns={[
-                { key: 'code', label: 'Código', render: (r) => <span className="font-mono text-[11px] text-muted-foreground">{r.employee_code}</span> },
-                { key: 'nombre', label: 'Persona', render: (r) => (<div><p className="font-medium text-foreground">{r.display_name}</p><p className="text-[11px] text-muted-foreground">{r.position || 'Sin puesto'}{SEDES_ACTIVAS && r.site_name ? ` · ${r.site_name}` : ''}</p></div>) },
+                { key: 'code', label: 'Código', render: (r) => <span className="font-mono text-xs text-muted-foreground">{r.employee_code}</span> },
+                { key: 'nombre', label: 'Persona', render: (r) => (<div><p className="font-medium text-foreground">{r.display_name}</p><p className="text-xs text-muted-foreground">{r.position || 'Sin puesto'}{SEDES_ACTIVAS && r.site_name ? ` · ${r.site_name}` : ''}</p></div>) },
                 { key: 'roles', label: 'Roles operativos', render: (r) => <span className="text-foreground/80">{r.operational_roles.map((x) => ROLES_OPERATIVOS[x] ?? x).join(', ') || '—'}</span> },
                 { key: 'esp', label: 'Especialidades', render: (r) => <span className="text-muted-foreground">{r.specialties.map((x) => ESPECIALIDADES[x] ?? x).join(', ') || '—'}</span> },
-                { key: 'cuenta', label: 'Cuenta', render: (r) => <span className="text-[11px] text-muted-foreground">{r.user_display_name || 'Sin cuenta'}</span> },
+                { key: 'cuenta', label: 'Cuenta', render: (r) => <span className="text-xs text-muted-foreground">{r.user_display_name || 'Sin cuenta'}</span> },
                 { key: 'estado', label: 'Estado', render: (r) => <EstadoPill estado={r.active ? 'activo' : 'baja'} /> },
                 { key: 'acciones', label: '', className: 'w-10', render: (r) => (
                   <RowMenu label={`Acciones de ${r.display_name}`} acciones={[

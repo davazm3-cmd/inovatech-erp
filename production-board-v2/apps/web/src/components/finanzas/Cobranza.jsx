@@ -50,7 +50,7 @@ function CasoSheet({ item, onClose, responsables }) {
               <SelectTrigger className="h-9 text-xs" aria-label="Responsable del caso"><SelectValue placeholder="Selecciona a la persona responsable" /></SelectTrigger>
               <SelectContent>{(responsables || []).map((u) => <SelectItem key={u.id} value={u.id}>{u.display_name}</SelectItem>)}</SelectContent>
             </Select>
-            <p className="text-[10px] text-muted-foreground">Solo usuarios activos con permiso de cobranza.</p>
+            <p className="text-xs text-muted-foreground">Solo usuarios activos con permiso de cobranza.</p>
           </div>
         </div>
         <SheetFooter className="px-4 pb-6">
@@ -95,7 +95,7 @@ function GestionSheet({ item, onClose, tipos, hoy }) {
           <SheetDescription className="text-xs">{item?.case_folio} · {item?.name}</SheetDescription>
         </SheetHeader>
         <div className="grid min-w-0 grid-cols-1 gap-3 px-4 py-4">
-          <p className="rounded-md border border-dashed px-3 py-2 text-[11px] text-muted-foreground">Registra una gestión que ya ocurrió. Este entorno no envía correos, WhatsApp ni realiza llamadas.</p>
+          <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">Registra una gestión que ya ocurrió. Este entorno no envía correos, WhatsApp ni realiza llamadas.</p>
           <div className="grid gap-1.5">
             <Label className="text-xs">Tipo de gestión</Label>
             <Select value={tipo} onValueChange={setTipo}>
@@ -109,7 +109,7 @@ function GestionSheet({ item, onClose, tipos, hoy }) {
               <SelectTrigger className="h-9 text-xs" aria-label="Resultado de la gestión"><SelectValue /></SelectTrigger>
               <SelectContent>{Object.entries(RESULTADO_GESTION).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}</SelectContent>
             </Select>
-            <p className="text-[10px] text-muted-foreground">«Pagado» no se captura: la cuenta queda pagada cuando sus cargos llegan a saldo cero.</p>
+            <p className="text-xs text-muted-foreground">«Pagado» no se captura: la cuenta queda pagada cuando sus cargos llegan a saldo cero.</p>
           </div>
           {esPromesa && (
             <div className="grid grid-cols-2 gap-3">
@@ -130,7 +130,7 @@ function GestionSheet({ item, onClose, tipos, hoy }) {
           <div className="grid gap-1.5">
             <Label className="text-xs" htmlFor="ges-accion-fecha">Fecha de la siguiente acción</Label>
             <Input id="ges-accion-fecha" value={accionFecha} onChange={(e) => setAccionFecha(e.target.value)} type="date" min={hoy} className="h-9 text-xs" />
-            {accionIncompleta && <p className="text-[11px] text-amber-700">La siguiente acción requiere descripción y fecha.</p>}
+            {accionIncompleta && <p className="text-xs text-amber-700">La siguiente acción requiere descripción y fecha.</p>}
           </div>
           <div className="grid gap-1.5">
             <Label className="text-xs" htmlFor="ges-nota">Nota del contacto</Label>
@@ -156,10 +156,10 @@ function HistorialSheet({ item, onClose }) {
         </SheetHeader>
         <div className="px-4 py-4">
           <ApiEstado query={hist} loadingLabel="Cargando gestiones…">
-            {(d) => (d.items.length === 0 ? <p className="text-[11px] text-muted-foreground">Sin gestiones registradas.</p> : (
+            {(d) => (d.items.length === 0 ? <p className="text-xs text-muted-foreground">Sin gestiones registradas.</p> : (
               <ol className="space-y-2.5">
                 {d.items.map((g) => (
-                  <li key={g.id} className="rounded-lg border p-2.5 text-[11px]">
+                  <li key={g.id} className="rounded-lg border p-2.5 text-xs">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-mono">{fechaLab(g.contact_on)}</span><Badge>{g.kind_label || g.kind}</Badge>
                       <Badge tone={RESULTADO_GESTION[g.outcome]?.tone}>{RESULTADO_GESTION[g.outcome]?.label || g.outcome}</Badge>
@@ -213,7 +213,7 @@ const Cobranza = ({ puede }) => {
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar caso, cliente o responsable…" className="h-8 pl-8 text-xs" aria-label="Buscar en cobranza" />
         </div>
-        <span className="text-[11px] text-muted-foreground">Prioridad:</span>
+        <span className="text-xs text-muted-foreground">Prioridad:</span>
         <Select value={fPrioridad} onValueChange={setFPrioridad}>
           <SelectTrigger className="h-8 w-[150px] text-xs" aria-label="Prioridad"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -222,7 +222,7 @@ const Cobranza = ({ puede }) => {
             <SelectItem value="sin-caso">Sin caso abierto</SelectItem>
           </SelectContent>
         </Select>
-        <span className="text-[11px] text-muted-foreground">Estado:</span>
+        <span className="text-xs text-muted-foreground">Estado:</span>
         <Select value={fEstado} onValueChange={setFEstado}>
           <SelectTrigger className="h-8 w-[180px] text-xs" aria-label="Estado de cobranza"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -234,7 +234,7 @@ const Cobranza = ({ puede }) => {
       </div>
       <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
         <Lock className="h-3.5 w-3.5 text-muted-foreground" />
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Casos por cliente con responsable, prioridad, compromiso de pago y siguiente acción. El compromiso se marca cumplido o incumplido según los pagos recibidos; «incobrable» es solo una marca de gestión sin efecto contable.
         </p>
       </div>
@@ -253,41 +253,41 @@ const Cobranza = ({ puede }) => {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-[11px] text-muted-foreground">{c.case_folio || 'Sin caso'}</span>
+                          <span className="font-mono text-xs text-muted-foreground">{c.case_folio || 'Sin caso'}</span>
                           {c.priority && <PrioridadBadge prioridad={c.priority} />}
                         </div>
                         <p className="mt-1 truncate text-[13px] font-semibold text-foreground">{c.name}</p>
-                        <p className="text-[10px] text-muted-foreground">{c.code}{c.customer_status ? ` · ${c.customer_status}` : ''} · {c.cargos_abiertos} cargo(s) abierto(s)</p>
+                        <p className="text-xs text-muted-foreground">{c.code}{c.customer_status ? ` · ${c.customer_status}` : ''} · {c.cargos_abiertos} cargo(s) abierto(s)</p>
                       </div>
                       <EstadoCobranzaBadge estado={c.estado} />
                     </div>
                     <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2.5">
-                      <div><dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Responsable</dt><dd className="text-[12px] text-foreground">{c.responsible_name || '—'}</dd></div>
+                      <div><dt className="text-xs uppercase tracking-wide text-muted-foreground">Responsable</dt><dd className="text-[12px] text-foreground">{c.responsible_name || '—'}</dd></div>
                       {/* AUD-68: el vencido no cuenta lo por decidir (orden cancelada antes de producción con saldo), que va aparte. */}
-                      <div><dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Saldo</dt><dd className="font-mono text-[12px] font-semibold tabular-nums text-foreground">{money(c.saldo)}{Number(c.vencido) > 0 && <span className="ms-1 text-[10px] text-orange-700">vencido {money(c.vencido)}</span>}{Number(c.por_decidir) > 0 && <span className="ms-1 text-[10px] text-amber-700">por decidir {money(c.por_decidir)}</span>}</dd></div>
+                      <div><dt className="text-xs uppercase tracking-wide text-muted-foreground">Saldo</dt><dd className="font-mono text-[12px] font-semibold tabular-nums text-foreground">{money(c.saldo)}{Number(c.vencido) > 0 && <span className="ms-1 text-xs text-orange-700">vencido {money(c.vencido)}</span>}{Number(c.por_decidir) > 0 && <span className="ms-1 text-xs text-amber-700">por decidir {money(c.por_decidir)}</span>}</dd></div>
                       <div>
-                        <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Compromiso de pago</dt>
+                        <dt className="text-xs uppercase tracking-wide text-muted-foreground">Compromiso de pago</dt>
                         <dd className={cn('text-[12px]', c.promesa_fecha ? 'text-sky-700' : 'text-muted-foreground')}>
                           {c.promesa_fecha ? <>{money(c.promesa_importe)} al {fechaLab(c.promesa_fecha)} <span className="mt-0.5 block"><EstadoPromesaBadge estado={c.promesa_estado} /></span></> : 'Sin compromiso'}
                         </dd>
                       </div>
-                      <div><dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Vencimiento</dt><dd><VencimientoSemaforo dias={c.max_dias_vencido} /></dd></div>
+                      <div><dt className="text-xs uppercase tracking-wide text-muted-foreground">Vencimiento</dt><dd><VencimientoSemaforo dias={c.max_dias_vencido} /></dd></div>
                     </dl>
                     <div className={cn('mt-3 rounded-lg border px-3 py-2', accionVencida ? 'border-orange-200 bg-orange-50/60' : 'bg-muted/30')}>
-                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Siguiente acción{accionVencida ? ' · para hoy o vencida' : ''}</p>
+                      <p className="text-xs uppercase tracking-wide text-muted-foreground">Siguiente acción{accionVencida ? ' · para hoy o vencida' : ''}</p>
                       <div className="mt-0.5 flex items-center justify-between gap-2">
                         <span className="flex items-center gap-1.5 text-[12px] text-foreground"><CalendarClock className="h-3.5 w-3.5 text-primary" /> {c.proxima_accion || 'Sin acción programada'}</span>
-                        <span className={cn('shrink-0 font-mono text-[11px]', accionVencida ? 'text-orange-700' : 'text-muted-foreground')}>{c.proxima_accion_fecha ? fechaLab(c.proxima_accion_fecha, { tabla: true }) : ''}</span>
+                        <span className={cn('shrink-0 font-mono text-xs', accionVencida ? 'text-orange-700' : 'text-muted-foreground')}>{c.proxima_accion_fecha ? fechaLab(c.proxima_accion_fecha, { tabla: true }) : ''}</span>
                       </div>
                     </div>
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="text-xs text-muted-foreground">
                         Último contacto: {c.ultimo_contacto ? `${fechaLab(c.ultimo_contacto)} · ${c.ultima_gestion_tipo_label || c.ultima_gestion_tipo}` : 'sin gestiones'}{c.gestiones ? ` · ${c.gestiones} gestión(es)` : ''}
                       </span>
                       <div className="flex gap-1.5">
-                        {c.case_id && <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px]" onClick={() => setHistorial(c)}><History className="h-3.5 w-3.5" /> Historial</Button>}
+                        {c.case_id && <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => setHistorial(c)}><History className="h-3.5 w-3.5" /> Historial</Button>}
                         {puede?.cobranza && !c.case_id && <Button variant="outline" size="sm" className="h-7 gap-1.5 bg-card" onClick={() => setCaso(c)}><FolderPlus className="h-3.5 w-3.5" /> Abrir caso</Button>}
-                        {puede?.cobranza && c.case_id && <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px]" onClick={() => setCaso(c)}><Pencil className="h-3.5 w-3.5" /> Caso</Button>}
+                        {puede?.cobranza && c.case_id && <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => setCaso(c)}><Pencil className="h-3.5 w-3.5" /> Caso</Button>}
                         {puede?.cobranza && c.case_id && <Button variant="outline" size="sm" className="h-7 gap-1.5 bg-card" onClick={() => setGestion(c)}><ArrowRight className="h-3.5 w-3.5" /> Registrar seguimiento</Button>}
                       </div>
                     </div>
@@ -297,7 +297,7 @@ const Cobranza = ({ puede }) => {
             </div>
           ))}
         </ApiEstado>
-        <p className="mt-4 text-center text-[11px] text-muted-foreground">Mostrando {filtered.length} de {lista.data?.items?.length ?? filtered.length} cuenta(s)</p>
+        <p className="mt-4 text-center text-xs text-muted-foreground">Mostrando {filtered.length} de {lista.data?.items?.length ?? filtered.length} cuenta(s)</p>
       </div>
 
       <CasoSheet item={caso} onClose={() => setCaso(null)} responsables={responsables.data?.items} />

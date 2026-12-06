@@ -20,10 +20,10 @@ import { filaEconomia } from './economiaFlujo';
 // Sin notas con fórmulas en pantalla (SPEC-PRODUCCION D-P7, David 2026-11-28): margen = ingreso − material − mano de obra −
 // retrabajo − retraso; retraso = días de atraso × costo de demora por UP y día; el cálculo vive en economiaFlujo.js.
 
-const AXIS = { fontSize: 11, fill: CHART.muted }; // H-109: ejes a 11 px
+const AXIS = { fontSize: 12, fill: CHART.muted }; // H-109: ejes a 12 px
 const v = (n) => (n === null || n === undefined || Number.isNaN(n) ? '—' : fmtMXN(n));
 const Origen = ({ real }) => (
-  <span className={cn('ms-1 rounded px-1 text-[10px] font-sans font-medium', real ? 'bg-emerald-50 text-emerald-700' : 'bg-muted text-muted-foreground')}
+  <span className={cn('ms-1 rounded px-1 text-xs font-sans font-medium', real ? 'bg-emerald-50 text-emerald-700' : 'bg-muted text-muted-foreground')}
     title={real ? 'Costo real registrado a la fecha' : 'Estimación configurada'}>{real ? 'real' : 'est.'}</span>
 );
 
@@ -117,13 +117,13 @@ const FlowEconomics = ({ model, onConfigurar }) => {
       />
 
       {(!estimaciones || !costos || sinIngreso) && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900" data-testid="fin-flujo-aviso">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="fin-flujo-aviso">
           <Settings2 className="h-3.5 w-3.5" />
           {!estimaciones && <span>{est.error?.status === 403 ? 'Sin permiso para leer las estimaciones de material y mano de obra.' : 'Faltan las estimaciones de material y mano de obra del laboratorio.'}</span>}
           {!costos && <span>Los costos de referencia de producción no están disponibles para tu sesión o faltan por configurar.</span>}
           {sinIngreso && <span>Sin permiso de economía: el ingreso por trabajo no se muestra.</span>}
           <span>Los valores que dependen de ellos se muestran como «—».</span>
-          {!estimaciones && est.data?.puede_editar && <Button size="sm" variant="outline" className="h-6 bg-card text-[11px]" onClick={onConfigurar}>Configurar</Button>}
+          {!estimaciones && est.data?.puede_editar && <Button size="sm" variant="outline" className="h-6 bg-card text-xs" onClick={onConfigurar}>Configurar</Button>}
         </div>
       )}
 
@@ -139,10 +139,10 @@ const FlowEconomics = ({ model, onConfigurar }) => {
         <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
           <div>
             <p className="text-[12px] font-semibold">Rentabilidad por trabajo</p>
-            <p className="text-[11px] text-muted-foreground">Margen de cada unidad en proceso · «real» o «est.»</p>
+            <p className="text-xs text-muted-foreground">Margen de cada unidad en proceso · «real» o «est.»</p>
           </div>
           <button type="button" onClick={() => setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))}
-            className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground">
+            className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground">
             <ArrowUpDown className="h-3 w-3" /> Margen {sortDir === 'desc' ? 'mayor → menor' : 'menor → mayor'}
           </button>
         </div>
@@ -153,16 +153,16 @@ const FlowEconomics = ({ model, onConfigurar }) => {
             <Table data-testid="fin-flujo-tabla">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="text-[11px]">Trabajo · Tipo</TableHead>
-                  <TableHead className="text-[11px]">Orden · Dentista</TableHead>
-                  <TableHead className="text-right text-[11px]">Ingreso</TableHead>
-                  <TableHead className="text-right text-[11px]">Material</TableHead>
-                  <TableHead className="text-right text-[11px]">Mano de obra</TableHead>
-                  <TableHead className="text-right text-[11px]">Retrabajo</TableHead>
-                  <TableHead className="text-right text-[11px]">Retraso</TableHead>
-                  <TableHead className="text-right text-[11px]">Margen</TableHead>
-                  <TableHead className="text-right text-[11px]">Margen %</TableHead>
-                  <TableHead className="text-[11px]">Estado de Compromiso</TableHead>
+                  <TableHead className="text-xs">Trabajo · Tipo</TableHead>
+                  <TableHead className="text-xs">Orden · Dentista</TableHead>
+                  <TableHead className="text-right text-xs">Ingreso</TableHead>
+                  <TableHead className="text-right text-xs">Material</TableHead>
+                  <TableHead className="text-right text-xs">Mano de obra</TableHead>
+                  <TableHead className="text-right text-xs">Retrabajo</TableHead>
+                  <TableHead className="text-right text-xs">Retraso</TableHead>
+                  <TableHead className="text-right text-xs">Margen</TableHead>
+                  <TableHead className="text-right text-xs">Margen %</TableHead>
+                  <TableHead className="text-xs">Estado de Compromiso</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -170,29 +170,29 @@ const FlowEconomics = ({ model, onConfigurar }) => {
                   <TableRow key={r.u.uuid} className={cn(r.margen !== null && r.margen < 0 && 'bg-red-50/40')}>
                     <TableCell className="py-2">
                       <p className="font-mono text-[12px] font-semibold">{r.u.id}</p>
-                      <p className="text-[11px] leading-tight">{r.u.tipo}</p>
+                      <p className="text-xs leading-tight">{r.u.tipo}</p>
                     </TableCell>
                     <TableCell className="py-2">
-                      <p className="font-mono text-[11px]">{r.u.orderCode}</p>
-                      <p className="text-[11px] text-muted-foreground">{r.u.dentista}</p>
+                      <p className="font-mono text-xs">{r.u.orderCode}</p>
+                      <p className="text-xs text-muted-foreground">{r.u.dentista}</p>
                     </TableCell>
                     <TableCell className="py-2 text-right font-mono text-[12px] tabular-nums">{v(r.ingreso)}</TableCell>
-                    <TableCell className={cn('py-2 text-right font-mono text-[11px] tabular-nums', r.materialReal ? 'text-foreground' : 'text-muted-foreground')}>
+                    <TableCell className={cn('py-2 text-right font-mono text-xs tabular-nums', r.materialReal ? 'text-foreground' : 'text-muted-foreground')}>
                       {v(r.material)}{r.material !== null && <Origen real={r.materialReal} />}
                     </TableCell>
-                    <TableCell className={cn('py-2 text-right font-mono text-[11px] tabular-nums', r.manoReal ? 'text-foreground' : 'text-muted-foreground')}>
+                    <TableCell className={cn('py-2 text-right font-mono text-xs tabular-nums', r.manoReal ? 'text-foreground' : 'text-muted-foreground')}>
                       {v(r.mano)}{r.mano !== null && <Origen real={r.manoReal} />}
                     </TableCell>
-                    <TableCell className={cn('py-2 text-right font-mono text-[11px] tabular-nums', r.retrabajo > 0 ? 'text-amber-700' : 'text-muted-foreground')}>{v(r.retrabajo)}</TableCell>
-                    <TableCell className={cn('py-2 text-right font-mono text-[11px] tabular-nums', r.demora > 0 ? 'text-orange-700' : 'text-muted-foreground')}>{v(r.demora)}</TableCell>
+                    <TableCell className={cn('py-2 text-right font-mono text-xs tabular-nums', r.retrabajo > 0 ? 'text-amber-700' : 'text-muted-foreground')}>{v(r.retrabajo)}</TableCell>
+                    <TableCell className={cn('py-2 text-right font-mono text-xs tabular-nums', r.demora > 0 ? 'text-orange-700' : 'text-muted-foreground')}>{v(r.demora)}</TableCell>
                     <TableCell className={cn('py-2 text-right font-mono text-[12px] font-semibold tabular-nums', r.margen === null ? 'text-muted-foreground' : r.margen < 0 ? 'text-red-700' : 'text-emerald-700')}>{v(r.margen)}</TableCell>
                     <TableCell className="py-2 text-right">
-                      {r.margenPct === null ? <span className="font-mono text-[11px] text-muted-foreground">—</span> : (
+                      {r.margenPct === null ? <span className="font-mono text-xs text-muted-foreground">—</span> : (
                         <span className="inline-flex items-center gap-1.5">
                           <span className="h-1.5 w-12 overflow-hidden rounded-full bg-muted">
                             <span className="block h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, r.margenPct))}%`, background: r.margenPct >= 40 ? CHART.good : r.margenPct >= 20 ? CHART.warn : CHART.bad }} />
                           </span>
-                          <span className="w-9 font-mono text-[11px] tabular-nums">{r.margenPct}%</span>
+                          <span className="w-9 font-mono text-xs tabular-nums">{r.margenPct}%</span>
                         </span>
                       )}
                     </TableCell>
@@ -215,32 +215,32 @@ const FlowEconomics = ({ model, onConfigurar }) => {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="text-[11px]">Dentista</TableHead>
-                    <TableHead className="text-right text-[11px]">Trabajos</TableHead>
-                    <TableHead className="text-right text-[11px]">Ingreso</TableHead>
-                    <TableHead className="text-right text-[11px]">Margen</TableHead>
-                    <TableHead className="text-right text-[11px]">%</TableHead>
-                    <TableHead className="text-right text-[11px]">Retrab.</TableHead>
-                    <TableHead className="text-right text-[11px]">Riesgo</TableHead>
+                    <TableHead className="text-xs">Dentista</TableHead>
+                    <TableHead className="text-right text-xs">Trabajos</TableHead>
+                    <TableHead className="text-right text-xs">Ingreso</TableHead>
+                    <TableHead className="text-right text-xs">Margen</TableHead>
+                    <TableHead className="text-right text-xs">%</TableHead>
+                    <TableHead className="text-right text-xs">Retrab.</TableHead>
+                    <TableHead className="text-right text-xs">Riesgo</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {porDentista.map((d) => (
                     <TableRow key={d.key}>
                       <TableCell className="py-1.5 text-[12px] font-medium">{d.dentista}</TableCell>
-                      <TableCell className="py-1.5 text-right font-mono text-[11px] tabular-nums">{d.pus}</TableCell>
-                      <TableCell className="py-1.5 text-right font-mono text-[11px] tabular-nums">{sinIngreso ? '—' : fmtMXN(d.ingreso)}</TableCell>
-                      <TableCell className={cn('py-1.5 text-right font-mono text-[11px] font-semibold tabular-nums', d.margen === null ? 'text-muted-foreground' : d.margen < 0 ? 'text-red-700' : 'text-emerald-700')}>{v(d.margen)}</TableCell>
-                      <TableCell className="py-1.5 text-right font-mono text-[11px] tabular-nums">{d.margenPct === null ? '—' : `${d.margenPct}%`}</TableCell>
-                      <TableCell className={cn('py-1.5 text-right font-mono text-[11px] tabular-nums', d.retrabajos > 0 && 'text-amber-700')}>{d.retrabajos}</TableCell>
-                      <TableCell className={cn('py-1.5 text-right font-mono text-[11px] tabular-nums', d.riesgo > 0 && 'text-orange-700')}>{d.riesgo}</TableCell>
+                      <TableCell className="py-1.5 text-right font-mono text-xs tabular-nums">{d.pus}</TableCell>
+                      <TableCell className="py-1.5 text-right font-mono text-xs tabular-nums">{sinIngreso ? '—' : fmtMXN(d.ingreso)}</TableCell>
+                      <TableCell className={cn('py-1.5 text-right font-mono text-xs font-semibold tabular-nums', d.margen === null ? 'text-muted-foreground' : d.margen < 0 ? 'text-red-700' : 'text-emerald-700')}>{v(d.margen)}</TableCell>
+                      <TableCell className="py-1.5 text-right font-mono text-xs tabular-nums">{d.margenPct === null ? '—' : `${d.margenPct}%`}</TableCell>
+                      <TableCell className={cn('py-1.5 text-right font-mono text-xs tabular-nums', d.retrabajos > 0 && 'text-amber-700')}>{d.retrabajos}</TableCell>
+                      <TableCell className={cn('py-1.5 text-right font-mono text-xs tabular-nums', d.riesgo > 0 && 'text-orange-700')}>{d.riesgo}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
             </div>
             <div className="lg:col-span-2">
-              <p className="text-[11px] font-medium text-muted-foreground">Margen % por dentista</p>
+              <p className="text-xs font-medium text-muted-foreground">Margen % por dentista</p>
               <div className="mt-2 h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={porDentista.filter((d) => d.margenPct !== null)} layout="vertical" margin={{ top: 4, right: 12, left: 4, bottom: 0 }}>
@@ -263,33 +263,33 @@ const FlowEconomics = ({ model, onConfigurar }) => {
           {c ? (
             <div className="space-y-3 p-4">
               <div className="flex items-baseline justify-between">
-                <p className="text-[11px] text-muted-foreground">Cuello de botella</p>
-                <p className="text-sm font-bold">{c.label} <span className="font-mono text-[11px] font-normal text-muted-foreground">score {c.constraintScore}</span></p>
+                <p className="text-xs text-muted-foreground">Cuello de botella</p>
+                <p className="text-sm font-bold">{c.label} <span className="font-mono text-xs font-normal text-muted-foreground">score {c.constraintScore}</span></p>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="rounded-lg border bg-muted/30 p-2.5">
-                  <p className="text-[10px] uppercase tracking-[0.06em] text-muted-foreground">Producción perdida</p>
+                  <p className="text-xs uppercase tracking-[0.06em] text-muted-foreground">Producción perdida</p>
                   <p className="font-mono text-base font-semibold text-orange-700">{c.impactoUnidadesDia} trabajo(s) por día</p>
                 </div>
                 <div className="rounded-lg border bg-muted/30 p-2.5">
-                  <p className="text-[10px] uppercase tracking-[0.06em] text-muted-foreground">Margen promedio por trabajo</p>
+                  <p className="text-xs uppercase tracking-[0.06em] text-muted-foreground">Margen promedio por trabajo</p>
                   <p className="font-mono text-base font-semibold">{v(costos?.margenPromedioPU)}</p>
                 </div>
                 <div className="rounded-lg border bg-muted/30 p-2.5">
-                  <p className="text-[10px] uppercase tracking-[0.06em] text-muted-foreground">Margen perdido / día</p>
+                  <p className="text-xs uppercase tracking-[0.06em] text-muted-foreground">Margen perdido / día</p>
                   <p className="font-mono text-base font-semibold text-orange-700">{v(perdidaDia)}</p>
                 </div>
                 <div className="rounded-lg border bg-muted/30 p-2.5">
-                  <p className="text-[10px] uppercase tracking-[0.06em] text-muted-foreground">Costo total estimado / día</p>
+                  <p className="text-xs uppercase tracking-[0.06em] text-muted-foreground">Costo total estimado / día</p>
                   <p className="font-mono text-base font-semibold text-orange-700">{v(c.costoEstimado)}</p>
                 </div>
               </div>
               {c.costoEstimado != null && (
                 <div>
-                  <p className="text-[11px] font-medium text-muted-foreground">Proyección lineal 5 días hábiles</p>
+                  <p className="text-xs font-medium text-muted-foreground">Proyección lineal 5 días hábiles</p>
                   <div className="mt-1.5 space-y-1">
                     {[1, 2, 3, 4, 5].map((d) => (
-                      <div key={d} className="flex items-center gap-2 text-[11px]">
+                      <div key={d} className="flex items-center gap-2 text-xs">
                         <span className="w-10 text-muted-foreground">D+{d}</span>
                         <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full" style={{ width: `${d * 20}%`, background: CHART.bad }} /></span>
                         <span className="w-24 text-right font-mono tabular-nums">{fmtMXN(c.costoEstimado * d)}</span>
@@ -298,7 +298,7 @@ const FlowEconomics = ({ model, onConfigurar }) => {
                   </div>
                 </div>
               )}
-              <p className="text-[11px] leading-relaxed text-muted-foreground">
+              <p className="text-xs leading-relaxed text-muted-foreground">
                 Espera promedio en {c.label}: <span className="font-mono text-foreground">{fmtHours(c.waitH)}</span>.
                 {costos ? ` Una hora del cuello de botella cuesta ${fmtMXN(costos.costoHoraRestriccion)} (costo de referencia configurado).` : ''}
               </p>

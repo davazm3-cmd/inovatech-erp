@@ -116,21 +116,21 @@ const Existencias = ({ onSelectLot, onSelectSku }) => {
                   >
                     <TableCell>
                       <button onClick={(ev) => { ev.stopPropagation(); onSelectSku && onSelectSku(e.sku.id, e.sku.code); }} className="text-left">
-                        <div className="font-mono text-[11px] text-primary hover:underline">{e.sku.code}</div>
+                        <div className="font-mono text-xs text-primary hover:underline">{e.sku.code}</div>
                         <div className="truncate text-[12px] font-medium text-foreground hover:text-primary">{e.sku.name}</div>
                       </button>
                     </TableCell>
                     <TableCell className="text-[12px] text-foreground/80">{e.warehouse.name}</TableCell>
-                    <TableCell className="font-mono text-[11px] text-foreground/80">{e.location?.code ?? '—'}</TableCell>
-                    <TableCell className="font-mono text-[11px] text-foreground/80">{e.lot.code}</TableCell>
+                    <TableCell className="font-mono text-xs text-foreground/80">{e.location?.code ?? '—'}</TableCell>
+                    <TableCell className="font-mono text-xs text-foreground/80">{e.lot.code}</TableCell>
                     <TableCell><StateBadge state={e.state} /></TableCell>
                     <TableCell className="text-right font-mono text-[12px] tabular-nums text-foreground">{fmtQty(e.on_hand, e.sku.unit)}</TableCell>
-                    <TableCell className="text-right font-mono text-[11px] tabular-nums text-blue-700">{Number(e.reserved) > 0 ? fmtQty(e.reserved) : '—'}</TableCell>
+                    <TableCell className="text-right font-mono text-xs tabular-nums text-blue-700">{Number(e.reserved) > 0 ? fmtQty(e.reserved) : '—'}</TableCell>
                     {/* AUD-36: una posición sin costo no vale $0: se dice «Sin costo». */}
                     {conCostos && (e.value === null
-                      ? <TableCell className="text-right text-[11px] font-medium text-amber-700">Sin costo</TableCell>
+                      ? <TableCell className="text-right text-xs font-medium text-amber-700">Sin costo</TableCell>
                       : <TableCell className="text-right font-mono text-[12px] tabular-nums text-foreground">{fmtMoney(e.value)}</TableCell>)}
-                    <TableCell className={cn('text-[11px]', e.lot.days_to_expiry !== null && e.lot.days_to_expiry < 0 ? 'text-orange-700' : 'text-muted-foreground')}>{fmtCaducidad(e.lot.expires_at)}</TableCell>
+                    <TableCell className={cn('text-xs', e.lot.days_to_expiry !== null && e.lot.days_to_expiry < 0 ? 'text-orange-700' : 'text-muted-foreground')}>{fmtCaducidad(e.lot.expires_at)}</TableCell>
                     <TableCell className="text-muted-foreground"><ChevronRight className="h-4 w-4" /></TableCell>
                   </TableRow>
                 ))}
@@ -142,7 +142,7 @@ const Existencias = ({ onSelectLot, onSelectSku }) => {
       </div>
 
       <div className="flex shrink-0 items-center border-t bg-card px-4 py-2 sm:px-5">
-        <p className="text-[11px] text-muted-foreground" data-testid="inv-existencias-pie">
+        <p className="text-xs text-muted-foreground" data-testid="inv-existencias-pie">
           Mostrando {lista.items.length} de {d?.total ?? 0} posiciones{conCostos ? ` · valor filtrado ${fmtMoney(d.value_total)}` : ''}
           {conCostos && d.sin_costo > 0 ? ` (${d.sin_costo === 1 ? 'una posición sin costo no suma' : `${d.sin_costo} posiciones sin costo no suman`})` : ''}
         </p>

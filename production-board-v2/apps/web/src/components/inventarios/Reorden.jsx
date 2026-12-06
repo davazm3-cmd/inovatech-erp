@@ -87,17 +87,17 @@ function MaterialPorFaltar({ q, warehouse, onSelectSku }) {
       <div className="flex items-center gap-2 px-4 pt-3 sm:px-5">
         <PackageX className="h-3.5 w-3.5 text-amber-700" />
         <h3 className="text-[12px] font-semibold text-foreground">Material por faltar</h3>
-        {x && <span className="text-[11px] text-muted-foreground" data-testid="inv-mpf-total">{x.items.length} artículo(s)</span>}
+        {x && <span className="text-xs text-muted-foreground" data-testid="inv-mpf-total">{x.items.length} artículo(s)</span>}
       </div>
       {x?.lineas_sin_dato > 0 && (
-        <p className="mx-4 mt-2 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 sm:mx-5" data-testid="inv-mpf-sin-dato">
+        <p className="mx-4 mt-2 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 sm:mx-5" data-testid="inv-mpf-sin-dato">
           {x.lineas_sin_dato} línea(s) de receta de órdenes sin aprobar no tienen artículo, cantidad o almacén. Revisa sus recetas.
         </p>
       )}
       <div className="pb-2 pt-1">
         <QueryState query={query} loadingLabel="Calculando material por faltar…">
           {(d) => d.items.length === 0 ? (
-            <p className="px-4 py-2 text-[11px] text-muted-foreground sm:px-5" data-testid="inv-mpf-vacio">Lo disponible cubre la necesidad de todos los artículos{q || warehouse !== 'all' ? ' filtrados' : ''}.</p>
+            <p className="px-4 py-2 text-xs text-muted-foreground sm:px-5" data-testid="inv-mpf-vacio">Lo disponible cubre la necesidad de todos los artículos{q || warehouse !== 'all' ? ' filtrados' : ''}.</p>
           ) : (
             <Table>
               <TableHeader>
@@ -114,10 +114,10 @@ function MaterialPorFaltar({ q, warehouse, onSelectSku }) {
                 {d.items.map((r) => (
                   <TableRow key={`${r.sku_id}|${r.warehouse_id}`} data-testid="inv-mpf-fila">
                     <TableCell className="cursor-pointer" onClick={() => onSelectSku && onSelectSku(r.sku_id, r.sku_code)}>
-                      <div className="font-mono text-[11px] text-muted-foreground">{r.sku_code}</div>
+                      <div className="font-mono text-xs text-muted-foreground">{r.sku_code}</div>
                       <div className="truncate text-[12px] font-medium text-foreground">{r.sku_name}</div>
                     </TableCell>
-                    <TableCell className="text-[11px] text-foreground/80">{r.warehouse_code}</TableCell>
+                    <TableCell className="text-xs text-foreground/80">{r.warehouse_code}</TableCell>
                     <TableCell className="text-right font-mono text-[12px] tabular-nums" title={`Órdenes sin aprobar ${fmtQty(r.demand)}${Number(r.review_demand) > 0 ? ` (pedidos de Captura en revisión ${fmtQty(r.review_demand)})` : ''} + faltantes ${fmtQty(r.shortages)}`}>
                       {fmtQty(r.need)} <span className="text-muted-foreground">{r.unit}</span>
                     </TableCell>
@@ -125,7 +125,7 @@ function MaterialPorFaltar({ q, warehouse, onSelectSku }) {
                       {fmtQty(r.available)} <span className="text-muted-foreground">{r.unit}</span>
                     </TableCell>
                     <TableCell className="text-right font-mono text-[12px] font-medium tabular-nums text-amber-800" data-testid="inv-mpf-falta">{fmtQty(r.missing, r.unit)}</TableCell>
-                    <TableCell className="max-w-[240px] text-[11px] text-foreground/80">{r.folios.join(', ') || '—'}</TableCell>
+                    <TableCell className="max-w-[240px] text-xs text-foreground/80">{r.folios.join(', ') || '—'}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -182,7 +182,7 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
             {(catalogos.data?.almacenes ?? []).map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
           </SelectContent>
         </Select>
-        <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Switch checked={inactivos} onCheckedChange={setInactivos} /> Inactivos</label>
+        <label className="flex items-center gap-1.5 text-xs text-muted-foreground"><Switch checked={inactivos} onCheckedChange={setInactivos} /> Inactivos</label>
         {hasFilters && (
           <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>
         )}
@@ -191,14 +191,14 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
       {d?.counts?.critico > 0 && (
         <div className="flex shrink-0 items-center gap-2 border-b border-orange-200 bg-orange-50 px-4 py-2 sm:px-5">
           <AlertTriangle className="h-3.5 w-3.5 text-orange-700" />
-          <p className="text-[11px] text-orange-700">{d.counts.critico} artículo(s) con existencia libre crítica. Revisa las sugerencias de compra urgentes.</p>
+          <p className="text-xs text-orange-700">{d.counts.critico} artículo(s) con existencia libre crítica. Revisa las sugerencias de compra urgentes.</p>
         </div>
       )}
 
       {d && !d.configurado && (
         <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
           <RefreshCw className="h-3.5 w-3.5 text-muted-foreground" />
-          <p className="text-[11px] text-muted-foreground">Configuración pendiente: sin ella no se clasifica «crítico» ni se calcula la cobertura en días.</p>
+          <p className="text-xs text-muted-foreground">Configuración pendiente: sin ella no se clasifica «crítico» ni se calcula la cobertura en días.</p>
         </div>
       )}
 
@@ -236,24 +236,24 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
                       return (
                         <TableRow key={`${r.sku_id}|${r.warehouse_id}`} data-testid="inv-reorden-fila">
                           <TableCell className="cursor-pointer" onClick={() => onSelectSku && onSelectSku(r.sku_id, r.sku_code)}>
-                            <div className="font-mono text-[11px] text-muted-foreground">{r.sku_code}</div>
+                            <div className="font-mono text-xs text-muted-foreground">{r.sku_code}</div>
                             <div className="truncate text-[12px] font-medium text-foreground">{r.sku_name}</div>
-                            {r.default_supplier && <div className="text-[10px] text-muted-foreground">Proveedor: {r.default_supplier}</div>}
+                            {r.default_supplier && <div className="text-xs text-muted-foreground">Proveedor: {r.default_supplier}</div>}
                           </TableCell>
-                          <TableCell className="text-[11px] text-foreground/80">{r.warehouse_code}</TableCell>
+                          <TableCell className="text-xs text-foreground/80">{r.warehouse_code}</TableCell>
                           <TableCell className="text-right font-mono text-[12px] tabular-nums">
                             {fmtQty(r.l)} <span className="text-muted-foreground">{r.unit}</span>
                           </TableCell>
-                          <TableCell className="text-right font-mono text-[11px] tabular-nums text-foreground/80">{Number(r.on_order) > 0 ? fmtQty(r.on_order) : '—'}</TableCell>
-                          <TableCell className="text-right font-mono text-[11px] tabular-nums text-muted-foreground">{fmtQty(r.min)}</TableCell>
-                          <TableCell className="text-right font-mono text-[11px] tabular-nums text-muted-foreground">{fmtQty(r.max)}</TableCell>
+                          <TableCell className="text-right font-mono text-xs tabular-nums text-foreground/80">{Number(r.on_order) > 0 ? fmtQty(r.on_order) : '—'}</TableCell>
+                          <TableCell className="text-right font-mono text-xs tabular-nums text-muted-foreground">{fmtQty(r.min)}</TableCell>
+                          <TableCell className="text-right font-mono text-xs tabular-nums text-muted-foreground">{fmtQty(r.max)}</TableCell>
                           <TableCell className="text-right font-mono text-[12px] tabular-nums" data-testid="inv-reorden-cobertura">
                             {r.coverage_days ? <>{fmtQty(r.coverage_days)} <span className="text-muted-foreground">días</span></> : '—'}
                             {r.article_coverage_days && r.article_coverage_days !== r.coverage_days && (
-                              <div className="text-[10px] text-muted-foreground">Artículo: {fmtQty(r.article_coverage_days)} días</div>
+                              <div className="text-xs text-muted-foreground">Artículo: {fmtQty(r.article_coverage_days)} días</div>
                             )}
                             {r.lead_time_days !== null && r.lead_time_days !== undefined && (
-                              <div className={cn('text-[10px]', r.coverage_below_lead_time ? 'font-medium text-amber-700' : 'text-muted-foreground')}>
+                              <div className={cn('text-xs', r.coverage_below_lead_time ? 'font-medium text-amber-700' : 'text-muted-foreground')}>
                                 Entrega: {r.lead_time_days} días{r.coverage_below_lead_time ? ' · no alcanza' : ''}
                               </div>
                             )}
@@ -263,23 +263,23 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
                               <div className="hidden h-2 w-16 overflow-hidden rounded-full bg-muted sm:block">
                                 <div className={cn('h-full rounded-full', toneDot(meta.tone))} style={{ width: `${pct}%` }} />
                               </div>
-                              <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(meta.tone))}>{meta.label}</span>
+                              <span className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium', toneBadge(meta.tone))}>{meta.label}</span>
                             </div>
                           </TableCell>
                           <TableCell className="text-right font-mono text-[12px] tabular-nums">
                             {Number(r.suggestion) > 0 ? (
-                              <span className="text-primary">{fmtQty(r.suggestion, r.unit)}{r.suggestion_purchase_units && r.purchase_unit ? <div className="text-[10px] text-muted-foreground">{r.suggestion_purchase_units} {r.purchase_unit}</div> : null}</span>
+                              <span className="text-primary">{fmtQty(r.suggestion, r.unit)}{r.suggestion_purchase_units && r.purchase_unit ? <div className="text-xs text-muted-foreground">{r.suggestion_purchase_units} {r.purchase_unit}</div> : null}</span>
                             ) : '—'}
-                            {r.open_requests > 0 && <div className="text-[10px] text-amber-700">solicitud en proceso</div>}
+                            {r.open_requests > 0 && <div className="text-xs text-amber-700">solicitud en proceso</div>}
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-right">
                             {puedeSugerir && (
-                              <Button variant="outline" size="sm" className="h-7 gap-1.5 text-[11px]" disabled={busy} onClick={() => sugerir(r)} data-testid="inv-reorden-sugerir">
+                              <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs" disabled={busy} onClick={() => sugerir(r)} data-testid="inv-reorden-sugerir">
                                 <ShoppingCart className="h-3 w-3" /> Sugerir compra
                               </Button>
                             )}
                             {r.open_requests > 0 && puedeIr('compras') && onNavigate && (
-                              <Button variant="ghost" size="sm" className="h-7 px-2 text-[11px]" onClick={() => onNavigate('compras')}>Ver compras</Button>
+                              <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => onNavigate('compras')}>Ver compras</Button>
                             )}
                             {permisos.planificar && (
                               <Button variant="ghost" size="sm" className="h-7 px-2" title="Editar punto de reorden" onClick={() => setPunto(r)}><Pencil className="h-3 w-3" /></Button>
@@ -293,10 +293,10 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
               )}
               {permisos.planificar && x.skus_sin_punto.length > 0 && (
                 <div className="border-t bg-muted/10 px-4 py-3 sm:px-5">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Artículos activos sin punto de reorden</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Artículos activos sin punto de reorden</p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {x.skus_sin_punto.map((s) => (
-                      <Button key={s.id} variant="outline" size="sm" className="h-7 gap-1 text-[11px]" onClick={() => setPunto({ sku_id: s.id, sku_code: s.code, sku_name: s.name, unit: s.unit })}>
+                      <Button key={s.id} variant="outline" size="sm" className="h-7 gap-1 text-xs" onClick={() => setPunto({ sku_id: s.id, sku_code: s.code, sku_name: s.name, unit: s.unit })}>
                         <Plus className="h-3 w-3" /> {s.code}
                       </Button>
                     ))}
@@ -309,7 +309,7 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
       </div>
 
       <div className="shrink-0 border-t bg-card px-4 py-2 sm:px-5">
-        <p className="text-[11px] text-muted-foreground">{d?.items?.length ?? 0} punto(s) · críticos {d?.counts?.critico ?? 0} · por reordenar {d?.counts?.reorden ?? 0} · cubiertos {d?.counts?.ok ?? 0}</p>
+        <p className="text-xs text-muted-foreground">{d?.items?.length ?? 0} punto(s) · críticos {d?.counts?.critico ?? 0} · por reordenar {d?.counts?.reorden ?? 0} · cubiertos {d?.counts?.ok ?? 0}</p>
       </div>
       <PuntoDialog punto={punto} onOpenChange={(o) => !o && setPunto(null)} />
     </div>

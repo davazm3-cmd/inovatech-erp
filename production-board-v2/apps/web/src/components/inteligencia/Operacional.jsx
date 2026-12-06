@@ -36,7 +36,7 @@ import { Section, AvisoSinDatos, fechaCorta, instante, pct } from './shared.jsx'
 // Lo que es estimación se rotula; sin fórmulas en pantalla (SPEC-PRODUCCION D-P7). BI solo recomienda; nada aquí escribe en Producción.
 
 const round1 = (n) => Math.round(n * 10) / 10;
-const AXIS = { fontSize: 11, fill: CHART.muted }; // H-109: ejes a 11 px
+const AXIS = { fontSize: 12, fill: CHART.muted }; // H-109: ejes a 11 px
 const Card = ({ children, className, ...rest }) => <div className={cn('rounded-xl border bg-card p-4', className)} {...rest}>{children}</div>;
 const kpiDe = (model, id) => model?.kpis?.find((k) => k.id === id);
 
@@ -96,7 +96,7 @@ export const LeadTimeAnalytics = ({ model }) => {
       <div className="grid gap-3 lg:grid-cols-5">
         <Card className="lg:col-span-3">
           <div className="flex items-baseline justify-between">
-            <p className="text-[11px] font-medium text-muted-foreground">Tiempo de Ciclo promedio (días, 7 días)</p>
+            <p className="text-xs font-medium text-muted-foreground">Tiempo de Ciclo promedio (días, 7 días)</p>
             <p className="font-mono text-lg font-semibold tabular-nums">{lt.display} <Delta delta={lt.delta} good={lt.good} suffix="d" /></p>
           </div>
           <div className="mt-2 h-44">
@@ -117,23 +117,23 @@ export const LeadTimeAnalytics = ({ model }) => {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="text-[11px]">Estación</TableHead>
-                <TableHead className="text-right text-[11px]">Espera</TableHead>
-                <TableHead className="text-right text-[11px]">Estándar</TableHead>
-                <TableHead className="text-right text-[11px]">% Ciclo</TableHead>
+                <TableHead className="text-xs">Estación</TableHead>
+                <TableHead className="text-right text-xs">Espera</TableHead>
+                <TableHead className="text-right text-xs">Estándar</TableHead>
+                <TableHead className="text-right text-xs">% Ciclo</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {!rows.length && <TableRow><TableCell colSpan={4} className="py-3 text-center text-[11px] text-muted-foreground">Sin trabajos en proceso</TableCell></TableRow>}
+              {!rows.length && <TableRow><TableCell colSpan={4} className="py-3 text-center text-xs text-muted-foreground">Sin trabajos en proceso</TableCell></TableRow>}
               {rows.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell className="py-1.5 text-[12px] font-medium">{r.label}</TableCell>
-                  <TableCell className="py-1.5 text-right font-mono text-[11px] tabular-nums">{fmtHours(r.waitH)}</TableCell>
-                  <TableCell className="py-1.5 text-right font-mono text-[11px] tabular-nums">{r.processMin}m</TableCell>
+                  <TableCell className="py-1.5 text-right font-mono text-xs tabular-nums">{fmtHours(r.waitH)}</TableCell>
+                  <TableCell className="py-1.5 text-right font-mono text-xs tabular-nums">{r.processMin}m</TableCell>
                   <TableCell className="py-1.5 text-right">
                     <span className="inline-flex items-center gap-1.5">
                       <span className="h-1.5 w-12 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full" style={{ width: `${r.pct}%`, background: CHART.s4 }} /></span>
-                      <span className="w-7 font-mono text-[11px] tabular-nums">{r.pct}%</span>
+                      <span className="w-7 font-mono text-xs tabular-nums">{r.pct}%</span>
                     </span>
                   </TableCell>
                 </TableRow>
@@ -152,7 +152,7 @@ const CapacityAnalytics = ({ model, umbrales }) => {
   const cap = model.capacity;
   const minimo = umbrales?.capacidad_libre_minima_up;
   return (
-    <Section title="Capacidad" description="Capacidad utilizada (procesadas hoy + en proceso) vs. capacidad diaria configurada, por estación (trabajos/día)">
+    <Section title="Capacidad" description="Capacidad diaria por estación (trabajos/día)">
       <div className="grid gap-3 lg:grid-cols-4">
         <div className="grid grid-cols-2 gap-3 lg:col-span-1 lg:grid-cols-1">
           <FlowKpi label="Utilización sistema" value={textoUtilizacion(cap.utilization, cap.total)} sub={sinCapacidad(cap.total) ? `Utilizada ${cap.used} trabajos` : `Utilizada ${cap.used} de ${cap.total} trabajos`} />
@@ -191,16 +191,16 @@ const BottleneckIntelligence = ({ model }) => {
           {top3.map((s, i) => (
             <Card key={s.id} className={cn(i === 0 && 'border-red-200')}>
               <div className="flex items-center justify-between">
-                <p className="text-[11px] font-medium text-muted-foreground">#{i + 1} · {i === 0 ? 'Cuello de botella' : 'Siguiente'}</p>
+                <p className="text-xs font-medium text-muted-foreground">#{i + 1} · {i === 0 ? 'Cuello de botella' : 'Siguiente'}</p>
                 {sinCapacidad(s.capacityTotal)
-                  ? <span className="font-mono text-[11px] font-semibold text-muted-foreground">{TEXTO_SIN_CAPACIDAD}</span>
-                  : <span className={cn('font-mono text-[11px] font-semibold', TONE[s.saturacion.tone].text)}>{s.utilization}% · {s.saturacion.label}</span>}
+                  ? <span className="font-mono text-xs font-semibold text-muted-foreground">{TEXTO_SIN_CAPACIDAD}</span>
+                  : <span className={cn('font-mono text-xs font-semibold', TONE[s.saturacion.tone].text)}>{s.utilization}% · {s.saturacion.label}</span>}
               </div>
               <p className="mt-1 text-base font-bold tracking-tight">{s.label}</p>
               <ScoreBar score={s.constraintScore} tone={scoreTone(s.constraintScore)} className="mt-2" />
-              <p className="mt-2 text-[11px] text-muted-foreground">En proceso {s.wip} · espera {fmtHours(s.waitH)} · riesgo de entrega {s.slaRisk}</p>
+              <p className="mt-2 text-xs text-muted-foreground">En proceso {s.wip} · espera {fmtHours(s.waitH)} · riesgo de entrega {s.slaRisk}</p>
               {s.accion && (
-                <p className="mt-2 rounded-md border bg-muted/40 px-2 py-1.5 text-[11px] leading-snug">
+                <p className="mt-2 rounded-md border bg-muted/40 px-2 py-1.5 text-xs leading-snug">
                   <Lightbulb className="mr-1 inline h-3 w-3 text-amber-700" />{s.accion.accion}
                   {s.accion.impacto && s.accion.impacto !== '—' && <span className="font-mono text-emerald-700"> {s.accion.impacto}</span>}
                 </p>
@@ -231,7 +231,7 @@ export const ReworkAnalytics = ({ model, activos, umbrales }) => {
             tone={costo ? 'amber' : undefined} />
         </div>
         <Card className="lg:col-span-3">
-          <p className="text-[11px] font-medium text-muted-foreground">Retrabajos abiertos por día (% del trabajo en proceso)</p>
+          <p className="text-xs font-medium text-muted-foreground">Retrabajos abiertos por día (% del trabajo en proceso)</p>
           <div className="mt-2 h-40">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
@@ -249,24 +249,24 @@ export const ReworkAnalytics = ({ model, activos, umbrales }) => {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="text-[11px]">Retrabajo</TableHead>
-              <TableHead className="text-[11px]">Orden · Trabajo</TableHead>
-              <TableHead className="text-[11px]">Estación</TableHead>
-              <TableHead className="text-[11px]">Motivo</TableHead>
-              <TableHead className="text-right text-[11px]">Abierto</TableHead>
-              <TableHead className="text-right text-[11px]">Estado</TableHead>
+              <TableHead className="text-xs">Retrabajo</TableHead>
+              <TableHead className="text-xs">Orden · Trabajo</TableHead>
+              <TableHead className="text-xs">Estación</TableHead>
+              <TableHead className="text-xs">Motivo</TableHead>
+              <TableHead className="text-right text-xs">Abierto</TableHead>
+              <TableHead className="text-right text-xs">Estado</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {!activos.length && <TableRow><TableCell colSpan={6} className="py-3 text-center text-[11px] text-muted-foreground">Sin retrabajos activos</TableCell></TableRow>}
+            {!activos.length && <TableRow><TableCell colSpan={6} className="py-3 text-center text-xs text-muted-foreground">Sin retrabajos activos</TableCell></TableRow>}
             {activos.map((r) => (
               <TableRow key={r.code} data-retrabajo={r.code}>
                 <TableCell className="py-2 font-mono text-[12px] font-semibold">{r.code}</TableCell>
                 <TableCell className="py-2 font-mono text-[12px]">{r.folio} · {r.unidad}</TableCell>
                 <TableCell className="py-2 text-[12px]">{r.estacion_label}</TableCell>
-                <TableCell className="py-2 text-[11px] text-muted-foreground">{r.motivo}</TableCell>
-                <TableCell className="py-2 text-right text-[11px] tabular-nums">{r.dias} d</TableCell>
-                <TableCell className="py-2 text-right text-[11px]">{r.estado === 'en_proceso' ? 'En proceso' : 'Pendiente'}</TableCell>
+                <TableCell className="py-2 text-xs text-muted-foreground">{r.motivo}</TableCell>
+                <TableCell className="py-2 text-right text-xs tabular-nums">{r.dias} d</TableCell>
+                <TableCell className="py-2 text-right text-xs">{r.estado === 'en_proceso' ? 'En proceso' : 'Pendiente'}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -306,17 +306,17 @@ const Forecasting = ({ model, data, gestionar, onChanged, umbrales }) => {
     <Section title="Pronóstico" description="Pronóstico semanal (estimación) e historial de precisión con instantáneas registradas antes de cada semana">
       <div className="grid gap-3 lg:grid-cols-3">
         <Card>
-          <p className="text-[11px] font-medium text-muted-foreground">Producción proyectada · semana del {fechaCorta(p.proxima.inicio)} <span className="text-violet-700">(estimación)</span></p>
+          <p className="text-xs font-medium text-muted-foreground">Producción proyectada · semana del {fechaCorta(p.proxima.inicio)} <span className="text-violet-700">(estimación)</span></p>
           <p className="mt-1.5 font-mono text-3xl font-semibold tabular-nums tracking-tight" data-pronostico={p.proyectado}>{p.proyectado} <span className="text-sm font-normal text-muted-foreground">trabajos</span></p>
-          <p className="mt-1 text-[11px] text-muted-foreground">Promedio: {p.promedio} trabajos/semana.</p>
-          <p className="mt-2 text-[10px] text-muted-foreground">Base: {p.base.map((s) => `${fechaCorta(s.inicio)} ${s.entregadas}`).join(' · ')}</p>
+          <p className="mt-1 text-xs text-muted-foreground">Promedio: {p.promedio} trabajos/semana.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Base: {p.base.map((s) => `${fechaCorta(s.inicio)} ${s.entregadas}`).join(' · ')}</p>
           {diario > 0 && (
-            <p className="mt-3 text-[11px]">
+            <p className="mt-3 text-xs">
               Con <span className="font-mono font-semibold">{wip}</span> trabajos en proceso, el flujo se vaciaría en ≈ <span className="font-mono font-semibold">{round1(wip / diario)}</span> días
               al ritmo del promedio (estimación, sin demanda nueva).
             </p>
           )}
-          <div className="mt-3 border-t pt-3 text-[11px]">
+          <div className="mt-3 border-t pt-3 text-xs">
             {p.registrado ? (
               <p className="inline-flex items-center gap-1.5 text-emerald-700" data-registrado={p.registrado.inicio}>
                 <CalendarCheck className="h-3.5 w-3.5" /> Registrado {instante(p.registrado.registrado_at)} por {p.registrado.registrado_por}: {p.registrado.pronostico} trabajos
@@ -334,16 +334,16 @@ const Forecasting = ({ model, data, gestionar, onChanged, umbrales }) => {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="text-[11px]">Semana</TableHead>
-                <TableHead className="text-right text-[11px]">Pronóstico</TableHead>
-                <TableHead className="text-right text-[11px]">Real</TableHead>
-                <TableHead className="text-right text-[11px]">Desvío</TableHead>
-                <TableHead className="text-right text-[11px]">Precisión</TableHead>
+                <TableHead className="text-xs">Semana</TableHead>
+                <TableHead className="text-right text-xs">Pronóstico</TableHead>
+                <TableHead className="text-right text-xs">Real</TableHead>
+                <TableHead className="text-right text-xs">Desvío</TableHead>
+                <TableHead className="text-right text-xs">Precisión</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {!data.precision.historial.length && (
-                <TableRow><TableCell colSpan={5} className="py-3 text-center text-[11px] text-muted-foreground">Sin historial: la precisión se mide cuando cierra una semana con pronóstico registrado.</TableCell></TableRow>
+                <TableRow><TableCell colSpan={5} className="py-3 text-center text-xs text-muted-foreground">Sin historial: la precisión se mide cuando cierra una semana con pronóstico registrado.</TableCell></TableRow>
               )}
               {data.precision.historial.map((r) => (
                 <TableRow key={r.id} data-semana={r.inicio} data-cerrada={r.cerrada ? 'si' : 'no'} data-precision={r.precision ?? ''} data-real={r.real ?? ''}>
@@ -355,7 +355,7 @@ const Forecasting = ({ model, data, gestionar, onChanged, umbrales }) => {
                   </TableCell>
                   <TableCell className="py-2 text-right">
                     {r.precision == null ? (
-                      <span className="text-[11px] text-muted-foreground" title={r.motivo === 'pronostico_cero' ? 'Pronóstico 0: la semana no cuenta en el promedio' : 'La semana no ha cerrado: no cuenta en el promedio'}>
+                      <span className="text-xs text-muted-foreground" title={r.motivo === 'pronostico_cero' ? 'Pronóstico 0: la semana no cuenta en el promedio' : 'La semana no ha cerrado: no cuenta en el promedio'}>
                         {r.motivo === 'pronostico_cero' ? 'sin precisión (pronóstico 0)' : '—'}
                       </span>
                     ) : (
@@ -389,16 +389,16 @@ const entradasDelModelo = (model) => entradasSimulacion({
 });
 const ScenarioSlider = ({ label, value, display, min, max, step, onChange }) => (
   <div>
-    <div className="flex items-center justify-between text-[11px]"><span className="font-medium">{label}</span><span className="font-mono font-semibold tabular-nums">{display}</span></div>
+    <div className="flex items-center justify-between text-xs"><span className="font-medium">{label}</span><span className="font-mono font-semibold tabular-nums">{display}</span></div>
     <Slider className="mt-2" value={[value]} min={min} max={max} step={step} onValueChange={([v]) => onChange(v)} aria-label={label} />
   </div>
 );
 const CompareTile = ({ id, label, before, after, fmt = (v) => v, good = 'down', suffix = '', sinValor = '—' }) => (
   <div className="rounded-lg border bg-muted/30 p-3" data-sim={id} data-antes={before ?? ''} data-despues={after ?? ''}>
-    <p className="text-[10px] uppercase tracking-[0.06em] text-muted-foreground">{label}</p>
+    <p className="text-xs uppercase tracking-[0.06em] text-muted-foreground">{label}</p>
     <div className="mt-1 flex items-baseline gap-2">
       <span className="font-mono text-[12px] text-muted-foreground line-through decoration-muted-foreground/50">{before == null ? '—' : fmt(before)}</span>
-      <span className={cn('font-mono font-semibold tabular-nums', after == null ? 'text-[11px] text-amber-700' : 'text-lg')}>{after == null ? sinValor : fmt(after)}</span>
+      <span className={cn('font-mono font-semibold tabular-nums', after == null ? 'text-xs text-amber-700' : 'text-lg')}>{after == null ? sinValor : fmt(after)}</span>
     </div>
     {before != null && after != null && <Delta delta={round1(after - before)} good={good} suffix={suffix} />}
   </div>
@@ -426,7 +426,7 @@ const WhatIf = ({ model, scenario, setScenario, anchorRef }) => {
           <div className="grid gap-3 lg:grid-cols-5">
             <Card className="space-y-5 lg:col-span-2">
               <div className="space-y-1.5">
-                <p className="text-[11px] font-medium">Capacidad extra en</p>
+                <p className="text-xs font-medium">Capacidad extra en</p>
                 <Select value={estacion ?? ''} onValueChange={(v) => setScenario((s) => ({ ...s, estacion: v }))}>
                   <SelectTrigger className="h-8 text-xs" aria-label="Estación de la capacidad extra"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -436,7 +436,7 @@ const WhatIf = ({ model, scenario, setScenario, anchorRef }) => {
                   </SelectContent>
                 </Select>
                 {estacion && cuello && estacion !== cuello.id && (
-                  <p className="text-[11px] text-amber-800" data-sim-aviso="no-cuello">
+                  <p className="text-xs text-amber-800" data-sim-aviso="no-cuello">
                     {etiqueta(estacion)} ({capElegida?.capacidad} trabajos/día) no es la estación de menor capacidad ({cuello.label}, {cuello.capacidad} trabajos/día):
                     en una línea en serie, capacidad extra aquí no cambia la producción simulada.
                   </p>
@@ -452,7 +452,7 @@ const WhatIf = ({ model, scenario, setScenario, anchorRef }) => {
               <span hidden data-sim-entradas={JSON.stringify(e)} data-sim-cuello={cuello?.id ?? ''} />
             </Card>
             <div className="space-y-3 lg:col-span-3">
-              <p className={cn('rounded-md border px-2.5 py-1.5 text-[11px]', result.estable && !result.creceTep ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-900')}
+              <p className={cn('rounded-md border px-2.5 py-1.5 text-xs', result.estable && !result.creceTep ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-900')}
                 data-sim-estable={result.estable ? 'si' : 'no'} data-sim-crece={result.creceTep ? 'si' : 'no'}>
                 {!result.estable
                   ? `Demanda ${result.lambdaAfter} trabajos/día ≥ capacidad efectiva ${result.capAfter} trabajos/día: el trabajo en proceso crece cada día y no hay tiempo de ciclo estable.`
@@ -470,7 +470,7 @@ const WhatIf = ({ model, scenario, setScenario, anchorRef }) => {
                 <CompareTile id="costo" label="Costo de retraso (estimación)" before={result.codBefore} after={result.codAfter} fmt={(v) => fmtMXN(v)} good="down" />
               </div>
               <Card>
-                <p className="text-[11px] font-medium text-muted-foreground">Proyección 14 días · trabajo en proceso</p>
+                <p className="text-xs font-medium text-muted-foreground">Proyección 14 días · trabajo en proceso</p>
                 <div className="mt-2 h-44">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={result.series} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
@@ -479,7 +479,7 @@ const WhatIf = ({ model, scenario, setScenario, anchorRef }) => {
                       <YAxis tick={AXIS} tickLine={false} axisLine={false} />
                       <Tooltip content={<ChartTip formatter={(v) => `${v} trabajos`} />} cursor={{ stroke: CHART.grid }} />
                       <Legend iconType="plainline" {...LEYENDA} />
-                      <ReferenceLine y={result.wipBefore} stroke={CHART.muted} strokeDasharray="3 3" label={{ value: 'Hoy', fontSize: 10, fill: CHART.muted, position: 'insideTopRight' }} />
+                      <ReferenceLine y={result.wipBefore} stroke={CHART.muted} strokeDasharray="3 3" label={{ value: 'Hoy', fontSize: 12, fill: CHART.muted, position: 'insideTopRight' }} />
                       {/* La base (discontinua) se dibuja encima para seguir visible cuando el escenario coincide con ella. */}
                       <Line type="monotone" dataKey="escenario" name="Escenario" stroke={CHART.s3} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
                       <Line type="monotone" dataKey="base" name="Base" stroke={CHART.s1} strokeWidth={2} strokeDasharray="5 4" dot={false} activeDot={{ r: 4 }} />
@@ -519,16 +519,16 @@ const AiRecommendations = ({ model, activos, umbrales, onSimulate }) => {
   }), [model, activos, umbrales]);
   return (
     <Section title="Recomendaciones" description="Sugerencias a partir del flujo actual; no cambian nada por sí solas"
-      action={<span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800"><AlertTriangle className="h-3 w-3" /> Solo recomendación</span>}>
+      action={<span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800"><AlertTriangle className="h-3 w-3" /> Solo recomendación</span>}>
       {!recs.length ? <AvisoSinDatos>Ninguna regla de recomendación se cumple con los datos actuales.</AvisoSinDatos> : (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {recs.map((r) => (
             <Card key={r.id} className="flex flex-col" data-recomendacion={r.id} data-regla={r.regla} data-preset={JSON.stringify(r.preset)}>
-              <span className={cn('inline-flex self-start rounded-full border px-2 py-0.5 text-[10px] font-semibold ', TIPO_CHIP[r.tipo] || 'border-slate-200 bg-slate-50 text-slate-700')}>{TIPO_LLANO[r.tipo] ?? 'Sugerencia'}</span>
+              <span className={cn('inline-flex self-start rounded-full border px-2 py-0.5 text-xs font-semibold ', TIPO_CHIP[r.tipo] || 'border-slate-200 bg-slate-50 text-slate-700')}>{TIPO_LLANO[r.tipo] ?? 'Sugerencia'}</span>
               <p className="mt-2 text-[13px] font-semibold leading-snug">{r.titulo}</p>
-              <p className="mt-1 flex-1 text-[11px] leading-relaxed text-muted-foreground">{r.detalle}</p>
-              <p className="mt-2 text-[11px]"><span className="text-muted-foreground">Hoy:</span> <span className="font-mono font-semibold text-emerald-700">{r.impacto}</span></p>
-              <p className="mt-1 text-[10px] text-muted-foreground">Escenario de partida (editable, no es una estimación del impacto): {describirPreset(r.preset, stationLabel)}</p>
+              <p className="mt-1 flex-1 text-xs leading-relaxed text-muted-foreground">{r.detalle}</p>
+              <p className="mt-2 text-xs"><span className="text-muted-foreground">Hoy:</span> <span className="font-mono font-semibold text-emerald-700">{r.impacto}</span></p>
+              <p className="mt-1 text-xs text-muted-foreground">Escenario de partida (editable, no es una estimación del impacto): {describirPreset(r.preset, stationLabel)}</p>
               <Button variant="outline" size="sm" className="mt-3 h-7 gap-1.5 self-start bg-card text-xs" onClick={() => onSimulate(r.preset)}><FlaskConical className="h-3.5 w-3.5" /> Simular</Button>
             </Card>
           ))}
@@ -577,7 +577,7 @@ const Operacional = ({ model, gestionar, resumen }) => {
       <SectionHeader
         title="Flujo y pronóstico"
         description="Capacidad · Cuello de botella · Pronóstico · Simulación · Recomendaciones, con el flujo real de los trabajos."
-        action={<span className="inline-flex items-center gap-1 rounded-full border bg-card px-2 py-0.5 text-[10px] font-medium text-muted-foreground"><Play className="h-3 w-3" /> {model.sla.counts?.live ?? model.units.filter((u) => !u.delivered && !u.pendiente).length} trabajos en flujo</span>}
+        action={<span className="inline-flex items-center gap-1 rounded-full border bg-card px-2 py-0.5 text-xs font-medium text-muted-foreground"><Play className="h-3 w-3" /> {model.sla.counts?.live ?? model.units.filter((u) => !u.delivered && !u.pendiente).length} trabajos en flujo</span>}
       />
       {sinFlujo && <AvisoSinDatos>Sin datos de flujo: falta acceso a Producción o la capacidad que define el laboratorio.</AvisoSinDatos>}
       <CapacityAnalytics model={model} umbrales={umbrales} />

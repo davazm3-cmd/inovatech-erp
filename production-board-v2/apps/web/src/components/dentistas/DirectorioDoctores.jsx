@@ -82,7 +82,7 @@ const DirectorioDoctores = ({ perms, opciones, version, onChanged, onOpenDoctor 
 
       <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
         <Stethoscope className="h-3.5 w-3.5 text-muted-foreground" />
-        <p className="text-[11px] text-muted-foreground">{meta ? `Mostrando ${meta.filtrados} de ${meta.total} doctores` : 'Doctores'} · elige uno para ver su ficha.</p>
+        <p className="text-xs text-muted-foreground">{meta ? `Mostrando ${meta.filtrados} de ${meta.total} doctores` : 'Doctores'} · elige uno para ver su ficha.</p>
       </div>
 
       {lista.error && !lista.meta ? (
@@ -111,14 +111,14 @@ const DirectorioDoctores = ({ perms, opciones, version, onChanged, onOpenDoctor 
                   <Avatar nombre={d.nombre} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-[11px] text-muted-foreground">{d.codigo || 'Sin código'}</span>
+                      <span className="font-mono text-xs text-muted-foreground">{d.codigo || 'Sin código'}</span>
                       {d.alertas > 0 && (
-                        <span className="inline-flex items-center gap-0.5 rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700"><AlertTriangle className="h-2.5 w-2.5" /> {d.alertas}</span>
+                        <span className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-700"><AlertTriangle className="h-2.5 w-2.5" /> {d.alertas}</span>
                       )}
                       {!d.activo && <Badge tone="slate">Inactivo</Badge>}
                     </div>
                     <p className="mt-1 line-clamp-1 text-[13px] font-semibold text-foreground">{d.nombre}</p>
-                    <p className="line-clamp-1 text-[11px] text-muted-foreground">{vinculoPrincipal(d.vinculos)}</p>
+                    <p className="line-clamp-1 text-xs text-muted-foreground">{vinculoPrincipal(d.vinculos)}</p>
                   </div>
                   <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
                 </div>

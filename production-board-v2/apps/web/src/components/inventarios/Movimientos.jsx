@@ -59,10 +59,10 @@ const Movimientos = ({ onSelectLot, registerSignal = 0, onNavigate }) => {
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
         <div className="relative min-w-[180px] flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar artículo, lote, orden, trabajo, responsable…" className="h-8 pl-8 text-xs" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar artículo, lote u orden…" className="h-8 pl-8 text-xs" />
         </div>
         <Select value={type} onValueChange={setType}>
-          <SelectTrigger aria-label="Filtrar por tipo" className="h-8 w-[160px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por tipo" className="h-8 w-auto min-w-[160px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los tipos</SelectItem>
             {MOVEMENT_KIND_ORDER.map((t) => <SelectItem key={t} value={t}>{MOVEMENT_KINDS[t].label}</SelectItem>)}
@@ -75,7 +75,7 @@ const Movimientos = ({ onSelectLot, registerSignal = 0, onNavigate }) => {
             {(catalogos.data?.almacenes ?? []).map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
           </SelectContent>
         </Select>
-        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <span>Del</span>
           <Input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} className="h-8 w-[136px] text-xs" aria-label="Desde el día" data-testid="inv-mov-desde" />
           <span>al</span>
@@ -117,29 +117,29 @@ const Movimientos = ({ onSelectLot, registerSignal = 0, onNavigate }) => {
               <TableBody>
                 {lista.items.map((m) => (
                   <TableRow key={m.id} data-testid="inv-mov-fila" className="cursor-pointer hover:bg-muted/40" onClick={() => onSelectLot && onSelectLot(m.lot_id)}>
-                    <TableCell className="whitespace-nowrap text-[11px] text-foreground/80">{fmtDateTime(m.at)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-xs text-foreground/80">{fmtDateTime(m.at)}</TableCell>
                     <TableCell><MovementBadge type={m.kind} /></TableCell>
                     <TableCell>
                       <div className="truncate text-[12px] font-medium text-foreground">{m.sku_name}</div>
-                      <div className="font-mono text-[10px] text-muted-foreground">{m.lot_code}</div>
+                      <div className="font-mono text-xs text-muted-foreground">{m.lot_code}</div>
                     </TableCell>
-                    <TableCell className="text-[11px] text-foreground/80">
+                    <TableCell className="text-xs text-foreground/80">
                       {m.warehouse_name}
-                      {m.origin?.transfer && <div className="text-[10px] text-muted-foreground">{m.origin.transfer.direction === 'salida' ? '→' : '←'} {m.origin.transfer.counterpart_name}</div>}
+                      {m.origin?.transfer && <div className="text-xs text-muted-foreground">{m.origin.transfer.direction === 'salida' ? '→' : '←'} {m.origin.transfer.counterpart_name}</div>}
                     </TableCell>
                     <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', m.quantity.startsWith('-') ? 'text-red-700' : 'text-emerald-700')}>
                       {fmtSigned(m.quantity)} <span className="text-muted-foreground">{m.unit}</span>
                     </TableCell>
-                    <TableCell className="text-[11px] text-foreground/80">{m.origin?.staff || m.actor}</TableCell>
-                    <TableCell className="max-w-[260px] truncate text-[11px] text-muted-foreground" title={origenTexto(m)}>{origenTexto(m)}</TableCell>
+                    <TableCell className="text-xs text-foreground/80">{m.origin?.staff || m.actor}</TableCell>
+                    <TableCell className="max-w-[260px] truncate text-xs text-muted-foreground" title={origenTexto(m)}>{origenTexto(m)}</TableCell>
                     {permisos.ajustar && (
                       <TableCell className="text-right">
                         {KINDS_CORREGIBLES.has(m.kind) && (
-                          <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" data-testid="inv-mov-corregir"
+                          <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" data-testid="inv-mov-corregir"
                             onClick={(e) => { e.stopPropagation(); setCorregir(m.id); }}>Corregir</Button>
                         )}
                         {m.kind === 'consumo' && m.origin?.consumption?.id && (
-                          <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" data-testid="inv-mov-corregir-consumo"
+                          <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" data-testid="inv-mov-corregir-consumo"
                             onClick={(e) => { e.stopPropagation(); setCorregirConsumo(m.origin.consumption.id); }}>Corregir</Button>
                         )}
                       </TableCell>
@@ -154,7 +154,7 @@ const Movimientos = ({ onSelectLot, registerSignal = 0, onNavigate }) => {
       </div>
 
       <div className="shrink-0 border-t bg-card px-4 py-2 sm:px-5">
-        <p className="text-[11px] text-muted-foreground">{lista.items.length} movimiento(s) cargado(s){lista.nextCursor ? ' · hay más' : ''} · zona horaria {lista.data?.timezone ?? '—'}</p>
+        <p className="text-xs text-muted-foreground">{lista.items.length} movimiento(s) cargado(s){lista.nextCursor ? ' · hay más' : ''} · zona horaria {lista.data?.timezone ?? '—'}</p>
       </div>
 
       <MovimientoSheet open={sheetOpen} onOpenChange={setSheetOpen} onNavigate={onNavigate} onConsumo={() => setConsumo(true)} />

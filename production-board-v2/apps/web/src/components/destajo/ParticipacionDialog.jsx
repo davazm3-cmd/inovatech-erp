@@ -128,7 +128,7 @@ export default function ParticipacionDialog({ open, onOpenChange, modo = 'regist
                 </SelectContent>
               </Select>
               {reglaPersona && (
-                <p className="text-[10px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Regla: estaciones {reglaPersona.estaciones.join(', ') || 'ninguna'}
                   {reglaPersona.complejidad_base ? ` · complejidad habitual ${COMPLEJIDAD_LABEL[reglaPersona.complejidad_base].toLowerCase()}` : ''}
                 </p>
@@ -170,12 +170,12 @@ export default function ParticipacionDialog({ open, onOpenChange, modo = 'regist
               </div>
             </div>
             {form.completitud === 'parcial' && (
-              <p className="text-[10px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Parcial: se paga por las unidades hechas que captures (si la regla de destajo paga el trabajo parcial). Sin unidades no se paga.
               </p>
             )}
             {form.completitud === 'completa' && form.avisoUnidades && form.unidades === '' && (
-              <p className="rounded-md bg-amber-50 px-2 py-1.5 text-[10px] text-amber-800" role="status" data-testid="aviso-unidades-completa">
+              <p className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-800" role="status" data-testid="aviso-unidades-completa">
                 Se vaciaron las unidades del parcial: sin unidades, una participación completa se paga por la cantidad del trabajo
                 {cantidadTrabajo ? ` (${cantidad(cantidadTrabajo)})` : ''}.
               </p>

@@ -35,7 +35,7 @@ export function AuditoriaView() {
   return (
     <div className="pb-3">
       <form
-        className="grid gap-2 px-1 pb-3 pt-2 sm:grid-cols-3 lg:grid-cols-6"
+        className="grid gap-2 px-1 pb-3 pt-2 sm:grid-cols-2 lg:grid-cols-3"
         onSubmit={(e) => { e.preventDefault(); if (!rangoInvalido) { setAbierto(null); setAplicados(filtros); } }}
         aria-label="Filtros de auditoría"
       >
@@ -55,24 +55,24 @@ export function AuditoriaView() {
           <option value="">Todos los usuarios</option>
           {opciones.actores.map((a) => <option key={a.id} value={a.id}>{a.display_name}</option>)}
         </NativeSelect>
-        <Input type="date" value={filtros.desde} onChange={set('desde')} aria-label="Desde" className="h-8 text-xs" />
-        <Input type="date" value={filtros.hasta} onChange={set('hasta')} aria-label="Hasta" className={cn('h-8 text-xs', rangoInvalido && 'border-red-400')} />
-        <div className="flex items-center gap-2 sm:col-span-3 lg:col-span-6">
-          <Button type="submit" size="sm" className="h-7 gap-1.5 text-[11px]" disabled={rangoInvalido}><Filter className="h-3 w-3" /> Aplicar filtros</Button>
-          <Button type="button" size="sm" variant="ghost" className="h-7 gap-1.5 text-[11px]" onClick={() => { setFiltros(VACIO); setAplicados(VACIO); setAbierto(null); }}>
+        <Input type="date" value={filtros.desde} onChange={set('desde')} aria-label="Desde" className="h-8 min-w-[9rem] text-xs" />
+        <Input type="date" value={filtros.hasta} onChange={set('hasta')} aria-label="Hasta" className={cn('h-8 min-w-[9rem] text-xs', rangoInvalido && 'border-red-400')} />
+        <div className="flex items-center gap-2 col-span-full">
+          <Button type="submit" size="sm" className="h-7 gap-1.5 text-xs" disabled={rangoInvalido}><Filter className="h-3 w-3" /> Aplicar filtros</Button>
+          <Button type="button" size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" onClick={() => { setFiltros(VACIO); setAplicados(VACIO); setAbierto(null); }}>
             <RotateCcw className="h-3 w-3" /> Quitar filtros
           </Button>
-          {rangoInvalido && <span className="text-[10px] text-red-700">La fecha inicial es posterior a la final.</span>}
-          <span className="ml-auto text-[10px] text-muted-foreground">Registro de solo lectura · horas en {tz ?? 'la zona del laboratorio'}</span>
+          {rangoInvalido && <span className="text-xs text-red-700">La fecha inicial es posterior a la final.</span>}
+          <span className="ml-auto text-xs text-muted-foreground">Registro de solo lectura · horas en {tz ?? 'la zona del laboratorio'}</span>
         </div>
       </form>
       {lista.loading && !lista.items.length ? <LoadingState compact label="Cargando auditoría…" /> : !lista.items.length ? (
-        <p className="py-6 text-center text-[11px] text-muted-foreground">Sin registros para estos filtros.</p>
+        <p className="py-6 text-center text-xs text-muted-foreground">Sin registros para estos filtros.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-[12px]">
             <thead>
-              <tr className="border-b text-[10px] uppercase tracking-wide text-muted-foreground">
+              <tr className="border-b text-xs uppercase tracking-wide text-muted-foreground">
                 <th className="px-3 py-2 font-semibold">Fecha y hora</th><th className="px-3 py-2 font-semibold">Usuario</th>
                 <th className="px-3 py-2 font-semibold">Acción</th><th className="px-3 py-2 font-semibold">Módulo</th><th className="w-8" />
               </tr>
@@ -87,7 +87,7 @@ export function AuditoriaView() {
       )}
       {lista.next && (
         <div className="flex justify-center pt-2">
-          <Button size="sm" variant="outline" className="h-7 text-[11px]" disabled={lista.loading} onClick={lista.cargarMas}>{lista.loading ? 'Cargando…' : 'Cargar más'}</Button>
+          <Button size="sm" variant="outline" className="h-7 text-xs" disabled={lista.loading} onClick={lista.cargarMas}>{lista.loading ? 'Cargando…' : 'Cargar más'}</Button>
         </div>
       )}
     </div>
@@ -98,11 +98,11 @@ function FilaAuditoria({ r, tz, abierto, onToggle }) {
   return (
     <>
       <tr className="transition-colors hover:bg-muted/20">
-        <td className="whitespace-nowrap px-3 py-2 align-top font-mono text-[11px] text-muted-foreground">{fechaHora(r.occurred_at, tz)}</td>
+        <td className="whitespace-nowrap px-3 py-2 align-top font-mono text-xs text-muted-foreground">{fechaHora(r.occurred_at, tz)}</td>
         <td className="px-3 py-2 align-top font-medium text-foreground">{r.actor_name}</td>
-        <td className="px-3 py-2 align-top text-foreground/80">{humano(r.action)}<span className="ml-1 text-[10px] text-muted-foreground">· {humano(r.entity)}</span></td>
+        <td className="px-3 py-2 align-top text-foreground/80">{humano(r.action)}<span className="ml-1 text-xs text-muted-foreground">· {humano(r.entity)}</span></td>
         <td className="px-3 py-2 align-top">
-          <span className="inline-flex rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] text-muted-foreground">{modulo(r.module)}</span>
+          <span className="inline-flex whitespace-nowrap rounded-full border border-border bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground">{modulo(r.module)}</span>
         </td>
         <td className="px-1 py-2 align-top">
           <button type="button" onClick={onToggle} aria-expanded={abierto} aria-label={`Detalle de ${humano(r.action)}`} className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted">
@@ -113,11 +113,11 @@ function FilaAuditoria({ r, tz, abierto, onToggle }) {
       {abierto && (
         <tr className="bg-muted/20">
           <td colSpan={5} className="px-3 py-2">
-            <dl className="grid gap-x-4 gap-y-1 text-[11px] sm:grid-cols-[8rem_1fr]">
+            <dl className="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-[8rem_1fr]">
               <dt className="text-muted-foreground">Registro</dt><dd className="font-mono">{r.entity}{r.entity_id ? ` · ${r.entity_id}` : ''}</dd>
               <dt className="text-muted-foreground">Operación</dt><dd className="font-mono">{r.operation_id ?? '—'}</dd>
               <dt className="text-muted-foreground">Detalle</dt>
-              <dd><pre className="max-h-48 overflow-auto rounded bg-background p-2 font-mono text-[10px] leading-relaxed">{JSON.stringify(r.data, null, 2)}</pre></dd>
+              <dd><pre className="max-h-48 overflow-auto rounded bg-background p-2 font-mono text-xs leading-relaxed">{JSON.stringify(r.data, null, 2)}</pre></dd>
             </dl>
           </td>
         </tr>

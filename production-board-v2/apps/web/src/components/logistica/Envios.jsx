@@ -112,7 +112,7 @@ const ListaEnvios = ({ abrirEnvio }) => {
               <div className="flex items-center gap-2 border-b px-4 py-2.5">
                 <Layers className="h-4 w-4 text-primary" />
                 <h2 className="text-sm font-semibold">Trabajos listos para armar envío</h2>
-                <span className="text-[11px] text-muted-foreground">Cada clínica arma sus envíos por separado.</span>
+                <span className="text-xs text-muted-foreground">Cada clínica arma sus envíos por separado.</span>
               </div>
               {d.candidatos.length === 0 ? (
                 <p className="px-4 py-4 text-xs text-muted-foreground">No hay trabajos listos sin envío.</p>
@@ -122,7 +122,7 @@ const ListaEnvios = ({ abrirEnvio }) => {
                     <div key={g.customer_id ?? 'sin'} className="rounded-lg border p-3">
                       <div className="flex items-center justify-between gap-2">
                         <p className="truncate text-[13px] font-semibold">{g.customer_name}</p>
-                        <span className="text-[11px] text-muted-foreground">{SEDES_ACTIVAS ? `${g.site_name ?? 'Sin sede'} · ` : ''}{g.zone_code ? `zona ${g.zone_code}` : 'sin zona'}</span>
+                        <span className="text-xs text-muted-foreground">{SEDES_ACTIVAS ? `${g.site_name ?? 'Sin sede'} · ` : ''}{g.zone_code ? `zona ${g.zone_code}` : 'sin zona'}</span>
                       </div>
                       <ul className="mt-1.5 space-y-1">
                         {g.units.map((u) => (

@@ -53,7 +53,7 @@ export const toneBadge = (tone) => TONE_BADGE[tone] || TONE_BADGE.slate;
 export const toneDot = (tone) => TONE_DOT[tone] || TONE_DOT.slate;
 
 export const Badge = ({ tone = 'slate', children, className }) => (
-  <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', toneBadge(tone), className)}>
+  <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium', toneBadge(tone), className)}>
     {children}
   </span>
 );
@@ -82,7 +82,7 @@ export const CobroBadge = ({ estado }) => {
 };
 // DV-1201-07: el envío que regresó sin entregar está en «Resguardo»; muestra su causa, cuántas veces regresó y desde cuándo.
 export const ResguardoAviso = ({ resguardo, className }) => (resguardo ? (
-  <p className={cn('flex items-start gap-1.5 rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-[10px] text-orange-800', className)} data-testid="resguardo-aviso">
+  <p className={cn('flex items-start gap-1.5 rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-xs text-orange-800', className)} data-testid="resguardo-aviso">
     <span className="font-semibold">Resguardo</span>
     <span>· {resguardo.motivo} · regresó sin entregarse {resguardo.intentos} {resguardo.intentos === 1 ? 'vez' : 'veces'} · desde {fechaHora(resguardo.desde)}</span>
   </p>
@@ -96,7 +96,7 @@ export const PrioridadBadge = ({ prioridad }) => {
 
 // Función presente en el prototipo que este entorno no ofrece (GPS, mapas, mensajería externa, modo sin conexión).
 export const NoDisponible = ({ children, className }) => (
-  <span className={cn('inline-flex items-center gap-1 rounded-md border border-dashed border-slate-300 bg-slate-50 px-1.5 py-0.5 text-[10px] text-slate-600', className)}>
+  <span className={cn('inline-flex items-center gap-1 rounded-md border border-dashed border-slate-300 bg-slate-50 px-1.5 py-0.5 text-xs text-slate-600', className)}>
     <Ban className="h-3 w-3" /> {children}
   </span>
 );
@@ -164,7 +164,7 @@ export const VistaApi = ({ query, label, restrictedTitle, restrictedDescription,
 
 export const Field = ({ label, value }) => (
   <div className="min-w-0">
-    <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
+    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
     <dd className="mt-0.5 truncate text-[13px] text-foreground">{typeof value === 'string' ? conFechas(value) : value}</dd>
   </div>
 );
@@ -175,10 +175,10 @@ export const Campo = ({ label, hint, children, htmlFor, required, error, errorTe
   const { hijos, idControl, idAyuda, idError } = useControlAsociado(children, { htmlFor, required, error, hint });
   return (
     <div className="grid gap-1.5">
-      <Label htmlFor={idControl ?? undefined} className={cn('text-[11px] font-medium', required && CLASE_OBLIGATORIO)}>{label}</Label>
+      <Label htmlFor={idControl ?? undefined} className={cn('text-xs font-medium', required && CLASE_OBLIGATORIO)}>{label}</Label>
       {hijos}
       <ErrorCampo id={idError} testId={errorTestId}>{error}</ErrorCampo>
-      {hint && <p id={idAyuda} className="text-[10px] leading-snug text-muted-foreground">{hint}</p>}
+      {hint && <p id={idAyuda} className="text-xs leading-snug text-muted-foreground">{hint}</p>}
     </div>
   );
 };

@@ -91,7 +91,7 @@ import { ordenDesdeApi } from '@/lib/operacion';
 import { AccionesOrden } from '@/components/ordenes/AccionesOrden';
 import { OrdenesSinAvance } from '@/components/ordenes/OrdenesSinAvance';
 import { useContextosCaptura } from '@/lib/contextosCaptura';
-import { useDireccion, useRegistro } from '@/lib/useRegistro';
+import { useDireccion, useRegistro, VISTA_PAGINA } from '@/lib/useRegistro';
 import { Cajon } from '@/components/ui/cajon';
 import { BotonDetalleCompleto, PiePanel } from '@/components/ui/pie-panel';
 import { estadoVacioOrdenes } from '@/lib/estadosVacios';
@@ -168,17 +168,17 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
     return map;
   }, [flowModel]);
   // La pestaña de estado y el detalle abierto viven en la dirección (`estado`, `registro` = folio de la orden); la búsqueda no.
-  // `registro` = folio. Con `vista=completo` es la página completa de la orden (agrega entrada al historial); sin ella, el panel
+  // `registro` = folio. Con `vista=detalle` es la página completa de la orden (agrega entrada al historial); sin ella, el panel
   // angosto (reemplaza la entrada). Fase 3 de paneles, 2026-12-05.
   const { parametros: parametrosDir, location: ubicacion, navigate: ir } = useDireccion();
-  const esPagina = parametrosDir.vista === 'completo' && !!parametrosDir.registro;
+  const esPagina = parametrosDir.vista === VISTA_PAGINA && !!parametrosDir.registro;
   const { registro, abrir, parametros, escribir } = useRegistro({ pagina: false });
   // Cerrar quita `registro` y `vista`; una página que agregó este tablero regresa con «Atrás» (a la lista o al panel de donde salió).
   const cerrar = useCallback(() => {
     if (esPagina && ubicacion.state?.registroEmpujado) ir(-1);
     else escribir({ registro: null, vista: null });
   }, [esPagina, ubicacion.state, ir, escribir]);
-  const abrirPagina = (folio) => escribir({ registro: folio, vista: 'completo' }, { nueva: true, marcar: true });
+  const abrirPagina = (folio) => escribir({ registro: folio, vista: VISTA_PAGINA }, { nueva: true, marcar: true });
   const tab = ESTADO_GENERAL_TABS.some((t) => t.id === parametros.estado) ? parametros.estado : 'all';
   const escribirRef = useRef(escribir);
   escribirRef.current = escribir;
@@ -251,7 +251,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
     const noExiste = !!buscada.data && !buscada.loading && !buscadaOrden && !sigueBuscando && !buscada.error;
     if (sinAcceso || noExiste) escribir({ registro: null, vista: null });
   }, [registro, buscar, buscada.error, buscada.data, buscada.loading, buscadaOrden, sigueBuscando, escribir]);
-  // `vista=completo` sin registro no abre nada: se quita.
+  // `vista=detalle` sin registro no abre nada: se quita.
   useEffect(() => { if (parametrosDir.vista && !registro) escribir({ vista: null }); }, [parametrosDir.vista, registro, escribir]);
   const selectedUnits = useApiQuery(selectedId ? `/produccion/ordenes/${selectedId}/unidades` : null, {keepPrevious:false});
   const [sinAvance, setSinAvance] = useState(false);
@@ -484,7 +484,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
     </div>
   );
 
-  // Página completa de la orden (`registro=<folio>&vista=completo`): misma ficha que el modelo de Inventarios y Equipos.
+  // Página completa de la orden (`registro=<folio>&vista=detalle`): misma ficha que el modelo de Inventarios y Equipos.
   if (esPagina) {
     if (!selected) return <LoadingState label="Cargando orden…" />;
     return (

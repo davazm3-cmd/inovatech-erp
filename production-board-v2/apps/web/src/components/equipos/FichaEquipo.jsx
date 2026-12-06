@@ -191,7 +191,7 @@ const DatosEquipo = ({ equipo, onIrVista, puedeGestionar, verEconomia }) => {
           {SEDES_ACTIVAS && <Field label="Sede" value={equipo.site_name} />}
           <Field label="Responsable" value={equipo.responsible_name} />
         </dl>
-        {equipo.notes && <p className="mt-3 rounded-md bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground">{equipo.notes}</p>}
+        {equipo.notes && <p className="mt-3 rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground">{equipo.notes}</p>}
       </section>
 
       <Separator className="my-4" />
@@ -207,12 +207,12 @@ const DatosEquipo = ({ equipo, onIrVista, puedeGestionar, verEconomia }) => {
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div className="rounded-lg border bg-card p-3">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] text-muted-foreground">Garantía</span>
+              <span className="text-xs text-muted-foreground">Garantía</span>
               {equipo.warranty_status === 'vigente' ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700"><CheckCircle2 className="h-3 w-3" /> Vigente</span>
+                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700"><CheckCircle2 className="h-3 w-3" /> Vigente</span>
               ) : equipo.warranty_status === 'vencida' ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700"><XCircle className="h-3 w-3" /> Vencida</span>
-              ) : <span className="text-[10px] text-muted-foreground">Sin dato</span>}
+                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700"><XCircle className="h-3 w-3" /> Vencida</span>
+              ) : <span className="text-xs text-muted-foreground">Sin dato</span>}
             </div>
             <p className="mt-2 text-[13px] text-foreground">Fin de garantía: <span className="font-medium">{equipo.warranty_end ?? '—'}</span></p>
           </div>
@@ -227,7 +227,7 @@ const DatosEquipo = ({ equipo, onIrVista, puedeGestionar, verEconomia }) => {
         <h3 className="text-sm font-semibold">Vida útil</h3>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3">
           <div>
-            <p className="text-[11px] text-muted-foreground">Vida útil estimada</p>
+            <p className="text-xs text-muted-foreground">Vida útil estimada</p>
             <p className="text-[13px] font-medium">{equipo.useful_life_years ? `${equipo.useful_life_years} años` : 'Sin configurar'}</p>
           </div>
           {onIrVista && (
@@ -252,14 +252,14 @@ const DatosEquipo = ({ equipo, onIrVista, puedeGestionar, verEconomia }) => {
 
       <section>
         <h3 className="text-sm font-semibold">Refacciones registradas</h3>
-        {ordenes.error ? <p className="mt-2 text-[11px] text-red-700">No se pudieron cargar las refacciones.</p>
-          : refacciones.length === 0 ? <p className="mt-2 text-[11px] text-muted-foreground">{ordenes.loading ? 'Cargando…' : 'Sin refacciones registradas.'}</p>
+        {ordenes.error ? <p className="mt-2 text-xs text-red-700">No se pudieron cargar las refacciones.</p>
+          : refacciones.length === 0 ? <p className="mt-2 text-xs text-muted-foreground">{ordenes.loading ? 'Cargando…' : 'Sin refacciones registradas.'}</p>
             : (
               <div className="mt-3 divide-y rounded-lg border">
                 {refacciones.map((r) => (
                   <div key={r.id} className="flex items-center justify-between px-3 py-2 text-[12px]">
                     <span className="min-w-0 truncate">{r.description}{r.quantity && <span className="text-muted-foreground"> × {Number(r.quantity)}</span>}</span>
-                    <span className="flex shrink-0 items-center gap-2 text-[11px] text-muted-foreground">
+                    <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
                       <span className="font-mono">{r.ot}</span>{fechaLab(r.fecha)}
                       {verEconomia && <span className="font-mono text-foreground">{r.amount === null ? 'sin costo' : money(r.amount)}</span>}
                     </span>
