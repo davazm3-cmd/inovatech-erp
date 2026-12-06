@@ -32,7 +32,7 @@ export const HUMO = ['erp-browser', 'erp-captura-nativa', 'erp-ordenes-estados',
 export const MODULOS = {
   captura: /^(captura-|erp-captura-|erp-lectura-clinica$|ordenes-lista-portal$|erp-recarga-parte$)/,
   ordenes: /^(erp-(ordenes|paginacion-ordenes|por-decidir-ordenes|cancelacion|correcciones|rutas-alternas|respuesta-perdida|precio-aprobacion)|ordenes-)/,
-  produccion: /^(erp-(paginacion-produccion|tablero-barras|tiempos|bloques|bloque-a|seguimiento|cierre)|estacion|etiqueta-unidad|rutas-browser$)/,
+  produccion: /^(erp-(paginacion-produccion|tablero-barras|tiempos|bloques|bloque-a|seguimiento|cierre|up-pagina)|estacion|etiqueta-unidad|rutas-browser$)/,
   inventarios: /^(erp-(b8-vistas|recepcion|conteo|compras|material|inventario|surtido|reservas|recetas|diferencias|paginacion-consumo|excedente|custodia)|ordenes-resumen-material$)/,
   cuarentena: /^erp-cuarentena/,
   finanzas: /^erp-(b8-vistas|finanzas|caja|cartera|ingreso|pagos|concesiones|vencidos|nomina|precio|avisos-cxp|equipos-costos)/,
