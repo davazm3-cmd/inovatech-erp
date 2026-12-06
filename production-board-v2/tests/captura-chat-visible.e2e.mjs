@@ -44,7 +44,7 @@ test('Chat visible: marca en las listas de Órdenes y del portal; Producción ab
   assert.equal((await fila.getByTestId('orden-chat-pendiente').innerText()).trim(),'1');
   await fila.click();
   await lab.page.getByRole('button',{name:'Detalle completo'}).click();
-  const pestana=lab.page.getByRole('button',{name:'Chat 1',exact:true});
+  const pestana=lab.page.getByRole('tab',{name:'Chat 1',exact:true});
   await pestana.waitFor();
   assert.equal(await pendientes(coordinador),1,'ver la orden y el contador no marca lectura');
   await pestana.click();

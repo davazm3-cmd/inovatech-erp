@@ -282,6 +282,7 @@ revisión». El tablero no la usa.
   - El pie de botones va en `PiePanel` (`@/components/ui/pie-panel`), que pasa los botones a otra fila si no caben.
   - «Detalle completo» es `BotonDetalleCompleto`, con el mismo texto, ícono y lugar (encabezado del panel) en todos lados.
   - Pestañas subrayadas = secciones de un registro; pastillas = solo filtros o subvistas.
+  - Órdenes de trabajo (Fase 3): clic en una orden abre un panel angosto (`registro=<folio>`, reemplaza la entrada) y «Detalle completo» abre la página completa con `FichaRegistro` (`registro=<folio>&vista=completo`, agrega entrada); `OrdenDetalle` con `pagina` es esa página.
 - **Diálogos y paneles** (H-52, H-107 y H-116): un panel lateral propio usa `<Cajon>` (`@/components/ui/cajon`), no un
   `div` con `role="dialog"`. Dialog, Sheet, AlertDialog y Cajon devuelven el foco al botón que los abrió
   (`useRetornoFoco`, `@/components/ui/foco`). Una acción de un clic que no se deshace pide confirmación con
