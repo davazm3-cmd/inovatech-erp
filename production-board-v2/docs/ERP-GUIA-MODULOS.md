@@ -282,6 +282,7 @@ revisión». El tablero no la usa.
   - El pie de botones va en `PiePanel` (`@/components/ui/pie-panel`), que pasa los botones a otra fila si no caben.
   - «Detalle completo» es `BotonDetalleCompleto`, con el mismo texto, ícono y lugar (encabezado del panel) en todos lados.
   - Pestañas subrayadas = secciones de un registro; pastillas = solo filtros o subvistas.
+  - Órdenes de trabajo (Fase 3): clic en una orden abre un panel angosto (`registro=<folio>`, reemplaza la entrada) y «Detalle completo» abre la página completa con `FichaRegistro` (`registro=<folio>&vista=detalle`, agrega entrada; el mismo valor que Producción, `VISTA_PAGINA` de `@/lib/useRegistro`); `OrdenDetalle` con `pagina` es esa página.
   - Dentistas (Fase 4, 2026-12-06): clínica y doctor abren un panel angosto con lo esencial (datos generales, contacto principal y
     saldo) en `registro=<id>`; «Detalle completo» pasa a `registro=<id>&vista=detalle` (`FichaClinica` y `FichaDoctor` con `pagina`),
     con «Resumen» primero y las demás secciones como pestañas. Las acciones del panel están también en el encabezado de la página.

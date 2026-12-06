@@ -110,8 +110,9 @@ async function abrirOrden(page, folio) {
 async function materialesDeOrden(page, folio) {
   await abrirOrden(page, folio);
   await page.getByRole('button', {name: 'Detalle completo'}).click();
-  const detalle = page.getByRole('dialog', {name: 'Detalle de la orden'});
-  await detalle.getByRole('button', {name: 'Materiales', exact: true}).click();
+  // Es una página completa (Fase 3 de paneles), ya no un diálogo.
+  const detalle = page.getByTestId('orden-pagina');
+  await detalle.getByRole('tab', {name: 'Materiales', exact: true}).click();
   await detalle.getByText('Demanda de material (receta congelada al capturar)').waitFor({timeout: 15000});
   return detalle;
 }
@@ -313,7 +314,8 @@ test('AUD-55 · con un precio faltante, Coordinación (sin la economía) ve «Ap
   const revisar = async page => {
     await page.getByRole('button', {name: 'Revisar'}).click();
     const dialogo = page.getByRole('dialog', {name: `Revisión de ${orden.folio}`});
-    await dialogo.getByText(/Sugerida: \d{4}-\d{2}-\d{2}/).waitFor({timeout: 15000});
+    // B1 (2026-12-05): la fecha sugerida sale con el formato del laboratorio (lib/fechas), no ISO; «—» sería sin cotización.
+    await dialogo.getByText(/Sugerida: \d/).waitFor({timeout: 15000});
     return dialogo;
   };
   const hasta = async (condicion, mensaje) => {
