@@ -59,7 +59,6 @@
 
 /* Hora opcional junto a la fecha deseada de cada trabajo (2026-10-19). */
 .captura-fecha-trabajo{display:flex;gap:.75rem;flex-wrap:wrap;align-items:end}
-.captura-orden-page .captura-urgencia-apagada{align-self:end;color:var(--muted-foreground)}
 
 /* David (2026-10-20): ayuda como botón discreto a la derecha; abierta ocupa el ancho como tarjeta. */
 .captura-orden-page aside[data-help-id="captura.ayuda"]{display:flex;flex-direction:column;align-items:flex-end;margin-bottom:.25rem}
@@ -335,13 +334,6 @@
 .captura-orden-page [data-capture-id="captura.captura-orden-page.mensaje-v078"]{margin:0;font-size:12px;color:#8a4300;background:#fff8ea;border:1px solid #f0d9a8;border-radius:10px;padding:8px 12px}
 .captura-orden-page [data-capture-id="captura.captura-orden-page.mensaje-10"],.captura-orden-page [data-capture-id="captura.captura-orden-page.mensaje-ambas-protesis"]{margin:0;padding:12px 14px;border-radius:12px;background:#f7f9fc;font-size:13px;color:#3b475a}
 .captura-orden-page :is([data-capture-id="captura.captura-orden-page.mensaje-10"],[data-capture-id="captura.captura-orden-page.mensaje-ambas-protesis"])>button{height:36px;min-height:36px;margin:0 8px 0 0;padding:0 12px;border-radius:9px;background:#fff;font-size:13px}
-/* Urgente en recuadro ámbar. */
-.captura-orden-page .captura-urgencia{display:flex;align-items:flex-start;gap:10px;margin:0;padding:12px 14px;border:1px solid #f0d9a8;background:#fff8ea;border-radius:12px;cursor:pointer}
-.captura-orden-page .captura-urgencia>input{flex:none;margin:1px 0 0;accent-color:#b35c00}
-.captura-orden-page .captura-urgencia>span{display:flex;flex-direction:column;gap:2px}
-.captura-orden-page .captura-urgencia strong{font-size:14px;font-weight:600;color:var(--cap-texto)}
-.captura-orden-page .captura-urgencia small{font-size:12px;color:#6b4a12}
-.captura-orden-page .captura-urgencia.captura-urgencia-apagada{cursor:default;align-self:stretch}
 /* Servicios y extras, plan de pruebas y textos del trabajo. */
 .captura-orden-page .captura-trabajo-tarjeta .captura-extras,.captura-orden-page .captura-trabajo-tarjeta .captura-subseccion{margin:0 16px;padding-top:14px;border-top:1px solid #e6ebf2}
 .captura-orden-page .captura-extras>h4,.captura-orden-page .captura-plan-pruebas>legend{margin:0;font-size:14px;font-weight:700;padding:0}
@@ -509,7 +501,6 @@
 #captura-maqueta .captura-simple-envios>label:has(input:checked){border-color:var(--m-azul);background:var(--m-tinte)}
 #captura-maqueta .captura-simple-envios input[type=checkbox]{width:16px;height:16px;flex:none}
 #captura-maqueta .captura-simple-ayuda{margin:0;font-size:14px;color:var(--m-suave)}
-#captura-maqueta .captura-urgencia{margin:0}
 #captura-maqueta{max-width:1180px;margin:0 auto;padding:32px 24px 64px;box-sizing:border-box;display:flex;flex-direction:column;gap:20px}
 #captura-maqueta>*{margin:0}
 #captura-maqueta .captura-encabezado{display:flex;flex-direction:column;gap:12px;padding:0;margin:0;background:none;border:0}
@@ -552,7 +543,6 @@
 #captura-maqueta .captura-tipo-pastilla{display:inline-flex;align-items:center;justify-content:center;line-height:1}
 #captura-maqueta .captura-simple-datos textarea{display:flex;align-items:center;padding:12px;line-height:20px;min-height:46px;height:46px}
 #captura-maqueta .captura-seccion-cabecera{padding-left:0;min-height:0}
-#captura-maqueta .captura-simple-paso:has(.captura-urgencia){padding-top:0;border-top:0}
 #captura-maqueta .captura-encabezado-acciones .captura-agregar-trabajo{min-height:52px;padding:0 26px 0 18px;border-radius:14px;border:0;background:linear-gradient(135deg,var(--m-azul2),var(--m-azul));color:#fff;font-size:16px;font-weight:700;gap:12px}
 #captura-maqueta .captura-encabezado-acciones{align-items:center}
 #captura-maqueta .captura-simple-trabajo>.captura-extras-vacio{margin:0;font-size:14px;color:var(--m-suave)}
@@ -655,7 +645,6 @@
 .captura-bandeja .captura-bandeja-tabla tbody tr:hover{background:var(--cap-tinte)}
 .captura-bandeja .captura-bandeja-folio{font-weight:700;color:var(--cap-primario);text-decoration:none}
 .captura-bandeja .captura-bandeja-folio:hover{text-decoration:underline}
-.captura-bandeja .captura-bandeja-urgente{color:#b42318;font-weight:600}
 .captura-bandeja .captura-bandeja-estado{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
 .captura-bandeja .captura-bandeja-estado[data-estado=lista]{background:#e7f6ec;color:#16653a}
 .captura-bandeja .captura-bandeja-estado[data-estado=pendiente]{background:#fff4e0;color:#8a4b00}

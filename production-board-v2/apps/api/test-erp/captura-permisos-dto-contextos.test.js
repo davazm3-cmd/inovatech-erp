@@ -42,8 +42,8 @@ before(async () => {
     await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,dentition,instructions)
       VALUES($1,$2,1,'Paciente permisos SINTÉTICO',$3,'adulta','Instrucción clínica SINTÉTICA')`, [lab,orderId,dentistId]);
     await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,1)', [lab,work,orderId]);
-    await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details,urgent)
-      VALUES($1,$2,1,$3,1,1,'pieza','captura-colores-v1',$4::jsonb,false)`,
+    await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details)
+      VALUES($1,$2,1,$3,1,1,'pieza','captura-colores-v1',$4::jsonb)`,
       [lab,work,item,JSON.stringify({colors:{work:{other:'A2'}}})]);
     await c.query(`INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,line_key,catalog_item_id,catalog_item_version,arch)
       VALUES($1,$2,1,$3,1,1,$4,$5,1,'superior')`, [lab,orderId,work,line,item]);
@@ -58,8 +58,8 @@ before(async () => {
       VALUES($1,$2,1,'Paciente independiente SINTÉTICO',$3,'adulta','Instrucción independiente SINTÉTICA')`,
       [lab,independentOrderId,independent.dentist_id]);
     await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,1)',[lab,independentWork,independentOrderId]);
-    await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details,urgent)
-      VALUES($1,$2,1,$3,1,1,'pieza','captura-colores-v1',$4::jsonb,false)`,
+    await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details)
+      VALUES($1,$2,1,$3,1,1,'pieza','captura-colores-v1',$4::jsonb)`,
       [lab,independentWork,item,JSON.stringify({colors:{work:{other:'A2'}}})]);
     await c.query(`INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,line_key,catalog_item_id,catalog_item_version,arch)
       VALUES($1,$2,1,$3,1,1,$4,$5,1,'superior')`,[lab,independentOrderId,independentWork,independentLine,item]);

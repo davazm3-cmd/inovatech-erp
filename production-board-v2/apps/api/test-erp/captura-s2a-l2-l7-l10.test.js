@@ -41,7 +41,7 @@ const snapshot=async()=>{
 test('S2-A L2: Recepción crea borrador privado para cliente explícito; Técnico y cliente ajeno 403 sin orden',async()=>{
  const body={contract_version:'2',context_id:contexts.recepcion,customer_id:customerId,
   header:{patient_reference:`L2 SINTÉTICO ${randomUUID()}`,requesting_dentist_id:dentistId,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},
-  sent_items:[],tooth_states:[],works:[{client_work_key:randomUUID(),catalog_item_id:itemId,catalog_item_version:'1',quantity:'1',description:'Trabajo L2 SINTÉTICO',instructions:null,urgent:false,requested_due_date:null,
+  sent_items:[],tooth_states:[],works:[{client_work_key:randomUUID(),catalog_item_id:itemId,catalog_item_version:'1',quantity:'1',description:'Trabajo L2 SINTÉTICO',instructions:null,requested_due_date:null,
    lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:itemId,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11,role:'unidad'}],connectors:[]}]}]};
  const count=async()=>Number((await owner.query("SELECT count(*)::int n FROM orders WHERE laboratory_id=$1 AND capture_schema='captura-v1' AND captured_by=$2",[config.labId,USERS.recepcion])).rows[0].n);
  const initial=await count();

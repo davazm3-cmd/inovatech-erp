@@ -74,29 +74,12 @@ export const textoRotuloVersionConcepto = ({ concepto, version }) => `${concepto
 export const textoCotizacionInicial = () => 'Cotización inicial';
 export const textoCotizacionActual = () => 'Cotización actual';
 
-// Punto 23 (decisión de David, 2026-10-21): aviso de urgencia fijada para quien ve los importes de la orden.
-export const textoAvisoUrgenciaFijadaTitulo = ({ folio }) => `Urgencia fijada · ${folio}`;
-export const textoAvisoUrgenciaFijadaCuerpo = ({ pct, trabajo }) => `${pct} % en ${trabajo}`;
-
 // V-325 · 422 MOTIVO_FUERA_DE_LISTA: el código no está en la lista del sistema (descuento por línea o fecha compromiso).
 export const textoMotivoFueraDeLista = () => 'Ese motivo no está en la lista. Elige uno de la lista o «Otro».';
 
 // V-326 · 422 MOTIVO_REQUERIDO: «Otro» sin texto (descuento por línea o fecha compromiso).
 export const textoOtroSinTexto = () => 'Eligió «Otro»: escribe el motivo (hasta 500 caracteres).';
 
-// V-087 · 409 ACEPTACION_INCOMPLETA › URGENCIA_SIN_PORCENTAJE. `n` es el número del trabajo en la orden.
-export const textoUrgenciaSinPorcentaje = ({ n }) =>
-  `El trabajo ${n} es urgente y no tiene % de recargo. Escribe el % de este trabajo; no hay un % por defecto.`;
-
 // R-76 (decisión 11, 2026-10-21) · pendiente PIEZA_ADICIONAL_SIN_CONCEPTO: el laboratorio no ha elegido el concepto de pieza adicional.
 export const textoPiezaAdicionalSinConcepto = ({ n, cantidad }) =>
   `El trabajo ${n} lleva ${cantidad} ${cantidad === '1' ? 'pieza' : 'piezas'} por encima de las incluidas y el laboratorio no ha elegido el concepto de pieza adicional en Configuración.`;
-
-// V-088 · 422 URGENCIA_NO_MARCADA.
-export const textoUrgenciaNoMarcada = ({ n }) => `El trabajo ${n} no está marcado como urgente; no lleva recargo.`;
-
-// V-089 · 400 FORMATO_INVALIDO.
-export const textoPorcentajeUrgenciaInvalido = () => 'El % de recargo va de 0 a 100, con hasta 2 decimales.';
-
-// V-320 [L] · aviso antes de guardar: quitar la urgencia de un trabajo que ya tiene % quita su recargo. `pct` en texto decimal.
-export const textoQuitarUrgencia = ({ n, pct }) => `Al quitar la urgencia del trabajo ${n} se quita su recargo de ${pct} %.`;

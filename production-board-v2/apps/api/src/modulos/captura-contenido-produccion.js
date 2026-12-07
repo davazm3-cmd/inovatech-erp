@@ -27,7 +27,7 @@ export async function registrar({app,pool,config}) {
     WHERE pu.laboratory_id=$1 AND pu.id=$2`,[config.labId,id])).rows[0];
   if(!row)throw new ApiError(404,'NO_ENCONTRADO');
   const version=(await c.query(`SELECT work_revision::text,catalog_item_id,catalog_item_version::text,
-    description,quantity::text,unit,instructions,details_schema_version,details,urgent,requested_due_date::text
+    description,quantity::text,unit,instructions,details_schema_version,details,requested_due_date::text
     FROM work_versions WHERE laboratory_id=$1 AND work_id=$2 AND work_revision=$3`,
     [config.labId,row.work_id,row.effective_work_revision])).rows[0];
   const lines=(await c.query(`SELECT line_no,line_key,catalog_item_id,catalog_item_version::text,

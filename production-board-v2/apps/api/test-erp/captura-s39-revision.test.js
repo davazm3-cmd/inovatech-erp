@@ -1,4 +1,3 @@
-import {habilitarUrgenciaClientesSintetica} from './captura-configuracion-fixture.js';
 import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';
 import{owner,config,USERS,nuevaApp,cliente,sesion}from'./helpers.js';
 import{capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico}from'./captura-configuracion-fixture.js';
@@ -34,7 +33,7 @@ async function fijarModo(mode){
 const ruta=async()=>(await owner.query("SELECT r.id,r.line_id FROM production_routes r JOIN route_versions v ON(v.laboratory_id,v.route_id)=(r.laboratory_id,r.id)JOIN route_nodes n ON(n.laboratory_id,n.route_id,n.version)=(v.laboratory_id,v.route_id,v.version)JOIN stations s ON(s.laboratory_id,s.id)=(n.laboratory_id,n.station_id)WHERE r.laboratory_id=$1 AND r.active AND v.status='publicada'AND s.active ORDER BY r.id,n.ordinal LIMIT 1",[lab])).rows[0];
 let route;
 const conRuta=async item=>{await owner.query('INSERT INTO catalog_item_routing(laboratory_id,catalog_item_id,line_id,route_id)VALUES($1,$2,$3,$4)',[lab,item.id,route.line_id,route.id]);return item;};
-before(async()=>{await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);
+before(async()=>{
  previa=await capturarConfiguracion(owner,lab,ALCANCES);await instalarCalendarioSintetico(owner,lab,USERS.admin);incorporacionPrevia=await modoActual();
  app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);
  await configurarAceptacion();await fijarModo('por_trabajos');route=await ruta();assert.ok(route,'Ruta publicada SINTÉTICA requerida');
@@ -106,17 +105,17 @@ test('CA-176 aceptar y producir sin modo de incorporación: no queda nada (atóm
 
 // ================= CA-171: lista completa de faltantes =================
 async function pedidoCombinado(){
- const urgente=await conRuta(await fija({unico:'100.00'},{display_name:'Concepto urgente S39 SINTÉTICO'}));
+ const conPrecio=await conRuta(await fija({unico:'100.00'},{display_name:'Concepto con precio S39 SINTÉTICO'}));
  const sinPrecio=await conRuta(await fija(null,{display_name:'Concepto sin precio S39 SINTÉTICO'}));
  const removible=await conRuta(await parcialAcrilicaSonda(env));
- const w1={...trabajoSonda(urgente,fijaLinea(urgente,11)),urgent:true};
+ const w1=trabajoSonda(conPrecio,fijaLinea(conPrecio,11));
  const w2=trabajoSonda(sinPrecio,fijaLinea(sinPrecio,12));
  const teeth=[14,15,16,17],w3=trabajoSonda(removible,lineaSonda(removible,{arch:'superior',teeth:teeth.map(tooth=>({tooth,role:'diente_repuesto'}))}));
  const made=await crearSonda(env,cuerpoSonda(env,[w1,w2,w3],{states:teeth.map(tooth=>({tooth,state:'ausente'}))})),id=made.order_id;
  const quote=await cotizarSonda(env,id);await enviar(id);
- return{id,quote,urgente,sinPrecio,removible};
+ return{id,quote,conPrecio,sinPrecio,removible};
 }
-test('CA-171 pedido con siete faltantes: 409 con lista completa y subcódigos; nada cambia; al resolver cada uno se acepta',async()=>{
+test('CA-171 pedido con seis faltantes: 409 con lista completa y subcódigos; nada cambia; al resolver cada uno se acepta',async()=>{
  const f=await pedidoCombinado(),state=await env.dto(f.id),first=state.works[0].work_id;
  // solicitud de cambio abierta (el gatillo solo la admite sobre aprobadas: se inserta con los gatillos omitidos)
  const operation=randomUUID();await owner.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,status,http_status,result)VALUES($1,$2,$3,'solicitarCambioCaptura','s39-SINTETICO','confirmed',201,'{}')",[lab,USERS.admin,operation]);
@@ -129,7 +128,7 @@ test('CA-171 pedido con siete faltantes: 409 con lista completa y subcódigos; n
   // el compromiso solo cubre el primer trabajo
   const intento=()=>aceptar(f.id,f.quote.quote_revision,{solo:[first]});
   const r=await intento();assert.equal(r.status,409,JSON.stringify(r.body));assert.equal(r.body.code,'ACEPTACION_INCOMPLETA');
-  const esperados=['URGENCIA_SIN_PORCENTAJE','ACEPTACION_INCOMPLETA','PRECIOS_PENDIENTES','COMPROMISOS_INCOMPLETOS','SOLICITUD_ABIERTA','DENTISTA_NO_ACTIVO'];
+  const esperados=['ACEPTACION_INCOMPLETA','PRECIOS_PENDIENTES','COMPROMISOS_INCOMPLETOS','SOLICITUD_ABIERTA','DENTISTA_NO_ACTIVO'];
   for(const code of esperados)assert.ok(codigos(r).includes(code),`falta ${code}: ${JSON.stringify(r.body.acceptance_errors)}`);
   assert.ok(!codigos(r).includes('RECEPCION'),'DEC-CAP-78: la recepción no es un faltante');
   for(const e of r.body.acceptance_errors)assert.ok(typeof e.message==='string'&&e.message.length>0,JSON.stringify(e));
@@ -138,7 +137,6 @@ test('CA-171 pedido con siete faltantes: 409 con lista completa y subcódigos; n
   const resolver=[
    ['SOLICITUD_ABIERTA',async()=>{const c=await owner.connect();try{await c.query("SET session_replication_role='replica'");await c.query('DELETE FROM order_change_requests WHERE laboratory_id=$1 AND id=$2',[lab,requestId]);}finally{await c.query("SET session_replication_role='origin'");c.release();}}],
    ['DENTISTA_NO_ACTIVO',async()=>{await owner.query('UPDATE dentists SET active=true WHERE laboratory_id=$1 AND id=$2',[lab,env.dentist_id]);dentistaInactivo=false;}],
-   ['URGENCIA_SIN_PORCENTAJE',async()=>{const u=await env.post(`${base}/${f.id}/urgencia`,{context_id:env.context,expected_revision:'0',work_id:first,pct:'20',reason:'Urgencia SINTÉTICA S39'});assert.equal(u.status,200,JSON.stringify(u.body));}],
    ['PRECIOS_PENDIENTES',async()=>{
     await owner.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price)VALUES($1,$2,$3,'unico','80.00')",[lab,env.list,f.sinPrecio.id]);
     await owner.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price)VALUES($1,$2,$3,'unilateral-4','900.00')ON CONFLICT DO NOTHING",[lab,env.list,f.removible.id]);
@@ -150,8 +148,8 @@ test('CA-171 pedido con siete faltantes: 409 con lista completa y subcódigos; n
   ];
   for(const[code,accion]of resolver){
    await accion();
-   // los pasos de precio y urgencia cambian la cotización: se recotiza antes de reintentar
-   if(['URGENCIA_SIN_PORCENTAJE','PRECIOS_PENDIENTES'].includes(code)){const d=await env.dto(f.id),q=await env.post(`${base}/${f.id}/cotizacion`,{context_id:env.context,expected_revision:d.admin_revision,kind:'guardada',reason:'Recotización S39 SINTÉTICA'});assert.equal(q.status,201,JSON.stringify(q.body));f.quote=q.body;}
+   // el paso de precio cambia la cotización: se recotiza antes de reintentar
+   if(code==='PRECIOS_PENDIENTES'){const d=await env.dto(f.id),q=await env.post(`${base}/${f.id}/cotizacion`,{context_id:env.context,expected_revision:d.admin_revision,kind:'guardada',reason:'Recotización S39 SINTÉTICA'});assert.equal(q.status,201,JSON.stringify(q.body));f.quote=q.body;}
    const otra=await aceptar(f.id,f.quote.quote_revision,{solo:[first]});assert.equal(otra.status,409,`tras ${code}: ${JSON.stringify(otra.body)}`);
    assert.ok(!codigos(otra).includes(code),`${code} sigue en la lista: ${JSON.stringify(otra.body.acceptance_errors)}`);
   }

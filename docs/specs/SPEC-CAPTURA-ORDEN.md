@@ -12,22 +12,32 @@ siguen abiertas se nombran como dependencias (§15.3 y §15.4).
 SPEC, en el código, en las semillas o en las pruebas las contradiga se modifica para ajustarse a ellas; solo los choques
 que ese documento marca «Decide David» (§3 de ese documento) esperan su respuesta. Tocan esta SPEC:
 
+- **Sin urgencia (David, 2026-12-06; migración 257):** «quita la urgencia por completo». Ya no hay casilla «Urgente» por
+  trabajo, ni urgencia habilitada por cliente («Urgencia por cliente» en Configuración), ni porcentaje ni recargo de
+  urgencia en la cotización (el total del trabajo es su subtotal), ni requisito de aceptación por % faltante, ni aviso
+  «Urgencia fijada», ni filtro o columna de urgentes en Por aceptar, ni indicador «Urgente», ni «URGENTE» en la hoja de
+  producción. Quedan sin efecto, en lo que toca a la urgencia: R-108, R-109, R-128, R-129, R-130, R-131, CA-109, CA-129, CA-130,
+  CA-131, CA-164, CA-189, V-087, V-088, V-089, V-320, el
+  punto 23 de las decisiones del 2026-10-21, N1, el recargo de C5/I-3/DP2 y CAP-10. La única prioridad es la de la orden
+  (Normal o Alta), que también ordena producción y destajo. Se conservan como historia el valor «urgente» de prioridades
+  ya guardadas y el evento «urgencia_fijada»; el motivo «Urgencia» de la fecha compromiso (198) es otra cosa y se queda.
+  Esta regla prevalece sobre cualquier otra parte de esta SPEC.
 - **Ninguna nota con fórmulas (David, 2026-12-05, regla B5 del ERP):** «NINGUNA nota con fórmulas». Ninguna pantalla de
   la Captura explica en notas cómo se calcula un importe, una fecha o un estado, ni abierta ni plegable. Se retira el panel
   «¿Cómo se calcula?» (R-90, textos fijos de §10.8 a §10.13, §10.15 y CA-090). El desglose sigue mostrando lo que cobra el
-  servidor (líneas, subtotal, urgencia y total). Esta regla prevalece sobre cualquier otra parte de esta SPEC.
+  servidor (líneas, subtotal y total). Esta regla prevalece sobre cualquier otra parte de esta SPEC.
 - **Descuentos (C1, C2, C5, I-3 y C10, David 2026-11-09 y 2026-11-10):** la única rebaja es el 10 % por pago anticipado
   (R-251, nueva): pago de la orden completa, ligado a ella, antes de pasar a producción, solo si el cliente no debe nada
   (ningún saldo, vencido o no; C10 y COB-04). Lo aplica la recepcionista y lo valida Caja; el % es un dato de
   Configuración sin valor de fábrica. Lo reciben clínicas, dentistas independientes y técnicos (R-252, nueva). **Retirado (migración 232, David 2026-11-27): el técnico es un dentista más.** Se
   retiran el descuento del dentista (R-107, PR #135, migración 223), el descuento manual por línea (R-104, R-105, R-235 y
-  la parte de descuento de R-236) y el ajuste «−» (R-106 queda solo con «+»). El recargo de urgencia se queda, sobre el
-  subtotal del trabajo (R-108).
+  la parte de descuento de R-236) y el ajuste «−» (R-106 queda solo con «+»). ~~El recargo de urgencia se queda, sobre el
+  subtotal del trabajo (R-108).~~ Retirado con la urgencia (David, 2026-12-06).
   **Pendiente:** grupos de pago «Volumen» y «Pago semanal» de Dirección o Administración (R-253, C11, 2026-11-19).
 - **Una sola lista y urgencia por casilla (C1 y N1, David 2026-11-09):** los segmentos de cliente (Premium, pronto pago,
   estándar, convenio, riesgo, independiente) dejan de existir como herramienta comercial: no cotizan, no descuentan, no
   se configuran ni se asignan. La prioridad del precio es: precio conservado > lista propia del cliente («precio
-  especial») > lista predeterminada. La urgencia se habilita solo con la casilla por cliente (`urgent_allowed`); se
+  especial») > lista predeterminada. ~~La urgencia se habilita solo con la casilla por cliente (`urgent_allowed`)~~ (sin urgencia desde el 2026-12-06); se
   retira el ámbito `captura.urgencia` (`segmentos_permiten`) y Premium no la hereda. Las reglas de segmento (R-96, R-97
   y R-101) quedaron marcadas como retiradas en el cuerpo, con sus criterios CA-096, CA-097 y CA-101.
 - **Forma de pago e IVA (C3, C4, N2 e I-2):** en efectivo, sin IVA; por transferencia, más IVA sobre el total de la orden,

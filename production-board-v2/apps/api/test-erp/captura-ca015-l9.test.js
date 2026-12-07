@@ -37,8 +37,8 @@ before(async()=>{
       'servicio-l9-sintetico','cantidad','no_aplica','no_aplica',0)`,[lab,item]);
     await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,1)',[lab,work,orderId]);
     await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,
-      quantity,unit,details_schema_version,details,urgent)
-      VALUES($1,$2,1,$3,1,1,'conjunto','sin-detalles-v1','{}',false)`,[lab,work,item]);
+      quantity,unit,details_schema_version,details)
+      VALUES($1,$2,1,$3,1,1,'conjunto','sin-detalles-v1','{}')`,[lab,work,item]);
     await c.query(`INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,
       line_key,catalog_item_id,catalog_item_version,quantity) VALUES($1,$2,1,$3,1,1,$4,$5,1,1)`,
       [lab,orderId,work,line,item]);

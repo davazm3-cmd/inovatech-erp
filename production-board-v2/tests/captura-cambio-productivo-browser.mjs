@@ -74,7 +74,7 @@ async function prepareOrder(){
  const workKey=randomUUID(),lineKey=randomUUID();
  const made=ok(await command('/captura/ordenes',{contract_version:'2',context_id:contextId,customer_id:source.customer_id,
   header:{patient_reference:`ORD-02 E2E SINTÉTICO ${randomUUID()}`,requesting_dentist_id:source.dentist_id,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},
-  sent_items:[],tooth_states:[],works:[{client_work_key:workKey,catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo ORD-02 E2E SINTÉTICO',instructions:null,urgent:false,requested_due_date:null,
+  sent_items:[],tooth_states:[],works:[{client_work_key:workKey,catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo ORD-02 E2E SINTÉTICO',instructions:null,requested_due_date:null,
    lines:[{line_no:1,line_key:lineKey,catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11,role:'unidad'}],connectors:[]}]}]}),201);
  const id=made.order_id;
  const scan=ok(await command(`/captura/ordenes/${id}/escaneos`,{context_id:contextId,url:'https://example.com/ord02-e2e-sintetico',replaces_link_id:null}),201);

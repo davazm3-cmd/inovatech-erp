@@ -51,8 +51,8 @@ async function fixture(c){
  await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,dentition)
   VALUES($1,$2,1,'Paciente105SINTÉTICO',$3,'adulta')`,[lab,order,dentist]);
  await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,1)',[lab,work,order]);
- await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details,urgent)
-  VALUES($1,$2,1,$3,1,1,'pieza','sin-detalles-v1','{}',false)`,[lab,work,item]);
+ await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details)
+  VALUES($1,$2,1,$3,1,1,'pieza','sin-detalles-v1','{}')`,[lab,work,item]);
  await c.query(`INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,line_key,catalog_item_id,catalog_item_version,arch)
   VALUES($1,$2,1,$3,1,1,$4,$5,1,'superior')`,[lab,order,work,line,item]);
  await c.query("INSERT INTO work_line_teeth(laboratory_id,work_id,work_revision,line_no,tooth,role) VALUES($1,$2,1,1,11,'unidad')",[lab,work]);
@@ -67,8 +67,8 @@ async function quote(c,f,{total='100.00',lineAmount='100.00'}={}){
  await c.query(`INSERT INTO order_quotes(laboratory_id,order_id,quote_revision,kind,base_order_revision,priced_customer_id,priced_dentist_id,
   pricing_settings_revision,total,missing_count,created_by,context_id,operation_id)
   VALUES($1,$2,1,'guardada',1,$3,$4,1,$5,0,$6,$7,$8)`,[f.lab,f.order,f.customer,f.dentist,total,USERS.admin,f.context,f.operation]);
- await c.query(`INSERT INTO order_quote_works(laboratory_id,order_id,quote_revision,work_id,work_revision,subtotal,urgency_requested,total)
-  VALUES($1,$2,1,$3,1,$4,false,$4)`,[f.lab,f.order,f.work,lineAmount]);
+ await c.query(`INSERT INTO order_quote_works(laboratory_id,order_id,quote_revision,work_id,work_revision,subtotal,total)
+  VALUES($1,$2,1,$3,1,$4,$4)`,[f.lab,f.order,f.work,lineAmount]);
  await c.query(`INSERT INTO order_price_lines(laboratory_id,order_id,quote_revision,line_no,work_id,work_revision,catalog_item_id,catalog_item_version,
   work_line_key,line_kind,price_key,quantity,unit_price,line_amount,price_status)
   VALUES($1,$2,1,1,$3,1,$4,1,$5,'concepto','unico',1,$6,$6,'con_precio')`,[f.lab,f.order,f.work,f.item,f.line,lineAmount]);
@@ -82,8 +82,8 @@ test('R113: revisión de orden sin cambio cotizable no invalida cotización',()=
 }));
 test('R113: cambio de cliente/dentista o versión de trabajo invalida',()=>transaction(async c=>{
  const f=await fixture(c);await quote(c,f);await c.query('SET CONSTRAINTS ALL IMMEDIATE');
- await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details,urgent)
-  VALUES($1,$2,2,$3,1,1,'pieza','sin-detalles-v1','{}',false)`,[f.lab,f.work,f.item]);
+ await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details)
+  VALUES($1,$2,2,$3,1,1,'pieza','sin-detalles-v1','{}')`,[f.lab,f.work,f.item]);
  await c.query('UPDATE works SET work_revision=2 WHERE laboratory_id=$1 AND id=$2',[f.lab,f.work]);
  assert.equal((await c.query('SELECT captura_cotizacion_vigente($1,$2,1) AS valid',[f.lab,f.order])).rows[0].valid,false);
 }));
@@ -114,7 +114,7 @@ test('C1: adapter no entrega segmento y sí el descuento heredado por identidad 
   if(sql.includes('cp.price_list_id'))rows=[{customer_id:randomUUID(),requesting_dentist_id:randomUUID(),dentist_pct:null}];
   else if(sql.includes('FROM settings_current'))rows=[{revision:'1',payload:{redondeo:'ninguno',mostrar_iva_incluido:false,activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}}];
   else if(sql.includes('FROM order_price_lines p'))rows=[prior];
-  else if(sql.includes('FROM works w'))rows=[{id:work,revision:'1',tipo:'fija',urgent:false}];
+  else if(sql.includes('FROM works w'))rows=[{id:work,revision:'1',tipo:'fija'}];
   else if(sql.includes('FROM work_lines l'))rows=[{line_key:key,catalog_item_id:item,catalog_item_version:'1',material_item_id:null,quantity:'1',teeth:[{tooth:11,role:'unidad'}]}];
   else if(sql.includes('FROM catalog_item_versions v WHERE'))rows=[{version:'1',charge_unit:'pieza',concept_class:'principal',display_name:'Ensayo',current_enabled:!inactive}];
   return {rows};

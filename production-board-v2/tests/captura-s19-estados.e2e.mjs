@@ -1,5 +1,5 @@
 import {fechaLargaCaptura} from '../shared/captura-formato.mjs';
-import {capturarConfiguracion,restaurarConfiguracion,habilitarUrgenciaClientesSintetica,instalarCalendarioSintetico} from '../apps/api/test-erp/captura-configuracion-fixture.js';
+import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from '../apps/api/test-erp/captura-configuracion-fixture.js';
 import test,{before,after}from'node:test';import{chromium}from'playwright';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,USERS,nuevaApp,cliente,sesion}from'../apps/api/test-erp/helpers.js';
 const env=process.env;
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??'')||!env.ERP_OIDC_PORT)
@@ -10,8 +10,6 @@ let configuracionPrevia,incorporationConfigBefore;
 before(async()=>{
  // Aceptar propone fechas y necesita calendario (decisión de David, 2026-10-19).
  await instalarCalendarioSintetico(owner,config.labId,USERS.admin);
- // La urgencia está apagada por cliente hasta encenderla en Configuración (Decisión de David, 2026-10-19).
- await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);
  configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','clientes.estados','finanzas.credito','ordenes.duplicados']);
  incorporationConfigBefore=(await owner.query('SELECT config_revision::text FROM incorporation_config WHERE laboratory_id=$1',[config.labId])).rows[0]?.config_revision??null;
  app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');const c=await owner.connect();try{await c.query('BEGIN');
@@ -33,20 +31,20 @@ before(async()=>{
 });
 const post=(path,body,options={})=>http.post(admin,path,body,{...options,extraHeaders:{...options.extraHeaders,'x-order-context':context}});
 async function dto(id){const r=await http.raw(admin,{url:`/api/v1/captura/ordenes/${id}`,headers:{'x-order-context':context}});assert.equal(r.status,200,JSON.stringify(r.body));return r.body;}
-async function create({categories=['fija','fija'],price='100.00',routing=true,urgent=[]}={}){const count=categories.length;
+async function create({categories=['fija','fija'],price='100.00',routing=true}={}){const count=categories.length;
  const c=await owner.connect();const items=[];try{await c.query('BEGIN');for(let i=0;i<count;i++){const item=randomUUID();await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,$3)",[config.labId,item,categories[i]]);await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days)VALUES($1,$2,1,'Concepto circuito SINTÉTICO','pieza','sin-detalles-v1',true,true,'principal','circuito-sintetico','pieza','no_aplica','definitiva',0)`,[config.labId,item]);await c.query("INSERT INTO catalog_item_version_roles(laboratory_id,item_id,version,role,admits_normal,admits_ausente,admits_implante)VALUES($1,$2,1,'unidad',true,false,false)",[config.labId,item]);await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price,zero_declared,zero_reason)VALUES($1,$2,$3,'unico',$4,$5,$6)",[config.labId,list,item,price,price==='0.00',price==='0.00'?'Sin cargo SINTÉTICO declarado':null]);if(routing)await c.query('INSERT INTO catalog_item_routing(laboratory_id,catalog_item_id,line_id,route_id)VALUES($1,$2,$3,$4)',[config.labId,item,route.line_id,route.id]);items.push(item);}await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
- const body={contract_version:'2',context_id:context,customer_id:customer,header:{patient_reference:'Circuito SINTÉTICO '+randomUUID(),requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:[],tooth_states:[],works:items.map((item,i)=>({client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo SINTÉTICO '+i,instructions:null,urgent:urgent.includes(i),requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11+i,role:'unidad'}],connectors:[]}]}))};
+ const body={contract_version:'2',context_id:context,customer_id:customer,header:{patient_reference:'Circuito SINTÉTICO '+randomUUID(),requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:[],tooth_states:[],works:items.map((item,i)=>({client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo SINTÉTICO '+i,instructions:null,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11+i,role:'unidad'}],connectors:[]}]}))};
  const made=await post('/api/v1/captura/ordenes',body);assert.equal(made.status,201,JSON.stringify(made.body));const id=made.body.order_id;const scan=await post(`/api/v1/captura/ordenes/${id}/escaneos`,{context_id:context,url:'https://example.com/escaneo-circuito-sintetico',replaces_link_id:null});assert.equal(scan.status,201,JSON.stringify(scan.body));
- let state=await dto(id);for(const i of urgent){const marked=await post(`/api/v1/captura/ordenes/${id}/urgencia`,{context_id:context,expected_revision:(await owner.query('SELECT coalesce((SELECT revision FROM capture_commercial_state WHERE laboratory_id=$1 AND order_id=$2),0)::text revision',[config.labId,id])).rows[0].revision,work_id:state.works[i].work_id,pct:'20',reason:'Urgencia SINTÉTICA S19'});assert.equal(marked.status,200,JSON.stringify(marked.body));state=await dto(id);}
- const quote=await post(`/api/v1/captura/ordenes/${id}/cotizacion`,{context_id:context,expected_revision:state.admin_revision,kind:'guardada',reason:null});assert.equal(quote.status,201,JSON.stringify(quote.body));if(!urgent.length)assert.equal(quote.body.total,price==='0.00'?'0.00':count===2?'200.00':'100.00');
+ let state=await dto(id);
+ const quote=await post(`/api/v1/captura/ordenes/${id}/cotizacion`,{context_id:context,expected_revision:state.admin_revision,kind:'guardada',reason:null});assert.equal(quote.status,201,JSON.stringify(quote.body));assert.equal(quote.body.total,price==='0.00'?'0.00':count===2?'200.00':'100.00');
  state=await dto(id);const sent=await post(`/api/v1/captura/ordenes/${id}/enviar`,{context_id:context,expected_revision:state.revision,attachment_ids:[],scan_link_ids:[scan.body.link_id]});assert.equal(sent.status,200,JSON.stringify(sent.body));return{id,items,quoteRevision:quote.body.quote_revision};
 }
 async function accept(f){const state=await dto(f.id),date=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone])).rows[0].date;const r=await post(`/api/v1/captura/ordenes/${f.id}/aceptacion`,{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,priority:'normal',site_id:null,observations:null,commitments:state.works.map(w=>({work_id:w.work_id,committed_due_date:date,requested_due_date_response:null,reason_code:'otro',reason:'Fecha manual SINTÉTICA sin recepción'}))});assert.equal(r.status,200,JSON.stringify(r.body));return dto(f.id);}
 async function incorporation(f,workIds=null){const state=await dto(f.id);return{path:`/api/v1/captura/ordenes/${f.id}/incorporacion`,body:{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,work_ids:workIds}};}
-test('S19 CA183/CA184 navegador: indicadores sin cambio de estado y estado, urgencia y compromiso por trabajo',{timeout:240000},async()=>{
+test('S19 CA183/CA184 navegador: indicadores sin cambio de estado y estado y compromiso por trabajo',{timeout:240000},async()=>{
  let browser;
  try{
-  const f=await create({categories:['fija','removible'],urgent:[1]});
+  const f=await create({categories:['fija','removible']});
   // Prueba de catálogo SINTÉTICA ligada al trabajo removible (el que seguirá aceptado).
   const initial=await dto(f.id),removable=initial.works[1],code='p-'+randomUUID().slice(0,8),channel='c-'+randomUUID().slice(0,8);
   await owner.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'pruebas',$3,'Prueba S19 SINTÉTICA',$4)",[config.labId,randomUUID(),code,{tipos_trabajo:['removible']}]);
@@ -63,7 +61,7 @@ test('S19 CA183/CA184 navegador: indicadores sin cambio de estado y estado, urge
   const sent=await post(`/api/v1/captura/ordenes/${f.id}/pruebas/${added.body.proof_id}/eventos`,{context_id:context,expected_revision:'0',kind:'enviada',channel_code:channel});assert.equal(sent.status,200,JSON.stringify(sent.body));
   const state=await dto(f.id);
   assert.equal(state.cycle.status,'en_produccion');assert.equal(state.cycle.status,before.cycle.status,'la prueba enviada no cambia el estado');
-  assert.deepEqual(state.cycle.indicators.map(i=>i.label).sort(),['Entregada en parte, 1 de 2','Prueba enviada al dentista','Urgente']);
+  assert.deepEqual(state.cycle.indicators.map(i=>i.label).sort(),['Entregada en parte, 1 de 2','Prueba enviada al dentista']);
   browser=await chromium.launch();const page=await (await browser.newContext()).newPage();page.setDefaultTimeout(30000);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(`${base}/captura/ordenes`);
@@ -77,11 +75,11 @@ test('S19 CA183/CA184 navegador: indicadores sin cambio de estado y estado, urge
   assert.match(await section.locator('[data-capture-id="captura.captura-orden-page.estado-ciclo"]').innerText(),new RegExp(state.cycle.status_label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
   const indicators=section.getByRole('list',{name:'Indicadores de la orden'});
   await indicators.getByText('Prueba enviada al dentista',{exact:true}).waitFor();await indicators.getByText('Entregada en parte, 1 de 2',{exact:true}).waitFor();
-  await indicators.getByText('Urgente',{exact:true}).waitFor();assert.equal(await indicators.locator('li').count(),3,'los dos indicadores de CA-183 más el de urgencia del trabajo removible');
+  assert.equal(await indicators.locator('li').count(),2,'los dos indicadores de CA-183; ya no hay indicador de urgencia');
   const works=section.getByRole('list',{name:'Estado de cada trabajo'});assert.equal(await works.locator('li').count(),2,'ningún trabajo queda oculto');
   const rows=await works.locator('li').allInnerTexts(),a=state.works[0],b=state.works[1];
-  assert.match(rows[0],/^Trabajo 1: /);assert.ok(rows[0].includes('Entregado'),rows[0]);assert.ok(rows[0].includes('Normal'),rows[0]);assert.ok(rows[0].includes(`Fecha compromiso: ${fechaLargaCaptura(a.committed_due_date)}`),rows[0]);
-  assert.match(rows[1],/^Trabajo 2: /);assert.ok(rows[1].includes('Aceptado'),rows[1]);assert.ok(rows[1].includes('Urgente'),rows[1]);assert.ok(rows[1].includes(`Fecha compromiso: ${fechaLargaCaptura(b.committed_due_date)}`),rows[1]);
+  assert.match(rows[0],/^Trabajo 1: /);assert.ok(rows[0].includes('Entregado'),rows[0]);assert.ok(!rows[0].includes('Urgente'),rows[0]);assert.ok(rows[0].includes(`Fecha compromiso: ${fechaLargaCaptura(a.committed_due_date)}`),rows[0]);
+  assert.match(rows[1],/^Trabajo 2: /);assert.ok(rows[1].includes('Aceptado'),rows[1]);assert.ok(!rows[1].includes('Urgente'),rows[1]);assert.ok(rows[1].includes(`Fecha compromiso: ${fechaLargaCaptura(b.committed_due_date)}`),rows[1]);
   assert.equal(a.status,'entregado');assert.equal(b.status,'aceptado');assert.deepEqual(errors,[]);
  }finally{await browser?.close();}
 });

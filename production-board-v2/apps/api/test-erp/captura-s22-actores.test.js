@@ -12,8 +12,7 @@ const post=(s,ctx,url,b)=>http.post(s,url,b,{extraHeaders:{'x-order-context':ctx
 const get=(s,url,ctx)=>http.raw(s,{url,headers:ctx?{'x-order-context':ctx}:{}});
 const body=(ctx,den)=>({contract_version:'2',context_id:ctx,customer_id:customer,
  header:{patient_reference:'Paciente SINTÉTICO S22 '+randomUUID(),requesting_dentist_id:den,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},
- sent_items:[],tooth_states:[],works:[{client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',urgent:false,
-  lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',arch:'superior',teeth:[],connectors:[]}]}]});
+ sent_items:[],tooth_states:[],works:[{client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',arch:'superior',teeth:[],connectors:[]}]}]});
 const counts=async()=>(await owner.query(`SELECT (SELECT count(*) FROM orders WHERE laboratory_id=$1)::int o,
  (SELECT count(*) FROM order_header_versions WHERE laboratory_id=$1)::int h,(SELECT count(*) FROM work_versions WHERE laboratory_id=$1)::int w`,[lab])).rows[0];
 const dbNow=async()=>(await owner.query('SELECT clock_timestamp() AS t')).rows[0].t;

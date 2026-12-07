@@ -3,7 +3,6 @@ import {accionesPermitidasCaptura,leerOrigenRepeticionEncabezado} from './captur
 import {llegoATerminada,eventoOrden} from './ordenes.js';
 import {pideMetalConcepto,METALES_CAPTURA} from './ruta-automatica.js';
 import {rechazarProblemasClinicosCaptura} from './captura-validacion-agregada.js';
-import {exigirUrgenciaHabilitada} from './captura-urgencia-cliente.js';
 import{normalizarColoresVersionados,etiquetasColoresVersionados}from './captura-colores.js';
 import{ESQUEMA_COLORES_CAPTURA,validarDetallesPorEsquemaCaptura,proyectarDetallesColoresCaptura}from '../../../../shared/captura-colores-clinicos.mjs';
 import{aplicarPlanEdicionCaptura}from'./captura-plan-edicion.js';
@@ -14,7 +13,6 @@ import {mensajeFechaDeseadaPasada,MENSAJE_FECHA_TRABAJO_UNICO} from '../../../..
 import {mismoInstanteRecepcion}from '../../../../shared/captura-instantes.mjs';
 import {normalizarDeduccionesCaptura,leerAvisoUnilateral} from './captura-deducciones.js';
 import {mismoTrabajo} from '../../../../shared/captura-edicion-comparacion.mjs';
-import {autorUrgenciaVersion} from '../../../../shared/captura-autor-urgencia.mjs';
 import {leerAutoridadPresupuestoCaptura} from './captura-presupuesto-policy.js';
 import {persistirElementosCaptura,copiarElementosCaptura,unirEnviadosPorTrabajo} from './captura-elementos.js';
 import {agregarPruebaCaptura,listarPruebasCaptura,cancelarPruebaPlanCaptura} from './captura-pruebas.js';
@@ -57,7 +55,7 @@ export async function leerOrdenCaptura(c,config,auth,id,contextId,{lock=false}={
  const budget=await leerAutoridadPresupuestoCaptura(c,config,{order,context,userId:auth.user_id,orderReadAllowed:true,lock});
  if(budget.isBudget&&!kindLab(context)&&!budget.canViewBudget)throw new ApiError(403,'NO_AUTORIZADO'); // V-310 (CA-231): como V-003; el texto lo pone el cliente
  const works=(await c.query(`SELECT w.id AS work_id,w.work_revision::text AS work_revision,coalesce(wa.revision,0)::text AS admin_revision,vcat.display_name,i.category,v.catalog_item_id,v.catalog_item_version::text AS catalog_item_version,
-  i.category AS selected_type,v.details_schema_version,v.details,v.description,v.quantity::text AS quantity,v.instructions,v.urgent,v.urgent_marked_by,v.requested_due_date::text AS requested_due_date,to_char(v.requested_due_time,'HH24:MI') AS requested_due_time,v.shade,v.cervical_finish_code,v.cervical_finish_other,v.requires_design,v.design_note,v.metal_process,v.dentist_questions FROM works w
+  i.category AS selected_type,v.details_schema_version,v.details,v.description,v.quantity::text AS quantity,v.instructions,v.requested_due_date::text AS requested_due_date,to_char(v.requested_due_time,'HH24:MI') AS requested_due_time,v.shade,v.cervical_finish_code,v.cervical_finish_other,v.requires_design,v.design_note,v.metal_process,v.dentist_questions FROM works w
   JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision) JOIN catalog_items i ON(i.laboratory_id,i.id)=(v.laboratory_id,v.catalog_item_id)
   JOIN catalog_item_versions vcat ON(vcat.laboratory_id,vcat.item_id,vcat.version)=(v.laboratory_id,v.catalog_item_id,v.catalog_item_version) LEFT JOIN work_admin wa ON(wa.laboratory_id,wa.work_id)=(w.laboratory_id,w.id)
   WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL ORDER BY w.position`,[config.labId,id])).rows;
@@ -208,23 +206,13 @@ export async function guardarOrdenCaptura(c,config,{auth,key,body,orderId=null,s
  await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,dentition,origin_channel,received_at,requested_due_date,instructions,customer_branch_id,requested_due_time)
   VALUES($1,$2,$3,$4,$5,$6,$7,CASE WHEN $12 THEN clock_timestamp() ELSE $8::timestamptz END,$9,$10,$11,$13::time)`,[config.labId,id,head,body.header.patient_reference,body.header.requesting_dentist_id,body.header.dentition,existing?.header.origin_channel??(kindLab(authority.context)?'captura_laboratorio':'pedido_portal'),body.header.received_at,body.header.requested_due_date,body.header.instructions,authority.customer_branch_id,llegadaServidor,body.header.requested_due_time]);
  let nextPosition=Number((await c.query('SELECT coalesce(max(position),0) position FROM works WHERE laboratory_id=$1 AND order_id=$2',[config.labId,id])).rows[0].position);
- await exigirUrgenciaHabilitada(c,config,{customerId:body.customer_id,works:body.works,previas:body.works.map((w,i)=>existing?.works.find(old=>old.work_id===mapping[i].work_id)?.urgent===true)});
  for(const [i,w] of body.works.entries()){
   const m=mapping[i],item=catalogo.get(`${w.catalog_item_id}/${w.catalog_item_version}`);
   if(edicionEnviada&&existing?.works.some(old=>old.work_id===m.work_id&&old.work_revision===m.work_revision))continue;
-  const previous=existing?.works.find(old=>old.work_id===m.work_id);
-  const urgentMarkedBy=autorUrgenciaVersion({urgent:w.urgent,previousUrgent:previous?.urgent===true,
-   previousMarkedBy:previous?.urgent_marked_by??null,actorId:auth.user_id});
   if(w.work_id)await c.query('UPDATE works SET work_revision=$3 WHERE laboratory_id=$1 AND id=$2',[config.labId,m.work_id,m.work_revision]);
   else await c.query('INSERT INTO works(laboratory_id,id,order_id,position)VALUES($1,$2,$3,$4)',[config.labId,m.work_id,id,++nextPosition]);
-  await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,description,quantity,unit,instructions,details_schema_version,details,urgent,urgent_marked_by,requested_due_date,requested_due_time,shade,cervical_finish_code,requires_design,design_note,metal_process,cervical_finish_other,dentist_questions)
-   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14,$15::time,$16::jsonb,$17,$18,$19,$20,$21,$22)`,[config.labId,m.work_id,m.work_revision,w.catalog_item_id,w.catalog_item_version,w.description,w.quantity,item.unit,w.instructions,item.details_schema_version,JSON.stringify(w.details),w.urgent,urgentMarkedBy,w.requested_due_date,w.requested_due_time,w.shade==null?null:JSON.stringify(w.shade),w.cervical_finish_code,w.requires_design,w.design_note,w.metal_process,w.cervical_finish_other,w.dentist_questions]);
-  if(previous?.urgent===true&&!w.urgent){
-   // R-130 / CA-130: al quitar la urgencia el % se vacía (la cotización nueva sale sin él) y la auditoría conserva el anterior.
-   const cleared=(await c.query('SELECT capture_vaciar_urgencia_trabajo($1,$2,$3,$4,$5) AS pct',[config.labId,auth.user_id,key,id,m.work_id])).rows[0].pct;
-   if(cleared!==null)await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'trabajo',entityId:m.work_id,action:'urgencia_porcentaje_modificado',
-    data:{order_id:id,pct:null,antes:{pct:cleared},despues:{pct:null},motivo:'urgencia_retirada'}});
-  }
+  await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,description,quantity,unit,instructions,details_schema_version,details,requested_due_date,requested_due_time,shade,cervical_finish_code,requires_design,design_note,metal_process,cervical_finish_other,dentist_questions)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13::time,$14::jsonb,$15,$16,$17,$18,$19,$20)`,[config.labId,m.work_id,m.work_revision,w.catalog_item_id,w.catalog_item_version,w.description,w.quantity,item.unit,w.instructions,item.details_schema_version,JSON.stringify(w.details),w.requested_due_date,w.requested_due_time,w.shade==null?null:JSON.stringify(w.shade),w.cervical_finish_code,w.requires_design,w.design_note,w.metal_process,w.cervical_finish_other,w.dentist_questions]);
  }
  await persistirOdontograma(c,config,{orderId:id,headerRevision:head,captura,skipWorkIds:edicionEnviada?new Set(mapping.filter(m=>existing?.works.some(old=>old.work_id===m.work_id&&old.work_revision===m.work_revision)).map(m=>m.work_id)):new Set()});
  const clinicalReport=await persistirReporteClinicoCaptura(c,config,{orderId:id,headerRevision:head,auth,key,contextId:body.context_id,captura,mapping,report:reporteClinicoCaptura(validation,deductions),motivos:reasons});

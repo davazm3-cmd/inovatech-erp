@@ -16,7 +16,7 @@ export default function PropuestaSolicitudCambio({proposal,catalog=[]}){
   </dl>
   <h4>Trabajos propuestos</h4><ol>{(proposal.works??[]).map((work,index)=><li key={work.client_work_key??index}>
    <strong>Trabajo {index+1}: {name(work.catalog_item_id)}</strong>
-   <p>Conjuntos: {mostrar(work.quantity)} · {work.urgent?'Urgente':'Sin urgencia'} · Fecha deseada: {sinFecha(work.requested_due_date)}</p>
+   <p>Conjuntos: {mostrar(work.quantity)} · Fecha deseada: {sinFecha(work.requested_due_date)}</p>
    <p>Descripción: {mostrar(work.description)} · Instrucciones: {mostrar(work.instructions)}</p>
    <p>Tipo: {mostrar(work.selected_type)} · Detalles: {mostrar(work.details)} · Pruebas planificadas: {mostrar(work.planned_proofs??[])} · Pruebas retiradas: {mostrar(work.cancelled_proofs??[])}</p>
    <ol>{(work.lines??[]).map((line,lineIndex)=><li key={line.line_key??lineIndex}>

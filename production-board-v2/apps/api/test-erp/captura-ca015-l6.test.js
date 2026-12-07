@@ -1,18 +1,17 @@
-import {habilitarUrgenciaClientesSintetica} from './captura-configuracion-fixture.js';
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {owner,config,USERS,nuevaApp,cliente,sesion} from './helpers.js';
 import {prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda} from './captura-paridad-clinica-builder.mjs';
 
-let app,http,admin,recepcion,coordinador,economia,env,orderId,workId,lineKey,contexts;
+let app,http,admin,recepcion,coordinador,economia,env,orderId,lineKey,contexts;
 const route=tail=>`/api/v1/captura/ordenes/${orderId}/${tail}`;
 const count=async(table)=>Number((await owner.query(`SELECT count(*) AS n FROM ${table} WHERE laboratory_id=$1 AND order_id=$2`,[config.labId,orderId])).rows[0].n);
-const snapshot=async()=>({urgencias:await count('capture_urgency_changes'),comercial:await count('capture_commercial_versions'),cotizaciones:await count('order_quotes')});
+const snapshot=async()=>({comercial:await count('capture_commercial_versions'),cotizaciones:await count('order_quotes')});
 const post=(session,context,path,body)=>http.post(session,path,{context_id:context,...body},{extraHeaders:{'x-order-context':context}});
 const capabilities=async session=>(await http.get(session,'/api/v1/session')).body.lab_capabilities;
 
-before(async()=>{await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);
+before(async()=>{
  app=await nuevaApp({dispatcher:false});http=cliente(app);
  admin=await sesion('admin');env=await prepararContextoSondas(http,admin);
  const configOp=randomUUID(),configRevision=(await owner.query("SELECT (coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope='ordenes.duplicados'",[config.labId])).rows[0].revision;
@@ -20,14 +19,14 @@ before(async()=>{await habilitarUrgenciaClientesSintetica(owner,config.labId,USE
  await owner.query("INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason)VALUES($1,'ordenes.duplicados',$2,$3,$4,$5,'L6 SINTÉTICA')",[config.labId,configRevision,{valor:72,unidad:'horas'},USERS.admin,configOp]);
  await owner.query("INSERT INTO settings_current(laboratory_id,scope,revision)VALUES($1,'ordenes.duplicados',$2)ON CONFLICT(laboratory_id,scope)DO UPDATE SET revision=excluded.revision",[config.labId,configRevision]);
  const item=await conceptoSonda(env,definicionSonda({display_name:'L6 permisos SINTÉTICOS'}),{prices:{unico:'100.00'}});
- const work=trabajoSonda(item,lineaSonda(item,{arch:'superior',teeth:[{tooth:11,role:'unidad'}]}));work.urgent=true;
+ const work=trabajoSonda(item,lineaSonda(item,{arch:'superior',teeth:[{tooth:11,role:'unidad'}]}));
  const clinical=cuerpoSonda(env,[work]);clinical.header.patient_reference=`L6 SINTÉTICA ${randomUUID()}`;
  const draft=await env.post('/api/v1/captura/ordenes',clinical);assert.equal(draft.status,201,JSON.stringify(draft.body));orderId=draft.body.order_id;
  const scan=await env.post(route('escaneos'),{context_id:env.context,url:`https://example.org/l6/${randomUUID()}`,replaces_link_id:null});
  assert.equal(scan.status,201,JSON.stringify(scan.body));
  const state=await env.dto(orderId);const sent=await env.post(route('enviar'),{context_id:env.context,expected_revision:state.revision,attachment_ids:[],scan_link_ids:[scan.body.link_id]});
  assert.equal(sent.status,200,JSON.stringify(sent.body));
- const publicDto=await env.dto(orderId);workId=publicDto.works[0].work_id;lineKey=publicDto.works[0].lines[0].line_key;
+ const publicDto=await env.dto(orderId);lineKey=publicDto.works[0].lines[0].line_key;
  const quote=await env.post(route('cotizacion'),{context_id:env.context,expected_revision:publicDto.admin_revision,kind:'guardada',reason:null});
  assert.equal(quote.status,201,JSON.stringify(quote.body));
  contexts={recepcion:randomUUID(),coordinador:randomUUID(),almacen:randomUUID()};
@@ -47,24 +46,19 @@ before(async()=>{await habilitarUrgenciaClientesSintetica(owner,config.labId,USE
 });
 after(async()=>{await app?.close();await owner.end();});
 
-test('CA-015/016 L6: crear, revisar y economía aislados no cambian urgencia ni descuentos',async()=>{
+test('CA-015/016 L6: crear, revisar y economía aislados no cambian descuentos',async()=>{
  const initial=await snapshot(),cases=[
   [recepcion,contexts.recepcion,'crear'],[coordinador,contexts.coordinador,'revisar'],[economia,contexts.almacen,'economía'],
  ];
  for(const [session,context,label] of cases){
-  const urgent=await post(session,context,route('urgencia'),{expected_revision:'0',work_id:workId,pct:'10',reason:`L6 ${label} SINTÉTICO`});
-  assert.equal(urgent.status,403,`${label} urgencia: ${JSON.stringify(urgent.body)}`);
-  assert.equal(urgent.body.code,'NO_AUTORIZADO');assert.ok(!('revision' in urgent.body));
   const discount=await post(session,context,route('comercial'),{expected_revision:'0',work_line_key:lineKey,line_kind:'concepto',price_key:'unico',action:'ajuste',sign:'+',amount:'10.00',reason:`L6 ${label} SINTÉTICO`});
   assert.equal(discount.status,403,`${label} ajuste: ${JSON.stringify(discount.body)}`);
   assert.equal(discount.body.code,'NO_AUTORIZADO');assert.ok(!('revision' in discount.body));
   assert.deepEqual(await snapshot(),initial,`${label} no escribe hechos económicos`);
  }
- const urgency=await env.post(route('urgencia'),{context_id:env.context,expected_revision:'0',work_id:workId,pct:'10',reason:'L6 Administración SINTÉTICA'});
- assert.equal(urgency.status,200,JSON.stringify(urgency.body));
  const discount=await env.post(route('comercial'),{context_id:env.context,expected_revision:'0',work_line_key:lineKey,line_kind:'concepto',price_key:'unico',action:'ajuste',sign:'+',amount:'10.00',reason:'L6 Administración SINTÉTICA'});
  assert.equal(discount.status,200,JSON.stringify(discount.body));
- const final=await snapshot();assert.equal(final.urgencias,initial.urgencias+1);assert.equal(final.comercial,initial.comercial+1);
+ const final=await snapshot();assert.equal(final.comercial,initial.comercial+1);
 });
 
 test('CA-015/016 L6: recotizar requiere revisar y economía; guardar cotización solo economía',async()=>{

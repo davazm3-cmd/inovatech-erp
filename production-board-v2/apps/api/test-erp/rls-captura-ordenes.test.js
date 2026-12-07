@@ -95,7 +95,7 @@ test('todas las tablas de la tanda tienen RLS (sin FORCE) y una sola política d
       (SELECT string_agg(DISTINCT r.rolname,',') FROM pg_policy p CROSS JOIN LATERAL unnest(p.polroles) o(oid) JOIN pg_roles r ON r.oid=o.oid
         WHERE p.polrelid=c.oid) AS roles
     FROM pg_class c WHERE ${TABLAS} ORDER BY 1`)).rows;
-  assert.equal(filas.length, 78, `${filas.length} tablas`);
+  assert.equal(filas.length, 77, `${filas.length} tablas`);
   for (const f of filas) {
     assert.equal(f.relrowsecurity, true, f.relname);
     assert.equal(f.relforcerowsecurity, false, f.relname);

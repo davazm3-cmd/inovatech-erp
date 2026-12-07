@@ -12,7 +12,7 @@ const fecha=v=>v?fechaHora(v):'';
 const TIPOS={fija:'Fija',removible:'Removible',implante:'Implante',barras:'Barras'};
 // §10.21: trabajos «tipo y cuántos» («Fija ×2 y Removible ×1»).
 export const textoTrabajos=tipos=>listaConY((tipos??[]).map(t=>`${TIPOS[t.type]??t.type} ×${t.count}`));
-const FILTROS_VACIOS={cliente:'',dentista:'',canal:'',urgentes:'',enviado_desde:'',enviado_hasta:'',deseada_desde:'',deseada_hasta:''};
+const FILTROS_VACIOS={cliente:'',dentista:'',canal:'',enviado_desde:'',enviado_hasta:'',deseada_desde:'',deseada_hasta:''};
 const consulta=(filtros,cursor)=>{const p=new URLSearchParams();for(const[k,v]of Object.entries(filtros))if(v)p.set(k,v);if(cursor)p.set('cursor',cursor);const t=p.toString();return t?`?${t}`:'';};
 
 export function EstadoFaltantes({fila}){
@@ -47,8 +47,6 @@ export default function BandejaPorAceptarPage(){
    <label>Cliente<input type="text" maxLength={80} data-capture-id="captura.bandeja-por-aceptar.filtro-cliente" value={filtros.cliente} onChange={e=>setFiltros({...filtros,cliente:e.target.value})}/></label>
    <label>Dentista<input type="text" maxLength={80} data-capture-id="captura.bandeja-por-aceptar.filtro-dentista" value={filtros.dentista} onChange={e=>setFiltros({...filtros,dentista:e.target.value})}/></label>
    <label>Canal<select data-capture-id="captura.bandeja-por-aceptar.filtro-canal" value={filtros.canal} onChange={e=>setFiltros({...filtros,canal:e.target.value})}><option value="">Todos</option>{Object.entries(CANALES_ORIGEN).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-   <label>Urgencia<select data-capture-id="captura.bandeja-por-aceptar.filtro-urgencia" value={filtros.urgentes} onChange={e=>setFiltros({...filtros,urgentes:e.target.value})}>
-    <option value="">Todas</option><option value="si">Con trabajos urgentes</option><option value="no">Sin trabajos urgentes</option></select></label>
    <label>Enviado desde<input type="date" data-capture-id="captura.bandeja-por-aceptar.filtro-enviado-desde" value={filtros.enviado_desde} onChange={e=>setFiltros({...filtros,enviado_desde:e.target.value})}/></label>
    <label>Enviado hasta<input type="date" data-capture-id="captura.bandeja-por-aceptar.filtro-enviado-hasta" value={filtros.enviado_hasta} onChange={e=>setFiltros({...filtros,enviado_hasta:e.target.value})}/></label>
    <label>Fecha deseada desde<input type="date" data-capture-id="captura.bandeja-por-aceptar.filtro-deseada-desde" value={filtros.deseada_desde} onChange={e=>setFiltros({...filtros,deseada_desde:e.target.value})}/></label>
@@ -59,12 +57,12 @@ export default function BandejaPorAceptarPage(){
   {error&&<p role="alert" className="captura-bandeja-aviso" data-tono="error">{error}</p>}
   {loading&&<p role="status" className="captura-bandeja-aviso">Consultando los pedidos por aceptar…</p>}
   {!loading&&!error&&items.length===0&&<p role="status" className="captura-tarjeta captura-bandeja-vacia">No hay pedidos por aceptar.</p>}
-  {items.length>0&&<div className="captura-tarjeta captura-bandeja-tabla"><table><thead><tr><th>Folio</th><th>Enviado</th><th>Canal</th><th>Enviado por</th><th>Cliente</th><th>Dentista</th><th>Paciente</th><th>Trabajos</th><th>Urgentes</th><th>Fecha deseada</th><th>Estado</th></tr></thead>
+  {items.length>0&&<div className="captura-tarjeta captura-bandeja-tabla"><table><thead><tr><th>Folio</th><th>Enviado</th><th>Canal</th><th>Enviado por</th><th>Cliente</th><th>Dentista</th><th>Paciente</th><th>Trabajos</th><th>Fecha deseada</th><th>Estado</th></tr></thead>
    <tbody>{items.map(f=><tr key={f.order_id}>
     <td><Link className="captura-bandeja-folio" to={`/ordenes/${f.order_id}`}>{f.folio??'Abrir'}</Link></td>
     <td>{fecha(f.sent_at)}</td><td>{etiquetaCanal(f.origin_channel)}</td><td>{f.submitted_by_name??''}</td>
     <td>{f.customer_name}</td><td>{f.dentist_name??''}</td><td>{f.patient_name??''}</td><td>{textoTrabajos(f.work_types)}</td>
-    <td>{f.urgent_count>0?<span className="captura-bandeja-urgente">{`${f.urgent_count} de ${f.works_count}`}</span>:'Ninguno'}</td><td>{f.desired_date?fechaLargaCaptura(f.desired_date):''}</td><td><EstadoFaltantes fila={f}/></td></tr>)}</tbody></table></div>}
+    <td>{f.desired_date?fechaLargaCaptura(f.desired_date):''}</td><td><EstadoFaltantes fila={f}/></td></tr>)}</tbody></table></div>}
   {next&&<button type="button" className="captura-bandeja-mas" data-capture-id="captura.bandeja-por-aceptar.ver-mas" disabled={loading} onClick={()=>cargar(contextId,next,aplicados)}>Ver más</button>}
  </main>;
 }
