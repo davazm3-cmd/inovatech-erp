@@ -577,6 +577,19 @@
 #captura-maqueta .captura-implante-alta label{display:grid;gap:6px;width:100%;font-size:13px;font-weight:600}
 #captura-maqueta .captura-implante-alta input{min-height:42px;border:1px solid #C9D3E1;border-radius:10px;padding:0 12px;font-size:14px}
 #captura-maqueta .captura-implante-alta>span>button{align-self:flex-start}
+/* Implante y pilar de cada implante en Barras (BAR-11, maqueta aprobada por David el 2026-12-06): una tabla que se
+   desplaza de lado en pantallas angostas; las dudas del dentista resaltan en ámbar cuando tienen texto. */
+#captura-maqueta .captura-barra-tabla-caja{overflow-x:auto;border:1px solid #E3E8EF;border-radius:12px}
+#captura-maqueta .captura-barra-tabla{width:100%;min-width:620px;table-layout:fixed;border-collapse:collapse;font-size:13px}
+#captura-maqueta .captura-barra-tabla th{text-align:left;font-weight:600;color:#3A4656;padding:8px 6px;white-space:normal;line-height:1.25;vertical-align:bottom}
+#captura-maqueta .captura-barra-tabla th:first-child{width:52px}
+#captura-maqueta .captura-barra-tabla th[scope="row"]{padding:8px 10px;vertical-align:middle;font-weight:700}
+/* «Agregar sistema…» y «Agregar conexión…» dentro de la tabla de la barra: enlace pequeño bajo la lista, no botón grande. */
+#captura-maqueta .captura-barra-tabla .captura-implante-alta>button{display:inline;width:auto;min-height:0;height:auto;margin:4px 0 0;padding:0;border:0;background:none;color:#2C64C9;font-size:12px;font-weight:500;text-decoration:underline;cursor:pointer}
+#captura-maqueta .captura-barra-tabla tbody tr{border-top:1px solid #E3E8EF}
+#captura-maqueta .captura-barra-tabla td{padding:8px 6px;vertical-align:top}
+#captura-maqueta .captura-barra-tabla :is(input,select){width:100%;min-height:42px;border:1px solid #C9D3E1;border-radius:10px;padding:0 10px;font-size:14px;background:#fff}
+#captura-maqueta .captura-barra-dudas.con-dudas{background:#FFFBEB;border-color:#FCD34D}
 /* Odontograma en arcada: maqueta aprobada por David (2026-11-12), mismas medidas y colores. */
 #captura-maqueta .captura-simple-odontograma{flex:2 1 520px;min-width:0;background:#F7F9FB;border:1px solid #DBE3EA;border-radius:12px;padding:16px 20px;display:flex;flex-direction:column;gap:8px;overflow-x:hidden}
 #captura-maqueta .captura-simple-etiqueta{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#4B5A6B}

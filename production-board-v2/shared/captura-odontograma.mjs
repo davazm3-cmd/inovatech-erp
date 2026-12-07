@@ -29,7 +29,7 @@ export function seleccionarCuadrante(q,dentition){return ordenBoca(dientesDentic
 export function deducirRemovible(repuestos,ganchos=[],bilateral=false){const ns=[...new Set([...repuestos,...ganchos])];
  const arches=[...new Set(ns.map(arcadaFDI))];const sides=new Set(ns.map(n=>[1,4,5,8].includes(Math.floor(n/10))?'derecho':'izquierdo'));
  return {arch:arches.length===1?arches[0]:null,extension:bilateral||sides.size>1?'bilateral':'unilateral',pieces:new Set(repuestos).size};}
-const STATE_KEYS=['tooth','state','implant_system_catalog','implant_system_code','implant_connection_catalog','implant_connection_code'];
+const STATE_KEYS=['tooth','state','implant_system_catalog','implant_system_code','implant_connection_catalog','implant_connection_code','abutment_height','abutment_diameter','abutment_reference'];
 const WORK_KEYS=['id','revision','selected_type','catalog_item_id','catalog_item_version','lines'];
 const LINE_KEYS=['line_no','line_key','catalog_item_id','catalog_item_version','material_item_id','material_item_version','restoration_kind','arch','quantity','clinical_data','retention','cell_extension','cell_from_pieces','deduced_arch','deduced_extension','deduced_pieces','bilateral_design','declared_extension','major_connector_id','teeth','connectors'];
 const TOOTH_KEYS=['replacement_material_item_id','replacement_material_item_version','tooth','role','mouth_order','pontic_type','abutment_type','shade_catalog','shade_code','shade_other','tooth_mark','mark_text'];
@@ -58,6 +58,10 @@ export function validarCapturaOdontograma(captura,catalogo,{tope_por_linea=null,
   if(states.has(s.tooth))error('ESTADO_DUPLICADO',`El diente ${s.tooth} tiene dos estados. Deja uno: Normal, Ausente o Implante.`);states.set(s.tooth,s);
   if(s.state!=='implante'&&[s.implant_system_catalog,s.implant_system_code,s.implant_connection_catalog,s.implant_connection_code].some(v=>v!=null))error('IMPLANTE_INVALIDO','Los datos de implante solo corresponden al estado Implante.');
   if((s.implant_system_catalog!=null)!==(s.implant_system_code!=null)||(s.implant_connection_catalog!=null)!==(s.implant_connection_code!=null)||s.implant_system_catalog!=null&&s.implant_system_catalog!=='implante_sistemas'||s.implant_connection_catalog!=null&&s.implant_connection_catalog!=='implante_conexiones'){const fuera=(cat,code,ok)=>(cat!=null)!==(code!=null)||cat!=null&&cat!==ok;const valor=fuera(s.implant_system_catalog,s.implant_system_code,'implante_sistemas')?(s.implant_system_code??s.implant_system_catalog):(s.implant_connection_code??s.implant_connection_catalog);error('IMPLANTE_INVALIDO',`${valor} no está en el catálogo de implantes del laboratorio. Elige uno de la lista.`,{diente:s.tooth});}
+  // Pilar por implante (256, BAR-11): altura y diámetro en mm como el formato de implante; referencia de 1 a 100 caracteres.
+  if(s.state!=='implante'&&[s.abutment_height,s.abutment_diameter,s.abutment_reference].some(v=>v!=null))error('IMPLANTE_INVALIDO','Los datos del pilar del implante solo corresponden al estado Implante.',{diente:s.tooth});
+  for(const [k,etiqueta]of[['abutment_height','La altura'],['abutment_diameter','El diámetro']])if(s[k]!=null&&!valorFormatoImplanteValido('altura_pilar',s[k]))error('PILAR_INVALIDO',`${etiqueta} del pilar del implante ${s.tooth} va en milímetros, mayor que cero y con hasta 2 decimales.`,{diente:s.tooth});
+  if(s.abutment_reference!=null&&(typeof s.abutment_reference!=='string'||!text(s.abutment_reference)||longitudTexto(s.abutment_reference)>100))error('PILAR_INVALIDO',`El código de referencia del pilar del implante ${s.tooth} admite de 1 a 100 caracteres.`,{diente:s.tooth});
   if(s.state==='implante'&&s.tooth>50)warnings.push({codigo:'IMPLANTE_TEMPORAL',mensaje:`Marcó implante en el diente temporal ${s.tooth}. Revisa si es correcto.`,diente:s.tooth});
  }
  const workids=new Set();for(const [wi,w] of captura.works.entries()){

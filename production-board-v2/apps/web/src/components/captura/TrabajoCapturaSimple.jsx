@@ -1,12 +1,14 @@
 import CampoFormatoImplante from './CampoFormatoImplante.jsx';
 import AltaImplanteCaptura from './AltaImplanteCaptura.jsx';
+import ImplantesBarraCaptura from './ImplantesBarraCaptura.jsx';
 import {esCampoFormatoImplante} from '../../../../../shared/captura-formato-implante.mjs';
 import {useState} from 'react';
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
+import {LIMITE_DUDAS_BARRA} from '../../../../../shared/captura-barras.mjs';
 import useEscalaAncho from './useEscalaAncho.js';
 import {arcadaFDI,dientesDenticion,ordenBoca} from '../../../../../shared/captura-odontograma.mjs';
 import {posicionArcada} from './arcadaGeometria.mjs';
-import {fijarMetalCaptura,METALES_SIMPLES,fijarDatoClinicoCaptura,TIPOS_SIMPLES,RETENCIONES_CAPTURA,TEXTO_TOQUE_CAPTURA,TEXTO_SIN_ARCADA,avisoAmbasCaptura,arcadasCaptura,enArcadaCaptura,modoToqueCaptura,pideArcadaCaptura,pideRetencionCaptura,tocarDienteCaptura,fijarArcadaCaptura,fijarRetencionCaptura,pideCantidadCaptura,fijarCantidadCaptura,fijarImplanteCaptura,numeroPruebasCaptura,pruebasDelTrabajoCaptura,ajustarPruebasAlMaterialCaptura,cobrarPruebasCaptura,fijarRequierePruebasCaptura,textoPruebasCaptura,marcarEnviadoCaptura,fijarColorimetroCaptura,fijarTerminacionCaptura,fijarTerminacionOtraCaptura,TERMINACION_OTRA,fijarDisenoCaptura} from './capturaSimple.mjs';
+import {fijarMetalCaptura,METALES_SIMPLES,fijarDatoClinicoCaptura,TIPOS_SIMPLES,RETENCIONES_CAPTURA,TEXTO_TOQUE_CAPTURA,TEXTO_SIN_ARCADA,avisoAmbasCaptura,arcadasCaptura,enArcadaCaptura,modoToqueCaptura,pideArcadaCaptura,pideRetencionCaptura,tocarDienteCaptura,fijarArcadaCaptura,fijarRetencionCaptura,pideCantidadCaptura,fijarCantidadCaptura,fijarImplanteCaptura,fijarDudasCaptura,numeroPruebasCaptura,pruebasDelTrabajoCaptura,ajustarPruebasAlMaterialCaptura,cobrarPruebasCaptura,fijarRequierePruebasCaptura,textoPruebasCaptura,marcarEnviadoCaptura,fijarColorimetroCaptura,fijarTerminacionCaptura,fijarTerminacionOtraCaptura,TERMINACION_OTRA,fijarDisenoCaptura} from './capturaSimple.mjs';
 
 // Tarjeta de un trabajo en la captura simplificada (maqueta aprobada por David, 2026-10-30):
 // tipo, instrucciones con el material y el odontograma adulto (paso 3), colorímetro (4), terminación cervical (5), diseño (6),
@@ -34,14 +36,19 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,technical
  const cambiarPlan=next=>setForm(f=>cobrarPruebasCaptura({...f,works:f.works.map(w=>w.id===work.id?{...w,planned_proofs:next,plan_edited:true}:w)},work.id,catalog));
  const tocar=tooth=>{const r=tocarDienteCaptura(form,work.id,tooth,item);setAviso(r.aviso);if(!r.aviso)setForm(()=>r.form);};
  const marcado=code=>(work.sent_items??[]).some(e=>e.kind==='catalogo'&&e.item_code===code),otroMarcado=(work.sent_items??[]).find(e=>e.kind==='otro');
- const tecnico=key=>(technical??[]).filter(i=>i.catalog_key===key&&i.active!==false),dientesTrabajo=new Set(work.lines.flatMap(l=>l.teeth.map(t=>t.tooth))),implantes=(form.tooth_states??[]).filter(st=>st.state==='implante'&&dientesTrabajo.has(st.tooth));
+ const tecnico=key=>(technical??[]).filter(i=>i.catalog_key===key&&i.active!==false),dientesTrabajo=new Set(work.lines.flatMap(l=>l.teeth.map(t=>t.tooth))),implantes=(form.tooth_states??[]).filter(st=>st.state==='implante'&&dientesTrabajo.has(st.tooth)).sort((a,b)=>a.tooth-b.tooth);// BAR-11: en orden de diente, como los avisos; el primer renglón es el que se copia.
  const implantado=['implante','barra'].includes(modo),fuera=a=>!item||modo==='arcada'||pideArcadaCaptura(modo)&&(!line?.arch||!['ambas',a].includes(line.arch));
- const piezas=line?.teeth??[],formato=(item?def(item).clinical_fields??[]:[]).filter(esCampoFormatoImplante);
+ const piezas=line?.teeth??[],formato=(item?def(item).clinical_fields??[]:[]).filter(esCampoFormatoImplante)
+  // Barras (256, BAR-11): la altura y el diámetro del pilar van por implante, no por trabajo.
+  .filter(k=>!(work.category==='barras'&&['altura_pilar','diametro_pilar'].includes(k)));
  const Paso=({num,children})=><h4 className="captura-paso-titulo"><span className="captura-paso-num" aria-hidden="true">{num}</span>{children}</h4>;
  const shade=work.shade,otroColor=shade?.other!==undefined,guia=guias.find(g=>g.id===shade?.guide),terminaciones=tecnico('terminaciones_cervicales');
  const terminacionGuardada=work.cervical_finish_code&&!terminaciones.some(t=>t.code===work.cervical_finish_code),otraTerminacion=work.cervical_finish_other!=null;
  const tipo=TIPOS_SIMPLES[work.category]??'',bloqueado=disabled||!work.category,sinPruebas=Boolean(def(item)?.no_proofs);
- const esBarra=work.category==='barras',conTerminacion=terminacionActiva&&!esBarra,paso=k=>!conTerminacion&&k>5?k-1:k,nombreMaterial=esBarra?'Tipo de estructura (barra)':'Material del trabajo';
+ const esBarra=work.category==='barras',conTerminacion=terminacionActiva&&!esBarra,paso=k=>esBarra?(k<=4?k+1:k):!conTerminacion&&k>5?k-1:k,nombreMaterial=esBarra?'Tipo de estructura (barra)':'Material del trabajo';
+ // BAR-11 (maqueta aprobada por David, 2026-12-06): en Barras van primero la estructura y los implantes (paso 3) y después
+ // las instrucciones (paso 4); los pasos siguientes se recorren uno.
+ const seccionInstrucciones=<section className="captura-simple-paso" data-capture-id="captura.trabajo-simple.paso-instrucciones" data-help-id="captura.trabajo.instrucciones"><Paso num={paso(3)}>Instrucciones de trabajo</Paso>{instrucciones}</section>;
  return <article className="captura-trabajo-tarjeta abierto captura-simple-trabajo" style={{'--color-trabajo':color}} data-capture-instance={work.id} data-help-id="captura.trabajos" aria-label={`Trabajo ${n}`}>
   <header className="captura-simple-cabecera"><h3 className="captura-trabajo-titulo"><span className="captura-trabajo-color" aria-hidden="true"/>Trabajo {n}</h3>
    <div role="radiogroup" aria-label={`Tipo del trabajo ${n}`} className="captura-tipos-lista" data-help-id="captura.trabajo.tipo">{Object.entries(TIPOS_SIMPLES).map(([key,label])=><label key={key} className="captura-tipo-pastilla"><input type="radio" data-capture-id="captura.trabajo-simple.tipo" data-capture-instance={key} name={`tipo-${work.id}`} value={key} checked={work.category===key} disabled={disabled||Boolean(work.work_id)} onChange={()=>onType(work,key)}/>{label}</label>)}</div>
@@ -50,8 +57,8 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,technical
   {estado}
   {!work.category&&<p className="captura-extras-vacio" data-capture-id="captura.trabajo-simple.sin-tipo" data-capture-kind="mensaje" data-help-id="captura.trabajo.tipo">Elige Fija, Removible, Implante o Barras para habilitar los pasos siguientes.</p>}
   {urgencia}
-  <section className="captura-simple-paso" data-capture-id="captura.trabajo-simple.paso-instrucciones" data-help-id="captura.trabajo.instrucciones"><Paso num={3}>Instrucciones de trabajo</Paso>{instrucciones}</section>
-  <section className="captura-simple-paso" data-capture-id="captura.trabajo-simple.material-piezas" data-help-id="captura.trabajo.material" aria-label={`${esBarra?'Tipo de estructura':'Material'} y piezas del trabajo ${n}`}><h5 className="captura-simple-etiqueta">{nombreMaterial}</h5>
+  {!esBarra&&seccionInstrucciones}
+  <section className="captura-simple-paso" data-capture-id="captura.trabajo-simple.material-piezas" data-help-id="captura.trabajo.material" aria-label={`${esBarra?'Tipo de estructura':'Material'} y piezas del trabajo ${n}`}>{esBarra?<Paso num={3}>Tipo de estructura e implantes</Paso>:<h5 className="captura-simple-etiqueta">{nombreMaterial}</h5>}
    <div className="captura-simple-material">
     <div className="captura-simple-material-campos">
      <label className="captura-simple-campo"><select data-capture-id="captura.trabajo-simple.material" data-help-id="captura.trabajo.concepto" aria-label={`${nombreMaterial} ${n}`} value={work.catalog_item_id??''} disabled={bloqueado} onChange={e=>{const nuevo=catalog.find(c=>c.id===e.target.value);onPrincipal(work,nuevo);setForm(f=>cobrarPruebasCaptura({...f,works:f.works.map(w=>w.id===work.id?{...w,planned_proofs:ajustarPruebasAlMaterialCaptura(w.planned_proofs,pruebasDelTrabajoCaptura(technical,work.category,nuevo),nuevo)}:w)},work.id,catalog));}}><option value="">{esBarra?'Elige el tipo de estructura':'Elige el material'}</option>{materiales.map(c=><option key={c.id} value={c.id}>{def(c).display_name}</option>)}</select></label>
@@ -61,7 +68,7 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,technical
      {item&&pideRetencionCaptura(item)&&<label className="captura-simple-campo" data-help-id="captura.trabajo.retencion"><span>Retención</span><select data-capture-id="captura.trabajo-simple.retencion" value={line?.retention??''} disabled={bloqueado} onChange={e=>setForm(f=>fijarRetencionCaptura(f,work.id,e.target.value))}><option value="">Elige la retención</option>{RETENCIONES_CAPTURA.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>}
      {item&&pideCantidadCaptura(item)&&<label className="captura-simple-campo" data-help-id="captura.trabajo.cantidad"><span>Cantidad</span><input type="number" min="1" step="1" inputMode="numeric" data-capture-id="captura.trabajo-simple.cantidad" aria-label={`Cantidad del trabajo ${n}`} value={line?.quantity??'1'} disabled={bloqueado} onChange={e=>setForm(f=>fijarCantidadCaptura(f,work.id,e.target.value))}/></label>}
      <p className="captura-simple-ayuda">{!item?`${esBarra?'Elige el tipo de estructura':'Elige el material'} y toca los dientes de este trabajo en el odontograma.`:pideArcadaCaptura(modo)&&modo!=='arcada'&&!line?.arch?TEXTO_SIN_ARCADA:TEXTO_TOQUE_CAPTURA[modo]}</p>
-     <p className="captura-simple-piezas" role="status" data-capture-id="captura.trabajo-simple.piezas" data-help-id="captura.trabajo.piezas">Piezas: {piezas.length?piezas.map(t=>`${t.tooth}${t.role==='pilar_removible'?' (gancho)':''}`).join(', '):modo==='arcada'&&line?.arch?`arcada ${line.arch}`:'ninguna'}</p>
+     <p className="captura-simple-piezas" role="status" data-capture-id="captura.trabajo-simple.piezas" data-help-id="captura.trabajo.piezas">{esBarra?'Implantes':'Piezas'}: {piezas.length?piezas.map(t=>`${t.tooth}${t.role==='pilar_removible'?' (gancho)':''}`).join(', '):modo==='arcada'&&line?.arch?`arcada ${line.arch}`:'ninguna'}</p>
      {aviso&&<p role="alert" data-capture-id="captura.trabajo-simple.aviso-toque">{aviso}</p>}
     </div>
     <div className="captura-simple-odontograma" data-help-id="captura.odontograma" aria-label={`Odontograma del trabajo ${n}`}>
@@ -81,7 +88,8 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,technical
      </div>
     </div>
    </div>
-   {implantes.length>0&&<div className="captura-simple-formato" role="group" aria-label={`Implantes del trabajo ${n}`} data-help-id="captura.odontograma"><span className="captura-simple-etiqueta">Sistema y conexión de cada implante</span>
+   {esBarra&&<ImplantesBarraCaptura setForm={setForm} n={n} implantes={implantes} technical={technical} bloqueado={bloqueado} puedeAgregarImplante={puedeAgregarImplante} onImplanteAgregado={onImplanteAgregado}/>}
+   {!esBarra&&implantes.length>0&&<div className="captura-simple-formato" role="group" aria-label={`Implantes del trabajo ${n}`} data-help-id="captura.odontograma"><span className="captura-simple-etiqueta">Sistema y conexión de cada implante</span>
     {implantes.map(st=><div key={st.tooth} className="captura-simple-formato-campos captura-implante" data-capture-instance={st.tooth}>
      <div className="captura-implante-columna"><label className="captura-simple-campo"><span>Sistema del implante {st.tooth}</span><select data-capture-id="captura.trabajo-simple.implante-sistema" aria-label={`Sistema del implante ${st.tooth}`} value={st.implant_system_code??''} disabled={bloqueado} onChange={e=>setForm(f=>fijarImplanteCaptura(f,st.tooth,{sistema:e.target.value}))}><option value="">Sin especificar</option>{tecnico('implante_sistemas').map(i=><option key={i.code} value={i.code}>{i.label}</option>)}</select></label>
      {puedeAgregarImplante&&<AltaImplanteCaptura catalogo="implante_sistemas" disabled={bloqueado} onAdded={item=>{onImplanteAgregado?.(item);setForm(f=>fijarImplanteCaptura(f,st.tooth,{sistema:item.code}));}}/>}</div>
@@ -91,13 +99,15 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,technical
    {formato.length>0&&<div className="captura-simple-formato" role="group" aria-label={`Formato de implante del trabajo ${n}`} data-help-id="captura.trabajos"><span className="captura-simple-etiqueta">Formato de prótesis sobre implante</span>
     <div className="captura-simple-formato-campos">{formato.map(k=><CampoFormatoImplante key={k} campo={k} valor={line?.clinical_data?.[k]} onChange={v=>setForm(f=>fijarDatoClinicoCaptura(f,work.id,k,v))}/>)}</div></div>}
   </section>
-  <section className="captura-simple-paso" data-capture-id="captura.trabajo-simple.colorimetro" data-help-id="captura.trabajo.colorimetro" aria-label={`Colorímetro del trabajo ${n}`}><Paso num={4}>Colorímetro</Paso>
+  {esBarra&&seccionInstrucciones}
+  <section className="captura-simple-paso" data-capture-id="captura.trabajo-simple.colorimetro" data-help-id="captura.trabajo.colorimetro" aria-label={`Colorímetro del trabajo ${n}`}><Paso num={paso(4)}>Colorímetro</Paso>
    {guias.length||otroColor?<div className="captura-simple-material-campos">
     <label className="captura-simple-campo"><span>Guía de color</span><select data-capture-id="captura.trabajo-simple.color-guia" aria-label={`Guía de color del trabajo ${n}`} value={otroColor?'__otro':shade?.guide??''} disabled={bloqueado} onChange={e=>setForm(f=>e.target.value==='__otro'?fijarColorimetroCaptura(f,work.id,{other:''}):fijarColorimetroCaptura(f,work.id,{guide:e.target.value}))}><option value="">Sin color</option>{guias.map(g=><option key={g.id} value={g.id}>{g.label}</option>)}<option value="__otro">Otro</option></select></label>
     {shade?.guide&&<label className="captura-simple-campo"><span>Tono</span><select data-capture-id="captura.trabajo-simple.color-tono" aria-label={`Tono del trabajo ${n}`} value={shade.tone??''} disabled={bloqueado} onChange={e=>setForm(f=>fijarColorimetroCaptura(f,work.id,{tone:e.target.value}))}><option value="">Elige el tono</option>{(guia?.tones??[]).map(t=><option key={t.code} value={t.code}>{t.label}</option>)}{shade.tone&&guia&&!guia.tones?.some(t=>t.code===shade.tone)&&<option value={shade.tone}>{work.shade_label??shade.tone} (guardado)</option>}</select></label>}
     {otroColor&&<label className="captura-simple-campo"><span>Cuál color</span><input data-capture-id="captura.trabajo-simple.color-otro" aria-label={`Cuál color, trabajo ${n}`} maxLength={100} value={shade.other} disabled={bloqueado} onChange={e=>setForm(f=>fijarColorimetroCaptura(f,work.id,{other:e.target.value}))}/></label>}
     {shade?.guide&&!guia&&<p className="captura-simple-ayuda" data-capture-id="captura.trabajo-simple.color-guardado" data-capture-kind="mensaje">Color guardado: {work.shade_label??'guía que ya no está vigente'}. Elige otra guía para cambiarlo.</p>}
    </div>:<p className="captura-extras-vacio" data-capture-id="captura.trabajo-simple.sin-guias" data-capture-kind="mensaje">El laboratorio no ha dado de alta guías de color en Configuración. Puedes indicar el color en las instrucciones.</p>}
+   {esBarra&&<p className="captura-simple-ayuda" data-capture-id="captura.trabajo-simple.color-barra" data-capture-kind="mensaje">En una barra el color se pide para enviar o registrar la orden.</p>}
   </section>
   {conTerminacion&&<section className="captura-simple-paso" data-capture-id="captura.trabajo-simple.terminacion" data-help-id="captura.trabajo.terminacion" aria-label={`Terminación cervical del trabajo ${n}`}><Paso num={5}>Terminación cervical</Paso>
    {/* Opciones de la lista del laboratorio (Configuración) y «Otra» con su descripción (David, 2026-12-06). */}
@@ -128,6 +138,11 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,technical
     :guardado?<button type="button" data-capture-id="captura.trabajo-simple.archivos-aqui" onClick={onArchivosAqui}>Subir archivos de este trabajo</button>
     :<p className="captura-simple-ayuda" data-capture-id="captura.trabajo-simple.archivos-sin-guardar" data-capture-kind="mensaje">Los archivos de este trabajo se suben después de guardar el borrador.</p>}
   </section>
-
+  {esBarra&&<section className={`captura-simple-paso captura-barra-dudas${work.dentist_questions?' con-dudas':''}`} data-capture-id="captura.trabajo-simple.dudas" data-help-id="captura.trabajo.barra-dudas" aria-label={`Dudas sobre la barra del trabajo ${n}`}>
+   {work.dentist_questions==null?<button type="button" data-capture-id="captura.trabajo-simple.dudas-abrir" disabled={bloqueado} onClick={()=>setForm(f=>fijarDudasCaptura(f,work.id,''))}>¿Tienes dudas sobre esta barra?</button>
+   :<><label className="captura-simple-campo"><span>Dudas del dentista para el laboratorio</span><textarea data-capture-id="captura.trabajo-simple.dudas-texto" aria-label={`Dudas sobre la barra del trabajo ${n}`} rows={3} value={work.dentist_questions} disabled={bloqueado} placeholder="Escribe con tus palabras lo que no tengas claro." onChange={e=>setForm(f=>fijarDudasCaptura(f,work.id,e.target.value))}/></label>
+    <small data-capture-id="captura.trabajo-simple.dudas-contador" data-capture-kind="mensaje" className={longitudTexto(work.dentist_questions)>LIMITE_DUDAS_BARRA?'captura-error':''}>{longitudTexto(work.dentist_questions)} / {LIMITE_DUDAS_BARRA} caracteres · el laboratorio las ve al revisar la orden</small>
+    {!bloqueado&&<button type="button" data-capture-id="captura.trabajo-simple.dudas-quitar" onClick={()=>setForm(f=>fijarDudasCaptura(f,work.id,null))}>Quitar las dudas</button>}</>}
+  </section>}
  </article>;
 }

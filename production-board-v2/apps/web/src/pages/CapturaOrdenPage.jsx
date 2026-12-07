@@ -51,6 +51,7 @@ import {gruposContextos,etiquetaContexto,contextoUnico,EVENTO_ORDEN_GUARDADA} fr
 import SelectorBusqueda from '@/components/shared/SelectorBusqueda';
 import AvisoConfiguracionCaptura from '@/components/captura/AvisoConfiguracionCaptura';
 import TrabajoCapturaSimple from '@/components/captura/TrabajoCapturaSimple';
+import {faltantesBarraCaptura,LIMITE_DUDAS_BARRA} from '../../../../shared/captura-barras.mjs';
 import {TIPOS_SIMPLES,estadosBocaCaptura,choquesBocaCaptura,unionEnviadosCaptura,repartirEnviadosCaptura,erroresPruebasSimplesCaptura,dtoPasosTrabajoCaptura} from '@/components/captura/capturaSimple.mjs';
 import './captura-orden.css';
 import { useCambiosSinGuardar } from '@/lib/recargaSegura';
@@ -111,6 +112,7 @@ export function erroresFormularioCaptura(form,catalog,{contextId,customerId,toda
   if(!w.catalog_item_id&&tipoSinConceptosCaptura(catalog,w.category))errors.push(mensajeTipoSinConceptos(w.category,esLaboratorio)); // V-078: no deja guardar
   else if(!w.catalog_item_id)errors.push(`Selecciona el concepto principal del trabajo ${i+1}.`);
   const qty=errorCantidadTrabajo(w.quantity);if(qty)errors.push(`Trabajo ${i+1}: ${qty}`);
+  if(longitudTexto(w.dentist_questions??'')>LIMITE_DUDAS_BARRA)errors.push(`Trabajo ${i+1}: las dudas admiten hasta ${LIMITE_DUDAS_BARRA} caracteres; acórtalas para guardar.`);
   if(w.requested_due_date&&today&&w.requested_due_date<today)errors.push(`La fecha deseada del trabajo ${i+1} (${fechaLab(w.requested_due_date)}) ya pasó. Elige hoy o una fecha posterior.`);
  }
  if(form.header.requested_due_date&&today&&form.header.requested_due_date<today)errors.push(mensajeFechaDeseadaPasada(form.header.requested_due_date));
@@ -354,6 +356,7 @@ export default function CapturaOrdenPage(){
  };
  const saveAndLeave=async()=>{if(savingExit||navigationPending||readOnly||nativeEditing||conversionEditing||changeProposalEditing||blocker.state!=='blocked')return;setSavingExit(true);try{const savedSuccessfully=await save({preventDefault(){}});if(savedSuccessfully)blocker.proceed();else blocker.reset();}finally{setSavingExit(false);}};
  const submit=async()=>{const orderId=saved?.order_id??saved?.id;if(!orderId||busy||submitPreparing.current||uncertain||recoveryRequired||reviewIncomplete||budgetIncomplete||stateIncomplete||repetitionIncomplete||(printIncomplete||exocadIncomplete)||changeRequestsIncomplete||workValidityIncomplete)return;if(filesIncomplete||proofPending){setError(filesIncomplete?mensajeArchivosPendientes():'Completa o retira de la cola los archivos pendientes antes de enviar.');return;}if(dirty){setError(labContext?'Guarda los cambios del borrador antes de registrarlo.':'Guarda los cambios del borrador antes de enviarlo.');return;}
+  const barra=faltantesBarraCaptura(form).map(f=>f.mensaje);if(barra.length){setErrors(barra);return;} // BAR-11
   if(portalMoney&&!portalQuote.valid){setError('Consulta y acepta el costo actual antes de enviar.');return;}
   submitPreparing.current=true;
   setBusy(true);setError('');let attachment_ids,scan_link_ids;
@@ -367,7 +370,7 @@ export default function CapturaOrdenPage(){
  const direct=async action=>{
   if(saved||locked||quickDentistPending||submitPreparing.current||!permission||!chosenCustomer)return;
   avisarAlGuardar.current=true;
-  const found=erroresFormularioCaptura(form,catalogClinical,{contextId,customerId:chosenCustomer,today:refs?.laboratory_today,maximoPorLinea:refs?.tope_por_linea,cantidadesSinCambio,esLaboratorio:['lab_staff','lab_admin','technician'].includes(selected?.kind)});found.push(...erroresElementosCaptura(form.sent_items??[]),...form.works.flatMap(w=>erroresPlanCaptura(w.planned_proofs??[],refs?.proof_policy,{textoLibre:true})),...erroresPruebasSimplesCaptura(form.works),...choquesBocaCaptura(form.works,catalog));setErrors(found);if(found.length)return;
+  const found=erroresFormularioCaptura(form,catalogClinical,{contextId,customerId:chosenCustomer,today:refs?.laboratory_today,maximoPorLinea:refs?.tope_por_linea,cantidadesSinCambio,esLaboratorio:['lab_staff','lab_admin','technician'].includes(selected?.kind)});found.push(...erroresElementosCaptura(form.sent_items??[]),...form.works.flatMap(w=>erroresPlanCaptura(w.planned_proofs??[],refs?.proof_policy,{textoLibre:true})),...erroresPruebasSimplesCaptura(form.works),...choquesBocaCaptura(form.works,catalog),...(action!=='publicar'?faltantesBarraCaptura(form).map(f=>f.mensaje):[]));setErrors(found);if(found.length)return;
   if(filesIncomplete||proofPending){setError(filesIncomplete?mensajeArchivosPendientes():'Completa o retira de la cola los archivos pendientes antes de registrar.');return;}
   if(portalMoney&&!portalQuote.valid){setError('Consulta y acepta el costo actual antes de enviar.');return;}
   const quoteReference=portalMoney?portalQuote.view.result.quote_reference:null;

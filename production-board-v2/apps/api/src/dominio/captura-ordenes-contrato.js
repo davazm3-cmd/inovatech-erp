@@ -29,8 +29,12 @@ const pasosTrabajo={shade:colorTrabajo.nullable().optional(),cervical_finish_cod
  cervical_finish_other:textoCaptura(100,n=>`Describe la terminación en hasta 100 caracteres; lleva ${n}.`).nullable().optional(),
  requires_design:z.boolean().nullable().optional(),design_note:textoCaptura(2000).nullable().optional(),
  // Metal del trabajo (220, PRO-57): solo en conceptos cuya ruta depende del metal.
- metal_process:z.enum(['impreso','colado_ceramico','colado_npg']).nullable().optional()};
-const state=z.strictObject({tooth:z.number().int(),state:z.enum(['ausente','implante']),implant_system_catalog:txt(100),implant_system_code:txt(100),implant_connection_catalog:txt(100),implant_connection_code:txt(100)});
+ metal_process:z.enum(['impreso','colado_ceramico','colado_npg']).nullable().optional(),
+ // Dudas del dentista (256, BAR-11): texto libre opcional; no bloquea enviar ni aceptar.
+ dentist_questions:textoCaptura(500).nullable().optional()};
+const state=z.strictObject({tooth:z.number().int(),state:z.enum(['ausente','implante']),implant_system_catalog:txt(100),implant_system_code:txt(100),implant_connection_catalog:txt(100),implant_connection_code:txt(100),
+ // Pilar por implante (256, BAR-11): el valor lo valida validarCapturaOdontograma (PILAR_INVALIDO) y la base.
+ abutment_height:txt(10),abutment_diameter:txt(10),abutment_reference:txt(100)});
 export const cuerpoBorradorCaptura=z.strictObject({contract_version:z.literal('2'),context_id:uuid,customer_id:uuid,
  motivos:z.array(motivo).max(5200).optional().default([]),
  header:z.strictObject({patient_reference:textoCaptura(300).min(1),requesting_dentist_id:uuid,dentition:z.enum(['adulta','infantil','mixta']),received_at:z.iso.datetime({offset:true}).nullable().optional().default(null),requested_due_date:z.iso.date().nullable().optional().default(null),requested_due_time:horaDeseada,instructions:textoCaptura(10000).nullable().optional().default(null)}).refine(...horaConFecha),

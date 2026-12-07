@@ -175,4 +175,25 @@ test('CA202/CA204/CA206: repetición con NC de trabajo entregado y rechazo de NC
  const wrong=await http.post(reception,path,{...body,nonconformity_id:otherNc.body.nc_id},
   {extraHeaders:{'x-order-context':context}});
  assert.deepEqual([wrong.status,wrong.body.code],[422,'ORIGEN_CALIDAD_INVALIDO']);
+ // BAR-11 (David, 2026-12-06): repetir como barra sin el pilar del implante ni color da 422 y no crea la orden.
+ const barra=randomUUID(),sfx=randomUUID().slice(0,8),sistema='rep_bar11_sis_'+sfx,conexion='rep_bar11_con_'+sfx;
+ {const cc=await owner.connect();try{await cc.query('BEGIN');
+ await cc.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'barras')",[f.lab,barra]);
+ await cc.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days,implant_data_policy,size_axis)
+  VALUES($1,$2,1,'Barra repetición SINTÉTICA','arcada','sin-detalles-v1',true,true,'principal','rep-bar11-'||$3,'arcada','incluye_material','definitiva',0,'obligatorio','sin_tamano')`,[f.lab,barra,sfx]);
+ await cc.query("INSERT INTO catalog_item_version_roles(laboratory_id,item_id,version,role,admits_normal,admits_ausente,admits_implante)VALUES($1,$2,1,'anclaje_componente',false,false,true)",[f.lab,barra]);
+ await cc.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'implante_sistemas',$3,'Sistema SINTÉTICO','{}'::jsonb)",[f.lab,randomUUID(),sistema]);
+ await cc.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'implante_conexiones',$3,'Conexión SINTÉTICA',$4::jsonb)",[f.lab,randomUUID(),conexion,JSON.stringify({sistema})]);
+ await cc.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'elementos_enviados',$3,'Modelo SINTÉTICO',$4::jsonb)ON CONFLICT DO NOTHING",[f.lab,randomUUID(),'rep_bar11_'+sfx,JSON.stringify({tipos_trabajo:['barras'],avisar_si_falta_en:[]})]);
+  await cc.query('COMMIT');}catch(e){await cc.query('ROLLBACK');throw e;}finally{cc.release();}}
+ const implante=tooth=>({tooth,state:'implante',implant_system_catalog:'implante_sistemas',implant_system_code:sistema,implant_connection_catalog:'implante_conexiones',implant_connection_code:conexion});
+ const barraWork=randomUUID(),barraCapture={...capture,header:{...capture.header,patient_reference:'Paciente BAR-11 repetición '+sfx},tooth_states:[implante(13),implante(16)],
+  works:[{client_work_key:barraWork,catalog_item_id:barra,catalog_item_version:'1',quantity:'1',urgent:false,
+   lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:barra,catalog_item_version:'1',arch:'superior',restoration_kind:'definitiva',teeth:[{tooth:13,role:'anclaje_componente'},{tooth:16,role:'anclaje_componente'}],connectors:[]}]}]};
+ const ordersBefore=(await owner.query('SELECT count(*)::int n FROM order_repetitions WHERE laboratory_id=$1 AND original_order_id=$2',[f.lab,f.order])).rows[0].n;
+ const incompleta=await http.post(reception,path,{...body,nonconformity_id:null,capture:barraCapture,work_mappings:[{original_work_id:f.work,client_work_key:barraWork}]},{extraHeaders:{'x-order-context':context}});
+ assert.equal(incompleta.status,422,JSON.stringify(incompleta.body));assert.equal(incompleta.body.code,'DATOS_BARRA_INCOMPLETOS');
+ assert.match(incompleta.body.message,/implante 13: falta la altura del pilar del implante y el diámetro del pilar del implante\./);
+ assert.match(incompleta.body.message,/elige el color en el colorímetro/);
+ assert.equal((await owner.query('SELECT count(*)::int n FROM order_repetitions WHERE laboratory_id=$1 AND original_order_id=$2',[f.lab,f.order])).rows[0].n,ordersBefore,'no se creó la repetición');
 });

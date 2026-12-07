@@ -6,6 +6,7 @@ import {autorizarArchivosCaptura} from './captura-archivos.js';
 import {leerAutoridadPresupuestoCaptura} from './captura-presupuesto-policy.js';
 import {comprobarVigenciaCotizacionCaptura} from './captura-cotizacion-registro.js';
 import {exigirElementoCaptura} from './captura-elementos.js';
+import {exigirDatosBarraGuardadosCaptura} from './captura-barras.js';
 import {comprobarDuplicadosCaptura} from './captura-duplicados.js';
 import {eventoOrden} from './ordenes.js';
 import {confirmarArchivosCaptura} from './captura-archivos-confirmacion.js';
@@ -92,6 +93,8 @@ export async function convertirPresupuestoCaptura(c,config,{auth,key,orderId,bod
   if(!quoteRevision||quoteRevision!==body.quote_revision)fail('REVISION_CAMBIO');
   await comprobarVigenciaCotizacionCaptura(c,config,{orderId,quoteRevision,complete:false});
  }
+ // BAR-11 (David, 2026-12-06): convertir el presupuesto envía la orden; una barra sale con implantes, pilar del implante y color.
+ await exigirDatosBarraGuardadosCaptura(c,config,auth,{orderId,contextId:body.context_id});
  // (decisión de David, 2026-10-21) V-292: sin elementos, 422 DATOS_INVALIDOS con subcódigo ELEMENTO_REQUERIDO en el campo.
  try{await exigirElementoCaptura(c,config,{orderId,auth,contextId:body.context_id});}catch(e){
   if(e instanceof ApiError&&e.code==='ELEMENTO_REQUERIDO'){const error=new ApiError(422,'DATOS_INVALIDOS',e.message);Object.assign(error,{subcode:'ELEMENTO_REQUERIDO',field_errors:[{campo:'sent_items',codigo:'ELEMENTO_REQUERIDO',mensaje:e.message}],work_errors:[]});throw error;}
