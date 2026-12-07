@@ -74,7 +74,8 @@ que ese documento marca «Decide David» (§3 de ese documento) esperan su respu
   orden es borrador, y la revisión la trae ya elegida (después se cambia en Ajustes administrativos). El portal no la ve
   ni la manda. En Pruebas ya no hay «Número de pruebas» ni una lista por prueba: «Este trabajo requiere pruebas» abre
   «¿Qué pruebas requiere?», texto libre obligatorio de hasta 100 caracteres, que se guarda como una prueba «Otro» con ese
-  texto sin depender de «Permitir prueba «Otro»» (ese ajuste sigue para las pruebas que se agregan aparte; migración 255); sin código de
+  texto sin depender de «Permitir prueba «Otro»» (ese ajuste solo sigue para la prueba suelta que se agrega a una orden guardada; migración 255). La repetición también
+  usa texto libre y Configuración › Plan de pruebas lo avisa; sin código de
   catálogo, esas pruebas no generan el cargo automático por prueba. El paso «Terminación cervical» solo aparece con el
   ajuste `captura.terminacion_cervical` encendido en Configuración (de fábrica, apagado); apagado, «Requiere diseño
   digital» es el paso 5 y los siguientes se recorren, como en barras. «Clase de los archivos a agregar» desaparece de la

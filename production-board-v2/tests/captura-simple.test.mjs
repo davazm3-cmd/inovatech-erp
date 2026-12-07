@@ -168,4 +168,9 @@ test('Pruebas en texto libre no exigen «Permitir prueba Otro» en la captura; e
  const plan=[{kind:'otro',other_text:'Prueba de metal',state:'creada'}];
  assert.deepEqual(erroresPlanCaptura(plan,{admite_otro:false},{textoLibre:true}),[]);
  assert.ok(erroresPlanCaptura(plan,{admite_otro:false}).length>0);
+ // Repetición (David, 2026-12-06): también texto libre; el panel trata el ajuste como permitido, pero el texto sigue obligatorio.
+ const {readFileSync}=await import('node:fs');
+ const panel=readFileSync(new URL('../apps/web/src/components/captura/RepeticionOrdenPanel.jsx',import.meta.url),'utf8');
+ assert.match(panel,/policy=\{data\.proof_policy\}textoLibre=\{true\}/);
+ assert.deepEqual(erroresPlanCaptura([{kind:'otro',other_text:'  ',state:'creada'}],{admite_otro:true}),['Escribe el nombre de la prueba en «Otro».']);
 });
