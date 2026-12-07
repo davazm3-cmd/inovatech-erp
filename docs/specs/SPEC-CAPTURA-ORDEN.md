@@ -20,7 +20,7 @@ que ese documento marca «Decide David» (§3 de ese documento) esperan su respu
   CA-131, CA-164, CA-189, V-087, V-088, V-089, V-320, el
   punto 23 de las decisiones del 2026-10-21, N1, el recargo de C5/I-3/DP2 y CAP-10. La única prioridad es la de la orden
   (Normal o Alta), que también ordena producción y destajo. Se conservan como historia el valor «urgente» de prioridades
-  ya guardadas y el evento «urgencia_fijada»; el motivo «Urgencia» de la fecha compromiso (198) es otra cosa y se queda.
+  ya guardadas y el evento «urgencia_fijada»; el motivo «Urgencia» de la fecha compromiso también se retira (David, 2026-12-07; migración 258): la lista queda «Petición de la clínica», «Llegó el trabajo físico», «Falta de material», «Cambio en el trabajo» y «Otro».
   Esta regla prevalece sobre cualquier otra parte de esta SPEC.
 - **Ninguna nota con fórmulas (David, 2026-12-05, regla B5 del ERP):** «NINGUNA nota con fórmulas». Ninguna pantalla de
   la Captura explica en notas cómo se calcula un importe, una fecha o un estado, ni abierta ni plegable. Se retira el panel
@@ -4644,10 +4644,10 @@ o propone otra (R-170).
 - No puede ser anterior a hoy ni a la fecha de recepción: se bloquea (V-055), también CASO-064 tal como viene, que en las
   pruebas espera el bloqueo (A-14) (Decisión de David, 2026-10-05, DEC-CAP-99).
 - Si es distinta de la propuesta, o si no hay propuesta, pide motivo: uno de la lista del sistema y un texto de hasta 500
-  caracteres, obligatorio con «Otro» (R-236; DEC-CAP-83). Los motivos son «Urgencia», «Petición de la clínica», «Llegó el trabajo físico», «Falta de material», «Cambio en el trabajo» y «Otro», este último siempre al final (decisión 48 de cierre, David 2026-10-21).
-- En un trabajo urgente, su urgencia sí puede mover la fecha compromiso (Decisión de David, 2026-10-05, DEC-CAP-84):
+  caracteres, obligatorio con «Otro» (R-236; DEC-CAP-83). Los motivos son ~~«Urgencia»~~ (retirado, 258), «Petición de la clínica», «Llegó el trabajo físico», «Falta de material», «Cambio en el trabajo» y «Otro», este último siempre al final (decisión 48 de cierre, David 2026-10-21).
+- **Retirado (David, 2026-12-06 y 2026-12-07; migraciones 257 y 258): no hay trabajos urgentes ni motivo «Urgencia».** ~~En un trabajo urgente, su urgencia sí puede mover la fecha compromiso (Decisión de David, 2026-10-05, DEC-CAP-84):
   el laboratorio puede fijarla antes de la propuesta, con la urgencia como motivo de la lista (R-234, R-236); la
-  propuesta no cambia sola.
+  propuesta no cambia sola.~~
 - Nunca cambia sola: cambiarla es un comando idempotente, con revisión esperada y motivo, que guarda la fecha anterior,
   la nueva, la propuesta vigente y el autor, y avisa a la clínica.
 - Cada trabajo guarda su propuesta y con qué se calculó: fecha base, días, concepto y revisión del calendario.
@@ -4672,7 +4672,7 @@ sistema, igual para todos los laboratorios, más un texto de hasta 500 caractere
 - Elegir un motivo de la lista es obligatorio (V-324, V-061 y V-327); un código que no está en la lista se rechaza
   (V-325).
 - El texto es opcional, salvo con «Otro», donde es obligatorio, de 1 a 500 caracteres (V-326 y V-034).
-- Cada lista incluye siempre «Otro». La de la fecha compromiso incluye la urgencia (DEC-CAP-84).
+- Cada lista incluye siempre «Otro». ~~La de la fecha compromiso incluye la urgencia (DEC-CAP-84).~~ (retirado, 258)
 - La lista de la fecha compromiso vale para todo motivo de esa fecha: al fijarla distinta de la propuesta o sin
   propuesta, y al cambiarla después.
 - Se guardan el código, la etiqueta que se mostró y el texto, con quién y cuándo, y van a la bitácora. Los indicadores
@@ -4680,7 +4680,7 @@ sistema, igual para todos los laboratorios, más un texto de hasta 500 caractere
 - Contenido inicial, confirmado por David el 2026-10-21 (sale de la explicación que David vio en la página de
   decisiones y de las situaciones de esta SPEC):
   - descuento por línea: «Cortesía», «Cliente frecuente» y «Otro»;
-  - fecha compromiso: «Urgencia» (DEC-CAP-84), «Petición de la clínica», «Llegó el trabajo físico» (DEC-CAP-78),
+  - fecha compromiso: ~~«Urgencia» (DEC-CAP-84)~~ (retirado, David 2026-12-07, 258), «Petición de la clínica», «Llegó el trabajo físico» (DEC-CAP-78),
     «Falta de material», «Cambio en el trabajo» y «Otro».
   «Otro» va siempre al final de cada lista, y las dos listas se siembran con la migración 198 (decisión 48 de cierre, David 2026-10-21).
 - Motivo del sistema «Prueba con el dentista» (CAP-01, R-142): lo pone el recorrido por prueba; no está en la lista
@@ -4777,7 +4777,7 @@ compromiso. Esto cambia DP16 en la parte de urgencia; las pruebas siguen sin mov
 - La urgencia de cada trabajo viaja con su UP a Producción, que lo atiende antes que cualquier trabajo normal. El orden
   de la fila lo aplica Producción; la captura no edita ese módulo y lo pide como cambio (§14.3 y §14.12).
 - Al marcar la urgencia o fijar su %, el laboratorio puede adelantar la fecha compromiso de ese trabajo por debajo de
-  la propuesta, con la urgencia como motivo de la lista (DEC-CAP-83). Es un cambio de fecha compromiso como cualquier
+  la propuesta, ~~con la urgencia como motivo de la lista (DEC-CAP-83)~~ (motivo retirado, 258). Es un cambio de fecha compromiso como cualquier
   otro (R-127).
 - La propuesta en días hábiles no cambia sola: no hay días de urgencia configurados (R-126).
 

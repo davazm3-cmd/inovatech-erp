@@ -48,7 +48,7 @@ test('CA-127/CA-234: cambiar el compromiso con motivo avisa a la clínica con fe
  await owner.query("INSERT INTO users(laboratory_id,id,display_name)VALUES($1,$2,'Clínica compromiso SINTÉTICA')",[config.labId,clinica]);
  await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,$3,'clinic_admin',$4)",[config.labId,ctxClinica,clinica,customerId]);
  await owner.query("INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,'orders.read')",[config.labId,ctxClinica]);
- const codigo=(await owner.query("SELECT code FROM capture_system_reasons WHERE kind='fecha_compromiso' AND code<>'otro' ORDER BY (code='urgencia') DESC,code LIMIT 1")).rows[0].code;
+ const codigo=(await owner.query("SELECT code FROM capture_system_reasons WHERE kind='fecha_compromiso' AND code<>'otro' ORDER BY (code='peticion_clinica') DESC,code LIMIT 1")).rows[0].code;
  const v=await vista(),w=(await owner.query('SELECT committed_due_date::text AS d,($1::date+1)::text AS nueva FROM work_admin WHERE laboratory_id=$2 AND work_id=$3',[null,config.labId,workId])).rows[0];
  const nueva=(await owner.query('SELECT ($1::date+1)::text AS d',[w.d])).rows[0].d,antes=(await avisos()).length;
  const r=await post('administracion',{kind:'compromiso',expected_revision:v.revision,expected_admin_revision:v.admin_revision,work_id:workId,committed_due_date:nueva,reason_code:codigo,reason:'Motivo SINTÉTICO de cambio'});

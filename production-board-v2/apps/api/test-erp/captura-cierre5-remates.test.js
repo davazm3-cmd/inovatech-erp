@@ -92,7 +92,7 @@ test('decisión 18: los dientes de avisos y textos salen en orden de boca (18→
 test('decisión 48 (R-236, CA-236): las dos listas de motivos son las confirmadas, cerradas y con «Otro» al final',async()=>{
  const lista=async kind=>(await owner.query("SELECT code,label FROM capture_system_reasons WHERE kind=$1 ORDER BY code='otro',label",[kind])).rows.map(r=>r.label);
  assert.deepEqual(await lista('descuento'),['Cliente frecuente','Cortesía','Otro']);
- assert.deepEqual(await lista('fecha_compromiso'),['Cambio en el trabajo','Falta de material','Llegó el trabajo físico','Petición de la clínica','Urgencia','Otro']);
+ assert.deepEqual(await lista('fecha_compromiso'),['Cambio en el trabajo','Falta de material','Llegó el trabajo físico','Petición de la clínica','Otro']); // 258 (David, 2026-12-07): sin «Urgencia»
  await assert.rejects(owner.query("INSERT INTO capture_system_reasons(kind,code,label)VALUES('reembolso','x','X')"),/check/i,'solo las dos listas');
  await assert.rejects(owner.query("UPDATE capture_system_reasons SET label='Cortesía SINTÉTICA' WHERE kind='descuento' AND code='cortesia'"),'la lista no se edita');
 });

@@ -84,7 +84,7 @@ test('CA-175/V-262: en producción, cambiar el concepto da 409 PRECIO_CONGELADO 
 test('CA-175/R-175: en producción, la fecha compromiso con motivo se guarda con motivo, evento y aviso con el impacto (fechas anterior y nueva)',async()=>{
  await enableClinic();const target=await recipientClinica();
  const{f}=await enProduccion();const v=await post_get(f.id);
- const code=(await owner.query("SELECT code FROM capture_system_reasons WHERE kind='fecha_compromiso' AND code<>'otro' ORDER BY (code='urgencia') DESC,code LIMIT 1")).rows[0].code;
+ const code=(await owner.query("SELECT code FROM capture_system_reasons WHERE kind='fecha_compromiso' AND code<>'otro' ORDER BY (code='peticion_clinica') DESC,code LIMIT 1")).rows[0].code;
  const w=v.works[0],antes=(await owner.query('SELECT committed_due_date::text d FROM work_admin WHERE laboratory_id=$1 AND work_id=$2',[config.labId,w.work_id])).rows[0].d;
  const nueva=(await owner.query('SELECT($1::date+2)::text d',[antes])).rows[0].d;
  const r=await post(`${U(f.id)}/ajustes-administrativos`,{context_id:context,kind:'compromiso',expected_revision:v.revision,expected_admin_revision:v.admin_revision,work_id:w.work_id,committed_due_date:nueva,reason_code:code,reason:'Motivo S46 SINTÉTICO'});
