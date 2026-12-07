@@ -113,7 +113,7 @@ function vistaParticipacion(h, e, mapa, reglasEmp) {
 }
 const idsDe = lista => lista.map(h => h.responsible_staff_id);
 
-const UNIDAD_SQL = `SELECT pu.id,pu.code,pu.unit_number::text AS unit_number,pu.order_id,oa.folio,CASE WHEN o.capture_schema='captura-v1' THEN CASE WHEN wv.urgent IS TRUE THEN 'alta' ELSE 'normal' END ELSE oa.priority END AS priority,pu.status,pu.quality_status,
+const UNIDAD_SQL = `SELECT pu.id,pu.code,pu.unit_number::text AS unit_number,pu.order_id,oa.folio,oa.priority AS priority,pu.status,pu.quality_status,
   s.code AS station_code,s.label AS station_label,n.label AS node_label,pl.code AS line_code,pl.label AS line_label,cv.display_name AS work_name,
   wv.quantity::text AS quantity,h.patient_reference,d.display_name AS dentist_name,${isoText('pu.delivered_at')} AS delivered_at,
   (SELECT count(*) FROM production_unit_events e WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id AND e.type='salida')::int AS visitas,
@@ -334,7 +334,7 @@ export async function registrar({app, pool, config}) {
     receipt: participacionReceipt,
     execute: async ({client: c, auth, key, body}) => {
       const ev = (await c.query(`SELECT e.id,e.unit_id,e.type,e.from_node,e.from_station_id,e.seq,e.at,(e.at AT TIME ZONE $3)::date::text AS fecha,
-        ${ORIGEN_VISITA('e')} AS sin_destajo,pu.order_id,pu.work_id,pu.line_id,pu.route_id,pu.route_version,pl.code AS line_code,s.code AS station_code,s.label AS station_label,CASE WHEN o.capture_schema='captura-v1' THEN CASE WHEN wv.urgent IS TRUE THEN 'alta' ELSE 'normal' END ELSE oa.priority END AS priority,
+        ${ORIGEN_VISITA('e')} AS sin_destajo,pu.order_id,pu.work_id,pu.line_id,pu.route_id,pu.route_version,pl.code AS line_code,s.code AS station_code,s.label AS station_label,oa.priority AS priority,
         wv.quantity::text AS quantity,pu.code AS unit_code
         FROM production_unit_events e JOIN production_units pu ON (pu.laboratory_id,pu.id)=(e.laboratory_id,e.unit_id)
         JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(pu.laboratory_id,pu.line_id)

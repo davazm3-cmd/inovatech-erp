@@ -194,9 +194,6 @@ const CATEGORIAS_COMPLETAS = [
     sections: [
       { id: 'usuarios-lista', kind: 'vista', view: 'usuarios', leer: LEER_ACCESOS, title: 'Usuarios del laboratorio', description: 'Personas con acceso al panel e invitaciones registradas.' },
       { id: 'captura-politicas', kind: 'vista', view: 'captura-politicas', leer: ['configuracion.gestionar'], title: 'Políticas de captura por clínica', description: 'Quién crea órdenes, qué ve el portal y si se exige sucursal. Cada cambio conserva motivo y versión.' },
-      { id: 'captura-urgencia', kind: 'vista', view: 'captura-urgencia', leer: ['configuracion.gestionar'], title: 'Urgencia por cliente', description: 'Qué clínicas (con sus dentistas) y qué dentistas independientes pueden marcar un trabajo como urgente. Cada cambio conserva motivo y versión.',
-        datosLaboratorio: { texto: 'A quién se le permite pedir urgencia lo decide el laboratorio: nada viene encendido. Mientras no la encienda para un cliente, la casilla «Urgente» no se ofrece en sus órdenes.' },
-      },
       { id: 'roles', kind: 'vista', view: 'roles', leer: LEER_ACCESOS, title: 'Roles y permisos', description: 'Qué puede ver y hacer cada rol, módulo por módulo, y quién lo tiene.',
         datosLaboratorio: { texto: 'Quién revisa técnicamente las diferencias de material y quién libera material en cuarentena lo decide el laboratorio: asigna «Revisión técnica de diferencias de material» y «Liberar material» a los roles que correspondan. Quién ve pagos y costos (destajo, nómina y costos internos) lo decide el administrador del laboratorio con el rol «Pagos y costos»: de fábrica Dirección trae esos permisos; el administrador decide quién más tiene el rol «Pagos y costos», incluidos supervisores de estación.', mientras: 'nadie puede confirmar diferencias en revisión ni liberar material retenido.' },
       },

@@ -1,5 +1,4 @@
 // S30-T4: andamiaje común de captura-s30-cotejo*.test.js. Datos SINTÉTICOS. No es una prueba.
-import {habilitarUrgenciaClientesSintetica} from './captura-configuracion-fixture.js';
 import {capturarConfiguracion,restaurarConfiguracion} from './captura-configuracion-fixture.js';
 import assert from 'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,USERS,nuevaApp,cliente,sesion}from'./helpers.js';
 export const SCOPES=['comercial.precios','clientes.estados','finanzas.credito'];
@@ -8,7 +7,7 @@ export const OK=(r,s=200)=>{assert.equal(r.status,s,JSON.stringify(r.body));retu
 export async function montar(){
  const e={owner,config,USERS,previa:null};
  e.previa=await capturarConfiguracion(owner,config.labId,SCOPES);
- await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);
+ 
  e.app=await nuevaApp({dispatcher:false});e.http=cliente(e.app);e.admin=await sesion('admin');e.sesion=sesion;
  const c=await owner.connect();try{await c.query('BEGIN');
   const source=(await c.query("SELECT customer_id,dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND active ORDER BY customer_id,dentist_id LIMIT 1",[config.labId])).rows[0];assert.ok(source);e.customer=source.customer_id;e.dentist=source.dentist_id;e.context=randomUUID();
@@ -31,9 +30,9 @@ export async function montar(){
  // Concepto sintético con días hábiles dados (null = sin días). Devuelve {id}.
  e.concepto=async({days=0,name='Concepto S30 SINTÉTICO',enabled=true}={})=>{const c2=await owner.connect(),item=randomUUID();try{await c2.query('BEGIN');await c2.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'fija')",[config.labId,item]);await c2.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days)VALUES($1,$2,1,$3,'pieza','sin-detalles-v1',true,$4,'principal','s30-sintetico','pieza','no_aplica','definitiva',$5)`,[config.labId,item,name,enabled,days]);await c2.query("INSERT INTO catalog_item_version_roles(laboratory_id,item_id,version,role,admits_normal,admits_ausente,admits_implante)VALUES($1,$2,1,'unidad',true,false,false)",[config.labId,item]);await c2.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price,zero_declared,zero_reason)VALUES($1,$2,$3,'unico','100.00',false,NULL)",[config.labId,e.list,item]);await c2.query('INSERT INTO catalog_item_routing(laboratory_id,catalog_item_id,line_id,route_id)VALUES($1,$2,$3,$4)',[config.labId,item,e.route.line_id,e.route.id]);await c2.query('COMMIT');}catch(err){await c2.query('ROLLBACK');throw err;}finally{c2.release();}return item;};
  // Orden de laboratorio con un trabajo por entrada de `days` (días hábiles del concepto), recepción dada, cotizada y enviada.
- e.crear=async({days=[0],receivedAt=null,urgent=[],send=true,quote=true}={})=>{
+ e.crear=async({days=[0],receivedAt=null,send=true,quote=true}={})=>{
   const items=[];for(const d of days)items.push(await e.concepto({days:d}));
-  const body={contract_version:'2',context_id:e.context,customer_id:e.customer,header:{patient_reference:'S30 SINTÉTICO '+randomUUID(),requesting_dentist_id:e.dentist,dentition:'adulta',received_at:receivedAt,requested_due_date:null,instructions:null},sent_items:[],tooth_states:[],works:items.map((item,i)=>({client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo S30 '+i,instructions:null,urgent:Boolean(urgent[i]),requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11+i,role:'unidad'}],connectors:[]}]}))};
+  const body={contract_version:'2',context_id:e.context,customer_id:e.customer,header:{patient_reference:'S30 SINTÉTICO '+randomUUID(),requesting_dentist_id:e.dentist,dentition:'adulta',received_at:receivedAt,requested_due_date:null,instructions:null},sent_items:[],tooth_states:[],works:items.map((item,i)=>({client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo S30 '+i,instructions:null,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11+i,role:'unidad'}],connectors:[]}]}))};
   const id=OK(await e.post('/api/v1/captura/ordenes',body),201).order_id,f={id,items,quoteRevision:null};
   if(quote){const s=await e.dto(id),r=OK(await e.post(`/api/v1/captura/ordenes/${id}/cotizacion`,{context_id:e.context,expected_revision:s.admin_revision,kind:'guardada',reason:null}),201);f.quoteRevision=r.quote_revision;}
   if(send){const scan=OK(await e.post(`/api/v1/captura/ordenes/${id}/escaneos`,{context_id:e.context,url:'https://example.com/escaneo-s30-sintetico',replaces_link_id:null}),201);const s=await e.dto(id);OK(await e.post(`/api/v1/captura/ordenes/${id}/enviar`,{context_id:e.context,expected_revision:s.revision,attachment_ids:[],scan_link_ids:[scan.link_id]}));}

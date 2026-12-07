@@ -2,7 +2,7 @@
   "clave": "calc-spec",
   "version": 2,
   "fecha": "2026-10-05",
-  "descripcion": "Verificación de las reglas de precio de la SPEC de Captura de orden (R-29, R-45, R-90 a R-111, R-130, R-235 y §7) sobre los 70 casos de Vértice, con un trabajo por UP y las clases de §5.5 (DEC-CAP-109). No es código del sistema. Configuración de Vértice: (ejemplo).",
+  "descripcion": "Verificación de las reglas de precio de la SPEC de Captura de orden (R-29, R-45, R-90 a R-111, R-235 y §7) sobre los 70 casos de Vértice, con un trabajo por UP y las clases de §5.5 (DEC-CAP-109). No es código del sistema. Configuración de Vértice: (ejemplo).",
   "fuentes": {
     "casos": "vertice/2_casos.json",
     "catalogo": "vertice/1_laboratorio_y_catalogo.json",
@@ -99,14 +99,13 @@
   "resumen": {
     "casos": 70,
     "subtotal": "70/70",
-    "recargo": "70/70",
     "total": "70/70",
     "desglose_por_concepto": "70/70",
     "saldo": "69/70",
     "bloqueos": 0,
     "trabajos": 79,
     "ordenes_con_varios_trabajos": 9,
-    "sondas": "39/39",
+    "sondas": "35/35",
     "comprobaciones_dec_cap_109": "8/8"
   },
   "diferencias_de_total": [],
@@ -553,66 +552,32 @@
       "pasa": true
     },
     {
-      "id": "S-05",
-      "reglas": "R-130 · C11",
-      "que_prueba": "Trabajo urgente sin % no se acepta (no hay % por defecto): CASO-007 sin %",
-      "esperado": {
-        "estado": "sin_cotizar",
-        "pendientes": [
-          "URGENCIA_SIN_PORCENTAJE"
-        ]
-      },
-      "obtenido": {
-        "estado": "sin_cotizar",
-        "pendientes": [
-          "URGENCIA_SIN_PORCENTAJE"
-        ]
-      },
-      "pasa": true
-    },
-    {
       "id": "S-07",
       "reglas": "R-108 · DP2 · C3",
-      "que_prueba": "C1 · Recargo sobre el precio de lista (los segmentos ya no rebajan): CASO-007 → 900; 30 % = 270; total 1,170",
+      "que_prueba": "C1 · Precio de lista (los segmentos ya no rebajan): CASO-007 → 900; sin recargo, total 900",
       "esperado": {
         "subtotal": "900.00",
-        "recargo": "270.00",
-        "total": "1170.00"
+        "total": "900.00"
       },
       "obtenido": {
         "subtotal": "900.00",
-        "recargo": "270.00",
-        "total": "1170.00"
+        "total": "900.00"
       },
       "pasa": true
     },
     {
       "id": "S-08",
       "reglas": "R-108 · C5",
-      "que_prueba": "C5 (David, 2026-11-10): un descuento propio por línea no se aplica y avisa (DESCUENTO_RETIRADO): CASO-007 con 10 % en la línea de provisionales sigue en 900; 30 % = 270; total 1,170 (antes S-08 daba 810 / 243 / 1,053)",
+      "que_prueba": "C5 (David, 2026-11-10): un descuento propio por línea no se aplica y avisa (DESCUENTO_RETIRADO): CASO-007 con 10 % en la línea de provisionales sigue en 900; total 900 (antes S-08 daba 810 / 243 / 1,053)",
       "esperado": {
         "subtotal": "900.00",
-        "recargo": "270.00",
-        "total": "1170.00",
+        "total": "900.00",
         "aviso": true
       },
       "obtenido": {
         "subtotal": "900.00",
-        "recargo": "270.00",
-        "total": "1170.00",
+        "total": "900.00",
         "aviso": true
-      },
-      "pasa": true
-    },
-    {
-      "id": "S-10",
-      "reglas": "R-110 · DP1",
-      "que_prueba": "Redondeo al centavo, mitad hacia arriba: recargo 4.35 × 50 % = 2.175 → 2.18 (C5: sin la parte del descuento 55.00 × 7.3 %)",
-      "esperado": {
-        "recargo": "2.18"
-      },
-      "obtenido": {
-        "recargo": "2.18"
       },
       "pasa": true
     },
@@ -859,21 +824,21 @@
     },
     {
       "id": "S-27",
-      "reglas": "R-130 · DP14",
-      "que_prueba": "Urgencia por trabajo: CASO-057 (implante 15 + corona 36) con 30 % solo en el trabajo de implantes → 2,100 × 30 % = 630; total 4,430",
+      "reglas": "R-29 · DP14",
+      "que_prueba": "Dos trabajos en una orden: CASO-057 (implante 15 + corona 36) → implantes 2,100 + fija 1,700 = 3,800",
       "esperado": {
         "trabajos": [
-          "implantes:2730.00",
+          "implantes:2100.00",
           "fija:1700.00"
         ],
-        "total": "4430.00"
+        "total": "3800.00"
       },
       "obtenido": {
         "trabajos": [
-          "implantes:2730.00",
+          "implantes:2100.00",
           "fija:1700.00"
         ],
-        "total": "4430.00"
+        "total": "3800.00"
       },
       "pasa": true
     },
@@ -998,23 +963,21 @@
     },
     {
       "id": "S-38",
-      "reglas": "R-29 y R-130 · C8, DP14",
-      "que_prueba": "CASO-029 como dos trabajos, con 30 % de urgencia solo en la provisional: 2,700 × 30 % = 810 → 7,800 + 3,510 = 11,310",
+      "reglas": "R-29 · C8, DP14",
+      "que_prueba": "CASO-029 como dos trabajos: definitiva 7,800 + provisional 2,700 = 10,500",
       "esperado": {
         "trabajos": [
           "fija definitiva:7800.00",
-          "fija provisional:3510.00"
+          "fija provisional:2700.00"
         ],
-        "recargo": "810.00",
-        "total": "11310.00"
+        "total": "10500.00"
       },
       "obtenido": {
         "trabajos": [
           "fija definitiva:7800.00",
-          "fija provisional:3510.00"
+          "fija provisional:2700.00"
         ],
-        "recargo": "810.00",
-        "total": "11310.00"
+        "total": "10500.00"
       },
       "pasa": true
     },
@@ -1055,51 +1018,6 @@
         "pendientes": [
           "PRECIOS_PENDIENTES"
         ]
-      },
-      "pasa": true
-    },
-    {
-      "id": "S-42",
-      "reglas": "R-108 y R-109 · DP2, DEC-CAP-50",
-      "que_prueba": "Un trabajo urgente cuyo importe ya calculado es 1,630 (CASO-054 a precio de lista, C1: corona 400 + zirconia 900, + 330 de ajuste con motivo, ejemplo), con 20 %: 1,630 + 326 = 1,956, con el renglón «Urgencia 20 % sobre $1,630» al final (forma de R-109: «… = $326»)",
-      "esperado": {
-        "base": "1630.00",
-        "recargo": "326.00",
-        "total": "1956.00",
-        "renglon": "Urgencia 20 % sobre $1,630.00 = $326.00",
-        "al_final": true
-      },
-      "obtenido": {
-        "base": "1630.00",
-        "recargo": "326.00",
-        "total": "1956.00",
-        "renglon": "Urgencia 20 % sobre $1,630.00 = $326.00",
-        "al_final": true
-      },
-      "pasa": true
-    },
-    {
-      "id": "S-43",
-      "reglas": "R-130 · DP1, DEC-CAP-62",
-      "que_prueba": "CASO-007 con 30.5 % y con 30.125 %: 900 × 30.5 % = 274.50 → 1,174.50; 30.125 se rechaza, sin recortar",
-      "esperado": {
-        "con_30_5": {
-          "recargo": "274.50",
-          "total": "1174.50"
-        },
-        "con_30_125": {
-          "bloqueo": "FORMATO_INVALIDO"
-        }
-      },
-      "obtenido": {
-        "con_30_5": {
-          "recargo": "274.50",
-          "total": "1174.50"
-        },
-        "con_30_125": {
-          "bloqueo": "FORMATO_INVALIDO",
-          "bloqueo_spec": "400 › FORMATO_INVALIDO"
-        }
       },
       "pasa": true
     },
@@ -1253,7 +1171,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "1550.00",
-        "recargo": "0.00",
         "total": "1550.00",
         "saldo": "0.00"
       },
@@ -1332,14 +1249,10 @@
               }
             ],
             "subtotal": "1550.00",
-            "base_recargo": "1550.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1550.00"
           }
         ],
         "subtotal": "1550.00",
-        "recargo": "0.00",
         "total": "1550.00"
       },
       "finanzas": {
@@ -1349,7 +1262,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -1368,7 +1280,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "350.00",
-        "recargo": "0.00",
         "total": "350.00",
         "saldo": "350.00"
       },
@@ -1440,14 +1351,10 @@
               }
             ],
             "subtotal": "350.00",
-            "base_recargo": "350.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "350.00"
           }
         ],
         "subtotal": "350.00",
-        "recargo": "0.00",
         "total": "350.00"
       },
       "finanzas": {
@@ -1457,7 +1364,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -1482,7 +1388,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "3600.00",
-        "recargo": "0.00",
         "total": "3600.00",
         "saldo": "0.00"
       },
@@ -1579,9 +1484,6 @@
               }
             ],
             "subtotal": "3600.00",
-            "base_recargo": "3600.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "3600.00",
             "avisos": [
               "Puente 15-14-13-12-11-21-22-23: ningún póntico; ¿coronas ferulizadas o falta marcar un ausente? (R-67, V-125, aviso)"
@@ -1589,7 +1491,6 @@
           }
         ],
         "subtotal": "3600.00",
-        "recargo": "0.00",
         "total": "3600.00"
       },
       "finanzas": {
@@ -1599,7 +1500,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -1629,7 +1529,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "1100.00",
-        "recargo": "0.00",
         "total": "1100.00",
         "saldo": "1100.00"
       },
@@ -1708,14 +1607,10 @@
               }
             ],
             "subtotal": "1100.00",
-            "base_recargo": "1100.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1100.00"
           }
         ],
         "subtotal": "1100.00",
-        "recargo": "0.00",
         "total": "1100.00"
       },
       "finanzas": {
@@ -1725,7 +1620,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -1744,7 +1638,6 @@
       "estado_final": "pendiente",
       "esperado": {
         "subtotal": "1700.00",
-        "recargo": "0.00",
         "total": "1700.00",
         "saldo": "1700.00"
       },
@@ -1823,14 +1716,10 @@
               }
             ],
             "subtotal": "1700.00",
-            "base_recargo": "1700.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1700.00"
           }
         ],
         "subtotal": "1700.00",
-        "recargo": "0.00",
         "total": "1700.00"
       },
       "finanzas": {
@@ -1840,7 +1729,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -1859,7 +1747,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "2600.00",
-        "recargo": "0.00",
         "total": "2600.00",
         "saldo": "260.00"
       },
@@ -1922,9 +1809,6 @@
               }
             ],
             "subtotal": "2600.00",
-            "base_recargo": "2600.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "2600.00",
             "deduccion_removible": [
               {
@@ -1938,7 +1822,6 @@
           }
         ],
         "subtotal": "2600.00",
-        "recargo": "0.00",
         "total": "2600.00"
       },
       "finanzas": {
@@ -1948,7 +1831,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -1973,9 +1855,8 @@
       "estado_final": "en_proceso",
       "esperado": {
         "subtotal": "900.00",
-        "recargo": "270.00",
-        "total": "1170.00",
-        "saldo": "1170.00"
+        "total": "900.00",
+        "saldo": "900.00"
       },
       "spec": {
         "estado": "cotizada",
@@ -2043,33 +1924,24 @@
                 "importe": "900.00"
               },
               {
-                "renglon": "Urgencia 30 % sobre $900.00 = $270.00",
-                "importe": "270.00"
-              },
-              {
                 "renglon": "Total del trabajo",
-                "importe": "1170.00"
+                "importe": "900.00"
               }
             ],
             "subtotal": "900.00",
-            "base_recargo": "900.00",
-            "urgente": true,
-            "recargo": "270.00",
-            "total_trabajo": "1170.00"
+            "total_trabajo": "900.00"
           }
         ],
         "subtotal": "900.00",
-        "recargo": "270.00",
-        "total": "1170.00"
+        "total": "900.00"
       },
       "finanzas": {
-        "importe_para_finanzas": "1170.00",
+        "importe_para_finanzas": "900.00",
         "pagado": "0.00",
-        "saldo": "1170.00"
+        "saldo": "900.00"
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -2094,7 +1966,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "4050.00",
-        "recargo": "0.00",
         "total": "4050.00",
         "saldo": "390.00"
       },
@@ -2189,14 +2060,10 @@
               }
             ],
             "subtotal": "4050.00",
-            "base_recargo": "4050.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "4050.00"
           }
         ],
         "subtotal": "4050.00",
-        "recargo": "0.00",
         "total": "4050.00"
       },
       "finanzas": {
@@ -2206,7 +2073,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -2225,7 +2091,6 @@
       "estado_final": "en_proceso",
       "esperado": {
         "subtotal": "3200.00",
-        "recargo": "0.00",
         "total": "3200.00",
         "saldo": "0.00"
       },
@@ -2279,9 +2144,6 @@
               }
             ],
             "subtotal": "3200.00",
-            "base_recargo": "3200.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "3200.00",
             "deduccion_removible": [
               {
@@ -2295,7 +2157,6 @@
           }
         ],
         "subtotal": "3200.00",
-        "recargo": "0.00",
         "total": "3200.00"
       },
       "finanzas": {
@@ -2305,7 +2166,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -2324,7 +2184,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "2200.00",
-        "recargo": "0.00",
         "total": "2200.00",
         "saldo": "0.00"
       },
@@ -2406,14 +2265,10 @@
               }
             ],
             "subtotal": "2200.00",
-            "base_recargo": "2200.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "2200.00"
           }
         ],
         "subtotal": "2200.00",
-        "recargo": "0.00",
         "total": "2200.00"
       },
       "finanzas": {
@@ -2423,7 +2278,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -2442,7 +2296,6 @@
       "estado_final": "en_proceso",
       "esperado": {
         "subtotal": "1100.00",
-        "recargo": "0.00",
         "total": "1100.00",
         "saldo": "0.00"
       },
@@ -2521,14 +2374,10 @@
               }
             ],
             "subtotal": "1100.00",
-            "base_recargo": "1100.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1100.00"
           }
         ],
         "subtotal": "1100.00",
-        "recargo": "0.00",
         "total": "1100.00"
       },
       "finanzas": {
@@ -2538,7 +2387,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -2557,7 +2405,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "3900.00",
-        "recargo": "0.00",
         "total": "3900.00",
         "saldo": "3900.00"
       },
@@ -2633,9 +2480,6 @@
               }
             ],
             "subtotal": "3900.00",
-            "base_recargo": "3900.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "3900.00",
             "deduccion_removible": [
               {
@@ -2653,7 +2497,6 @@
           }
         ],
         "subtotal": "3900.00",
-        "recargo": "0.00",
         "total": "3900.00"
       },
       "finanzas": {
@@ -2663,7 +2506,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -2688,7 +2530,6 @@
       "estado_final": "en_proceso",
       "esperado": {
         "subtotal": "1700.00",
-        "recargo": "0.00",
         "total": "1700.00",
         "saldo": "1700.00"
       },
@@ -2767,14 +2608,10 @@
               }
             ],
             "subtotal": "1700.00",
-            "base_recargo": "1700.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1700.00"
           }
         ],
         "subtotal": "1700.00",
-        "recargo": "0.00",
         "total": "1700.00"
       },
       "finanzas": {
@@ -2784,7 +2621,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -2803,7 +2639,6 @@
       "estado_final": "en_proceso",
       "esperado": {
         "subtotal": "1100.00",
-        "recargo": "0.00",
         "total": "1100.00",
         "saldo": "1100.00"
       },
@@ -2882,14 +2717,10 @@
               }
             ],
             "subtotal": "1100.00",
-            "base_recargo": "1100.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1100.00"
           }
         ],
         "subtotal": "1100.00",
-        "recargo": "0.00",
         "total": "1100.00"
       },
       "finanzas": {
@@ -2899,7 +2730,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -2918,7 +2748,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "2700.00",
-        "recargo": "0.00",
         "total": "2700.00",
         "saldo": "0.00"
       },
@@ -3000,9 +2829,6 @@
               }
             ],
             "subtotal": "2600.00",
-            "base_recargo": "2600.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "2600.00"
           },
           {
@@ -3052,14 +2878,10 @@
               }
             ],
             "subtotal": "100.00",
-            "base_recargo": "100.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "100.00"
           }
         ],
         "subtotal": "2700.00",
-        "recargo": "0.00",
         "total": "2700.00"
       },
       "finanzas": {
@@ -3069,7 +2891,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -3101,7 +2922,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "1650.00",
-        "recargo": "0.00",
         "total": "1650.00",
         "saldo": "0.00"
       },
@@ -3180,14 +3000,10 @@
               }
             ],
             "subtotal": "1650.00",
-            "base_recargo": "1650.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1650.00"
           }
         ],
         "subtotal": "1650.00",
-        "recargo": "0.00",
         "total": "1650.00"
       },
       "finanzas": {
@@ -3197,7 +3013,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -3216,7 +3031,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "6300.00",
-        "recargo": "0.00",
         "total": "6300.00",
         "saldo": "0.00"
       },
@@ -3302,14 +3116,10 @@
               }
             ],
             "subtotal": "6300.00",
-            "base_recargo": "6300.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "6300.00"
           }
         ],
         "subtotal": "6300.00",
-        "recargo": "0.00",
         "total": "6300.00"
       },
       "finanzas": {
@@ -3319,7 +3129,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -3354,7 +3163,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "8100.00",
-        "recargo": "0.00",
         "total": "8100.00",
         "saldo": "780.00"
       },
@@ -3464,9 +3272,6 @@
               }
             ],
             "subtotal": "8100.00",
-            "base_recargo": "8100.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "8100.00",
             "avisos": [
               "Puente 43-42-41-31-32-33: póntico en extremo (extensión) (R-67, V-124, aviso)"
@@ -3474,7 +3279,6 @@
           }
         ],
         "subtotal": "8100.00",
-        "recargo": "0.00",
         "total": "8100.00"
       },
       "finanzas": {
@@ -3484,7 +3288,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -3503,7 +3306,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "1500.00",
-        "recargo": "0.00",
         "total": "1500.00",
         "saldo": "0.00"
       },
@@ -3579,9 +3381,6 @@
               }
             ],
             "subtotal": "1500.00",
-            "base_recargo": "1500.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1500.00",
             "deduccion_removible": [
               {
@@ -3599,7 +3398,6 @@
           }
         ],
         "subtotal": "1500.00",
-        "recargo": "0.00",
         "total": "1500.00"
       },
       "finanzas": {
@@ -3609,7 +3407,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -3634,7 +3431,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "1300.00",
-        "recargo": "0.00",
         "total": "1300.00",
         "saldo": "130.00"
       },
@@ -3689,14 +3485,10 @@
               }
             ],
             "subtotal": "1300.00",
-            "base_recargo": "1300.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1300.00"
           }
         ],
         "subtotal": "1300.00",
-        "recargo": "0.00",
         "total": "1300.00"
       },
       "finanzas": {
@@ -3706,7 +3498,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -3725,7 +3516,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "5400.00",
-        "recargo": "0.00",
         "total": "5400.00",
         "saldo": "601.20"
       },
@@ -3825,9 +3615,6 @@
               }
             ],
             "subtotal": "5400.00",
-            "base_recargo": "5400.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "5400.00",
             "avisos": [
               "Puente 42-41-31-32: póntico en extremo (extensión) (R-67, V-124, aviso)"
@@ -3835,7 +3622,6 @@
           }
         ],
         "subtotal": "5400.00",
-        "recargo": "0.00",
         "total": "5400.00"
       },
       "finanzas": {
@@ -3845,7 +3631,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -3864,7 +3649,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "2300.00",
-        "recargo": "0.00",
         "total": "2300.00",
         "saldo": "390.00"
       },
@@ -3949,9 +3733,6 @@
               }
             ],
             "subtotal": "2300.00",
-            "base_recargo": "2300.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "2300.00",
             "deduccion_removible": [
               {
@@ -3969,7 +3750,6 @@
           }
         ],
         "subtotal": "2300.00",
-        "recargo": "0.00",
         "total": "2300.00"
       },
       "finanzas": {
@@ -3979,7 +3759,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -4004,7 +3783,6 @@
       "estado_final": "pendiente",
       "esperado": {
         "subtotal": "700.00",
-        "recargo": "0.00",
         "total": "700.00",
         "saldo": "100.00"
       },
@@ -4076,9 +3854,6 @@
               }
             ],
             "subtotal": "600.00",
-            "base_recargo": "600.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "600.00"
           },
           {
@@ -4128,14 +3903,10 @@
               }
             ],
             "subtotal": "100.00",
-            "base_recargo": "100.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "100.00"
           }
         ],
         "subtotal": "700.00",
-        "recargo": "0.00",
         "total": "700.00"
       },
       "finanzas": {
@@ -4145,7 +3916,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -4182,8 +3952,7 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "1900.00",
-        "recargo": "570.00",
-        "total": "2470.00",
+        "total": "1900.00",
         "saldo": "0.00"
       },
       "spec": {
@@ -4230,33 +3999,24 @@
                 "importe": "1900.00"
               },
               {
-                "renglon": "Urgencia 30 % sobre $1,900.00 = $570.00",
-                "importe": "570.00"
-              },
-              {
                 "renglon": "Total del trabajo",
-                "importe": "2470.00"
+                "importe": "1900.00"
               }
             ],
             "subtotal": "1900.00",
-            "base_recargo": "1900.00",
-            "urgente": true,
-            "recargo": "570.00",
-            "total_trabajo": "2470.00"
+            "total_trabajo": "1900.00"
           }
         ],
         "subtotal": "1900.00",
-        "recargo": "570.00",
-        "total": "2470.00"
+        "total": "1900.00"
       },
       "finanzas": {
-        "importe_para_finanzas": "2470.00",
-        "pagado": "2470.00",
+        "importe_para_finanzas": "1900.00",
+        "pagado": "1900.00",
         "saldo": "0.00"
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -4275,7 +4035,6 @@
       "estado_final": "pendiente",
       "esperado": {
         "subtotal": "1300.00",
-        "recargo": "0.00",
         "total": "1300.00",
         "saldo": "500.00"
       },
@@ -4390,9 +4149,6 @@
               }
             ],
             "subtotal": "1300.00",
-            "base_recargo": "1300.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1300.00",
             "deduccion_removible": [
               {
@@ -4410,7 +4166,6 @@
           }
         ],
         "subtotal": "1300.00",
-        "recargo": "0.00",
         "total": "1300.00"
       },
       "finanzas": {
@@ -4420,7 +4175,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -4450,7 +4204,6 @@
       "estado_final": "pendiente",
       "esperado": {
         "subtotal": "4400.00",
-        "recargo": "0.00",
         "total": "4400.00",
         "saldo": "0.00"
       },
@@ -4543,14 +4296,10 @@
               }
             ],
             "subtotal": "4400.00",
-            "base_recargo": "4400.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "4400.00"
           }
         ],
         "subtotal": "4400.00",
-        "recargo": "0.00",
         "total": "4400.00"
       },
       "finanzas": {
@@ -4560,7 +4309,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -4585,7 +4333,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "4650.00",
-        "recargo": "0.00",
         "total": "4650.00",
         "saldo": "4650.00"
       },
@@ -4733,9 +4480,6 @@
               }
             ],
             "subtotal": "4050.00",
-            "base_recargo": "4050.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "4050.00"
           },
           {
@@ -4784,14 +4528,10 @@
               }
             ],
             "subtotal": "600.00",
-            "base_recargo": "600.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "600.00"
           }
         ],
         "subtotal": "4650.00",
-        "recargo": "0.00",
         "total": "4650.00"
       },
       "finanzas": {
@@ -4801,7 +4541,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -4832,7 +4571,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "4050.00",
-        "recargo": "0.00",
         "total": "4050.00",
         "saldo": "0.00"
       },
@@ -4933,14 +4671,10 @@
               }
             ],
             "subtotal": "4050.00",
-            "base_recargo": "4050.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "4050.00"
           }
         ],
         "subtotal": "4050.00",
-        "recargo": "0.00",
         "total": "4050.00"
       },
       "finanzas": {
@@ -4950,7 +4684,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -4980,7 +4713,6 @@
       "estado_final": "en_proceso",
       "esperado": {
         "subtotal": "10500.00",
-        "recargo": "0.00",
         "total": "10500.00",
         "saldo": "8650.00"
       },
@@ -5074,9 +4806,6 @@
               }
             ],
             "subtotal": "7800.00",
-            "base_recargo": "7800.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "7800.00"
           },
           {
@@ -5142,14 +4871,10 @@
               }
             ],
             "subtotal": "2700.00",
-            "base_recargo": "2700.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "2700.00"
           }
         ],
         "subtotal": "10500.00",
-        "recargo": "0.00",
         "total": "10500.00"
       },
       "finanzas": {
@@ -5159,7 +4884,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -5185,7 +4909,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "1300.00",
-        "recargo": "0.00",
         "total": "1300.00",
         "saldo": "0.00"
       },
@@ -5264,14 +4987,10 @@
               }
             ],
             "subtotal": "1300.00",
-            "base_recargo": "1300.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1300.00"
           }
         ],
         "subtotal": "1300.00",
-        "recargo": "0.00",
         "total": "1300.00"
       },
       "finanzas": {
@@ -5281,7 +5000,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -5300,7 +5018,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "550.00",
-        "recargo": "0.00",
         "total": "550.00",
         "saldo": "0.00"
       },
@@ -5379,14 +5096,10 @@
               }
             ],
             "subtotal": "550.00",
-            "base_recargo": "550.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "550.00"
           }
         ],
         "subtotal": "550.00",
-        "recargo": "0.00",
         "total": "550.00"
       },
       "finanzas": {
@@ -5396,7 +5109,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -5415,7 +5127,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "1300.00",
-        "recargo": "0.00",
         "total": "1300.00",
         "saldo": "0.00"
       },
@@ -5494,14 +5205,10 @@
               }
             ],
             "subtotal": "1300.00",
-            "base_recargo": "1300.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1300.00"
           }
         ],
         "subtotal": "1300.00",
-        "recargo": "0.00",
         "total": "1300.00"
       },
       "finanzas": {
@@ -5511,7 +5218,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -5530,7 +5236,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "350.00",
-        "recargo": "0.00",
         "total": "350.00",
         "saldo": "250.00"
       },
@@ -5584,14 +5289,10 @@
               }
             ],
             "subtotal": "350.00",
-            "base_recargo": "350.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "350.00"
           }
         ],
         "subtotal": "350.00",
-        "recargo": "0.00",
         "total": "350.00"
       },
       "finanzas": {
@@ -5601,7 +5302,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -5626,7 +5326,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "1700.00",
-        "recargo": "0.00",
         "total": "1700.00",
         "saldo": "0.00"
       },
@@ -5711,9 +5410,6 @@
               }
             ],
             "subtotal": "900.00",
-            "base_recargo": "900.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "900.00"
           },
           {
@@ -5763,14 +5459,10 @@
               }
             ],
             "subtotal": "800.00",
-            "base_recargo": "800.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "800.00"
           }
         ],
         "subtotal": "1700.00",
-        "recargo": "0.00",
         "total": "1700.00"
       },
       "finanzas": {
@@ -5780,7 +5472,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -5817,7 +5508,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "1100.00",
-        "recargo": "0.00",
         "total": "1100.00",
         "saldo": "0.00"
       },
@@ -5896,14 +5586,10 @@
               }
             ],
             "subtotal": "1100.00",
-            "base_recargo": "1100.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1100.00"
           }
         ],
         "subtotal": "1100.00",
-        "recargo": "0.00",
         "total": "1100.00"
       },
       "finanzas": {
@@ -5913,7 +5599,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -5932,7 +5617,6 @@
       "estado_final": "terminada",
       "esperado": {
         "subtotal": "2150.00",
-        "recargo": "0.00",
         "total": "2150.00",
         "saldo": "0.00"
       },
@@ -6011,9 +5695,6 @@
               }
             ],
             "subtotal": "1550.00",
-            "base_recargo": "1550.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1550.00"
           },
           {
@@ -6062,14 +5743,10 @@
               }
             ],
             "subtotal": "600.00",
-            "base_recargo": "600.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "600.00"
           }
         ],
         "subtotal": "2150.00",
-        "recargo": "0.00",
         "total": "2150.00"
       },
       "finanzas": {
@@ -6079,7 +5756,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -6105,7 +5781,6 @@
       "estado_final": "cancelada",
       "esperado": {
         "subtotal": "1300.00",
-        "recargo": "0.00",
         "total": "1300.00",
         "saldo": "1300.00"
       },
@@ -6184,14 +5859,10 @@
               }
             ],
             "subtotal": "1300.00",
-            "base_recargo": "1300.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1300.00"
           }
         ],
         "subtotal": "1300.00",
-        "recargo": "0.00",
         "total": "1300.00"
       },
       "finanzas": {
@@ -6202,7 +5873,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": false
@@ -6221,7 +5891,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "900.00",
-        "recargo": "0.00",
         "total": "900.00",
         "saldo": "0.00"
       },
@@ -6297,9 +5966,6 @@
               }
             ],
             "subtotal": "900.00",
-            "base_recargo": "900.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "900.00",
             "deduccion_removible": [
               {
@@ -6317,7 +5983,6 @@
           }
         ],
         "subtotal": "900.00",
-        "recargo": "0.00",
         "total": "900.00"
       },
       "finanzas": {
@@ -6327,7 +5992,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -6352,7 +6016,6 @@
       "estado_final": "en_proceso",
       "esperado": {
         "subtotal": "2600.00",
-        "recargo": "0.00",
         "total": "2600.00",
         "saldo": "2600.00"
       },
@@ -6434,14 +6097,10 @@
               }
             ],
             "subtotal": "2600.00",
-            "base_recargo": "2600.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "2600.00"
           }
         ],
         "subtotal": "2600.00",
-        "recargo": "0.00",
         "total": "2600.00"
       },
       "finanzas": {
@@ -6451,7 +6110,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -6470,7 +6128,6 @@
       "estado_final": "en_proceso",
       "esperado": {
         "subtotal": "3200.00",
-        "recargo": "0.00",
         "total": "3200.00",
         "saldo": "1300.00"
       },
@@ -6524,9 +6181,6 @@
               }
             ],
             "subtotal": "2600.00",
-            "base_recargo": "2600.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "2600.00",
             "deduccion_removible": [
               {
@@ -6584,14 +6238,10 @@
               }
             ],
             "subtotal": "600.00",
-            "base_recargo": "600.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "600.00"
           }
         ],
         "subtotal": "3200.00",
-        "recargo": "0.00",
         "total": "3200.00"
       },
       "finanzas": {
@@ -6601,7 +6251,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -6627,7 +6276,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "2700.00",
-        "recargo": "0.00",
         "total": "2700.00",
         "saldo": "260.00"
       },
@@ -6717,9 +6365,6 @@
               }
             ],
             "subtotal": "2700.00",
-            "base_recargo": "2700.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "2700.00",
             "avisos": [
               "Puente 21-22: ningún póntico; ¿coronas ferulizadas o falta marcar un ausente? (R-67, V-125, aviso)"
@@ -6727,7 +6372,6 @@
           }
         ],
         "subtotal": "2700.00",
-        "recargo": "0.00",
         "total": "2700.00"
       },
       "finanzas": {
@@ -6737,7 +6381,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -6756,7 +6399,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "4050.00",
-        "recargo": "0.00",
         "total": "4050.00",
         "saldo": "4050.00"
       },
@@ -6851,9 +6493,6 @@
               }
             ],
             "subtotal": "4050.00",
-            "base_recargo": "4050.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "4050.00",
             "avisos": [
               "Puente 47-46-45: ningún póntico; ¿coronas ferulizadas o falta marcar un ausente? (R-67, V-125, aviso)"
@@ -6861,7 +6500,6 @@
           }
         ],
         "subtotal": "4050.00",
-        "recargo": "0.00",
         "total": "4050.00"
       },
       "finanzas": {
@@ -6871,7 +6509,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -6890,7 +6527,6 @@
       "estado_final": "en_proceso",
       "esperado": {
         "subtotal": "6500.00",
-        "recargo": "0.00",
         "total": "6500.00",
         "saldo": "0.00"
       },
@@ -6981,14 +6617,10 @@
               }
             ],
             "subtotal": "6500.00",
-            "base_recargo": "6500.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "6500.00"
           }
         ],
         "subtotal": "6500.00",
-        "recargo": "0.00",
         "total": "6500.00"
       },
       "finanzas": {
@@ -6998,7 +6630,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -7017,7 +6648,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "550.00",
-        "recargo": "0.00",
         "total": "550.00",
         "saldo": "0.00"
       },
@@ -7096,14 +6726,10 @@
               }
             ],
             "subtotal": "550.00",
-            "base_recargo": "550.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "550.00"
           }
         ],
         "subtotal": "550.00",
-        "recargo": "0.00",
         "total": "550.00"
       },
       "finanzas": {
@@ -7113,7 +6739,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -7132,7 +6757,6 @@
       "estado_final": "en_proceso",
       "esperado": {
         "subtotal": "1700.00",
-        "recargo": "0.00",
         "total": "1700.00",
         "saldo": "1700.00"
       },
@@ -7208,9 +6832,6 @@
               }
             ],
             "subtotal": "1700.00",
-            "base_recargo": "1700.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1700.00",
             "deduccion_removible": [
               {
@@ -7228,7 +6849,6 @@
           }
         ],
         "subtotal": "1700.00",
-        "recargo": "0.00",
         "total": "1700.00"
       },
       "finanzas": {
@@ -7238,7 +6858,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -7263,7 +6882,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "1800.00",
-        "recargo": "0.00",
         "total": "1800.00",
         "saldo": "0.00"
       },
@@ -7318,14 +6936,10 @@
               }
             ],
             "subtotal": "1800.00",
-            "base_recargo": "1800.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1800.00"
           }
         ],
         "subtotal": "1800.00",
-        "recargo": "0.00",
         "total": "1800.00"
       },
       "finanzas": {
@@ -7335,7 +6949,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -7354,7 +6967,6 @@
       "estado_final": "en_revision",
       "esperado": {
         "subtotal": "750.00",
-        "recargo": "0.00",
         "total": "750.00",
         "saldo": "750.00"
       },
@@ -7433,14 +7045,10 @@
               }
             ],
             "subtotal": "750.00",
-            "base_recargo": "750.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "750.00"
           }
         ],
         "subtotal": "750.00",
-        "recargo": "0.00",
         "total": "750.00"
       },
       "finanzas": {
@@ -7450,7 +7058,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -7469,7 +7076,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "900.00",
-        "recargo": "0.00",
         "total": "900.00",
         "saldo": "0.00"
       },
@@ -7522,14 +7128,10 @@
               }
             ],
             "subtotal": "900.00",
-            "base_recargo": "900.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "900.00"
           }
         ],
         "subtotal": "900.00",
-        "recargo": "0.00",
         "total": "900.00"
       },
       "finanzas": {
@@ -7539,7 +7141,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -7558,7 +7159,6 @@
       "estado_final": "pendiente",
       "esperado": {
         "subtotal": "1100.00",
-        "recargo": "0.00",
         "total": "1100.00",
         "saldo": "0.00"
       },
@@ -7637,14 +7237,10 @@
               }
             ],
             "subtotal": "1100.00",
-            "base_recargo": "1100.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1100.00"
           }
         ],
         "subtotal": "1100.00",
-        "recargo": "0.00",
         "total": "1100.00"
       },
       "finanzas": {
@@ -7654,7 +7250,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -7673,7 +7268,6 @@
       "estado_final": "pendiente",
       "esperado": {
         "subtotal": "3800.00",
-        "recargo": "0.00",
         "total": "3800.00",
         "saldo": "0.00"
       },
@@ -7762,9 +7356,6 @@
               }
             ],
             "subtotal": "3800.00",
-            "base_recargo": "3800.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "3800.00",
             "deduccion_removible": [
               {
@@ -7782,7 +7373,6 @@
           }
         ],
         "subtotal": "3800.00",
-        "recargo": "0.00",
         "total": "3800.00"
       },
       "finanzas": {
@@ -7792,7 +7382,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -7822,7 +7411,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "1650.00",
-        "recargo": "0.00",
         "total": "1650.00",
         "saldo": "0.00"
       },
@@ -7901,14 +7489,10 @@
               }
             ],
             "subtotal": "1650.00",
-            "base_recargo": "1650.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1650.00"
           }
         ],
         "subtotal": "1650.00",
-        "recargo": "0.00",
         "total": "1650.00"
       },
       "finanzas": {
@@ -7918,7 +7502,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -7937,7 +7520,6 @@
       "estado_final": "terminada",
       "esperado": {
         "subtotal": "700.00",
-        "recargo": "0.00",
         "total": "700.00",
         "saldo": "0.00"
       },
@@ -8016,14 +7598,10 @@
               }
             ],
             "subtotal": "700.00",
-            "base_recargo": "700.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "700.00"
           }
         ],
         "subtotal": "700.00",
-        "recargo": "0.00",
         "total": "700.00"
       },
       "finanzas": {
@@ -8033,7 +7611,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -8052,7 +7629,6 @@
       "estado_final": "en_proceso",
       "esperado": {
         "subtotal": "2600.00",
-        "recargo": "0.00",
         "total": "2600.00",
         "saldo": "0.00"
       },
@@ -8134,14 +7710,10 @@
               }
             ],
             "subtotal": "2600.00",
-            "base_recargo": "2600.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "2600.00"
           }
         ],
         "subtotal": "2600.00",
-        "recargo": "0.00",
         "total": "2600.00"
       },
       "finanzas": {
@@ -8151,7 +7723,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -8170,7 +7741,6 @@
       "estado_final": "terminada",
       "esperado": {
         "subtotal": "1300.00",
-        "recargo": "0.00",
         "total": "1300.00",
         "saldo": "1300.00"
       },
@@ -8249,14 +7819,10 @@
               }
             ],
             "subtotal": "1300.00",
-            "base_recargo": "1300.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1300.00"
           }
         ],
         "subtotal": "1300.00",
-        "recargo": "0.00",
         "total": "1300.00"
       },
       "finanzas": {
@@ -8266,7 +7832,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -8285,7 +7850,6 @@
       "estado_final": "en_proceso",
       "esperado": {
         "subtotal": "2600.00",
-        "recargo": "0.00",
         "total": "2600.00",
         "saldo": "2600.00"
       },
@@ -8339,9 +7903,6 @@
               }
             ],
             "subtotal": "2600.00",
-            "base_recargo": "2600.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "2600.00",
             "deduccion_removible": [
               {
@@ -8355,7 +7916,6 @@
           }
         ],
         "subtotal": "2600.00",
-        "recargo": "0.00",
         "total": "2600.00"
       },
       "finanzas": {
@@ -8365,7 +7925,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -8384,7 +7943,6 @@
       "estado_final": "en_proceso",
       "esperado": {
         "subtotal": "2600.00",
-        "recargo": "0.00",
         "total": "2600.00",
         "saldo": "2600.00"
       },
@@ -8447,9 +8005,6 @@
               }
             ],
             "subtotal": "2600.00",
-            "base_recargo": "2600.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "2600.00",
             "deduccion_removible": [
               {
@@ -8463,7 +8018,6 @@
           }
         ],
         "subtotal": "2600.00",
-        "recargo": "0.00",
         "total": "2600.00"
       },
       "finanzas": {
@@ -8473,7 +8027,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -8498,7 +8051,6 @@
       "estado_final": "en_proceso",
       "esperado": {
         "subtotal": "3800.00",
-        "recargo": "0.00",
         "total": "3800.00",
         "saldo": "3800.00"
       },
@@ -8578,9 +8130,6 @@
               }
             ],
             "subtotal": "2100.00",
-            "base_recargo": "2100.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "2100.00"
           },
           {
@@ -8655,14 +8204,10 @@
               }
             ],
             "subtotal": "1700.00",
-            "base_recargo": "1700.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1700.00"
           }
         ],
         "subtotal": "3800.00",
-        "recargo": "0.00",
         "total": "3800.00"
       },
       "finanzas": {
@@ -8672,7 +8217,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -8704,7 +8248,6 @@
       "estado_final": "en_proceso",
       "esperado": {
         "subtotal": "6600.00",
-        "recargo": "0.00",
         "total": "6600.00",
         "saldo": "6600.00"
       },
@@ -8798,14 +8341,10 @@
               }
             ],
             "subtotal": "6600.00",
-            "base_recargo": "6600.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "6600.00"
           }
         ],
         "subtotal": "6600.00",
-        "recargo": "0.00",
         "total": "6600.00"
       },
       "finanzas": {
@@ -8815,7 +8354,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -8834,7 +8372,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "800.00",
-        "recargo": "0.00",
         "total": "800.00",
         "saldo": "0.00"
       },
@@ -8887,14 +8424,10 @@
               }
             ],
             "subtotal": "800.00",
-            "base_recargo": "800.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "800.00"
           }
         ],
         "subtotal": "800.00",
-        "recargo": "0.00",
         "total": "800.00"
       },
       "finanzas": {
@@ -8904,7 +8437,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -8923,7 +8455,6 @@
       "estado_final": "en_proceso",
       "esperado": {
         "subtotal": "1300.00",
-        "recargo": "0.00",
         "total": "1300.00",
         "saldo": "130.00"
       },
@@ -9002,14 +8533,10 @@
               }
             ],
             "subtotal": "1300.00",
-            "base_recargo": "1300.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1300.00"
           }
         ],
         "subtotal": "1300.00",
-        "recargo": "0.00",
         "total": "1300.00"
       },
       "finanzas": {
@@ -9019,7 +8546,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -9038,7 +8564,6 @@
       "estado_final": "entregada",
       "esperado": {
         "subtotal": "450.00",
-        "recargo": "0.00",
         "total": "450.00",
         "saldo": "0.00"
       },
@@ -9114,14 +8639,10 @@
               }
             ],
             "subtotal": "450.00",
-            "base_recargo": "450.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "450.00"
           }
         ],
         "subtotal": "450.00",
-        "recargo": "0.00",
         "total": "450.00"
       },
       "finanzas": {
@@ -9131,7 +8652,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -9156,7 +8676,6 @@
       "estado_final": "en_revision",
       "esperado": {
         "subtotal": "1300.00",
-        "recargo": "0.00",
         "total": "1300.00",
         "saldo": "1050.00"
       },
@@ -9235,14 +8754,10 @@
               }
             ],
             "subtotal": "1300.00",
-            "base_recargo": "1300.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1300.00"
           }
         ],
         "subtotal": "1300.00",
-        "recargo": "0.00",
         "total": "1300.00"
       },
       "finanzas": {
@@ -9252,7 +8767,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -9271,7 +8785,6 @@
       "estado_final": "en_revision",
       "esperado": {
         "subtotal": "5800.00",
-        "recargo": "0.00",
         "total": "5800.00",
         "saldo": "5800.00"
       },
@@ -9360,9 +8873,6 @@
               }
             ],
             "subtotal": "2900.00",
-            "base_recargo": "2900.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "2900.00",
             "deduccion_removible": [
               {
@@ -9456,9 +8966,6 @@
               }
             ],
             "subtotal": "2900.00",
-            "base_recargo": "2900.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "2900.00",
             "deduccion_removible": [
               {
@@ -9472,7 +8979,6 @@
           }
         ],
         "subtotal": "5800.00",
-        "recargo": "0.00",
         "total": "5800.00"
       },
       "finanzas": {
@@ -9482,7 +8988,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -9523,7 +9028,6 @@
       "estado_final": "terminada",
       "esperado": {
         "subtotal": "1800.00",
-        "recargo": "0.00",
         "total": "1800.00",
         "saldo": "1800.00"
       },
@@ -9576,14 +9080,10 @@
               }
             ],
             "subtotal": "1800.00",
-            "base_recargo": "1800.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1800.00"
           }
         ],
         "subtotal": "1800.00",
-        "recargo": "0.00",
         "total": "1800.00"
       },
       "finanzas": {
@@ -9593,7 +9093,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -9612,7 +9111,6 @@
       "estado_final": "pendiente",
       "esperado": {
         "subtotal": "1200.00",
-        "recargo": "0.00",
         "total": "1200.00",
         "saldo": "1200.00"
       },
@@ -9703,14 +9201,10 @@
               }
             ],
             "subtotal": "1200.00",
-            "base_recargo": "1200.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1200.00"
           }
         ],
         "subtotal": "1200.00",
-        "recargo": "0.00",
         "total": "1200.00"
       },
       "finanzas": {
@@ -9720,7 +9214,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -9745,7 +9238,6 @@
       "estado_final": "terminada",
       "esperado": {
         "subtotal": "5400.00",
-        "recargo": "0.00",
         "total": "5400.00",
         "saldo": "0.00"
       },
@@ -9845,9 +9337,6 @@
               }
             ],
             "subtotal": "5400.00",
-            "base_recargo": "5400.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "5400.00",
             "avisos": [
               "Puente 16-15-14-13: ningún póntico; ¿coronas ferulizadas o falta marcar un ausente? (R-67, V-125, aviso)"
@@ -9855,7 +9344,6 @@
           }
         ],
         "subtotal": "5400.00",
-        "recargo": "0.00",
         "total": "5400.00"
       },
       "finanzas": {
@@ -9865,7 +9353,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -9884,7 +9371,6 @@
       "estado_final": "en_revision",
       "esperado": {
         "subtotal": "750.00",
-        "recargo": "0.00",
         "total": "750.00",
         "saldo": "750.00"
       },
@@ -9963,14 +9449,10 @@
               }
             ],
             "subtotal": "750.00",
-            "base_recargo": "750.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "750.00"
           }
         ],
         "subtotal": "750.00",
-        "recargo": "0.00",
         "total": "750.00"
       },
       "finanzas": {
@@ -9980,7 +9462,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -9999,7 +9480,6 @@
       "estado_final": "en_revision",
       "esperado": {
         "subtotal": "1100.00",
-        "recargo": "0.00",
         "total": "1100.00",
         "saldo": "1100.00"
       },
@@ -10078,14 +9558,10 @@
               }
             ],
             "subtotal": "1100.00",
-            "base_recargo": "1100.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1100.00"
           }
         ],
         "subtotal": "1100.00",
-        "recargo": "0.00",
         "total": "1100.00"
       },
       "finanzas": {
@@ -10095,7 +9571,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -10114,7 +9589,6 @@
       "estado_final": "pendiente",
       "esperado": {
         "subtotal": "1400.00",
-        "recargo": "0.00",
         "total": "1400.00",
         "saldo": "1400.00"
       },
@@ -10167,14 +9641,10 @@
               }
             ],
             "subtotal": "1400.00",
-            "base_recargo": "1400.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1400.00"
           }
         ],
         "subtotal": "1400.00",
-        "recargo": "0.00",
         "total": "1400.00"
       },
       "finanzas": {
@@ -10184,7 +9654,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true
@@ -10203,7 +9672,6 @@
       "estado_final": "en_revision",
       "esperado": {
         "subtotal": "1300.00",
-        "recargo": "0.00",
         "total": "1300.00",
         "saldo": "1300.00"
       },
@@ -10282,14 +9750,10 @@
               }
             ],
             "subtotal": "1300.00",
-            "base_recargo": "1300.00",
-            "urgente": false,
-            "recargo": "0.00",
             "total_trabajo": "1300.00"
           }
         ],
         "subtotal": "1300.00",
-        "recargo": "0.00",
         "total": "1300.00"
       },
       "finanzas": {
@@ -10299,7 +9763,6 @@
       },
       "coincide": {
         "subtotal": true,
-        "recargo": true,
         "total": true,
         "desglose_por_concepto": true,
         "saldo": true

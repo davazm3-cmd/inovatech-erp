@@ -137,7 +137,7 @@ async function ordenDeCaptura(page, contexto) {
     const {order_id: id} = await llamar('POST', '/captura/ordenes', {contract_version: '2', context_id: contexto, customer_id: cliente,
       header: {patient_reference: paciente, requesting_dentist_id: dentista, dentition: 'adulta', received_at: null, requested_due_date: null, instructions: null},
       tooth_states: [], sent_items: [], works: [{client_work_key: crypto.randomUUID(), catalog_item_id: item, catalog_item_version: '1', quantity: '1',
-        description: null, instructions: 'Instrucciones Duplicar SINTÉTICAS', urgent: false, requested_due_date: null,
+        description: null, instructions: 'Instrucciones Duplicar SINTÉTICAS', requested_due_date: null,
         lines: [{line_no: 1, line_key: crypto.randomUUID(), catalog_item_id: item, catalog_item_version: '1', restoration_kind: 'definitiva',
           clinical_data: {}, teeth: [{tooth: 11, role: 'unidad'}], connectors: []}]}]});
     await llamar('POST', `/captura/ordenes/${id}/escaneos`, {context_id: contexto, url: 'https://example.com/escaneo-duplicar-sintetico', replaces_link_id: null});

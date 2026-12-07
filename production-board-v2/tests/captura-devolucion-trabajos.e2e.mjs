@@ -43,7 +43,7 @@ test('CA-169: revisor señala un trabajo y la clínica ve la nota en su contexto
   const admin=await login(browser,'admin-lab'),session=await(await admin.page.request.get(`${base}/api/v1/session`)).json();
   const headers={'X-CSRF-Token':session.csrf_token,'X-Order-Context':f.labContext,Origin:base};
   const post=async(path,body)=>{const response=await admin.page.request.post(`${base}/api/v1${path}`,{headers:{...headers,'Idempotency-Key':randomUUID()},data:body});assert.ok(response.ok(),`${response.status()} ${await response.text()}`);return response.json();};
-  const work=(number)=>({client_work_key:randomUUID(),catalog_item_id:f.item,catalog_item_version:'1',quantity:'1',description:`Trabajo ${number} SINTÉTICO`,instructions:null,urgent:false,requested_due_date:null,
+  const work=(number)=>({client_work_key:randomUUID(),catalog_item_id:f.item,catalog_item_version:'1',quantity:'1',description:`Trabajo ${number} SINTÉTICO`,instructions:null,requested_due_date:null,
    lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:f.item,catalog_item_version:'1',quantity:'1',clinical_data:{},teeth:[],connectors:[]}]});
   const draft={contract_version:'2',context_id:f.labContext,customer_id:f.customer,header:{patient_reference:`Paciente CA169 SINTÉTICO ${run}`,requesting_dentist_id:f.dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:[],tooth_states:[],works:[work(1),work(2)]};
   const created=await post('/captura/ordenes',draft),id=created.order_id;

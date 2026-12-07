@@ -41,7 +41,7 @@ async function ordenEnviada(body){
 const cab=d=>({patient_reference:d.header.patient_reference,requesting_dentist_id:d.header.requesting_dentist_id,dentition:d.header.dentition,received_at:d.header.received_at,requested_due_date:d.header.requested_due_date,instructions:d.header.instructions});
 const edicion=(id,d,cambios)=>env.post(`${path}/${id}/edicion`,{edit:{contract_version:'2',context_id:env.context,customer_id:d.customer_id,expected_revision:d.revision,reason:'Edición S32 SINTÉTICA',
  header:{patient_reference:d.header.patient_reference,requesting_dentist_id:d.header.requesting_dentist_id,dentition:d.header.dentition,received_at:d.header.received_at,requested_due_date:d.header.requested_due_date,instructions:d.header.instructions},
- tooth_states:d.tooth_states,works:d.works.map(w=>({client_work_key:w.work_id,work_id:w.work_id,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,quantity:w.quantity,description:w.description,instructions:w.instructions,urgent:w.urgent,requested_due_date:w.requested_due_date,
+ tooth_states:d.tooth_states,works:d.works.map(w=>({client_work_key:w.work_id,work_id:w.work_id,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,quantity:w.quantity,description:w.description,instructions:w.instructions,requested_due_date:w.requested_due_date,
   lines:w.lines.map(l=>({line_no:l.line_no,line_key:l.line_key,catalog_item_id:l.catalog_item_id,catalog_item_version:l.catalog_item_version,restoration_kind:l.restoration_kind,arch:l.arch,teeth:l.teeth.map(t=>({tooth:t.tooth,role:t.role})),connectors:l.connectors}))})),
  sent_items:d.sent_items,...cambios},expected_admin_revision:d.admin_revision,reenviar:false,quote_reference:null});
 const cabeceras=async id=>(await owner.query('SELECT count(*)::int n FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2',[config.labId,id])).rows[0].n;
@@ -71,7 +71,7 @@ test('CA-039 / V-101: guardar un borrador cambiando a infantil con 16 y 17 devue
 test('CA-039 / V-101: la misma edición que también quita esos dientes sí guarda',async()=>{
  const id=await ordenEnviada(cuerpoSonda(env,trabajos(corona,[16,17])));
  const d=await env.dto(id),destino=[54,55];
- const works=d.works.map((w,i)=>({client_work_key:w.work_id,work_id:w.work_id,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,quantity:w.quantity,description:w.description,instructions:w.instructions,urgent:w.urgent,requested_due_date:w.requested_due_date,
+ const works=d.works.map((w,i)=>({client_work_key:w.work_id,work_id:w.work_id,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,quantity:w.quantity,description:w.description,instructions:w.instructions,requested_due_date:w.requested_due_date,
   lines:w.lines.map(l=>({line_no:l.line_no,line_key:l.line_key,catalog_item_id:l.catalog_item_id,catalog_item_version:l.catalog_item_version,restoration_kind:l.restoration_kind,arch:'superior',teeth:[{tooth:destino[i],role:'unidad'}],connectors:[]}))}));
  const r=await edicion(id,d,{header:{...cab(d),dentition:'infantil'},works});
  assert.equal(r.status,200,JSON.stringify(r.body));

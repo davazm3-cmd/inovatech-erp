@@ -39,7 +39,7 @@ const faltantes=body=>body.acceptance_errors.filter(x=>x.code==='PRECIOS_PENDIEN
 test('CA-103 / V-081 (motor): precio $0 sin declarar «sin cargo» es sin precio, nombra el concepto con el texto literal y no suma $0',async()=>{
   const l={id:'l1',concepto_id:'c1',nombre:'Corona SINTÉTICA',concepto_revision:'1',clase:'principal',unidad:'pieza',cantidad:'1',precio_lista:'0.00',precio_especial:null,sin_cargo:false,referencias:{lista_id:'lista',lista_revision:'1'}};
   const entrada=()=>({politicas:{precios:{revision:'1'}},
-    dentista:{id:'d1'},segmento:null,trabajos:[{id:'w1',revision:'1',tipo:'fija',urgente:false,urgencia_pct:null,lineas:[{...l}]}]});
+    dentista:{id:'d1'},segmento:null,trabajos:[{id:'w1',revision:'1',tipo:'fija',lineas:[{...l}]}]});
   const r=await cotizarCaptura(owner,entrada());
   assert.equal(r.estado,'sin_cotizar');assert.equal(r.total,null);assert.equal(r.trabajos[0].lineas[0].estado,'sin_precio');
   assert.equal(r.pendientes[0].codigo,'PRECIOS_PENDIENTES');assert.equal(r.pendientes[0].mensaje,textoPrecioCeroSinDeclarar({concepto:'Corona SINTÉTICA'}));

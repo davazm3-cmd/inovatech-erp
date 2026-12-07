@@ -4,7 +4,7 @@ const doctor=c=>catalogoReferencia.doctores.find(d=>d.id===c.doctor);
 const segment=()=>null;
 const base=c=>({politicas:{precios:{revision:'1'}},dentista:{id:c.doctor},segmento:segment(c),trabajos:[]});
 const priced=(c,type,code,unidad,cantidad,clase='principal')=>{const source=catalogoReferencia.catalogo.find(i=>i.tipo_trabajo===type&&i.codigo===code);if(!source||!Number.isInteger(source.precio))throw new Error(`Precio fuente no resuelto: ${type}/${code}`);return {id:`${clase}:${code}`,concepto_id:code,concepto_revision:'1',clase,unidad,cantidad:String(cantidad),precio_lista:`${source.precio}.00`,precio_especial:null,sin_cargo:false,referencias:{lista_id:'vertice-ejemplo',lista_revision:'1'}};};
-const work=(c,id,tipo,lineas)=>({id:`${c.id}:${id}`,revision:'1',tipo,urgente:c.urgente,urgencia_pct:c.urgente?String(c.recargo_urgencia_pct):null,lineas,incluidas:[]});
+const work=(c,id,tipo,lineas)=>({id:`${c.id}:${id}`,revision:'1',tipo,lineas,incluidas:[]});
 export function faltaBindingAmpliado(c){
  if(!faltaBindingCaso(c,{allowSegment:true}))return null;
  const t=c.trabajo;

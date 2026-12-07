@@ -53,10 +53,9 @@ test('CA-126 un trabajo con dos conceptos toma el más lento y lo identifica',as
  const r=await proponerFechasCaptura(e.owner,e.config,{received_at:REC_VIE,trabajos:[{id:s.works[0].work_id,conceptos:[{item_id:f.items[0],item_version:'1',business_days:5,item_name:'Rápido'},{item_id:lento,item_version:'1',business_days:7,item_name:'Concepto lento S30 SINTÉTICO'}]}]});
  assert.equal(r[0].proposed_due_date,'2026-08-18');assert.equal(r[0].proposal_item_id,lento);assert.equal(r[0].proposal_item_name,'Concepto lento S30 SINTÉTICO');
 });
-test('CA-126 la urgencia y una prueba no mueven la fecha propuesta',async()=>{
- await base();const a=await e.crear({days:[5],receivedAt:REC_VIE}),b=await e.crear({days:[5],receivedAt:REC_VIE,urgent:[true],quote:false});
+test('CA-126 una prueba no mueve la fecha propuesta',async()=>{
+ await base();const a=await e.crear({days:[5],receivedAt:REC_VIE}),b=await e.crear({days:[5],receivedAt:REC_VIE,quote:false});
  const sb=await e.dto(b.id);
- OK(await e.post(`/api/v1/captura/ordenes/${b.id}/urgencia`,{context_id:e.context,expected_revision:sb.works[0].admin_revision,work_id:sb.works[0].work_id,pct:'30',reason:'Urgencia fijada S30 SINTÉTICA'}));
  const code='p-'+randomUUID().slice(0,8);await e.owner.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'pruebas',$3,'Prueba S30 SINTÉTICA',$4)",[e.config.labId,randomUUID(),code,JSON.stringify({tipos_trabajo:['fija']})]);
  OK(await e.post(`/api/v1/captura/ordenes/${b.id}/pruebas`,{context_id:e.context,kind:'catalogo',proof_code:code,work_id:sb.works[0].work_id}),201);
  const pa=(await propuestas(a)).date_proposals[0],pb=(await propuestas(b)).date_proposals[0];
@@ -94,28 +93,13 @@ const portalOrden=async({kind,user,extra={}})=>{
  const s=await e.sesion(user),ctx=randomUUID(),item=await e.concepto({days:1});
  await e.owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,dentist_id,capture_duty)VALUES($1,$2,$3,$4,$5,$6,$7)",[e.config.labId,ctx,e.USERS[user],kind,e.customer,kind==='clinic_dentist'?e.dentist:null,kind==='lab_staff'?'reception':null]);
  for(const p of['orders.read','orders.create',...(['clinic_staff','clinic_dentist'].includes(kind)?[]:['orders.economy.read'])])await e.owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[e.config.labId,ctx,p]);
- const body={contract_version:'2',context_id:ctx,customer_id:e.customer,header:{patient_reference:'S30 portal SINTÉTICO '+randomUUID(),requesting_dentist_id:e.dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:[],tooth_states:[],works:[{client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:null,instructions:null,urgent:true,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',clinical_data:{},teeth:[{tooth:11,role:'unidad'}],connectors:[]}]}]};
+ const body={contract_version:'2',context_id:ctx,customer_id:e.customer,header:{patient_reference:'S30 portal SINTÉTICO '+randomUUID(),requesting_dentist_id:e.dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:[],tooth_states:[],works:[{client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:null,instructions:null,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',clinical_data:{},teeth:[{tooth:11,role:'unidad'}],connectors:[]}]}]};
  const h={extraHeaders:{'x-order-context':ctx}};
  const prev=kind==='lab_staff'?{status:200,body:{}}:await e.http.post(s,'/api/v1/captura/ordenes/cotizacion-previa',body,{...h,key:randomUUID()});
  return{s,ctx,body,h,prev,crear:b=>e.http.post(s,'/api/v1/captura/ordenes',{...b,...(prev.status===200&&prev.body?.quote_reference?{quote_reference:prev.body.quote_reference}:{})},{...h,key:randomUUID()})};
 };
 const politicaAmbos=async()=>{const rev=(await e.owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[e.config.labId,e.customer])).rows[0]?.revision??'0';
  OK(await e.http.post(e.admin,`/api/v1/captura/clientes/${e.customer}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:rev,reason:'Política SINTÉTICA S30'}));};
-const autores=async work=>(await e.owner.query('SELECT v.urgent_marked_by,wa.urgency_set_by,wa.urgency_pct::text pct FROM works w JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)LEFT JOIN work_admin wa ON(wa.laboratory_id,wa.work_id)=(w.laboratory_id,w.id)WHERE w.laboratory_id=$1 AND w.id=$2',[e.config.labId,work])).rows[0];
-for(const [titulo,kind,user] of [['dentista (clinic_dentist)','clinic_dentist','finanzas'],['personal de la clínica (clinic_staff)','clinic_staff','logistica'],['recepción telefónica del laboratorio (lab_staff)','lab_staff','recepcion']]){
- test(`CA-129 urgente marcada por ${titulo}: urgent_marked_by es el usuario real y no se fija ningún porcentaje`,async()=>{
-  await base();await politicaAmbos();const o=await portalOrden({kind,user});
-  let creada;
-  creada=await o.crear(o.body);
-  OK(creada,201);const work=creada.body.works[0].work_id;const a=await autores(work);
-  assert.equal(a.urgent_marked_by,e.USERS[user]);assert.equal(a.urgency_set_by??null,null);assert.equal(a.pct??null,null);
- });
-}
-test('CA-129 el laboratorio fija el % y quedan dos autores distintos: quien marcó y quien fijó el porcentaje (ya cubierto con administración en captura-autor-urgencia.test.js:10 y con portal en captura-urgencia-portal.test.js, R233)',async()=>{
- await base();const f=await e.crear({days:[5],receivedAt:REC_VIE,urgent:[true],quote:false}),s=await e.dto(f.id);
- OK(await e.post(`/api/v1/captura/ordenes/${f.id}/urgencia`,{context_id:e.context,expected_revision:s.works[0].admin_revision,work_id:s.works[0].work_id,pct:'20',reason:'Urgencia fijada S30 SINTÉTICA'}));
- const a=await autores(s.works[0].work_id);assert.equal(a.urgent_marked_by,e.USERS.admin);assert.equal(a.urgency_set_by,e.USERS.admin);assert.equal(a.pct,'20.00');
-});
 test('CA-129 V-086: un portal que envía un % en el pedido recibe 400 CAMPO_NO_PERMITIDO y no se guarda la orden',async()=>{
  await base();await politicaAmbos();const o=await portalOrden({kind:'clinic_staff',user:'logistica'});
  const antes=(await e.owner.query('SELECT count(*)::int n FROM orders WHERE laboratory_id=$1',[e.config.labId])).rows[0].n;

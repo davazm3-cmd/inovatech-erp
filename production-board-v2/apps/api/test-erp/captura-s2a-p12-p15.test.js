@@ -55,7 +55,7 @@ before(async()=>{
     [lab,order,`Paciente ${scope} P12 P15 SINTÉTICO`,source.dentist_id]);
    await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,1)',[lab,work,order]);
    await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,
-    quantity,unit,details_schema_version,details,urgent) VALUES($1,$2,1,$3,1,1,'conjunto','sin-detalles-v1','{}',false)`,
+    quantity,unit,details_schema_version,details) VALUES($1,$2,1,$3,1,1,'conjunto','sin-detalles-v1','{}')`,
     [lab,work,item]);
    await c.query(`INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,
     line_key,catalog_item_id,catalog_item_version,quantity) VALUES($1,$2,1,$3,1,1,$4,$5,1,1)`,
@@ -80,7 +80,6 @@ test('P12/P13: los cuatro contextos portal no aceptan, fijan dinero ni exportan 
   const work=works[scope(name)],revision=detail.body.revision,adminRevision=detail.body.admin_revision;
   const attempts=[
    ['/aceptacion',{expected_revision:adminRevision,expected_order_revision:revision,quote_revision:'0',priority:'normal',site_id:null,observations:null,commitments:[{work_id:work,committed_due_date:'2030-01-01',requested_due_date_response:null,reason_code:null,reason:null}]}],
-   ['/urgencia',{expected_revision:'0',work_id:work,pct:'10',reason:'P12 SINTÉTICO'}],
    ['/comercial',{expected_revision:'0',work_line_key:randomUUID(),line_kind:'concepto',price_key:'unico',action:'ajuste',amount:'1',sign:'+',reason:'P12 SINTÉTICO'}],
    ['/exocad/exportar',{expected_revision:revision,work_ids:[work]}]
   ];
@@ -135,7 +134,7 @@ test('P12/P13/P15 navegador: acciones prohibidas ausentes y chat cerrado de sól
    await chat.getByText('La orden está cerrada. El chat se conserva en solo lectura.').waitFor();
    assert.equal(await chat.getByRole('button',{name:'Enviar mensaje'}).count(),0,`${name}: sin escritura`);
    assert.equal(await page.getByRole('region',{name:'Exportación a exocad'}).count(),0,`${name}: sin exportar`);
-   assert.equal(await page.getByRole('button',{name:/Aceptar orden|Aceptar y pasar a producción|Generar archivo exocad|Guardar urgencia|Guardar descuento/}).count(),0,
+   assert.equal(await page.getByRole('button',{name:/Aceptar orden|Aceptar y pasar a producción|Generar archivo exocad|Guardar descuento/}).count(),0,
     `${name}: sin facultades del laboratorio`);
   }
   await page.getByText('Ayuda de captura').click();

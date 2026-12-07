@@ -116,7 +116,7 @@ test('todas las tablas de la tanda tienen RLS (sin FORCE) y una sola política d
   for (const bitacora of ['unit_changes', 'history_changes', 'history_new_orders']) {
     assert.equal((await owner.query('SELECT relrowsecurity FROM pg_class WHERE oid=$1::regclass', ['public.' + bitacora])).rows[0].relrowsecurity, true, bitacora);
   }
-  // Con RLS en la instalación al menos logística 16 + captura y órdenes 78 + inventario 55 + producción y calidad 40.
+  // Con RLS en la instalación al menos logística 16 + captura y órdenes 77 + inventario 55 + producción y calidad 40.
   assert.ok((await owner.query("SELECT count(*)::int AS n FROM pg_class WHERE relnamespace='public'::regnamespace AND relrowsecurity")).rows[0].n >= 189);
   for (const t of ['production_units', 'production_unit_events', 'work_versions']) {
     assert.ok((await owner.query(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n >= 1, `la semilla tiene filas en ${t}`);

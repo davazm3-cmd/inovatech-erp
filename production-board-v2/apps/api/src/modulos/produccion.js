@@ -42,7 +42,7 @@ const TECNICO_SQL=`(SELECT sm.display_name FROM production_unit_events e JOIN st
     WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id AND e.technician_staff_id IS NOT NULL ORDER BY e.seq DESC LIMIT 1)`;
 const UNIDADES_SQL = `SELECT pu.id AS unit_id,pu.code,pu.order_id,oa.folio,h.patient_reference,d.display_name AS dentist_name,d.id AS dentist_id,
   cu.id AS customer_id,cu.display_name AS customer_name,cu.kind AS customer_kind,
-  CASE WHEN o.capture_schema='captura-v1' THEN CASE WHEN wv.urgent IS TRUE THEN 'alta' ELSE 'normal' END ELSE oa.priority END AS priority,
+  oa.priority AS priority,
   si.code AS site_code,
   pu.work_id,wv.catalog_item_id,cv.display_name AS work_name,ci.category,wv.quantity::text AS quantity,wv.unit,
   wv.work_revision::text AS effective_work_revision,w.work_revision::text AS latest_work_revision,
@@ -265,7 +265,7 @@ export async function leerUnidades(c, config, req, auth,opciones={}) {
     const items=economia?rows:sinImportesUnidades(rows);
     // Trabajos aún sin incorporar (órdenes en revisión o aprobadas): visibles en el tablero, sin acciones de flujo.
     const pending = (await c.query(`SELECT o.id AS order_id,oa.folio,oa.review_status,
-      CASE WHEN o.capture_schema='captura-v1' THEN CASE WHEN wv.urgent IS TRUE THEN 'alta' ELSE 'normal' END ELSE oa.priority END AS priority,
+      oa.priority AS priority,
       h.patient_reference,d.display_name AS dentist_name,
       cu.display_name AS customer_name,w.id AS work_id,w.position,wv.catalog_item_id,cv.display_name AS work_name,ci.category,${isoText('o.submitted_at')} AS submitted_at,
       CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END::text AS committed_due_date
