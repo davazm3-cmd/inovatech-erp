@@ -377,7 +377,7 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
      await actor.page.getByText('Ayuda de captura').click();
      const help=actor.page.getByRole('navigation',{name:'Temas de captura'});
      await help.getByText('Archivos y privacidad').click();
-     assert.match(await help.getByText('Elige la clasificación permitida',{exact:false}).innerText(),/el portal no recibe archivos internos/i);
+     assert.match(await help.getByText('Los archivos se suben como compartidos',{exact:false}).innerText(),/el portal no recibe archivos internos/i);
      await help.getByText('Historia de la orden').click();
      await help.getByText('Abre Historia para consultar versiones',{exact:false}).waitFor();
      await help.getByText('Mensajes y lectura').click();
