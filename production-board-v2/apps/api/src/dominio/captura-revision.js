@@ -1,5 +1,6 @@
 import {exigirSolicitudesCompatiblesActualizacion} from './captura-aceptacion-gate.js';
 import {exigirElementoCaptura} from './captura-elementos.js';
+import {problemasBarraCaptura} from './captura-barras.js';
 import {TEXTO_ELEMENTO_REQUERIDO_ACEPTACION} from '../../../../shared/captura-textos-elementos.mjs';
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
@@ -110,6 +111,7 @@ export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,qu
    WHERE a.laboratory_id=$1 AND a.entity='orden' AND a.entity_id=$2 AND a.category='escaneo' AND NOT coalesce(last.kind='retiro',a.withdrawn_at IS NOT NULL)) AS valid`,
   [config.labId,dto.order_id,dto.header_revision,dto.works.map(w=>w.category)])).rows[0].valid;
  if(!sent)try{await exigirElementoCaptura(c,config,{orderId:dto.order_id,auth,contextId});}catch(e){if(e.code==='ELEMENTO_REQUERIDO')add(e.code,TEXTO_ELEMENTO_REQUERIDO_ACEPTACION);else throw e;}
+ for(const f of problemasBarraCaptura(dto))add(f.codigo,f.mensaje); // BAR-11
  const supplied=new Map(commitments.map(x=>[x.work_id,x]));
  if(supplied.size!==commitments.length||supplied.size!==dto.works.length||dto.works.some(w=>!supplied.has(w.work_id)))add('COMPROMISOS_INCOMPLETOS','Fija la fecha compromiso de cada trabajo vigente.');
  const clinical={dentition:dto.header.dentition,tooth_states:dto.tooth_states,works:dto.works.map(w=>({id:w.work_id,revision:w.work_revision,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,lines:w.lines}))};

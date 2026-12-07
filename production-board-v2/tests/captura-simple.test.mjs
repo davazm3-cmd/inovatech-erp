@@ -127,9 +127,9 @@ test('pasos 4 a 6: colorímetro, terminación y diseño se fijan por trabajo y s
  f=fijarTerminacionCaptura(f,'w2','');assert.equal(dtoPasosTrabajoCaptura(f.works[1]).cervical_finish_code,null);
  f=fijarDisenoCaptura(f,'w1',{nota:'antes'});assert.equal(f.works[0].design_note,undefined,'sin Sí no hay nota');
  f=fijarDisenoCaptura(f,'w1',{requiere:true});f=fijarDisenoCaptura(f,'w1',{nota:'  Mandar diseño  '});
- assert.deepEqual(dtoPasosTrabajoCaptura(f.works[0]),{shade:null,cervical_finish_code:null,requires_design:true,design_note:'Mandar diseño',metal_process:null});
+ assert.deepEqual(dtoPasosTrabajoCaptura(f.works[0]),{shade:null,cervical_finish_code:null,requires_design:true,design_note:'Mandar diseño',metal_process:null,dentist_questions:null});
  f=fijarDisenoCaptura(f,'w1',{requiere:false});assert.deepEqual({r:f.works[0].requires_design,n:f.works[0].design_note},{r:false,n:null});
- assert.deepEqual(dtoPasosTrabajoCaptura(f.works[1]),{shade:null,cervical_finish_code:null,requires_design:null,design_note:null,metal_process:null},'sin tocar: nada elegido por fábrica');
+ assert.deepEqual(dtoPasosTrabajoCaptura(f.works[1]),{shade:null,cervical_finish_code:null,requires_design:null,design_note:null,metal_process:null,dentist_questions:null},'sin tocar: nada elegido por fábrica');
 });
 
 test('metal del trabajo (220): se fija por trabajo y viaja vacío si no se eligió',async()=>{

@@ -7185,7 +7185,8 @@ valor de fábrica). Respuestas del laboratorio en `docs/DECISIONES-RESPUESTAS-LA
   (SUP-23). Siguen las 10 cargadas de sus flujos (David, 2026-11-27).
 - **Plazo: BAR-16.** «Días hábiles por tipo» de Barras sigue sin valor de fábrica; los 2 + 2 + 3 días de BAR-10 se cargan
   cuando el laboratorio diga si valen para todos los tipos de barra.
-- **Datos de la orden de una barra (BAR-11, 2026-11-27): por construir, con la propuesta de David pendiente.** El
+- **Datos de la orden de una barra (BAR-11): CONSTRUIDO el 2026-12-06** (rama `feat/barras-datos-orden`, migración 256;
+  propuesta aprobada por David). Lo que sigue es el texto anterior, como antecedente. El
   laboratorio pide marca y conexión, pilar obligatorio con altura y diámetro (código de referencia «de ser posible»), color
   y tipo de barra; el nombre del paciente se queda. Hoy marca, conexión y medidas del pilar quedan como «aviso». Falta la
   validación al enviar, el código de referencia y el botón de dudas del dentista; David pidió la propuesta antes de

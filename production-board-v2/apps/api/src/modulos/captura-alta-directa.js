@@ -15,6 +15,8 @@ import {publicarPresupuestoCaptura} from '../dominio/captura-presupuesto-ciclo.j
 import {aceptarPedidoCaptura} from '../dominio/captura-revision.js';
 import {aplicarAccionCiclo,ERRORES_CICLO_CAPTURA} from '../dominio/captura-ciclo.js';
 import {exigirElementoCaptura} from '../dominio/captura-elementos.js';
+import {exigirDatosBarraCaptura} from '../dominio/captura-barras.js';
+import {leerOrdenCaptura} from '../dominio/captura-ordenes.js';
 import {requireSettingsCaptura} from '../dominio/captura-configuracion.js';
 import {crearAlmacenamientoArchivos} from '../dominio/almacenamiento-archivos.js';
 import {bloquearClaveDuplicadoCaptura,comprobarDuplicadosCaptura,registrarRechazoDuplicadoCaptura,rechazarDuplicadoCaptura} from '../dominio/captura-duplicados.js';
@@ -217,7 +219,8 @@ export async function registrar({app,pool,config,options={}}){
    const draft=action==='enviar'?await guardarNuevoPedidoPortal(c,config,{auth,key:draftOp,body:clinical,quoteReference:quote_reference}):
     await guardarOrdenCaptura(c,config,{auth,key:draftOp,body:clinical});
    await copyMedia(c,config,{auth,key,body,orderId:draft.order_id,files,links,storage});
-   if(action!=='publicar')await exigirElementoCaptura(c,config,{orderId:draft.order_id,auth,contextId:body.context_id});
+   if(action!=='publicar'){exigirDatosBarraCaptura(await leerOrdenCaptura(c,config,auth,draft.order_id,body.context_id)); // BAR-11
+    await exigirElementoCaptura(c,config,{orderId:draft.order_id,auth,contextId:body.context_id});}
    await autoridadCostoNuevoPortal(c,config,auth,clinical,{lock:true});
    rechazarDuplicadoCaptura(await comprobarDuplicadosCaptura(c,config,auth,{orderId:draft.order_id,contextId:body.context_id}));
    await completeSuboperation(c,config,auth,draftOp,draft.order_id,draft);

@@ -7,6 +7,7 @@ import {TEXTO_ELEMENTOS_RECIBIDOS} from '../../../../shared/captura-textos-eleme
 import {requireAny,audit} from '../comun.js';
 import {autorizarActorCaptura,customerContext} from '../customer-access.js';
 import {leerOrdenCaptura,guardarOrdenCaptura} from './captura-ordenes.js';
+import {exigirDatosBarraCaptura} from './captura-barras.js';
 import {eventoOrden} from './ordenes.js';
 import {avisarMaterialPorFaltarOrden} from './inventarios.js';
 import {comprobarDuplicadosCaptura} from './captura-duplicados.js';
@@ -63,6 +64,7 @@ export async function editarOrdenCapturaNativa(c,config,{auth,key,orderId,body,e
  const result=await guardarOrdenCaptura(c,config,{auth,key,body,orderId,edicionEnviada:true});
  const currentDto=await leerOrdenCaptura(c,config,auth,orderId,body.context_id,{lock:true});
  if(edicionSinCambios(dto,currentDto,{body,reenviar}))throw new ApiError(422,'SIN_CAMBIOS','No hay cambios que guardar.');
+ if(reenviar)exigirDatosBarraCaptura(currentDto);// BAR-11: reenviar tras la devolución vuelve a enviar.
  const rejection=await comprobarDuplicadosCaptura(c,config,auth,{orderId,contextId:body.context_id});
  if(rejection){const e=new ApiError(rejection.status,rejection.code,rejection.message);e.duplicate=rejection.details;e.duplicateRejection=rejection.rejection;throw e;}
  if(quoteNeeded&&dto.commercial_access){await cotizarEdicion(c,config,{auth,key,orderId,contextId:body.context_id,reference:quoteReference,sourceRevision:body.expected_revision,body,mapping:result.works});}

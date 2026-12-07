@@ -67,6 +67,15 @@ que ese documento marca «Decide David» (§3 de ese documento) esperan su respu
   Barras» para cargar esos datos. Entre ellas están: los nombres frente a la lista de precios, el provisional de PMMA o nylon, quién decide PF1
   o PF2/PF3, la frontera con «Sobre implante», el plazo de la línea y los datos obligatorios de la orden (BAR-11, junto
   con PRO-20).
+- **Datos de la orden de una barra (BAR-11, laboratorio 2026-11-27; propuesta aprobada por David el 2026-12-06,
+  migración 256):** en un trabajo de Barras, cada implante lleva sistema, conexión y pilar del implante con altura y
+  diámetro en milímetros (obligatorios) y código de referencia (opcional); el pilar va por implante, como el sistema y
+  la conexión. El color del colorímetro también es obligatorio en Barras. Se exigen al enviar (portal), al registrar
+  (laboratorio, también en el alta directa), al convertir un presupuesto en orden, al reenviar tras una devolución y al
+  aceptar; el borrador se guarda incompleto (422 `DATOS_BARRA_INCOMPLETOS`). La repetición copia los datos de la orden
+  original y no se frena: si a la original le faltan (órdenes anteriores a la 256), los pide la aceptación. «¿Tienes dudas sobre esta barra?» abre un texto libre de hasta 500 caracteres; no impide
+  enviar ni aceptar, y el laboratorio lo ve resaltado en la tarjeta, en la revisión y en la hoja de producción. Solo
+  aplica a Barras: Fija, Removible e Implante esperan PRO-20.
 - **Plazos por línea (PRO-08, 2026-11-10):** 5 días Fija, 7 Removible y 10 Implantología. Son datos del laboratorio: la
   instalación real los captura a mano en Configuración › Producción › Plazos (plan de carga, fila 22) y los datos de
   ejemplo los traen. Alimentan el tablero y las rutas de Producción; la fecha compromiso de Captura sigue saliendo de los

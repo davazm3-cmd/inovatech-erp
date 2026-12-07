@@ -37,6 +37,25 @@ export function fijarImplanteCaptura(form,tooth,{sistema,conexion}={}){
  if(conexion!==undefined){s.implant_connection_catalog=conexion?'implante_conexiones':null;s.implant_connection_code=conexion||null;}
  return next;
 }
+// Pilar de cada implante (256, BAR-11): altura y diámetro en mm y código de referencia opcional. Como el sistema y la
+// conexión, es dato de la boca. Un campo vacío se guarda como null.
+export function fijarPilarCaptura(form,tooth,{altura,diametro,referencia}={}){
+ const next=structuredClone(form),s=next.tooth_states.find(x=>x.tooth===tooth&&x.state==='implante');if(!s)return form;
+ const v=x=>x===''||x==null?null:x;
+ if(altura!==undefined)s.abutment_height=v(altura);if(diametro!==undefined)s.abutment_diameter=v(diametro);if(referencia!==undefined)s.abutment_reference=v(referencia);
+ return next;
+}
+// «Copiar el primer renglón a los demás»: los implantes del trabajo toman sistema, conexión y pilar del primero.
+export function copiarPrimerImplanteCaptura(form,dientes){
+ const next=structuredClone(form),estados=dientes.map(t=>next.tooth_states.find(x=>x.tooth===t&&x.state==='implante')).filter(Boolean);
+ const [primero,...resto]=estados;if(!primero)return form;
+ for(const s of resto)for(const k of ['implant_system_catalog','implant_system_code','implant_connection_catalog','implant_connection_code','abutment_height','abutment_diameter','abutment_reference'])s[k]=primero[k]??null;
+ return next;
+}
+// Dudas del dentista sobre la barra (256, BAR-11): texto libre opcional; `null` quita el cuadro.
+export function fijarDudasCaptura(form,workId,texto){
+ const next=structuredClone(form),w=next.works.find(x=>x.id===workId);if(w)w.dentist_questions=texto;return next;
+}
 // Formato de prótesis sobre implante (David, 2026-10-30: «vuelven dentro del trabajo de implante»): los campos que el concepto
 // pide en Configuración se guardan en la línea principal; `undefined` quita el dato.
 export function fijarDatoClinicoCaptura(form,workId,campo,valor){
@@ -199,5 +218,5 @@ export function fijarMetalCaptura(form,workId,metal){
 // Lo que viaja al guardar: un color a medias (guía sin tono, Otro vacío) no se manda y el servidor conserva lo guardado.
 export function dtoPasosTrabajoCaptura(w){
  const s=w.shade,shade=s==null?null:s.other!==undefined?(s.other.trim()?{other:s.other.trim()}:undefined):(s.guide&&s.tone?{guide:s.guide,tone:s.tone,...(s.guide_revision?{guide_revision:s.guide_revision}:{})}:undefined);
- return {...(shade!==undefined?{shade}:{}),cervical_finish_code:w.cervical_finish_code??null,requires_design:w.requires_design??null,design_note:w.requires_design===true?(w.design_note?.trim()||null):null,metal_process:w.metal_process??null};
+ return {...(shade!==undefined?{shade}:{}),cervical_finish_code:w.cervical_finish_code??null,requires_design:w.requires_design??null,design_note:w.requires_design===true?(w.design_note?.trim()||null):null,metal_process:w.metal_process??null,dentist_questions:w.category==='barras'?(w.dentist_questions?.trim()||null):null};// BAR-11: las dudas solo viajan en Barras.
 }

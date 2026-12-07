@@ -3,6 +3,7 @@ import {urgenciaHabilitadaCliente} from '../dominio/captura-urgencia-cliente.js'
 import{reporteClinicoReceiptShape}from'../dominio/captura-motivos-contrato.js';
 import {bloquearClaveDuplicadoCaptura,comprobarDuplicadosCaptura,rechazarDuplicadoCaptura,registrarRechazoDuplicadoCaptura} from '../dominio/captura-duplicados.js';
 import {exigirElementoCaptura} from '../dominio/captura-elementos.js';
+import {exigirDatosBarraCaptura} from '../dominio/captura-barras.js';
 import {AMBITOS_AVISO_CAPTURA} from '../../../../shared/captura-textos-configuracion.mjs';
 import {listarConectoresMayores} from './captura-conectores-mayores.js';
 import {z} from 'zod';
@@ -178,6 +179,7 @@ export async function registrar({app,pool,config}){
     const current=await leerOrdenCaptura(c,config,auth,params.id,body.context_id,{lock:true});
     let costo=null;
     if(action==='enviar'){
+     exigirDatosBarraCaptura(current); // BAR-11
      await exigirElementoCaptura(c,config,{orderId:params.id,auth,contextId:body.context_id});
      const authority=await autorizarActorCaptura(c,config,auth,{context_id:body.context_id,customer_id:current.customer_id,requesting_dentist_id:current.header.requesting_dentist_id},{lock:true});
      const monetary=['clinic_admin','independent_dentist'].includes(authority.context.kind)&&authority.context.permissions.includes('orders.economy.read');
