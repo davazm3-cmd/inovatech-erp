@@ -27,10 +27,12 @@ export const CAPTURA_CATEGORIAS=[{id:'captura-ordenes',label:'Captura de órdene
   options:ctx=>(ctx.catalogos?.conceptos_pieza??[]).map(x=>({value:x.code,label:x.active?x.label:`${x.label} (inactivo)`,disabled:!x.active})),
   microcopy:'Solo aparecen los conceptos de Captura que cobran por pieza.',
   aplica:'Cotización de la orden (R-76).'}]),fuentes:['conceptos']},
+ seccion('captura.terminacion_cervical','Terminación cervical en la captura',[{id:'mostrar',type:'toggle',label:'Mostrar el paso «Terminación cervical»',aplica:'Captura de orden: con el ajuste apagado (de fábrica) el paso no aparece y los siguientes se recorren.'}]),
  seccion('captura.removible','Aviso de removible unilateral',[{id:'mostrar_aviso_unilateral',type:'toggle',label:'Mostrar aviso de diseño unilateral',aplica:'Aviso clínico del odontograma y del reporte clínico (V-162).'}]),
  seccion('ordenes.pruebas','Plan de pruebas',[
-  {id:'admite_otro',type:'toggle',label:'Permitir prueba «Otro»',aplica:'Se valida al registrar una prueba.'},
-  {...integer('maximo_por_trabajo','Máximo de pruebas activas por trabajo',true),min:2,nullLabel:'Sin límite declarado',aplica:'Se valida al registrar una prueba. No puede ser menor que 2: la prueba de resina se puede repetir.'}]),
+  {id:'admite_otro',type:'toggle',label:'Permitir prueba «Otro»',aplica:'Solo al agregar una prueba suelta a una orden ya guardada.'},
+  {...integer('maximo_por_trabajo','Máximo de pruebas activas por trabajo',true),min:2,nullLabel:'Sin límite declarado',aplica:'Se valida al registrar una prueba. No puede ser menor que 2: la prueba de resina se puede repetir.'}],
+  'Las pruebas se capturan en texto libre: el dentista escribe qué pruebas requiere, al crear la orden y al repetirla. «Permitir prueba Otro» ya no limita eso.'),
  seccion('ordenes.repeticion','Tratos de repetición',[{id:'motivos',type:'lista',pendiente:true,microcopy:'El ámbito se guarda; falta integrar la creación nativa de repetición y su trato financiero.',label:'Tratos por código de motivo',agregar:'Agregar motivo',vacio:'Ningún trato configurado.',fields:[
   {id:'codigo',type:'text',label:'Código del catálogo motivos_repeticion',required:true,max:80,pattern:/^[a-z0-9][a-z0-9_.-]{0,79}$/,patternHint:'Código técnico estable del catálogo del laboratorio.'},
   {id:'trato',type:'select',label:'Trato de cobro',options:opciones([['cobro_completo','Cobro completo'],['sin_cargo','Sin cargo'],['descuento','Descuento']])},

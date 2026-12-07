@@ -114,7 +114,7 @@ test('CA-035 navegador: ninguna pantalla de captura pide folio externo; el folio
   await page.getByRole('combobox',{name:'Material del trabajo 1'}).selectOption(item);
   await page.getByRole('button',{name:'11',exact:true}).click();
   const panel=page.getByRole('region',{name:'Archivos y escaneos de la nueva orden'});
-  await panel.getByRole('combobox',{name:'Clase de los archivos a agregar'}).selectOption('interna');
+
   await panel.getByLabel('Elegir archivos').setInputFiles({name:'CA035-navegador.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nCA035 SINTÉTICO\n%%EOF')});
   await panel.getByRole('button',{name:'Subir archivo'}).click();await panel.getByText('CA035-navegador.pdf · preparado').waitFor();
   await panel.getByRole('textbox',{name:'Enlace de escaneo'}).fill(`https://example.org/ca035/${randomUUID()}`);

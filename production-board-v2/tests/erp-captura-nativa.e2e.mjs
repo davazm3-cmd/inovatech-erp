@@ -65,7 +65,7 @@ test('Captura nativa: OIDC, borrador privado, recarga, edición de la misma orde
   const edit=await editPromise;assert.equal(edit.status(),200,await edit.text());const editReceipt=await edit.json();
   assert.equal(editReceipt.order_id,receipt.order_id);assert.equal(editReceipt.works[0].work_id,receipt.works[0].work_id);
   const filesPanel=page.getByRole('region',{name:'Archivos y escaneos'});
-  await filesPanel.getByRole('combobox',{name:/Clase de los archivos a agregar/}).selectOption('compartida');
+
   const pdf=Buffer.from('%PDF-1.4\nDocumento navegador SINTÉTICO\n%%EOF');
   await filesPanel.getByLabel('Elegir archivos').setInputFiles({name:'Documento navegador SINTÉTICO.pdf',mimeType:'application/pdf',buffer:pdf});
   await page.waitForFunction(()=>[...document.querySelectorAll('.captura-barra button')].find(b=>b.textContent==='Registrar orden')?.disabled===true);

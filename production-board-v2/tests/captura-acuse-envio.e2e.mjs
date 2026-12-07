@@ -46,7 +46,7 @@ test('CA226 portal: archivo incierto impide enviar; recuperación confirmada mue
  const created=await post(page,'/captura/ordenes',draft),id=created.order_id;
  await page.goto(base+'/captura/ordenes/'+id+'?context='+f.staff);await page.locator('.captura-barra').getByRole('button',{name:'Guardar cambios del borrador',exact:true}).waitFor();
  const panel=page.getByRole('region',{name:'Archivos y escaneos'}),send=page.getByRole('button',{name:'Enviar esta orden para revisión del laboratorio',exact:true});
- await panel.getByRole('combobox',{name:/Clase de los archivos a agregar/}).selectOption('compartida');const filename='Documento cierre PORTAL SINTÉTICO.pdf';
+const filename='Documento cierre PORTAL SINTÉTICO.pdf';
  await panel.getByLabel('Elegir archivos').setInputFiles({name:filename,mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nDocumento cierre SINTÉTICO\n%%EOF')});
  let failUpload=true,uploadKeys=[],sendCount=0,failRead=false;
  await page.route('**/api/v1/archivos**',async route=>{if(route.request().method()!=='POST')return route.continue();uploadKeys.push(route.request().headers()['idempotency-key']);if(failUpload){failUpload=false;await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({code:'FALLO_SINTETICO',message:'Fallo controlado de subida'})});}else await route.continue();});

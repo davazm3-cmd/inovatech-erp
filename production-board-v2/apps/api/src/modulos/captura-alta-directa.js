@@ -6,7 +6,7 @@ import {mensajeNombreArchivoLargo} from '../../../../shared/captura-textos.mjs';
 import {commandRunner} from '../commands.js';
 import {commandRoute,readRoute,readOnly,preautorizar,receiptFrom,labScope,guarded} from '../comun.js';
 import {autorizarActorCaptura,customerContext} from '../customer-access.js';
-import {cuerpoBorradorCaptura,archivosDeclaradosCaptura} from '../dominio/captura-ordenes-contrato.js';
+import {cuerpoBorradorCaptura,archivosDeclaradosCaptura,notaInternaAltaCaptura,prioridadAltaCaptura} from '../dominio/captura-ordenes-contrato.js';
 import {guardarOrdenCaptura} from '../dominio/captura-ordenes.js';
 import {validarSolicitudCaptura} from '../dominio/captura-validacion-agregada.js';
 import {guardarNuevoPedidoPortal,autoridadCostoNuevoPortal} from '../dominio/captura-portal-cotizacion.js';
@@ -35,7 +35,7 @@ const commitment=z.strictObject({client_work_key:uuid,committed_due_date:z.iso.d
  reason_code:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).nullable(),reason:motivoCaptura().min(1).nullable()});
 const acceptance=z.strictObject({priority:z.enum(['normal','alta']),site_id:uuid.nullable(),observations:textoCaptura(4000).min(1).nullable(),
  commitments:z.array(commitment).min(1).max(100)});
-const directBody=cuerpoBorradorCaptura.extend({preparation_id:uuid,...archivosDeclaradosCaptura,
+const directBody=cuerpoBorradorCaptura.extend({preparation_id:uuid,...archivosDeclaradosCaptura,...notaInternaAltaCaptura,...prioridadAltaCaptura,
  action:z.enum(['registrar','enviar','publicar','registrar_aceptar']),quote_reference:z.string().min(1).max(4096).optional(),acceptance:acceptance.optional()});
 const prepReceipt=receiptFrom({operation_id:z.string(),preparation_id:z.string(),expires_at:z.string()});
 const fileReceipt=receiptFrom({operation_id:z.string(),attachment_id:z.string(),file_name:z.string(),byte_size:z.string(),sha256:z.string()});
@@ -212,12 +212,13 @@ export async function registrar({app,pool,config,options={}}){
    for(const f of files){const ext=extension(f.file_name),limit=policy.limites_mib?.[ext];
     if(!limit)throw new ApiError(409,'CONFIGURACION_PENDIENTE');
     if(f.byte_size>Math.min(limit,70)*1048576)throw new ApiError(413,'ARCHIVO_DEMASIADO_GRANDE');}
-   const {preparation_id,attachment_ids,scan_link_ids,action,quote_reference,acceptance,...clinicalRaw}=body;
+   const {preparation_id,attachment_ids,scan_link_ids,action,quote_reference,acceptance,internal_note:notaInterna=null,priority:prioridad=null,...clinicalRaw}=body;
    const clinical=await validarSolicitudCaptura(c,config,cuerpoBorradorCaptura,clinicalRaw);
    await bloquearClaveDuplicadoCaptura(c,config,{dentistId:body.header.requesting_dentist_id,patientReference:body.header.patient_reference});
    const draftOp=await suboperation(c,config,{auth,key,command:'guardarBorradorCaptura',body:clinical});
+   if(action==='enviar'&&(notaInterna?.trim()||prioridad))throw new ApiError(403,'NO_AUTORIZADO');
    const draft=action==='enviar'?await guardarNuevoPedidoPortal(c,config,{auth,key:draftOp,body:clinical,quoteReference:quote_reference}):
-    await guardarOrdenCaptura(c,config,{auth,key:draftOp,body:clinical});
+    await guardarOrdenCaptura(c,config,{auth,key:draftOp,body:clinical,notaInterna,prioridad});
    await copyMedia(c,config,{auth,key,body,orderId:draft.order_id,files,links,storage});
    if(action!=='publicar'){exigirDatosBarraCaptura(await leerOrdenCaptura(c,config,auth,draft.order_id,body.context_id)); // BAR-11
     await exigirElementoCaptura(c,config,{orderId:draft.order_id,auth,contextId:body.context_id});}

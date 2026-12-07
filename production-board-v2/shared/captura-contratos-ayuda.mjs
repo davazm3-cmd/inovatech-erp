@@ -14,6 +14,7 @@ export const REGLAS_POR_GUIA_CAPTURA=Object.freeze({
  "captura.pasos-trabajo":Object.freeze(["R-08","R-58"]),
  "captura.barra-datos":Object.freeze([]),
  "captura.pruebas":Object.freeze(["R-137"]),
+ "captura.prioridad":Object.freeze([]),
  "captura.fechas":Object.freeze(["R-121","R-130","R-237"]),
  "captura.errores":Object.freeze(["R-218","R-221"]),
  "captura.odontograma":Object.freeze(["R-39","R-43","R-45","R-219","R-250"]),

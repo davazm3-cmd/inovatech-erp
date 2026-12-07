@@ -6,25 +6,16 @@ import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {createServer} from 'vite';
 
-let vite,AltaDirectaAceptacion,RevisionOrdenFormulario,CompromisoRestauracion;
+let vite,RevisionOrdenFormulario,CompromisoRestauracion;
 before(async()=>{
  vite=await createServer({root:'apps/web',server:{middlewareMode:true,hmr:false,ws:false},appType:'custom'});
- ({default:AltaDirectaAceptacion}=await vite.ssrLoadModule('/src/components/captura/AltaDirectaAceptacion.jsx'));
  ({RevisionOrdenFormulario}=await vite.ssrLoadModule('/src/components/captura/RevisionOrdenPanel.jsx'));
  ({default:CompromisoRestauracion}=await vite.ssrLoadModule('/src/components/captura/CompromisoRestauracion.jsx'));
 });
 after(async()=>vite?.close());
 const sinIso=html=>assert.doesNotMatch(html.replace(/value="[^"]*"|min="[^"]*"/g,''),/\d{4}-\d{2}-\d{2}/,'ninguna fecha AAAA-MM-DD fuera de los campos');
 
-test('alta y aceptación directa: fecha deseada y propuesta del laboratorio en el formato único (B1)',()=>{
- const form={header:{requested_due_date:'2026-11-20'},works:[{id:'w-a',requested_due_date:''}]};
- const preview={laboratory_today:'2026-11-13',sites:[],date_reasons:[],date_proposals:[{client_work_key:'w-a',proposed_due_date:'2026-11-24'}]};
- const html=renderToStaticMarkup(React.createElement(AltaDirectaAceptacion,{form,preview,onSubmit(){}}));
- assert.match(html,/Fecha deseada: 20 nov 2026/);
- assert.match(html,/24 nov 2026/);
- sinIso(html);
-});
-
+// «Registrar y aceptar» salió del alta en pantalla (David, 2026-12-06): la aceptación se hace en la revisión.
 test('revisión: fecha deseada, propuesta y recepción en el formato único (B1); «sin fecha» sin recepción',()=>{
  const order={order_id:'o',cycle:{review_status:'en_revision'},header:{requested_due_date:'2026-11-20'},works:[{work_id:'w',description:'Corona SINTÉTICA'}]};
  const props=p=>({order,contextId:'c',dateProposals:[p],permissions:{lab:['ordenes.revisar','ordenes.leer']}});

@@ -25,6 +25,8 @@ const detailsTrabajo=z.strictObject({colors:z.strictObject({work:colorTrabajo.op
 // Pasos 4 a 6 del trabajo (219, David 2026-10-30): colorímetro con las guías de Configuración, terminación cervical del
 // catálogo técnico y si el doctor pide diseño antes de hacer el trabajo. Sin enviarlos, el trabajo conserva lo guardado.
 const pasosTrabajo={shade:colorTrabajo.nullable().optional(),cervical_finish_code:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).nullable().optional(),
+ // «Otra» terminación (254, David 2026-12-06): texto libre en lugar del código del catálogo.
+ cervical_finish_other:textoCaptura(100,n=>`Describe la terminación en hasta 100 caracteres; lleva ${n}.`).nullable().optional(),
  requires_design:z.boolean().nullable().optional(),design_note:textoCaptura(2000).nullable().optional(),
  // Metal del trabajo (220, PRO-57): solo en conceptos cuya ruta depende del metal.
  metal_process:z.enum(['impreso','colado_ceramico','colado_npg']).nullable().optional(),
@@ -37,6 +39,10 @@ export const cuerpoBorradorCaptura=z.strictObject({contract_version:z.literal('2
  motivos:z.array(motivo).max(5200).optional().default([]),
  header:z.strictObject({patient_reference:textoCaptura(300).min(1),requesting_dentist_id:uuid,dentition:z.enum(['adulta','infantil','mixta']),received_at:z.iso.datetime({offset:true}).nullable().optional().default(null),requested_due_date:z.iso.date().nullable().optional().default(null),requested_due_time:horaDeseada,instructions:textoCaptura(10000).nullable().optional().default(null)}).refine(...horaConFecha),
  sent_items:z.array(sentItem).max(32767).optional(),tooth_states:z.array(state).max(52),works:z.array(z.strictObject({client_work_key:uuid,work_id:uuid.optional(),sent_items:z.array(sentItem).max(32767).optional(),planned_proofs:z.array(plannedProof).max(32767).optional(),cancelled_proofs:z.array(z.strictObject({proof_id:uuid,expected_revision:z.string().regex(/^(0|[1-9][0-9]*)$/).max(18),reason:motivoCaptura().min(1)})).max(32767).optional(),details:detailsTrabajo.optional(),...pasosTrabajo,selected_type:z.enum(TIPOS_CAPTURA).optional(),catalog_item_id:uuid.nullable().optional(),catalog_item_version:version.nullable().optional(),quantity:workQuantity,description:textoCaptura(10000).nullable().optional().default(null),instructions:textoCaptura(10000).nullable().optional().default(null),urgent:z.boolean(),requested_due_date:z.iso.date().nullable().optional().default(null),requested_due_time:horaDeseada,lines:z.array(line).max(100)}).refine(...horaConFecha)).min(1).max(100).refine(ws=>new Set(ws.map(w=>w.client_work_key)).size===ws.length)});
+// Nota interna opcional al crear la orden en el laboratorio (David, 2026-12-06); la guarda guardarOrdenCaptura.
+export const notaInternaAltaCaptura={internal_note:textoCaptura(4000,n=>`La nota interna admite hasta 4,000 caracteres; lleva ${n}.`).nullable().optional()};
+// Prioridad de la orden al crearla o mientras es borrador (David, 2026-12-06): Normal o Alta.
+export const prioridadAltaCaptura={priority:z.enum(['normal','alta']).optional()};
 export const cuerpoEditarBorradorCaptura=cuerpoBorradorCaptura.extend({expected_revision:version,reason:motivoCaptura().min(1)});
 export const archivosDeclaradosCaptura={attachment_ids:z.array(uuid).max(32767).optional().default([]),scan_link_ids:z.array(uuid).max(32767).optional().default([])};
 export const cuerpoAccionBorradorCaptura=z.strictObject({context_id:uuid,expected_revision:version});

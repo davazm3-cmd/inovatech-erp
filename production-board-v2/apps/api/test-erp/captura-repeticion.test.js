@@ -102,6 +102,8 @@ test('CA202/CA204/CA206: repetición con NC de trabajo entregado y rechazo de NC
    ['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],
    ['ordenes.repeticion',{motivos:[{codigo:'ensayo114',trato:'descuento',pct:'10'}]}],
    ['ordenes.duplicados',{valor:24,unidad:'horas'}],
+   // David 2026-12-06: la repetición captura pruebas en texto libre aunque «Permitir prueba Otro» esté apagado.
+   ['ordenes.pruebas',{admite_otro:false,maximo_por_trabajo:null}],
    ['clientes.estados',{[status]:{bloquea_aprobacion:false}}],
    ['finanzas.credito',{dias_credito_default:30,avisar_tope_credito:true,bloquear_con_vencido:false}],
   ]){
@@ -144,14 +146,19 @@ test('CA202/CA204/CA206: repetición con NC de trabajo entregado y rechazo de NC
  const newWork=randomUUID(),capture={contract_version:'2',context_id:context,customer_id:f.customer,
   header:{patient_reference:`Paciente105SINTÉTICO ${f.order}`,requesting_dentist_id:f.dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},
   tooth_states:[],works:[{client_work_key:newWork,catalog_item_id:f.item,catalog_item_version:'1',quantity:'1',urgent:false,
-   lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:f.item,catalog_item_version:'1',restoration_kind:'definitiva',teeth:[{tooth:11,role:'unidad'}],connectors:[]}]}]};
+   lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:f.item,catalog_item_version:'1',restoration_kind:'definitiva',teeth:[{tooth:11,role:'unidad'}],connectors:[]}],
+   planned_proofs:[{kind:'otro',other_text:'Prueba de metal SINTÉTICA',plan_order:1}]}]};
  const body={capture,original_order_revision:before.revision,reason_code:'ensayo114',nonconformity_id:nc.body.nc_id,
   work_mappings:[{original_work_id:f.work,client_work_key:newWork}]};
  const key=randomUUID(),path=`/api/v1/captura/ordenes/${f.order}/repeticiones`;
+ const blank={...body,capture:{...capture,works:[{...capture.works[0],planned_proofs:[{kind:'otro',other_text:'',plan_order:1}]}]}};
+ const rejected=await http.post(reception,path,blank,{extraHeaders:{'x-order-context':context}});
+ assert.ok(rejected.status>=400&&rejected.status<500,JSON.stringify(rejected.body));
  const created=await http.post(reception,path,body,{key,extraHeaders:{'x-order-context':context}});
  assert.equal(created.status,201,JSON.stringify(created.body));assert.ok(created.body.folio);assert.notEqual(created.body.order_id,f.order);
  assert.equal((await owner.query('SELECT nonconformity_id FROM order_repetitions WHERE laboratory_id=$1 AND order_id=$2',
   [f.lab,created.body.order_id])).rows[0].nonconformity_id,nc.body.nc_id);
+ assert.deepEqual((await owner.query('SELECT kind,other_text FROM order_proofs WHERE laboratory_id=$1 AND order_id=$2',[f.lab,created.body.order_id])).rows,[{kind:'otro',other_text:'Prueba de metal SINTÉTICA'}]);
  assert.ok(!('total'in created.body));assert.deepEqual((await http.post(reception,path,body,{key,extraHeaders:{'x-order-context':context}})).body,created.body);
  assert.deepEqual((await owner.query('SELECT revision::text,header_revision::text FROM orders WHERE laboratory_id=$1 AND id=$2',[f.lab,f.order])).rows[0],before);
  const next=(await owner.query(`SELECT a.review_status,a.approved_at,a.frozen_at,q.total::text,

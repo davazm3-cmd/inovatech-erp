@@ -58,6 +58,28 @@ que ese documento marca «Decide David» (§3 de ese documento) esperan su respu
   2026-11-03; los de carilla, inlay de cerámica o resina, totales y parciales, flexibles, rebases, encerado y diseño
   diagnóstico esperan PRO-33 en el cuestionario de Producción (detalle en `DECISIONES-RESPUESTAS-LABORATORIO-20261109.md`
   §12). Las rutas alternas siguen sin cambiar el motor (PRO-01, 2026-11-10).
+- **Alta del laboratorio sin fechas ni «Registrar y aceptar»; terminación «Otra» y nota al crear (David, 2026-12-06).**
+  La pantalla del alta ya no pide fecha de recepción, fecha deseada, hora deseada ni fecha deseada por trabajo: la
+  recepción la sigue poniendo el servidor al registrar (R-123) y una orden guardada la muestra; la fecha deseada y R-237
+  quedan para lo que ya las trae. El alta ya no ofrece «Registrar y aceptar»: el laboratorio registra y acepta en la
+  revisión (bandeja «Por aceptar»); el comando `registrar_aceptar` de la API y sus reglas (R-160, R-170, DEC-CAP-100)
+  quedan como antecedente sin botón. La terminación cervical lista, en este orden: Sin especificar, Chaflán, Chaflán
+  profundo, Hombro, Hombro redondeado, Filo de cuchillo, Preparación vertical (BOPT) y Otra; las seis del medio son los
+  valores de fábrica del catálogo, editables en Configuración, y «Otra» pide «Describe la terminación», obligatorio, hasta
+  100 caracteres (`work_versions.cervical_finish_other`, migración 254). Quien captura en el laboratorio puede escribir
+  una nota interna al crear la orden, aunque no tenga el permiso de escribir notas; se guarda con el primer guardado o el registro como aviso operativo de prioridad
+  normal (`order_notes`, R-38), y nunca llega al portal.
+- **Prioridad al crear, pruebas en texto libre, terminación cervical por ajuste y archivos sin clase (David, 2026-12-06).**
+  El alta del laboratorio pide «Prioridad de la orden», Normal o Alta (Normal de inicio); se puede cambiar mientras la
+  orden es borrador, y la revisión la trae ya elegida (después se cambia en Ajustes administrativos). El portal no la ve
+  ni la manda. En Pruebas ya no hay «Número de pruebas» ni una lista por prueba: «Este trabajo requiere pruebas» abre
+  «¿Qué pruebas requiere?», texto libre obligatorio de hasta 100 caracteres, que se guarda como una prueba «Otro» con ese
+  texto sin depender de «Permitir prueba «Otro»» (ese ajuste solo sigue para la prueba suelta que se agrega a una orden guardada; migración 255). La repetición también
+  usa texto libre y Configuración › Plan de pruebas lo avisa; sin código de
+  catálogo, esas pruebas no generan el cargo automático por prueba. El paso «Terminación cervical» solo aparece con el
+  ajuste `captura.terminacion_cervical` encendido en Configuración (de fábrica, apagado); apagado, «Requiere diseño
+  digital» es el paso 5 y los siguientes se recorren, como en barras. «Clase de los archivos a agregar» desaparece de la
+  captura: los archivos se suben como compartidos y, ya guardados, el laboratorio los reclasifica con motivo.
 - **Barras como cuarto tipo de trabajo (PRO-04, laboratorio 2026-10-30; David 2026-11-10):** la captura tiene Fija,
   Removible, Implante y Barras (All on X). Barras está construida como tipo y línea de producción propios (migración 226,
   David 2026-11-11: «Completa»): se captura por arcada tocando los implantes donde se apoya y tiene filtro y pestaña en
