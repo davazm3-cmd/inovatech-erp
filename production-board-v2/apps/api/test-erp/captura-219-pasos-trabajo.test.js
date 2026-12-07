@@ -113,3 +113,44 @@ test('g) nota interna al crear: se guarda como aviso con su evento; al editar se
  assert.equal((await owner.query('SELECT count(*)::int n FROM order_notes WHERE laboratory_id=$1 AND order_id=$2',[lab,made.order_id])).rows[0].n,1);
  const largo=await env.post('/api/v1/captura/ordenes',{...cuerpo(),internal_note:'x'.repeat(4001)});assert.equal(largo.status,400,JSON.stringify(largo.body));
 });
+
+test('h) prioridad al crear (David, 2026-12-06): Normal o Alta; en borrador se cambia; otro valor da 400; registrada, 422',async()=>{
+ const prioridad=async id=>(await owner.query('SELECT priority FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[lab,id])).rows[0].priority;
+ // Con un elemento enviado del catálogo (SINTÉTICO), para poder registrarla al final.
+ const modelo='mod254-'+sfx;
+ await owner.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'elementos_enviados',$3,'Modelo 254 SINTÉTICO',$4)",[lab,randomUUID(),modelo,JSON.stringify({tipos_trabajo:['fija'],avisar_si_falta_en:[]})]);
+ const b0={...cuerpo(),sent_items:[{kind:'catalogo',item_code:modelo}]},made=await guardar({...b0,priority:'alta'});
+ assert.equal(await prioridad(made.order_id),'alta');assert.equal((await env.dto(made.order_id)).cycle.priority,'alta');
+ assert.equal(await prioridad((await guardar(cuerpo())).order_id),'normal');
+ const dto=await env.dto(made.order_id);
+ const e=await env.post(`/api/v1/captura/ordenes/${made.order_id}`,{...editar(b0,made),priority:'normal',expected_revision:dto.revision,reason:'Prioridad 254'});
+ assert.equal(e.status,200,JSON.stringify(e.body));assert.equal(await prioridad(made.order_id),'normal');
+ const mala=await env.post('/api/v1/captura/ordenes',{...cuerpo(),priority:'urgente'});assert.equal(mala.status,400,JSON.stringify(mala.body));
+ // Registrada, ya no se cambia desde la captura.
+ const d2=await env.dto(made.order_id),reg=await env.post(`/api/v1/captura/ordenes/${made.order_id}/enviar`,{context_id:env.context,expected_revision:d2.revision,attachment_ids:[],scan_link_ids:[]});
+ assert.ok([200,201].includes(reg.status),JSON.stringify(reg.body));{const d3=await env.dto(made.order_id);
+  const tarde=await env.post(`/api/v1/captura/ordenes/${made.order_id}`,{...editar(b0,made),priority:'alta',expected_revision:d3.revision,reason:'Prioridad tarde 254'});
+  assert.equal(tarde.status,422,JSON.stringify(tarde.body));assert.equal(tarde.body.code,'PRIORIDAD_SOLO_BORRADOR');assert.equal(await prioridad(made.order_id),'normal');}
+});
+
+test('i) pruebas en texto libre: se guardan como «Otro» con su texto sin depender de «Permitir prueba Otro»',async()=>{
+ const texto='Prueba de estructura y bizcocho '+sfx;
+ const made=await guardar(cuerpo({planned_proofs:[{kind:'otro',other_text:texto}]}));
+ const pruebas=(await owner.query('SELECT p.kind,p.other_text FROM order_proofs p WHERE p.laboratory_id=$1 AND p.order_id=$2',[lab,made.order_id])).rows;
+ assert.deepEqual(pruebas,[{kind:'otro',other_text:texto}]);
+ const largo=await env.post('/api/v1/captura/ordenes',cuerpo({planned_proofs:[{kind:'otro',other_text:'x'.repeat(101)}]}));assert.equal(largo.status,400,JSON.stringify(largo.body));
+});
+
+test('j) terminación cervical en la captura: sin ajuste, apagada; con el ajuste, encendida',async()=>{
+ const ajuste=(await owner.query("SELECT 1 FROM settings_current WHERE laboratory_id=$1 AND scope='captura.terminacion_cervical'",[lab])).rowCount;
+ const r=await http.raw(admin,{url:`/api/v1/captura/referencias?context_id=${env.context}`,headers:{'x-order-context':env.context}});
+ assert.equal(r.status,200,JSON.stringify(r.body));
+ // Sin fila del ajuste (de fábrica) el paso no aparece. Si otra prueba ya creó la fila, eso no se puede comprobar aquí.
+ if(!ajuste)assert.equal(r.body.terminacion_cervical,false);
+ const URL='/api/v1/configuracion/ajustes/captura.terminacion_cervical';
+ const fijar=async mostrar=>{const cur=(await http.get(admin,URL)).body,w=await http.post(admin,URL,{expected_revision:cur.revision??null,payload:{mostrar},reason:'Prueba 254 terminación SINTÉTICA'});assert.ok([200,201].includes(w.status),JSON.stringify(w.body));
+  return (await http.raw(admin,{url:`/api/v1/captura/referencias?context_id=${env.context}`,headers:{'x-order-context':env.context}})).body.terminacion_cervical;};
+ assert.equal(await fijar(true),true);
+ // Se deja apagado, como de fábrica.
+ assert.equal(await fijar(false),false);
+});

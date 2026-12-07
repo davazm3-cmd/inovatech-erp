@@ -12,7 +12,7 @@ import {uuid,parse} from '../contracts.js';
 import {readRoute,commandRoute,receiptFrom,labToday,audit,guarded,readOnly,currentSettings,labScope,asegurarRecepcionPorRol,limitParam} from '../comun.js';
 import {customerContext,autorizarActorCaptura,autorizarContextoClienteCaptura} from '../customer-access.js';
 import {dentroAlcancePersonal} from '../dominio/captura-actores.js';
-import {cuerpoBorradorCaptura,cuerpoEditarBorradorCaptura,cuerpoAccionBorradorCaptura,archivosDeclaradosCaptura,notaInternaAltaCaptura} from '../dominio/captura-ordenes-contrato.js';
+import {cuerpoBorradorCaptura,cuerpoEditarBorradorCaptura,cuerpoAccionBorradorCaptura,archivosDeclaradosCaptura,notaInternaAltaCaptura,prioridadAltaCaptura} from '../dominio/captura-ordenes-contrato.js';
 import {guardarNuevoPedidoPortal,autoridadCostoNuevoPortal,aceptarCostoAlEnviarNuevoPortal}from '../dominio/captura-portal-cotizacion.js';
 import {leerOrdenCaptura,guardarOrdenCaptura} from '../dominio/captura-ordenes.js';
 import {agregarImplanteCaptura,CATALOGOS_ALTA_CAPTURA} from '../dominio/captura-catalogos-config.js';
@@ -111,6 +111,8 @@ export async function registrar({app,pool,config}){
    AND catalog_key=ANY($2::text[]) ORDER BY catalog_key,ordinal,code`,[config.labId,['colores','implante_sistemas','implante_conexiones','elementos_enviados','pruebas','canales_contacto','terminaciones_cervicales']])).rows;
   const proof_policy=(await currentSettings(c,config,'ordenes.pruebas'))?.payload??null;
   const tope_por_linea=(await currentSettings(c,config,'captura.cantidades'))?.payload?.tope_por_linea??null;
+  // Paso «Terminación cervical» (David, 2026-12-06): solo con el ajuste encendido; sin fila, apagado.
+  const terminacion_cervical=(await currentSettings(c,config,'captura.terminacion_cervical'))?.payload?.mostrar===true;
   const canReview=['lab_staff','lab_admin','technician'].includes(ctx.kind)&&labScope(auth,'ordenes.revisar');
   const sites=canReview?(await c.query('SELECT id,display_name,active FROM sites WHERE laboratory_id=$1 AND active ORDER BY display_name,id',[config.labId])).rows:[];
   const date_reasons=canReview?(await c.query("SELECT code,label FROM capture_system_reasons WHERE kind='fecha_compromiso' ORDER BY code='otro',label")).rows:[];
@@ -124,7 +126,7 @@ export async function registrar({app,pool,config}){
   // Decisión 10 y 13 de David (2026-10-21): conectores mayores activos del laboratorio y si falta llenar el aviso unilateral.
   const conectores_mayores=await listarConectoresMayores(c,config,{soloActivos:true});
   const aviso_unilateral_pendiente=typeof (await currentSettings(c,config,'captura.removible'))?.payload?.mostrar_aviso_unilateral!=='boolean';
-  return {customers,technical_catalog,proof_policy,tope_por_linea,conectores_mayores,aviso_unilateral_pendiente,sites,date_reasons,configuracion_pendiente,urgent_allowed,laboratory_today:await labToday(c,config)};
+  return {customers,technical_catalog,proof_policy,tope_por_linea,terminacion_cervical,conectores_mayores,aviso_unilateral_pendiente,sites,date_reasons,configuracion_pendiente,urgent_allowed,laboratory_today:await labToday(c,config)};
  });
  read('/api/v1/captura/ordenes/:id',null,async(c,req,auth)=>{
   const selected=contextId(req);await customerContext(c,auth,selected);
@@ -142,7 +144,7 @@ export async function registrar({app,pool,config}){
   if(!identity.success)throw new ApiError(403,'NO_AUTORIZADO');
   await autorizarActorCaptura(c,config,auth,{context_id:body.context_id,customer_id:body.customer_id,requesting_dentist_id:body.header.requesting_dentist_id},{lock});
  };
- for(const [path,schema,update]of [['/api/v1/captura/ordenes',cuerpoBorradorCaptura.extend({quote_reference:z.string().min(1).max(4096).optional(),duplicate_source_id:uuid.optional(),...notaInternaAltaCaptura}),false],['/api/v1/captura/ordenes/:id',cuerpoEditarBorradorCaptura,true]]){
+ for(const [path,schema,update]of [['/api/v1/captura/ordenes',cuerpoBorradorCaptura.extend({quote_reference:z.string().min(1).max(4096).optional(),duplicate_source_id:uuid.optional(),...notaInternaAltaCaptura,...prioridadAltaCaptura}),false],['/api/v1/captura/ordenes/:id',cuerpoEditarBorradorCaptura.extend(prioridadAltaCaptura),true]]){
   command(path,{name:'guardarBorradorCaptura',isolation:'repeatable-read',schema:z.unknown().transform(raw=>{const result=schema.safeParse(raw);return result.success?result.data:raw;}),...(update?{params:idParams}:{}),permissions:null,authorize:authBody(schema),
    record:async({client:c,auth,params,body})=>{
     const authority=await autorizarActorCaptura(c,config,auth,{context_id:body.context_id,customer_id:body.customer_id,requesting_dentist_id:body.header.requesting_dentist_id},{lock:false});
@@ -152,15 +154,15 @@ export async function registrar({app,pool,config}){
    receipt,onRejected:async({client:c,auth,key,error})=>{if(error.duplicateRejection)await registrarRechazoDuplicadoCaptura(c,config,auth,{key,rejection:error.duplicateRejection});},execute:async({client:c,auth,key,params,body})=>{
     // Deferred strict validation only for this capture command, after current authorization.
     const validated=await validarSolicitudCaptura(c,config,schema,body);
-    const {quote_reference:quoteReference,duplicate_source_id:duplicateSourceId,internal_note:notaInterna=null,...clinical}=validated;
+    const {quote_reference:quoteReference,duplicate_source_id:duplicateSourceId,internal_note:notaInterna=null,priority:prioridad=null,...clinical}=validated;
     if(duplicateSourceId){
      const source=await leerOrdenCaptura(c,config,auth,duplicateSourceId,clinical.context_id);
      if(source.customer_id!==clinical.customer_id)throw new ApiError(403,'NO_AUTORIZADO');
     }
     const actor=await autoridadCostoNuevoPortal(c,config,auth,clinical,{lock:true});
     const portal=['clinic_admin','clinic_staff','clinic_dentist','independent_dentist'].includes(actor.context.kind);
-    if(portal&&notaInterna?.trim())throw new ApiError(403,'NO_AUTORIZADO');
-    const result=!update&&portal?await guardarNuevoPedidoPortal(c,config,{auth,key,body:clinical,quoteReference,duplicateSourceId:duplicateSourceId??null}):await guardarOrdenCaptura(c,config,{auth,key,body:clinical,orderId:update?params.id:null,duplicateSourceId:update?null:duplicateSourceId??null,notaInterna});
+    if(portal&&(notaInterna?.trim()||prioridad))throw new ApiError(403,'NO_AUTORIZADO');
+    const result=!update&&portal?await guardarNuevoPedidoPortal(c,config,{auth,key,body:clinical,quoteReference,duplicateSourceId:duplicateSourceId??null}):await guardarOrdenCaptura(c,config,{auth,key,body:clinical,orderId:update?params.id:null,duplicateSourceId:update?null:duplicateSourceId??null,notaInterna,prioridad});
     // Decisión 47 b (2026-10-21): la copia explícita se compara en cada guardado mientras siga en borrador sin publicar (V-224); los borradores comunes no.
     const esCopia=duplicateSourceId||update&&(await c.query("SELECT 1 FROM orders o JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id)WHERE o.laboratory_id=$1 AND o.id=$2 AND o.duplicate_source_id IS NOT NULL AND a.review_status='borrador' AND a.published_at IS NULL",[config.labId,result.order_id])).rowCount>0;
     if(esCopia)rechazarDuplicadoCaptura(await comprobarDuplicadosCaptura(c,config,auth,{orderId:result.order_id,contextId:clinical.context_id}));

@@ -27,6 +27,7 @@ export const CAPTURA_CATEGORIAS=[{id:'captura-ordenes',label:'Captura de órdene
   options:ctx=>(ctx.catalogos?.conceptos_pieza??[]).map(x=>({value:x.code,label:x.active?x.label:`${x.label} (inactivo)`,disabled:!x.active})),
   microcopy:'Solo aparecen los conceptos de Captura que cobran por pieza.',
   aplica:'Cotización de la orden (R-76).'}]),fuentes:['conceptos']},
+ seccion('captura.terminacion_cervical','Terminación cervical en la captura',[{id:'mostrar',type:'toggle',label:'Mostrar el paso «Terminación cervical»',aplica:'Captura de orden: con el ajuste apagado (de fábrica) el paso no aparece y los siguientes se recorren.'}]),
  seccion('captura.removible','Aviso de removible unilateral',[{id:'mostrar_aviso_unilateral',type:'toggle',label:'Mostrar aviso de diseño unilateral',aplica:'Aviso clínico del odontograma y del reporte clínico (V-162).'}]),
  seccion('ordenes.pruebas','Plan de pruebas',[
   {id:'admite_otro',type:'toggle',label:'Permitir prueba «Otro»',aplica:'Se valida al registrar una prueba.'},

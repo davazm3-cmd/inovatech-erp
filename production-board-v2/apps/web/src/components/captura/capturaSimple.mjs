@@ -109,20 +109,18 @@ export function choquesBocaCaptura(works,catalog){
  return choques;
 }
 
-// Pruebas: «requiere pruebas» + número + una prueba por renglón (catálogo `pruebas` del tipo, o «Otra»).
+// Pruebas: «requiere pruebas» y, en la captura, qué pruebas en texto libre (abajo).
 const activa=p=>!p.cancel_reason&&!['cancelada','cerrada_por_cancelacion'].includes(p.state);
 export function numeroPruebasCaptura(plan){return (plan??[]).filter(activa).length;}
-export function fijarNumeroPruebasCaptura(plan,n,workId){
- const items=[...(plan??[])],guardadas=items.filter(p=>p.id&&activa(p)).length,objetivo=Math.max(n,guardadas);
- let activas=items.filter(activa);
- while(activas.length>objetivo){const ultima=activas.at(-1);items.splice(items.indexOf(ultima),1);activas=items.filter(activa);}
- for(let k=activas.length;k<objetivo;k++)items.push({client_key:`${workId}:${crypto.randomUUID()}`,kind:'catalogo',proof_code:'',name:'',state:'creada'});
+// Pruebas en texto libre (David, 2026-12-06): «Este trabajo requiere pruebas» abre un campo donde el dentista escribe qué
+// pruebas requiere; viaja como una prueba «Otro» con ese texto. Al desmarcar se quitan las que aún no se guardan.
+export function fijarRequierePruebasCaptura(plan,requiere,workId){
+ const items=[...(plan??[])];
+ if(!requiere)return items.filter(p=>p.id||!activa(p));
+ if(!items.some(activa))items.push({client_key:`${workId}:${crypto.randomUUID()}`,kind:'otro',name:'Otro',other_text:'',state:'creada'});
  return items;
 }
-export function elegirPruebaCaptura(plan,clave,valor,disponibles){
- return plan.map(p=>(p.id??p.client_key)!==clave?p:valor==='__otra'?{...p,kind:'otro',proof_code:undefined,name:'Otra',other_text:p.other_text??''}
-  :{...p,kind:'catalogo',proof_code:valor,name:disponibles.find(d=>d.code===valor)?.label??'',other_text:undefined});
-}
+export function textoPruebasCaptura(plan,clave,texto){return (plan??[]).map(p=>(p.id??p.client_key)===clave?{...p,other_text:texto}:p);}
 // Lista de pruebas del trabajo: las del catálogo `pruebas` para su tipo; si el material declara «Pruebas sugeridas» en
 // Configuración, solo esas (respuestas del laboratorio del 2026-10-30, por material).
 // «No lleva pruebas» (216) deja la lista vacía.
@@ -154,7 +152,7 @@ export function cobrarPruebasCaptura(form,workId,catalog){
  return next;
 }
 export function erroresPruebasSimplesCaptura(works){
- return [...works.flatMap((w,i)=>(w.planned_proofs??[]).filter(p=>activa(p)&&!p.id).flatMap((p,k)=>p.kind==='otro'?((p.other_text??'').trim()?[]:[`Trabajo ${i+1}: escribe cuál es la prueba ${k+1}.`]):p.proof_code?[]:[`Trabajo ${i+1}: elige la prueba ${k+1}.`])),...erroresTerminacionCaptura(works)];
+ return [...works.flatMap((w,i)=>(w.planned_proofs??[]).filter(p=>activa(p)&&!p.id).flatMap((p,k)=>p.kind==='otro'?((p.other_text??'').trim()?[]:[`Trabajo ${i+1}: escribe qué pruebas requiere.`]):p.proof_code?[]:[`Trabajo ${i+1}: elige la prueba ${k+1}.`])),...erroresTerminacionCaptura(works)];
 }
 // «Otra» terminación (David, 2026-12-06): su descripción es obligatoria y de hasta 100 caracteres.
 export function erroresTerminacionCaptura(works){

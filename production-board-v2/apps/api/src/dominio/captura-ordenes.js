@@ -44,7 +44,7 @@ export async function contextoLecturaCaptura(c,auth,id){
 }
 export async function leerOrdenCaptura(c,config,auth,id,contextId,{lock=false}={}){
  const resolved=await contextoLecturaCaptura(c,auth,contextId),context=resolved.context;
- let order=(await c.query(`SELECT o.*,cu.kind AS customer_kind,a.revision::text AS admin_revision,a.approved_at,a.cancelled_at,a.delivered_at,a.frozen_at,a.review_status,a.published_at,a.discarded_at,a.folio,a.quote_valid_until::text AS quote_valid_until,
+ let order=(await c.query(`SELECT o.*,cu.kind AS customer_kind,a.revision::text AS admin_revision,a.priority,a.approved_at,a.cancelled_at,a.delivered_at,a.frozen_at,a.review_status,a.published_at,a.discarded_at,a.folio,a.quote_valid_until::text AS quote_valid_until,
   h.patient_reference,h.requesting_dentist_id,d.display_name AS requesting_dentist_name,h.customer_branch_id,b.name AS customer_branch_name,h.dentition,h.origin_channel,${isoText('h.received_at')} AS received_at,
   h.requested_due_date::text AS requested_due_date,to_char(h.requested_due_time,'HH24:MI') AS requested_due_time,h.instructions FROM orders o JOIN customers cu ON(cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
   JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id) JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
@@ -100,7 +100,7 @@ export async function leerOrdenCaptura(c,config,auth,id,contextId,{lock=false}={
  const allowed_actions=accionesPermitidasCaptura({order,context,auth,estado:estados.status,works,editingAccess:editing_access,commercialAccess:commercial_flags,hasUnits,everTerminated:await llegoATerminada(c,config,id),archived:estados.indicators?.some(i=>i.code==='archivada')===true});
  const repetition_origin=await leerOrigenRepeticionEncabezado(c,config,resolved,auth,id); // punto 42
  return {replacement_material_catalog,return_review:returnReview,editing_access,allowed_actions,repetition_origin,commercialAccess:{canRead:commercialAccess,canPreview:commercialAccess&&!closed&&!frozen&&(!kindLab(context)||labScope(auth,'ordenes.revisar')),canEdit:economy&&labScope(auth,'ordenes.revisar')&&!closed&&!frozen,canQuote:economy&&!closed&&!frozen,canRequote:economy&&labScope(auth,'ordenes.revisar')&&!closed&&!frozen,frozen,closed,commercialRevision},commercial_access:commercialAccess,admin_revision:order.admin_revision,sent_items,order_id:order.id,customer_id:order.customer_id,revision:String(order.revision),header_revision:String(order.header_revision),header:{patient_reference:order.patient_reference,requesting_dentist_id:order.requesting_dentist_id,requesting_dentist_name:order.requesting_dentist_name,customer_branch_id:order.customer_branch_id,customer_branch_name:order.customer_branch_name,dentition:order.dentition,origin_channel:order.origin_channel,received_at:order.received_at,requested_due_date:order.requested_due_date,requested_due_time:order.requested_due_time,instructions:order.instructions},tooth_states,works,
-  cycle:{indicators:estados.indicators,status:estados.status,status_label:estados.status_label,approved_at:order.approved_at,cancelled_at:order.cancelled_at,delivered_at:order.delivered_at,frozen_at:order.frozen_at,review_status:order.review_status,published_at:order.published_at,discarded_at:order.discarded_at,folio:order.folio,quote_valid_until:order.quote_valid_until},captured_by:order.captured_by};
+  cycle:{...(kindLab(context)?{priority:order.priority}:{}),indicators:estados.indicators,status:estados.status,status_label:estados.status_label,approved_at:order.approved_at,cancelled_at:order.cancelled_at,delivered_at:order.delivered_at,frozen_at:order.frozen_at,review_status:order.review_status,published_at:order.published_at,discarded_at:order.discarded_at,folio:order.folio,quote_valid_until:order.quote_valid_until},captured_by:order.captured_by};
 }
 // Pasos 4 a 6 del trabajo (219): lo que no se envía conserva lo guardado. El color vale contra las guías vigentes (o se
 // conserva el ya guardado de una versión anterior); la terminación, contra el catálogo activo; la nota, solo con diseño.
@@ -121,12 +121,15 @@ async function pasosTrabajoCaptura(c,config,w,old){
  const metal_process=pick('metal_process')&&w.catalog_item_id&&await pideMetalConcepto(c,config,w.catalog_item_id)?pick('metal_process'):null;
  return {shade,cervical_finish_code,cervical_finish_other,requires_design,design_note,metal_process};
 }
-export async function guardarOrdenCaptura(c,config,{auth,key,body,orderId=null,sourceElementOrderId=null,conversionPresupuesto=false,edicionEnviada=false,edicionPrevia=false,duplicateSourceId=null,notaInterna=null}){
+export async function guardarOrdenCaptura(c,config,{auth,key,body,orderId=null,sourceElementOrderId=null,conversionPresupuesto=false,edicionEnviada=false,edicionPrevia=false,duplicateSourceId=null,notaInterna=null,prioridad=null}){
  const authority=await autorizarActorCaptura(c,config,auth,{context_id:body.context_id,customer_id:body.customer_id,requesting_dentist_id:body.header.requesting_dentist_id},{lock:true});
  // Nota interna al crear (David, 2026-12-06): recepción deja un aviso a sus compañeros desde la captura. Solo el laboratorio y
  // solo en el alta; después se agregan en «Notas internas» de la orden guardada.
  notaInterna=notaInterna?.trim()||null;
  if(notaInterna&&(orderId||!kindLab(authority.context)))throw new ApiError(403,'NO_AUTORIZADO');
+ // Prioridad de la orden al crearla (David, 2026-12-06): Normal o Alta, solo el laboratorio y mientras no esté aceptada; después
+ // se cambia en la revisión o en Ajustes administrativos.
+ if(prioridad&&!kindLab(authority.context))throw new ApiError(403,'NO_AUTORIZADO');
  exigirPrincipalDeclaradoCaptura(body.works);
  const reasons=exigirMotivosCaptura(body);body=reasons.body;
  const today=await labToday(c,config);
@@ -134,6 +137,8 @@ export async function guardarOrdenCaptura(c,config,{auth,key,body,orderId=null,s
  const fechaPasada=[body.header.requested_due_date,...body.works.map(w=>w.requested_due_date)].find(f=>f&&f<today);
  if(fechaPasada)throw new ApiError(422,'FECHA_DESEADA_PASADA',mensajeFechaDeseadaPasada(fechaPasada)); // V-050
  const existing=orderId?await leerOrdenCaptura(c,config,auth,orderId,body.context_id,{lock:true}):null;
+ // La prioridad se fija al crear o en borrador; registrada, se confirma al aceptarla o en Ajustes administrativos.
+ if(prioridad&&existing&&existing.cycle?.review_status!=='borrador')throw new ApiError(422,'PRIORIDAD_SOLO_BORRADOR','La prioridad de una orden registrada se cambia al aceptarla o en Ajustes administrativos.');
  if(existing?.cycle.cancelled_at||existing?.cycle.delivered_at)throw new ApiError(409,'ORDEN_CERRADA');
  if(!edicionEnviada&&!kindLab(authority.context)&&body.header.received_at!==null&&!(conversionPresupuesto&&existing&&mismoInstanteRecepcion(body.header.received_at,existing.header.received_at)))throw Object.assign(new ApiError(400,'DATOS_INVALIDOS','El portal no puede fijar datos de recepción del laboratorio.'),{field_errors:[{campo:'header.received_at',codigo:'CAMPO_NO_PERMITIDO',mensaje:'La solicitud trae un dato que este formulario no captura: header.received_at.'}],work_errors:[]});
  if(conversionPresupuesto){
@@ -229,11 +234,12 @@ export async function guardarOrdenCaptura(c,config,{auth,key,body,orderId=null,s
  if(edicionEnviada)await aplicarPlanEdicionCaptura(c,config,auth,{orderId:id,contextId:body.context_id,key,works:body.works,mapping});
  else{
  for(const [i,w] of body.works.entries())for(const cancellation of w.cancelled_proofs??[])await cancelarPruebaPlanCaptura(c,config,auth,{orderId:id,contextId:body.context_id,key,workId:mapping[i].work_id,body:cancellation,budgetConversion:conversionPresupuesto});
- for(const [i,w] of body.works.entries())for(const proof of w.planned_proofs??[])await agregarPruebaCaptura(c,config,auth,{orderId:id,contextId:body.context_id,key,body:{...proof,work_id:mapping[i].work_id},budgetConversion:conversionPresupuesto,draftProof:!conversionPresupuesto});
+ for(const [i,w] of body.works.entries())for(const proof of w.planned_proofs??[])await agregarPruebaCaptura(c,config,auth,{orderId:id,contextId:body.context_id,key,body:{...proof,work_id:mapping[i].work_id},budgetConversion:conversionPresupuesto,draftProof:!conversionPresupuesto,textoLibre:true});
  }
  // Presupuesto publicado editado por el laboratorio: si la cotización guardada ya no corresponde a los trabajos, deja de mostrarse y hay que volver a cotizar.
  if(edicionPresupuestoLab)await c.query(`UPDATE order_admin SET current_quote_revision=NULL,amount=NULL,amount_source=NULL,revision=revision+1
   WHERE laboratory_id=$1 AND order_id=$2 AND current_quote_revision IS NOT NULL AND NOT public.captura_cotizacion_vigente(laboratory_id,order_id,current_quote_revision)`,[config.labId,id]);
+ if(prioridad)await c.query(`UPDATE order_admin SET priority=$3,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2 AND priority<>$3`,[config.labId,id,prioridad]);
  if(notaInterna){
   await c.query(`INSERT INTO order_notes(laboratory_id,id,order_id,body,category,type,priority,created_by,updated_by)
    VALUES($1,$2,$3,$4,'operativa','aviso','normal',$5,$5)`,[config.labId,randomUUID(),id,notaInterna,auth.user_id]);

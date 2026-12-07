@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {arcadasCaptura,modoToqueCaptura,tocarDienteCaptura,fijarRetencionCaptura,pideRetencionCaptura,fijarArcadaCaptura,estadosBocaCaptura,choquesBocaCaptura,fijarNumeroPruebasCaptura,numeroPruebasCaptura,elegirPruebaCaptura,erroresPruebasSimplesCaptura,marcarEnviadoCaptura,repartirEnviadosCaptura,pruebasDelTrabajoCaptura,ajustarPruebasAlMaterialCaptura,cobrarPruebasCaptura,pideCantidadCaptura,fijarCantidadCaptura,avisoAmbasCaptura} from '../apps/web/src/components/captura/capturaSimple.mjs';
+import {arcadasCaptura,modoToqueCaptura,tocarDienteCaptura,fijarRetencionCaptura,pideRetencionCaptura,fijarArcadaCaptura,estadosBocaCaptura,choquesBocaCaptura,fijarRequierePruebasCaptura,textoPruebasCaptura,numeroPruebasCaptura,erroresPruebasSimplesCaptura,marcarEnviadoCaptura,repartirEnviadosCaptura,pruebasDelTrabajoCaptura,ajustarPruebasAlMaterialCaptura,cobrarPruebasCaptura,pideCantidadCaptura,fijarCantidadCaptura,avisoAmbasCaptura} from '../apps/web/src/components/captura/capturaSimple.mjs';
 import {validarCapturaOdontograma} from '../shared/captura-odontograma.mjs';
 
 const rol=(role,n,a,i)=>({role,admits_normal:n,admits_ausente:a,admits_implante:i});
@@ -60,12 +60,13 @@ test('Un diente con estados distintos en dos trabajos se avisa',()=>{
  let f=form(trabajo('a',corona),trabajo('b',coronaImp));f=tocarDienteCaptura(f,'a',11,corona).form;f=tocarDienteCaptura(f,'b',11,coronaImp).form;
  assert.equal(choquesBocaCaptura(f.works,catalogo).length,1);
 });
-test('Pruebas por número: crecen y bajan sin tocar las guardadas',()=>{
- let plan=fijarNumeroPruebasCaptura([],3,'w');assert.equal(numeroPruebasCaptura(plan),3);
- plan=elegirPruebaCaptura(plan,plan[0].client_key,'resina',[{code:'resina',label:'Prueba de resina'}]);plan=elegirPruebaCaptura(plan,plan[1].client_key,'__otra',[]);
- assert.deepEqual(erroresPruebasSimplesCaptura([{planned_proofs:plan}]),['Trabajo 1: escribe cuál es la prueba 2.','Trabajo 1: elige la prueba 3.']);
- plan=fijarNumeroPruebasCaptura(plan,1,'w');assert.deepEqual(plan.map(p=>p.name),['Prueba de resina']);
- assert.equal(numeroPruebasCaptura(fijarNumeroPruebasCaptura([{id:'x',kind:'catalogo',proof_code:'a',state:'creada'}],0,'w')),1);
+test('Pruebas en texto libre (David, 2026-12-06): marcar abre un texto, vacío no pasa y desmarcar no toca las guardadas',()=>{
+ let plan=fijarRequierePruebasCaptura([],true,'w');assert.equal(numeroPruebasCaptura(plan),1);assert.equal(plan[0].kind,'otro');
+ assert.equal(numeroPruebasCaptura(fijarRequierePruebasCaptura(plan,true,'w')),1);
+ assert.deepEqual(erroresPruebasSimplesCaptura([{planned_proofs:plan}]),['Trabajo 1: escribe qué pruebas requiere.']);
+ plan=textoPruebasCaptura(plan,plan[0].client_key,'Prueba de metal y de bizcocho');assert.deepEqual(erroresPruebasSimplesCaptura([{planned_proofs:plan}]),[]);
+ assert.equal(numeroPruebasCaptura(fijarRequierePruebasCaptura(plan,false,'w')),0);
+ assert.equal(numeroPruebasCaptura(fijarRequierePruebasCaptura([{id:'x',kind:'catalogo',proof_code:'a',state:'creada'}],false,'w')),1);
 });
 test('Lo enviado se marca por trabajo y viaja como unión de la orden',()=>{
  let f=form({...trabajo('a',corona),sent_items:[]},{...trabajo('b',coronaImp),sent_items:[]});
@@ -161,4 +162,10 @@ test('V-175 (R-81, David 2026-12-05): «Ambas» en Barras avisa que son dos barr
  assert.equal(avisoAmbasCaptura(barras,f.works[0].lines[0]),'Ambas arcadas son dos barras, una superior y una inferior. Cada una se cobra.');
  assert.equal(avisoAmbasCaptura(barras,fijarArcadaCaptura(f,'w','superior').works[0].lines[0]),null);
  assert.equal(avisoAmbasCaptura({...barras,category:'implante'},{arch:'ambas'}),null);
+});
+test('Pruebas en texto libre no exigen «Permitir prueba Otro» en la captura; el panel aparte sí',async()=>{
+ const {erroresPlanCaptura}=await import('../apps/web/src/components/captura/captura-plan-editor.mjs');
+ const plan=[{kind:'otro',other_text:'Prueba de metal',state:'creada'}];
+ assert.deepEqual(erroresPlanCaptura(plan,{admite_otro:false},{textoLibre:true}),[]);
+ assert.ok(erroresPlanCaptura(plan,{admite_otro:false}).length>0);
 });

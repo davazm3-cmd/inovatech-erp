@@ -7,5 +7,5 @@ export async function aplicarPlanEdicionCaptura(c,config,auth,{orderId,contextId
  await comprobarOperacionPlanPublico(c,config,auth,{orderId,contextId,key});
  const byKey=new Map(mapping.map(m=>[m.client_work_key,m.work_id]));
  for(const w of works){const workId=byKey.get(w.client_work_key);if(!workId)throw new ApiError(422,'TRABAJO_AJENO');for(const body of w.cancelled_proofs??[])await cancelarPruebaPlanCaptura(c,config,auth,{orderId,contextId,key,workId,body,publicEdit:true});}
- for(const w of works){const workId=byKey.get(w.client_work_key);for(const proof of w.planned_proofs??[])await agregarPruebaCaptura(c,config,auth,{orderId,contextId,key,body:{...proof,work_id:workId},publicEdit:true});}
+ for(const w of works){const workId=byKey.get(w.client_work_key);for(const proof of w.planned_proofs??[])await agregarPruebaCaptura(c,config,auth,{orderId,contextId,key,body:{...proof,work_id:workId},publicEdit:true,textoLibre:true});}
 }
