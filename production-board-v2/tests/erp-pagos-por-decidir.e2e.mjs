@@ -241,13 +241,13 @@ test('AUD-83: la nota de crédito posterior a la decisión se ve dentro de «can
   await recuadro.waitFor({timeout: 20000});
   const tr = await texto(recuadro);
   assert.ok(tr.includes(`${bi.canceladas_se_cobra.notas_credito} nota(s) de crédito posteriores`) && tr.includes(dinero(bi.canceladas_se_cobra.importe)), tr);
-  // El renglón «cancelada · se cobra» por línea dice que también lleva lo acreditado y los pagos revertidos después de la decisión.
+  // El renglón «cancelada · se cobra» por línea trae el conteo de movimientos y su importe.
   const sede = bi.por_linea.find(f => f.id === 'cancelada_se_cobra');
   assert.ok(Number.isInteger(sede.decisiones) && sede.decisiones > 0, 'por_linea: el renglón «cancelada · se cobra» trae el conteo de movimientos');
   const renglon = page.locator('[data-dimension="cancelada_se_cobra"]').first();
   const tsede = await texto(renglon);
-  assert.ok(tsede.includes(`${sede.decisiones} movimiento(s)`) && tsede.includes('lo acreditado después de la decisión, más los pagos revertidos después')
-    && tsede.includes(dinero(sede.ingreso)), tsede);
+  // B5 (2026-12-05): la nota que explicaba qué suma el renglón salió de la pantalla; quedan el conteo y el importe.
+  assert.ok(tsede.includes(`${sede.decisiones} movimiento(s)`) && tsede.includes(dinero(sede.ingreso)), tsede);
   await recuadro.scrollIntoViewIfNeeded();
   await captura(page, '6-inteligencia-nota-posterior');
   assert.deepEqual(errores, []);
