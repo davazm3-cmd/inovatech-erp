@@ -71,11 +71,12 @@ test('cancelar una orden antes de producción: por sede, por línea, top de clie
   assert.equal(aprobada.sumaSede, aprobada.kpi, 'por sede suma el KPI');
   assert.equal(aprobada.sede[sede], await mas(antes.sede[sede] ?? '0', '2400.00'));
   assert.equal(aprobada.linea[linea], await mas(antes.linea[linea] ?? '0', '2400.00'));
-  // El top de clientes son los 10 primeros: si CLN-007 no estaba, su ingreso previo no se ve (otras pruebas del grupo pueden
-  // haberle cargado algo en el periodo). Entonces se deduce de lo aprobado y se comprueba que de verdad no alcanzaba el top.
-  const previo = antes.top ?? await mas(aprobada.top ?? '0', '-2400.00');
-  if (antes.top == null) assert.ok(Number(previo) === 0 || (antes.topN === 10 && Number(previo) >= 0 && Number(previo) <= Number(antes.topMin)),
-    `fuera del top antes: su ingreso previo (${previo}) no alcanzaba al décimo (${antes.topMin})`);
+  // El top de clientes son los 10 primeros: si CLN-007 no estaba, su ingreso previo se lee de la concentración (neto por
+  // cliente, sin el corte de 10; otras pruebas del grupo pueden haberle cargado algo en el periodo) y se comprueba que de
+  // verdad no alcanzaba al décimo.
+  const previo = antes.top ?? antes.concFilas.find(f => f.cliente === antes.concNombre)?.cargado ?? '0.00';
+  if (antes.top == null) assert.ok(Number(previo) === 0 || (antes.topN === 10 && Number(previo) <= Number(antes.topMin)),
+    `CLN-007 fuera del top antes: su ingreso previo (${previo}) no alcanzaba al décimo (${antes.topMin})`);
   const ingresoClienteEsperado = await mas(previo, '2400.00');
   assert.equal(aprobada.top, ingresoClienteEsperado);
   assert.ok(aprobada.concFilas.some(f => f.cliente === aprobada.concNombre && f.cargado === ingresoClienteEsperado));
