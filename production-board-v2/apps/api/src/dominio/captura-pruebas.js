@@ -21,7 +21,7 @@ export async function listarPruebasCaptura(c,config,auth,{orderId,contextId}){
  const context=access.resolved?.context;
  return {items:proofs,accepted:Boolean(access.order.approved_at),closed:Boolean(access.order.cancelled_at||access.order.delivered_at),channels,actor:{side:access.side,canManageOrders:!access.portal&&labScope(auth,'ordenes.gestionar'),canCreateOrders:context?.permissions.includes('orders.create')===true,canApproveProof:context?.permissions.includes('proofs.approve')===true,canRequestAdjustments:context?.permissions.includes('proofs.request_adjustments')===true,contextKind:context?.kind??null,dentistId:context?.dentist_id??null,requestingDentistId:access.order.header.requesting_dentist_id,requestingDentistHasActivePortal:activePortal}};
 }
-export async function agregarPruebaCaptura(c,config,auth,{orderId,contextId,key,body,budgetConversion=false,publicEdit=false,draftProof=false}){
+export async function agregarPruebaCaptura(c,config,auth,{orderId,contextId,key,body,budgetConversion=false,publicEdit=false,draftProof=false,textoLibre=false}){
  if(publicEdit)await comprobarOperacionPlanPublico(c,config,auth,{orderId,contextId,key});
  const privateLabDraft=draftProof&&(await c.query(`SELECT 1 FROM operations op
   JOIN orders o ON(o.laboratory_id,o.id)=(op.laboratory_id,$4)
@@ -48,8 +48,10 @@ export async function agregarPruebaCaptura(c,config,auth,{orderId,contextId,key,
  if(body.kind==='catalogo'&&work.suggested_proof_codes?.length&&!work.suggested_proof_codes.includes(body.proof_code))throw new ApiError(422,'PRUEBA_NO_SUGERIDA',T.textoPruebaNoSugerida({n:work.position,material:work.display_name}));
  const policy=(await currentSettings(c,config,'ordenes.pruebas'))?.payload;
  if(body.kind==='otro'&&!body.other_text?.trim())throw new ApiError(422,'CAMPO_OBLIGATORIO',T.textoOtroSinTexto());
- if(body.kind==='otro'&&(!policy||typeof policy.admite_otro!=='boolean'))throw new ApiError(409,'CONFIGURACION_PENDIENTE',T.textoOtroSinConfigurar());
- if(body.kind==='otro'&&!policy.admite_otro)throw new ApiError(422,'OTRO_NO_ADMITIDO',T.textoOtroNoAdmitido());
+ // Pruebas en texto libre (David, 2026-12-06): en el formulario de captura el dentista escribe qué pruebas requiere; ese texto
+ // no depende de «Permitir prueba «Otro»», que sigue valiendo para las pruebas que se agregan aparte.
+ if(body.kind==='otro'&&!textoLibre&&(!policy||typeof policy.admite_otro!=='boolean'))throw new ApiError(409,'CONFIGURACION_PENDIENTE',T.textoOtroSinConfigurar());
+ if(body.kind==='otro'&&!textoLibre&&!policy.admite_otro)throw new ApiError(422,'OTRO_NO_ADMITIDO',T.textoOtroNoAdmitido());
  const proofs=(await c.query(`SELECT p.plan_order,coalesce(e.kind,'creada')AS state FROM order_proofs p LEFT JOIN LATERAL(SELECT kind FROM order_proof_events WHERE laboratory_id=p.laboratory_id AND proof_id=p.id ORDER BY seq DESC LIMIT 1)e ON true WHERE p.laboratory_id=$1 AND p.work_id=$2`,[config.labId,body.work_id])).rows;
  if(policy?.maximo_por_trabajo!=null&&proofs.filter(p=>!['cancelada','cerrada_por_cancelacion'].includes(p.state)).length>=policy.maximo_por_trabajo)throw new ApiError(422,'LIMITE_PRUEBAS',T.textoLimitePruebas({n:work.position,maximo:policy.maximo_por_trabajo}));
  let name='Otro';

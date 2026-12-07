@@ -336,9 +336,8 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
     const dentistName=(await db.query('SELECT display_name FROM dentists WHERE laboratory_id=$1 AND id=$2',[LAB_ID,dentists[scope]])).rows[0].display_name;
     await actor.page.waitForFunction(n=>[...document.querySelectorAll('input')].some(x=>x.getAttribute('aria-label')==='Dentista solicitante'&&x.value.split(' · ')[0]===n),dentistName);
     assert.equal((await dentistaMostrado(actor.page)).split(' · ')[0],dentistName,`${name}: dentista solicitante`);
-    if(name==='lab')assert.equal(await actor.page.getByLabel('Fecha deseada',{exact:true}).inputValue(),'2030-01-01',
-     `${name}: fecha deseada`);
-    else assert.equal(await actor.page.getByLabel('Fecha deseada',{exact:true}).count(),0,`${name}: fecha deseada solo del laboratorio`);
+    // David (2026-12-06): la captura ya no muestra la fecha deseada, ni al laboratorio.
+    assert.equal(await actor.page.getByLabel('Fecha deseada',{exact:true}).count(),0,`${name}: sin fecha deseada en la captura`);
     assert.equal(await actor.page.getByRole('checkbox',{name:'Urgente'}).first().isChecked(),true,`${name}: urgencia`);
     await actor.page.getByText('Prueba S2-A SINTÉTICA').first().waitFor();
     await actor.page.getByText('Estado de la orden',{exact:true}).waitFor();
@@ -378,7 +377,7 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
      await actor.page.getByText('Ayuda de captura').click();
      const help=actor.page.getByRole('navigation',{name:'Temas de captura'});
      await help.getByText('Archivos y privacidad').click();
-     assert.match(await help.getByText('Elige la clasificación permitida',{exact:false}).innerText(),/el portal no recibe archivos internos/i);
+     assert.match(await help.getByText('Los archivos se suben como compartidos',{exact:false}).innerText(),/el portal no recibe archivos internos/i);
      await help.getByText('Historia de la orden').click();
      await help.getByText('Abre Historia para consultar versiones',{exact:false}).waitFor();
      await help.getByText('Mensajes y lectura').click();
@@ -414,8 +413,7 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
     assert.equal(await actor.page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).inputValue(),
      'Orden clinic SINTÉTICA',`${role}: paciente operativo`);
     assert.equal((await dentistaMostrado(actor.page)).split(' · ')[0],clinicDentistName,`${role}: solicitante`);
-    assert.equal(await actor.page.getByLabel('Fecha deseada',{exact:true}).inputValue(),'2030-01-01',
-     `${role}: fecha deseada`);
+    assert.equal(await actor.page.getByLabel('Fecha deseada',{exact:true}).count(),0,`${role}: sin fecha deseada en la captura (David, 2026-12-06)`);
     assert.equal(await actor.page.getByRole('checkbox',{name:'Urgente'}).first().isChecked(),true,`${role}: urgencia`);
     await actor.page.getByText('Prueba S2-A SINTÉTICA').first().waitFor();
     await actor.page.getByText('Estado de la orden',{exact:true}).waitFor();

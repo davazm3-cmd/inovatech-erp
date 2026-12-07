@@ -40,7 +40,7 @@ test('CA-161 navegador: archivo listado inexistente marca campo y revierte; rein
    await work(number).getByRole('button',{name:number===1?'11':'21',exact:true}).click();
   }
   const panel=page.getByRole('region',{name:'Archivos y escaneos de la nueva orden'});
-  await panel.getByRole('combobox',{name:'Clase de los archivos a agregar'}).selectOption('interna');
+
   await panel.getByLabel('Elegir archivos').setInputFiles({name:'CA161-navegador.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nCA161 SINTÉTICO\n%%EOF')});
   await panel.getByRole('button',{name:'Subir archivo'}).click();
   await panel.getByText('CA161-navegador.pdf · preparado').waitFor();

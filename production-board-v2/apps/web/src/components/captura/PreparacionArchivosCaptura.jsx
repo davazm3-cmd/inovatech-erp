@@ -1,7 +1,7 @@
 import {forwardRef,useCallback,useEffect,useImperativeHandle,useMemo,useRef,useState} from 'react';
 import {api,ApiError,csrfVigente,describeError,newKey} from '@/lib/api';
 import {useCommand} from '@/lib/useApi';
-import {clasesAdjuntoCaptura,erroresArchivoCaptura,nombresAbiertosCaptura} from '@/components/captura/CapturaArchivosPanel';
+import {erroresArchivoCaptura,nombresAbiertosCaptura} from '@/components/captura/CapturaArchivosPanel';
 import {errorEnlaceEscaneo} from '../../../../../shared/captura-escaneo.mjs';
 
 function policyForFileCheck(policy){
@@ -12,12 +12,11 @@ function policyForFileCheck(policy){
 }
 
 const PreparacionArchivosCaptura=forwardRef(function PreparacionArchivosCaptura({contextId,customerId,dentistId,actorSide='clinica',commercialAccess=false,fieldErrors=[],disabled=false,onPendingChange,onHasStaged},ref){
- const [preparationId,setPreparationId]=useState(null),[files,setFiles]=useState([]),[links,setLinks]=useState([]),[queue,setQueue]=useState([]),[visibility,setVisibility]=useState(''),[scan,setScan]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[filePolicy,setFilePolicy]=useState(null);
+ const [preparationId,setPreparationId]=useState(null),[files,setFiles]=useState([]),[links,setLinks]=useState([]),[queue,setQueue]=useState([]),[visibility]=useState('compartida'),[scan,setScan]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[filePolicy,setFilePolicy]=useState(null);
  const preparation=useRef(null),opening=useRef(null),uploading=useRef(false);
  const {enviarComando}=useCommand();
  const headers=useMemo(()=>({'X-Order-Context':contextId}),[contextId]);
  const effectivePolicy=useMemo(()=>policyForFileCheck(filePolicy),[filePolicy]);
- const classes=clasesAdjuntoCaptura({actorSide,commercialAccess});
  const unresolved=queue.some(item=>['pendiente','subiendo','error','incierto'].includes(item.state));
  useEffect(()=>{onPendingChange?.({pending:queue.filter(f=>f.state==='pendiente').length+(scan.trim()?1:0),uploading:queue.filter(f=>f.state==='subiendo').length,failed:queue.filter(f=>f.state==='error').length,uncertain:queue.filter(f=>f.state==='incierto').length,nombres:nombresAbiertosCaptura(queue)});},[queue,scan,onPendingChange]);
  useEffect(()=>{onHasStaged?.(Boolean(preparationId&&(files.length||links.length)));},[preparationId,files.length,links.length,onHasStaged]);
@@ -76,7 +75,7 @@ const PreparacionArchivosCaptura=forwardRef(function PreparacionArchivosCaptura(
   {error&&<p data-capture-id="captura.preparacion-archivos-captura.error-01" role="alert" className="captura-error">{error}</p>}
   {fieldErrors.map((item,index)=><p data-capture-id="captura.preparacion-archivos-captura.error-02" data-capture-instance={`${item.campo}:${item.mensaje}`} key={`${item.campo}:${index}`} data-field={item.campo} role="alert" className="captura-error">{item.mensaje}</p>)}
   <ul>{files.map(file=><li key={file.id}>{file.file_name} · preparado</li>)}{links.map(link=><li key={link.id}>{link.url} · enlace preparado</li>)}</ul>
-  <label>Clase de los archivos a agregar<select data-capture-id="captura.preparacion-archivos-captura.campo-01" value={visibility} onChange={e=>setVisibility(e.target.value)} disabled={disabled||busy}><option value="">Selecciona la clase</option>{classes.map(value=><option key={value} value={value}>{value}</option>)}</select></label>
+  {/* Sin «Clase de los archivos a agregar» (David, 2026-12-06): se suben como compartidos; ya guardados se reclasifican. */}
   <label>Elegir archivos<input data-capture-id="captura.preparacion-archivos-captura.campo-02" type="file" multiple onChange={chooseFiles} disabled={disabled||busy||!visibility}/></label>
   {effectivePolicy?.limites_mib&&<p data-capture-id="captura.preparacion-archivos-captura.mensaje-01" data-capture-kind="mensaje">Límites configurados: {Object.entries(effectivePolicy.limites_mib).map(([ext,n])=>`.${ext}: ${n} MiB`).join('; ')}.</p>}
   <ul aria-label="Estado de las subidas">{queue.map(item=><li data-capture-instance={item.id} key={item.id}>{item.file.name} · {item.state}{item.error&&<p data-capture-id="captura.preparacion-archivos-captura.error-03" role="alert">{item.error}</p>}{['pendiente','error','incierto'].includes(item.state)&&<button type="button" disabled={disabled||busy||queue.some(f=>f.state==='incierto'&&f.id!==item.id)||Boolean(erroresArchivoCaptura(item.file,effectivePolicy).length)} onClick={()=>upload(item)}>{item.state==='incierto'?'Comprobar la misma subida':'Subir archivo'}</button>}{!['subiendo','incierto'].includes(item.state)&&<button type="button" disabled={disabled||busy} onClick={()=>setQueue(items=>items.filter(f=>f.id!==item.id))}>Quitar de la cola</button>}</li>)}</ul>

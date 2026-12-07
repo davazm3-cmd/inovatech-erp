@@ -41,3 +41,12 @@ test('CA221: solo espacios es obligatorio; bordes se quitan sin colapsar espacio
  const persisted=(await owner.query('SELECT patient_reference FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=1',[config.labId,created.body.order_id])).rows[0];
  assert.equal(persisted.patient_reference,'Ana  López');
 });
+test('Alta 2026-12-06: el portal no manda prioridad ni nota interna (403 sin escribir) y no ve la prioridad de la orden',async()=>{
+ for(const extra of[{priority:'alta'},{internal_note:'Nota del portal SINTÉTICA'}]){
+  const before=await counts(),r=await http.post(staff,'/api/v1/captura/ordenes',{...body(),...extra},{extraHeaders:{'x-order-context':staffContext}});
+  assert.equal(r.status,403,JSON.stringify(r.body));assert.deepEqual(await counts(),before);
+ }
+ const r=await http.post(staff,'/api/v1/captura/ordenes',body(),{extraHeaders:{'x-order-context':staffContext}});assert.equal(r.status,201,JSON.stringify(r.body));
+ const d=await http.raw(staff,{url:`/api/v1/captura/ordenes/${r.body.order_id}`,headers:{'x-order-context':staffContext}});
+ assert.equal(d.status,200,JSON.stringify(d.body));assert.equal(Object.hasOwn(d.body.cycle,'priority'),false);
+});

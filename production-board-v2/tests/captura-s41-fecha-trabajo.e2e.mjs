@@ -1,4 +1,5 @@
-// CA-237 (R-237, DEC-CAP-95): ventana «Fecha deseada por trabajo» en la captura real con base, API, web y OIDC del arnés aislado.
+// CA-237 (R-237, DEC-CAP-95) retirado de la pantalla del alta (David, 2026-12-06): la captura real ya no muestra fechas ni la
+// ventana «Fecha deseada por trabajo», con uno o varios trabajos. Base, API, web y OIDC del arnés aislado.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -11,9 +12,8 @@ const env=process.env;
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??''))throw new Error('CA-237 navegador exige la base y web desechables del arnés.');
 const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`;
 
-test('CA-237: la ventana «Fecha deseada por trabajo» solo aparece con varios trabajos y conserva la fecha de cada uno',{timeout:120000},async()=>{
+test('CA-237 (David, 2026-12-06): el alta no muestra fechas ni la ventana «Fecha deseada por trabajo»',{timeout:120000},async()=>{
  const db=new pg.Pool(ownerDb(cargarConfig()));
- const dias=await(async()=>{const r=(await db.query("SELECT ((clock_timestamp() AT TIME ZONE $1)::date+10)::text AS orden,((clock_timestamp() AT TIME ZONE $1)::date+14)::text AS nueva,((clock_timestamp() AT TIME ZONE $1)::date+20)::text AS propia,((clock_timestamp() AT TIME ZONE $1)::date+25)::text AS otra",[cargarConfig().laboratoryTimezone])).rows[0];return r;})();
  const selected=(await db.query("SELECT oc.id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id WHERE oc.laboratory_id=$1 AND oc.user_id='a0000000-0000-4000-8000-000000000009' AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.active AND cp.code='CLN-001'",[LAB_ID])).rows[0],context=selected?.id;
  assert.ok(context);
  const browser=await chromium.launch();
@@ -29,34 +29,13 @@ test('CA-237: la ventana «Fecha deseada por trabajo» solo aparece con varios t
   const first=page.getByRole('article',{name:'Trabajo 1',exact:true});
   await first.getByRole('radiogroup',{name:'Tipo del trabajo 1'}).getByRole('radio',{name:'Fija',exact:true}).check();
   const main=first.getByRole('combobox',{name:'Material del trabajo 1'});
-  const fecha=page.getByLabel('Fecha deseada',{exact:true}),boton=page.getByRole('button',{name:'Fecha deseada por trabajo'}),ventana=page.getByRole('dialog',{name:'Fecha deseada por trabajo'});
-  // Un solo trabajo: ni botón ni ventana; vale la fecha de la orden.
+  // David (2026-12-06): el alta ya no pide fechas; ni la fecha deseada, ni su hora, ni la ventana por trabajo, con uno o varios trabajos.
+  const ausentes=async()=>{for(const l of [page.getByLabel('Fecha deseada',{exact:true}),page.getByLabel('Hora deseada (opcional)',{exact:true}),page.getByRole('button',{name:'Fecha deseada por trabajo'}),page.getByRole('dialog',{name:'Fecha deseada por trabajo'}),page.getByText('Fecha de recepción',{exact:true})])assert.equal(await l.count(),0);};
   await main.selectOption({label:'Corona (ejemplo)'});
-  await fecha.fill(dias.orden);
-  assert.equal(await boton.count(),0);assert.equal(await ventana.count(),0);
-  // Dos trabajos: el botón aparece, pero la ventana solo se abre al escribir o cambiar la fecha de la orden.
+  await ausentes();
   await page.getByRole('button',{name:'Agregar trabajo'}).first().click();
   const works=page.locator('article[aria-label^="Trabajo "]');assert.equal(await works.count(),2);
-  await boton.waitFor();assert.equal(await ventana.count(),0);
-  await fecha.fill(dias.nueva);await ventana.waitFor();
-  const t1=ventana.getByLabel('Trabajo 1',{exact:true}),t2=ventana.getByLabel('Trabajo 2',{exact:true});
-  assert.equal(await t1.inputValue(),dias.nueva);assert.equal(await t2.inputValue(),dias.nueva);
-  // Cambia la fecha del trabajo 1 y cierra; al reabrir, el trabajo 1 conserva la suya y el 2 vale la de la orden.
-  await t1.fill(dias.propia);
-  await ventana.getByRole('button',{name:'Cerrar'}).click();assert.equal(await ventana.count(),0);
-  assert.equal(await fecha.inputValue(),dias.nueva);
-  await boton.click();await ventana.waitFor();
-  assert.equal(await t1.inputValue(),dias.propia);assert.equal(await t2.inputValue(),dias.nueva);
-  await ventana.getByRole('button',{name:'Cerrar'}).click();
-  // Cambiar la fecha de la orden la vuelve a abrir: el trabajo sin fecha propia sigue a la orden y el otro conserva la suya.
-  await fecha.fill(dias.otra);await ventana.waitFor();
-  assert.equal(await t1.inputValue(),dias.propia);assert.equal(await t2.inputValue(),dias.otra);
-  await ventana.getByRole('button',{name:'Cerrar'}).click();
-  // Agregar un trabajo a una orden con fecha deseada abre la ventana con la fecha de la orden en el trabajo nuevo.
-  await page.getByRole('button',{name:'Agregar trabajo'}).first().click();await ventana.waitFor();
-  assert.equal(await works.count(),3);
-  assert.equal(await ventana.getByLabel('Trabajo 3',{exact:true}).inputValue(),dias.otra);
-  assert.equal(await t1.inputValue(),dias.propia);
+  await ausentes();
   assert.deepEqual(errors,[]);
  }finally{await browser.close();await db.end();}
 });
