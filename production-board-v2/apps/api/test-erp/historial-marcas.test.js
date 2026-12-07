@@ -438,11 +438,14 @@ test('historial: ventana de días completos y sin recálculo por el paso del tie
     await leer();
     assert.equal(canonicas,n,'sin escrituras, el paso del tiempo no recalcula el historial');
   } finally {
-    const c=await owner.connect();
-    try {
-      await c.query('BEGIN');await c.query('SET LOCAL session_replication_role=replica');
-      await c.query('DELETE FROM production_unit_events WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',[config.labId,ids]);
-      await c.query('COMMIT');
-    } catch(e) {await c.query('ROLLBACK');throw e;} finally {c.release();}
+    await borrarEventos(ids);
   }
 });
+async function borrarEventos(ids){
+  const c=await owner.connect();
+  try {
+    await c.query('BEGIN');await c.query('SET LOCAL session_replication_role=replica');
+    await c.query('DELETE FROM production_unit_events WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',[config.labId,ids]);
+    await c.query('COMMIT');
+  } catch(e) {await c.query('ROLLBACK');throw e;} finally {c.release();}
+}
