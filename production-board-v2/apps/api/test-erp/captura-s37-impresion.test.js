@@ -1,4 +1,3 @@
-import {habilitarUrgenciaClientesSintetica} from './captura-configuracion-fixture.js';
 import {before, after, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -38,8 +37,8 @@ async function addOrder(c, {patient, works, submitted = true}) {
   for (const [i, w] of works.entries()) {
     const work = randomUUID();
     await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,$4)', [config.labId, work, order, i + 1]);
-    await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details,urgent,urgent_marked_by)
-      VALUES($1,$2,1,$3,1,1,'pieza','sin-detalles-v1','{}',$4,$5)`, [config.labId, work, w.item, w.urgent, w.urgent ? USERS.admin : null]);
+    await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details)
+      VALUES($1,$2,1,$3,1,1,'pieza','sin-detalles-v1','{}')`, [config.labId, work, w.item]);
     await c.query(`INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,line_key,catalog_item_id,catalog_item_version,arch)
       VALUES($1,$2,1,$3,1,1,$4,$5,1,'superior')`, [config.labId, order, work, randomUUID(), w.item]);
     await c.query("INSERT INTO work_line_teeth(laboratory_id,work_id,work_revision,line_no,tooth,role) VALUES($1,$2,1,1,$3,'unidad')", [config.labId, work, 11 + i]);
@@ -53,7 +52,7 @@ async function quote(orderId, ctx = contexts.lab) {
   assert.equal(r.status, 201, JSON.stringify(r.body));
 }
 
-before(async () => {await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);
+before(async () => {
   previousSettings = await capturarConfiguracion(owner, config.labId, ['comercial.precios', 'ordenes.presupuestos', 'ordenes.duplicados']);
   app = await nuevaApp({dispatcher: false}); http = cliente(app);
   lab = await sesion('admin'); staff = await sesion('logistica');
@@ -92,21 +91,17 @@ before(async () => {await habilitarUrgenciaClientesSintetica(owner,config.labId,
     await c.query("UPDATE operations SET status='confirmed',http_status=200,result='{}' WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3", [config.labId, USERS.admin, operation]);
     const run = randomUUID();
     ids = {
-      urgente: await addOrder(c, {patient: `CASO-007 S37 SINTÉTICO ${run}`, works: [{item: items.provisional, urgent: true}, {item: items.provisional, urgent: false}]}),
-      fija: await addOrder(c, {patient: `GRUPO-1 S37 SINTÉTICO ${run}`, works: [{item: items.fija, urgent: false}]}),
-      removible: await addOrder(c, {patient: `GRUPO-1 S37 SINTÉTICO ${run}`, works: [{item: items.removible, urgent: false}]}),
-      unica: await addOrder(c, {patient: `GRUPO-2 S37 SINTÉTICO ${run}`, works: [{item: items.fija, urgent: false}, {item: items.removible, urgent: false}]}),
-      presupuesto: await addOrder(c, {patient: `Presupuesto S37 SINTÉTICO ${run}`, works: [{item: items.fija, urgent: false}], submitted: false})
+      caso7: await addOrder(c, {patient: `CASO-007 S37 SINTÉTICO ${run}`, works: [{item: items.provisional}, {item: items.provisional}]}),
+      fija: await addOrder(c, {patient: `GRUPO-1 S37 SINTÉTICO ${run}`, works: [{item: items.fija}]}),
+      removible: await addOrder(c, {patient: `GRUPO-1 S37 SINTÉTICO ${run}`, works: [{item: items.removible}]}),
+      unica: await addOrder(c, {patient: `GRUPO-2 S37 SINTÉTICO ${run}`, works: [{item: items.fija}, {item: items.removible}]}),
+      presupuesto: await addOrder(c, {patient: `Presupuesto S37 SINTÉTICO ${run}`, works: [{item: items.fija}], submitted: false})
     };
-    await c.query("INSERT INTO order_notes(laboratory_id,id,order_id,body,created_by,updated_by) VALUES($1,$2,$3,$4,$5,$5)", [config.labId, randomUUID(), ids.urgente.id, NOTA, USERS.admin]);
+    await c.query("INSERT INTO order_notes(laboratory_id,id,order_id,body,created_by,updated_by) VALUES($1,$2,$3,$4,$5,$5)", [config.labId, randomUUID(), ids.caso7.id, NOTA, USERS.admin]);
     await c.query('COMMIT');
   } catch (error) {await c.query('ROLLBACK'); throw error;} finally {c.release();}
   await policy();
-  // CASO-007: urgencia 30 % solo en el primer trabajo.
-  const revision = (await owner.query('SELECT coalesce(max(revision),0)::text AS revision FROM work_admin WHERE laboratory_id=$1 AND work_id=$2', [config.labId, ids.urgente.works[0]])).rows[0].revision;
-  const u = await http.post(lab, `${base}/${ids.urgente.id}/urgencia`, {context_id: contexts.lab, expected_revision: revision, work_id: ids.urgente.works[0], pct: '30', reason: 'Urgencia S37 SINTÉTICA'}, {extraHeaders: {'x-order-context': contexts.lab}});
-  assert.equal(u.status, 200, JSON.stringify(u.body));
-  for (const o of [ids.urgente, ids.fija, ids.removible, ids.unica, ids.presupuesto]) await quote(o.id);
+  for (const o of [ids.caso7, ids.fija, ids.removible, ids.unica, ids.presupuesto]) await quote(o.id);
   const budget = (await owner.query('SELECT o.revision::text,a.current_quote_revision::text AS quote FROM orders o JOIN order_admin a ON (a.laboratory_id,a.order_id)=(o.laboratory_id,o.id) WHERE o.laboratory_id=$1 AND o.id=$2', [config.labId, ids.presupuesto.id])).rows[0];
   const published = await http.post(lab, `${base}/${ids.presupuesto.id}/presupuesto/publicar`, {context_id: contexts.lab, expected_revision: budget.revision, quote_revision: budget.quote}, {extraHeaders: {'x-order-context': contexts.lab}});
   assert.equal(published.status, 200, JSON.stringify(published.body));
@@ -116,24 +111,21 @@ after(async () => {
   await app?.close(); await owner.end();
 });
 
-test('CA-189 CASO-007: URGENTE solo en el trabajo urgente, sin porcentaje ni importes ni notas internas', async () => {
-  const doc = await get(lab, ids.urgente.id, contexts.lab);
+test('CA-189 CASO-007: sin marca URGENTE ni porcentaje, importes ni notas internas', async () => {
+  const doc = await get(lab, ids.caso7.id, contexts.lab);
   assert.equal(doc.status, 200, JSON.stringify(doc.body));
   assert.equal(doc.body.works.length, 2);
-  assert.deepEqual(doc.body.works.map(w => w.urgent), [true, false]);
+  assert.deepEqual(doc.body.works.map(w => 'urgent' in w), [false, false]);
   assert.doesNotMatch(JSON.stringify(doc.body), /urgency_pct|urgency_amount|unit_price|line_amount|commercial|internal_notes|"total"|Nota interna/);
   const html = htmlHojaProduccion(doc.body, {printedAt: '2026-10-16'});
   assert.equal((html.match(/<article>/g) || []).length, 2);
-  assert.equal((html.match(/URGENTE/g) || []).length, 1);
-  const [first, second] = html.split('<article>').slice(1);
-  assert.match(first, /<h2>URGENTE<\/h2>/);
-  assert.doesNotMatch(second, /URGENTE/);
+  assert.doesNotMatch(html, /URGENTE/i);
   const text = sinUuid(html).replace(/<svg[^]*?<\/svg>/g, '').replace(/<style[^]*?<\/style>/g, '');
   assert.doesNotMatch(text, /30\s*%|%|\b1[,.]?170\b|585|\b450\b|Nota interna|no imprimir|Recargo|Importe|Total/i);
-  assert.equal(await outputs(ids.urgente.id), 0, 'consultar o renderizar no registra impresión');
-  const sent = await http.post(lab, `${base}/${ids.urgente.id}/hoja-produccion/impresion`, {context_id: contexts.lab, expected_revision: doc.body.revision});
+  assert.equal(await outputs(ids.caso7.id), 0, 'consultar o renderizar no registra impresión');
+  const sent = await http.post(lab, `${base}/${ids.caso7.id}/hoja-produccion/impresion`, {context_id: contexts.lab, expected_revision: doc.body.revision});
   assert.equal(sent.status, 200, JSON.stringify(sent.body));
-  assert.equal(await outputs(ids.urgente.id), 1);
+  assert.equal(await outputs(ids.caso7.id), 1);
   assert.equal((await owner.query('SELECT count(*)::int n FROM order_output_works WHERE laboratory_id=$1 AND output_id=$2', [config.labId, sent.body.output_ids?.[0] ?? sent.body.output_id])).rows[0].n, 2);
 });
 

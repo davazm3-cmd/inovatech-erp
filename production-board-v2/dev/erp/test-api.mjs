@@ -59,7 +59,7 @@ const aislados = [
   ['api_clientes_errores', 'captura-clientes-errores-controlados.test.js'],
   ['api_s2c_dias_heredados', 'captura-s2c-dias-heredados.test.js'],
   ['api_s2b_implante', 'captura-s2b-implante-alta.test.js'],
-  ['api_s2b_sucursal_urgencia', 'captura-s2b-sucursal-urgencia.test.js'],
+  ['api_s2b_sucursal_politica', 'captura-s2b-sucursal-politica.test.js'],
   ['api_ca027_ca033_legacy', 'ca027-ca033-legacy-orders.test.js'],
   ['api_captura_actores', 'captura-actores.test.js'],
   ['api_ca027_recepcion', 'captura-ca027-recepcion.test.js'],
@@ -129,7 +129,6 @@ const aislados = [
   ['api_s42_elementos', 'captura-s42-elementos.test.js'],
   ['api_s42_portal_recepcion', 'captura-s42-portal-recepcion.test.js'],
   ['api_s42_revision', 'captura-s42-revision.test.js'],
-  ['api_s42_urgencia', 'captura-s42-urgencia.test.js'],
   ['api_fechas', 'captura-fechas.test.js'],
   ['api_s43_limites', 'captura-s43-limites.test.js'],
   ['api_s43_transiciones', 'captura-s43-transiciones.test.js'],
@@ -139,8 +138,6 @@ const aislados = [
   // Instala el calendario SINTÉTICO (global): no comparte base con pruebas que exigen «sin calendario».
   ['api_aceptacion_actualizacion', 'captura-aceptacion-actualizacion.test.js'],
   ['api_s36_edicion', 'captura-s36-edicion.test.js'],
-  // Enciende y apaga la urgencia del primer cliente de la base: no comparte base con quien marca «Urgente».
-  ['api_urgencia_cliente', 'captura-urgencia-cliente.test.js'],
   // Cierre de Captura (decisiones de David, 2026-10-21): cada una cambia un dato global del laboratorio.
   // Da de alta conectores mayores del laboratorio (catálogo global de Removible).
   ['api_cierre3_g10_conectores', 'captura-cierre3-g10-conectores.test.js'],

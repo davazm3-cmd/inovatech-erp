@@ -15,7 +15,7 @@ test('CA-121: tres nombres fijos y «Sin fecha» para la que falta',()=>{
  assert.equal(textoFechaCaptura('2026-08-14'),'14 ago 2026');
 });
 test('CA-121: la hoja de producción nombra las tres fechas y dice «Sin fecha», nunca URGENTE',()=>{
- const d={folio:'O-1',patient:'P',identity:{},sent_items:[],scan_links:[],received_at:null,works:[{work_id:'w',name:'Guarda',urgent:false,quantity:'1',requested_due_date:null,committed_due_date:null,lines:[],proofs:[]}]};
+ const d={folio:'O-1',patient:'P',identity:{},sent_items:[],scan_links:[],received_at:null,works:[{work_id:'w',name:'Guarda',quantity:'1',requested_due_date:null,committed_due_date:null,lines:[],proofs:[]}]};
  const s=htmlHojaProduccion(d,{printedAt:'hoy'});
  for(const n of ['Fecha de recepción','Fecha deseada','Fecha compromiso'])assert.match(s,new RegExp(`<strong>${n}:</strong> Sin fecha`));
  assert.doesNotMatch(s,/URGENTE/);

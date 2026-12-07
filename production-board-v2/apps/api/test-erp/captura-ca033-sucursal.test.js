@@ -11,7 +11,7 @@ const selected=()=>({context_id:context,customer_id:customer,requesting_dentist_
 const order=()=>({contract_version:'2',context_id:context,customer_id:customer,
  header:{patient_reference:'Paciente CA033 SINTÉTICO',requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:''},
  tooth_states:[],works:[{client_work_key:randomUUID(),catalog_item_id:item.item_id,catalog_item_version:item.revision,
-  quantity:'1',description:'Trabajo CA033 SINTÉTICO',instructions:'',urgent:false,requested_due_date:null,
+  quantity:'1',description:'Trabajo CA033 SINTÉTICO',instructions:'',requested_due_date:null,
   lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item.item_id,catalog_item_version:item.revision,
    restoration_kind:'definitiva',clinical_data:{},teeth:[{tooth:11,role:'unidad',mouth_order:null}],connectors:[]}]}]});
 const send=body=>http.post(reception,path,body,{extraHeaders:{'x-order-context':context}});

@@ -37,8 +37,8 @@ export async function registrar({app,pool,config}){
  read('/api/v1/captura/bandeja/por-aceptar',['ordenes.revisar'],async(c,req,auth)=>{
   requireAny(auth,'ordenes.revisar');
   const texto=z.string().trim().min(1).max(80).optional(),fechaF=z.iso.date().optional();
-  // §10.21 (decisión de David, 2026-10-21): filtros por cliente, dentista, canal, urgencia y fecha; se suman al cliente del contexto y se validan aquí.
-  const q=parse(z.strictObject({limit:limitParam(50,20),cursor:cursorParam,cliente:texto,dentista:texto,canal:texto,urgentes:z.enum(['si','no']).optional(),
+  // §10.21 (decisión de David, 2026-10-21): filtros por cliente, dentista, canal y fecha; se suman al cliente del contexto y se validan aquí.
+  const q=parse(z.strictObject({limit:limitParam(50,20),cursor:cursorParam,cliente:texto,dentista:texto,canal:texto,
    enviado_desde:fechaF,enviado_hasta:fechaF,deseada_desde:fechaF,deseada_hasta:fechaF}).refine(f=>!(f.enviado_desde&&f.enviado_hasta&&f.enviado_desde>f.enviado_hasta)&&!(f.deseada_desde&&f.deseada_hasta&&f.deseada_desde>f.deseada_hasta),'rango de fechas invertido'),req.query),contextId=parse(uuid,req.headers['x-order-context']);
   const resolved=await customerContext(c,auth,contextId);
   if(resolved.context.kind!=='lab_staff'||!resolved.context.permissions.includes('orders.read'))throw new ApiError(403,'NO_AUTORIZADO');
@@ -47,13 +47,13 @@ export async function registrar({app,pool,config}){
   const codec=cursorFor({route:'captura.bandeja.por-aceptar'}),after=codec.decode(q.cursor,[/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?\+00$/,/^[0-9a-f-]{36}$/]);
   const rows=(await c.query(`SELECT o.id AS order_id,a.folio,cu.display_name AS customer_name,d.display_name AS dentist_name,h.origin_channel,u.display_name AS submitted_by_name,
     ${atText('o.submitted_at')} AS sent_at,${atText('o.submitted_at')} AS sent_key,
-    h.patient_reference AS patient_name,t.works_count,t.urgent_count,t.work_types,t.desired_date::text AS desired_date
+    h.patient_reference AS patient_name,t.works_count,t.work_types,t.desired_date::text AS desired_date
    FROM orders o JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id)
    JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
    JOIN customers cu ON(cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
    LEFT JOIN dentists d ON(d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id)
    LEFT JOIN users u ON(u.laboratory_id,u.id)=(o.laboratory_id,o.submitted_by)
-   LEFT JOIN LATERAL(SELECT count(*)::int AS works_count,count(*) FILTER(WHERE v.urgent IS TRUE)::int AS urgent_count,min(coalesce(v.requested_due_date,h.requested_due_date)) AS desired_date,
+   LEFT JOIN LATERAL(SELECT count(*)::int AS works_count,min(coalesce(v.requested_due_date,h.requested_due_date)) AS desired_date,
      (SELECT coalesce(json_agg(json_build_object('type',g.category,'count',g.n)ORDER BY g.category),'[]'::json) FROM(SELECT i2.category,count(*)::int AS n FROM works w2
        JOIN work_versions v2 ON(v2.laboratory_id,v2.work_id,v2.work_revision)=(w2.laboratory_id,w2.id,w2.work_revision) JOIN catalog_items i2 ON(i2.laboratory_id,i2.id)=(v2.laboratory_id,v2.catalog_item_id)
        WHERE w2.laboratory_id=o.laboratory_id AND w2.order_id=o.id GROUP BY i2.category)g) AS work_types
@@ -64,13 +64,12 @@ export async function registrar({app,pool,config}){
     AND($6::text IS NULL OR position(lower($6::text) IN lower(cu.display_name))>0)
     AND($7::text IS NULL OR position(lower($7::text) IN lower(coalesce(d.display_name,'')))>0)
     AND($8::text IS NULL OR lower(coalesce(h.origin_channel,''))=lower($8::text))
-    AND($9::text IS NULL OR($9::text='si')=(coalesce(t.urgent_count,0)>0))
-    AND($10::date IS NULL OR(o.submitted_at AT TIME ZONE $14::text)::date>=$10::date)
-    AND($11::date IS NULL OR(o.submitted_at AT TIME ZONE $14::text)::date<=$11::date)
-    AND($12::date IS NULL OR t.desired_date>=$12::date)
-    AND($13::date IS NULL OR t.desired_date<=$13::date)
+    AND($9::date IS NULL OR(o.submitted_at AT TIME ZONE $13::text)::date>=$9::date)
+    AND($10::date IS NULL OR(o.submitted_at AT TIME ZONE $13::text)::date<=$10::date)
+    AND($11::date IS NULL OR t.desired_date>=$11::date)
+    AND($12::date IS NULL OR t.desired_date<=$12::date)
     AND($2::timestamptz IS NULL OR(o.submitted_at,o.id)>($2::timestamptz,$3::uuid))
-   ORDER BY o.submitted_at,o.id LIMIT $4`,[config.labId,after?.[0]??null,after?.[1]??null,q.limit+1,resolved.context.customer_id??null,q.cliente??null,q.dentista??null,q.canal??null,q.urgentes??null,q.enviado_desde??null,q.enviado_hasta??null,q.deseada_desde??null,q.deseada_hasta??null,config.laboratoryTimezone])).rows;
+   ORDER BY o.submitted_at,o.id LIMIT $4`,[config.labId,after?.[0]??null,after?.[1]??null,q.limit+1,resolved.context.customer_id??null,q.cliente??null,q.dentista??null,q.canal??null,q.enviado_desde??null,q.enviado_hasta??null,q.deseada_desde??null,q.deseada_hasta??null,config.laboratoryTimezone])).rows;
   const shown=rows.slice(0,q.limit);
   for(const r of shown){
    const order=await leerOrdenCaptura(c,config,auth,r.order_id,contextId);

@@ -71,7 +71,7 @@ test('C5: el descuento heredado ya no se aplica y el aviso nombra la línea',asy
  const l={id:'l1',concepto_id:'c1',nombre:'Corona de zirconio',concepto_revision:'1',clase:'principal',unidad:'pieza',cantidad:'1',precio_lista:'1400.00',precio_especial:null,sin_cargo:false,referencias:{lista_id:'lista',lista_revision:'1'},
   descuento_heredado:{objetivo:{id:'l1',concepto_id:'otro'},monto:'100.00',motivo:'Ensayo'}};
  const r=await cotizarCaptura(owner,{politicas:{precios:{revision:'1'}},
-  dentista:{id:'d1'},segmento:null,trabajos:[{id:'w1',revision:'1',tipo:'fija',urgente:false,urgencia_pct:null,lineas:[l]}]});
+  dentista:{id:'d1'},segmento:null,trabajos:[{id:'w1',revision:'1',tipo:'fija',lineas:[l]}]});
  const w=(r.avisos??r.warnings??[]).find(x=>x.codigo==='DESCUENTO_RETIRADO');assert.ok(w,JSON.stringify(r));
  assert.equal(w.linea_id,'l1');assert.equal(w.mensaje,textoDescuentoLineaRetirado({linea:'Corona de zirconio'}));
  const li=r.trabajos[0].lineas[0];assert.equal(li.descuento,'0.00');assert.equal(li.descuento_aplicado,null);assert.equal(li.neto,'1400.00');

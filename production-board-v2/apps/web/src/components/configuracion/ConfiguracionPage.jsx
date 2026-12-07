@@ -1,7 +1,6 @@
 import ColoresCapturaView from './ColoresCapturaView';
 import ConectoresMayoresView from './ConectoresMayoresView';
 import PoliticasCaptura from './PoliticasCaptura';
-import UrgenciaClientes from './UrgenciaClientes';
 import ImportarClientes from './ImportarClientes';
 import ImportarDentistas from './ImportarDentistas';
 import ExocadConfiguracion from './ExocadConfiguracion';
@@ -70,7 +69,6 @@ const VISTAS = {
   'captura-colores':ColoresCapturaView,
   'captura-conectores-mayores':ConectoresMayoresView,
   'captura-politicas':PoliticasCaptura,
-  'captura-urgencia':UrgenciaClientes,
   'importar-clientes':ImportarClientes,
   'importar-dentistas':ImportarDentistas,
   'removible-clinico':RemovibleConceptosConfig,

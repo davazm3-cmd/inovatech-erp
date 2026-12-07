@@ -15,7 +15,7 @@ const TABLAS_TANDA = `catalog_exocad_versions catalog_item_route_alternates cata
   charges collection_activities collection_cases collection_decision_reversals
   collection_decisions crm_notes customer_account_state customer_branches
   customer_contacts customer_dentists customer_portal_policy_versions customer_portal_settings
-  customer_price_visibility_versions customer_profiles customer_urgency_versions customers
+  customer_price_visibility_versions customer_profiles customers
   dentist_profiles dentists equipment equipment_alert_notices
   equipment_blocks equipment_events equipment_maintenance_plans equipment_usage_records
   equipment_work_order_lines equipment_work_orders event_deliveries event_retries
@@ -127,8 +127,8 @@ test('todas las tablas de la tanda tienen RLS (sin FORCE) y una sola política d
       (SELECT string_agg(DISTINCT r.rolname,',') FROM pg_policy p CROSS JOIN LATERAL unnest(p.polroles) o(oid) JOIN pg_roles r ON r.oid=o.oid
         WHERE p.polrelid=c.oid) AS roles
     FROM pg_class c WHERE ${TABLAS} ORDER BY 1`)).rows;
-  assert.equal(filas.length, 60, `${filas.length} tablas`);
-  assert.equal(TABLAS_TANDA.length, 60);
+  assert.equal(filas.length, 59, `${filas.length} tablas`);
+  assert.equal(TABLAS_TANDA.length, 59); // 257 borra customer_urgency_versions
   for (const f of filas) {
     assert.equal(f.relrowsecurity, true, f.relname);
     assert.equal(f.relforcerowsecurity, false, f.relname);
@@ -146,7 +146,7 @@ test('todas las tablas de la tanda tienen RLS (sin FORCE) y una sola política d
   for (const despues of ['sites', 'users', 'attachments', 'health_changes', 'history_changes', 'history_new_orders', 'unit_changes']) {
     assert.equal((await owner.query('SELECT relrowsecurity FROM pg_class WHERE oid=$1::regclass', ['public.' + despues])).rows[0].relrowsecurity, true, despues);
   }
-  // Con RLS en la instalación al menos logística 16 + captura y órdenes 78 + inventario 55 + producción y calidad 40 + esta tanda 60.
+  // Con RLS en la instalación al menos logística 16 + captura y órdenes 77 + inventario 55 + producción y calidad 40 + esta tanda 59.
   assert.ok((await owner.query("SELECT count(*)::int AS n FROM pg_class WHERE relnamespace='public'::regnamespace AND relrowsecurity")).rows[0].n >= 249);
   for (const t of ['customers', 'dentists', 'catalog_items', 'catalog_item_versions', 'price_list_items', 'tech_catalog_items', 'operations']) {
     const propias = (await owner.query(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n;

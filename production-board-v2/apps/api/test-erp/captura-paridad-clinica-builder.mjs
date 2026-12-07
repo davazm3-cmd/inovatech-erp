@@ -33,7 +33,7 @@ export async function conceptoSonda(env,definition,{id=null,revision=null,priceS
  return result;
 }
 export const lineaSonda=(item,patch={})=>({line_no:1,line_key:randomUUID(),catalog_item_id:item.id,catalog_item_version:item.revision,teeth:[],connectors:[],...patch});
-export const trabajoSonda=(item,line)=>({client_work_key:randomUUID(),catalog_item_id:item.id,catalog_item_version:item.revision,quantity:'1',description:null,instructions:null,urgent:false,requested_due_date:null,lines:[line]});
+export const trabajoSonda=(item,line)=>({client_work_key:randomUUID(),catalog_item_id:item.id,catalog_item_version:item.revision,quantity:'1',description:null,instructions:null,requested_due_date:null,lines:[line]});
 export const cuerpoSonda=(env,works,{states=[],items=[]}={})=>({contract_version:'2',context_id:env.context,customer_id:env.customer_id,header:{patient_reference:'Sonda clínica SINTÉTICA '+randomUUID(),requesting_dentist_id:env.dentist_id,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:items,tooth_states:states,works});
 export async function crearSonda(env,body){const r=await env.post('/api/v1/captura/ordenes',body);assert.equal(r.status,201,JSON.stringify(r.body));return r.body;}
 export async function cotizarSonda(env,id){const d=await env.dto(id),r=await env.post(`/api/v1/captura/ordenes/${id}/cotizacion`,{context_id:env.context,expected_revision:d.admin_revision,kind:'guardada',reason:null});assert.equal(r.status,201,JSON.stringify(r.body));return r.body;}

@@ -84,7 +84,7 @@ after(async()=>{try{
 async function fixture(){
  const d=(await owner.query("SELECT ((clock_timestamp() AT TIME ZONE $1)::date+7)::text AS first,((clock_timestamp() AT TIME ZONE $1)::date+8)::text AS second",[config.laboratoryTimezone])).rows[0];
  const body={contract_version:'2',context_id:labContext,customer_id:customer,header:{patient_reference:'Historia S38 SINTÉTICA '+randomUUID(),requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:d.first,instructions:null},sent_items:[],tooth_states:[],
-  works:[11,12].map((tooth,i)=>({client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:`Trabajo S38 SINTÉTICO ${i+1}`,instructions:null,urgent:false,requested_due_date:i?d.second:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth,role:'unidad'}],connectors:[]}]}))};
+  works:[11,12].map((tooth,i)=>({client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:`Trabajo S38 SINTÉTICO ${i+1}`,instructions:null,requested_due_date:i?d.second:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth,role:'unidad'}],connectors:[]}]}))};
  const created=await post(base,body);assert.equal(created.status,201,JSON.stringify(created.body));const id=created.body.order_id;
  const scan=await post(`${base}/${id}/escaneos`,{context_id:labContext,url:'https://example.com/historia-s38-sintetica',replaces_link_id:null});assert.equal(scan.status,201,JSON.stringify(scan.body));
  let state=await read(id);
@@ -140,7 +140,7 @@ test('CA215: envío, devolución, edición con diferencias y aceptación con fec
  const current=await read(id);
  const edit={contract_version:'2',context_id:labContext,customer_id:current.customer_id,expected_revision:current.revision,reason:'Ajuste S38 SINTÉTICO',
   header:{patient_reference:current.header.patient_reference,requesting_dentist_id:current.header.requesting_dentist_id,dentition:current.header.dentition,received_at:current.header.received_at,requested_due_date:current.header.requested_due_date,instructions:current.header.instructions},
-  tooth_states:current.tooth_states,works:current.works.map(w=>({client_work_key:w.work_id,work_id:w.work_id,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,quantity:w.quantity,description:w.work_id===works[1].work_id?'Segundo trabajo S38 corregido':w.description,instructions:w.instructions,urgent:w.urgent,requested_due_date:w.requested_due_date,lines:w.lines}))};
+  tooth_states:current.tooth_states,works:current.works.map(w=>({client_work_key:w.work_id,work_id:w.work_id,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,quantity:w.quantity,description:w.work_id===works[1].work_id?'Segundo trabajo S38 corregido':w.description,instructions:w.instructions,requested_due_date:w.requested_due_date,lines:w.lines}))};
  const corrected=await post(`${base}/${id}/edicion`,{edit,expected_admin_revision:current.admin_revision,reenviar:true,quote_reference:null,acceptance_commitments:[]});assert.equal(corrected.status,200,JSON.stringify(corrected.body));
  const lab=await todo(admin,labContext,id),mgr=await todo(portal,adminCtx,id),staff=await todo(staffSession,staffCtx,id);
  for(const [name,items] of [['administrador',mgr],['personal',staff]]){
@@ -190,7 +190,7 @@ test('CA215 D46: la clínica ve los eventos de sus borradores y no los de los bo
  const mk=async(session,ctx)=>{
   const d=(await owner.query("SELECT ((clock_timestamp() AT TIME ZONE $1)::date+7)::text AS first",[config.laboratoryTimezone])).rows[0];
   const body={contract_version:'2',context_id:ctx,customer_id:customer,header:{patient_reference:'Borrador S38 SINTÉTICO '+randomUUID(),requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:d.first,instructions:null},sent_items:[],tooth_states:[],
-   works:[{client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo borrador S38 SINTÉTICO',instructions:null,urgent:false,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11,role:'unidad'}],connectors:[]}]}]};
+   works:[{client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo borrador S38 SINTÉTICO',instructions:null,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11,role:'unidad'}],connectors:[]}]}]};
   if(ctx===labContext)return http.post(session,base,body,{extraHeaders:{'x-order-context':ctx}});
   // La clínica crea con la referencia de su cotización previa (CA-218).
   const previa=await http.post(session,`${base}/cotizacion-previa`,body,{extraHeaders:{'x-order-context':ctx}});assert.equal(previa.status,200,JSON.stringify(previa.body));

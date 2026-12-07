@@ -100,3 +100,5 @@ e8ff1798bd88498b6c8dc96df1264ea2e8861eeb:production-board-v2/dev/erp/test-api.mj
 5ab71ef64df84b7c4062cb17a551fd32d4f2751b:production-board-v2/dev/erp/test-api.mjs:generic-api-key:145
 # test-api.mjs: nombre de base aislada «api_nucleo_piloto_r3» (no es clave), commit 7454853.
 745485349999ff19e9b803c40e381d1a899ec34c:production-board-v2/dev/erp/test-api.mjs:generic-api-key:168
+# test-api.mjs: nombre de grupo «api_s2b_sucursal» y su archivo de prueba (no es clave), commit d30a437; renombrado en 5d28069.
+d30a4379d00b4bb6787022e3c3930be493ec4e71:production-board-v2/dev/erp/test-api.mjs:generic-api-key:62

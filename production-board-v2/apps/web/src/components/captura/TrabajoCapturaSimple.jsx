@@ -27,7 +27,7 @@ const MARCA={unidad:'Corona',anclaje_componente:'Implante',diente_repuesto:'Falt
 const def=i=>i?.definition??i;
 const activa=p=>!p.cancel_reason&&!['cancelada','cerrada_por_cancelacion'].includes(p.state);
 
-export default function TrabajoCapturaSimple({work,index,color,catalog,technical,policy,form,setForm,estado,urgencia,instrucciones,onType,onPrincipal,onRemove,puedeQuitar,disabled,ranuraArchivos,onArchivosAqui,puedeAgregarImplante=false,onImplanteAgregado,guias=[],terminacionActiva=false}){
+export default function TrabajoCapturaSimple({work,index,color,catalog,technical,policy,form,setForm,estado,instrucciones,onType,onPrincipal,onRemove,puedeQuitar,disabled,ranuraArchivos,onArchivosAqui,puedeAgregarImplante=false,onImplanteAgregado,guias=[],terminacionActiva=false}){
  const [aviso,setAviso]=useState(null),[otro,setOtro]=useState(''),[cajaRef,escalaBoca]=useEscalaAncho(660);
  const guardado=Boolean(work.work_id),n=index+1,item=catalog.find(c=>c.id===work.catalog_item_id),modo=modoToqueCaptura(item),line=work.lines.find(l=>l.line_no===1)??work.lines[0];
  const materiales=catalog.filter(c=>c.category===work.category&&def(c).concept_class==='principal'&&def(c).enabled!==false).sort((a,b)=>def(a).display_name.localeCompare(def(b).display_name,'es'));
@@ -56,7 +56,6 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,technical
   </header>
   {estado}
   {!work.category&&<p className="captura-extras-vacio" data-capture-id="captura.trabajo-simple.sin-tipo" data-capture-kind="mensaje" data-help-id="captura.trabajo.tipo">Elige Fija, Removible, Implante o Barras para habilitar los pasos siguientes.</p>}
-  {urgencia}
   {!esBarra&&seccionInstrucciones}
   <section className="captura-simple-paso" data-capture-id="captura.trabajo-simple.material-piezas" data-help-id="captura.trabajo.material" aria-label={`${esBarra?'Tipo de estructura':'Material'} y piezas del trabajo ${n}`}>{esBarra?<Paso num={3}>Tipo de estructura e implantes</Paso>:<h5 className="captura-simple-etiqueta">{nombreMaterial}</h5>}
    <div className="captura-simple-material">

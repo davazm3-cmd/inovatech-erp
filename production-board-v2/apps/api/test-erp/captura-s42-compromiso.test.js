@@ -55,7 +55,7 @@ test('CA-127/CA-234: cambiar el compromiso con motivo avisa a la clínica con fe
  assert.equal(r.status,200,JSON.stringify(r.body));
  const despues=await avisos();assert.ok(despues.length>antes,'la clínica recibe el aviso del cambio de compromiso');
  const ultimo=despues.at(-1);assert.equal(ultimo.title,'Fecha compromiso actualizada por el laboratorio');
- assert.ok(ultimo.body.includes(w.d)&&ultimo.body.includes(nueva)&&ultimo.body.includes('Motivo SINTÉTICO de cambio'),ultimo.body);
+ assert.ok(ultimo.body.includes(fechaDiaTexto(w.d))&&ultimo.body.includes(fechaDiaTexto(nueva))&&ultimo.body.includes('Motivo SINTÉTICO de cambio'),ultimo.body);
  assert.equal((await owner.query('SELECT committed_due_date::text AS d FROM work_admin WHERE laboratory_id=$1 AND work_id=$2',[config.labId,workId])).rows[0].d,nueva,'el compromiso cambió');
  const dest=(await owner.query(`SELECT x.user_id,ctx.kind,ctx.customer_id,x.requires_economy,x.actor_id FROM capture_change_notice_contexts x JOIN order_contexts ctx ON(ctx.laboratory_id,ctx.id)=(x.laboratory_id,x.context_id)
   JOIN notifications n ON(n.laboratory_id,n.id)=(x.laboratory_id,x.notification_id) WHERE x.laboratory_id=$1 AND x.order_id=$2 AND n.body LIKE $3`,[config.labId,orderId,'%Motivo SINTÉTICO de cambio%'])).rows;
@@ -79,7 +79,7 @@ test('CA-127 V-330: registrar la recepción de un pedido aceptado sin ella muest
 
 const cuerpoS42=({fisico})=>{
  return {contract_version:'2',context_id:contexts.recepcion,customer_id:customerId,header:{patient_reference:'S42 SINTÉTICO '+randomUUID(),requesting_dentist_id:dentistId,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},
-  sent_items:fisico?[{kind:'otro',other_text:'Modelo físico SINTÉTICO'}]:[],tooth_states:[],works:[{client_work_key:randomUUID(),catalog_item_id:itemId,catalog_item_version:'1',quantity:'1',description:'Trabajo S42',instructions:null,urgent:false,requested_due_date:null,
+  sent_items:fisico?[{kind:'otro',other_text:'Modelo físico SINTÉTICO'}]:[],tooth_states:[],works:[{client_work_key:randomUUID(),catalog_item_id:itemId,catalog_item_version:'1',quantity:'1',description:'Trabajo S42',instructions:null,requested_due_date:null,
    lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:itemId,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11,role:'unidad'}],connectors:[]}]}]};
 };
 const crearYEnviar=async({fisico})=>{

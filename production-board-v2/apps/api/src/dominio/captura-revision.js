@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
 import {requireAny,labToday,audit,labScope} from '../comun.js';
 import {requireSettingsCaptura} from './captura-configuracion.js';
-import {textoPreciosFaltantes,textoPrecioCeroSinDeclarar,textoUrgenciaSinPorcentaje} from '../../../../shared/captura-textos-cotizacion.mjs';
+import {textoPreciosFaltantes,textoPrecioCeroSinDeclarar} from '../../../../shared/captura-textos-cotizacion.mjs';
 import {mensajePrecioPapelPendiente} from '../../../../shared/captura-cobro.mjs';
 import {customerContext} from '../customer-access.js';
 import {leerOrdenCaptura} from './captura-ordenes.js';
@@ -38,17 +38,13 @@ export async function contextoRevisionCaptura(c,config,auth,{orderId,contextId,e
  return {dto,resolved};
 }
 // V-252 · COTIZACION_DESACTUALIZADA (R-113, DEC-CAP-76): nombra lo que cambió con las palabras de R-113 (la versión de un
-// trabajo, el cliente, el dentista solicitante, el % de urgencia). Una causa que R-113 no nombra queda como «lo que cotiza».
+// trabajo, el cliente, el dentista solicitante). Una causa que R-113 no nombra queda como «lo que cotiza».
 async function queCambioDeLaCotizacion(c,config,{orderId,quoteRevision}){
  const row=(await c.query(`SELECT q.priced_customer_id IS DISTINCT FROM o.customer_id AS cliente,q.priced_dentist_id IS DISTINCT FROM h.requesting_dentist_id AS dentista,
   EXISTS(SELECT 1 FROM works w LEFT JOIN order_quote_works qw ON(qw.laboratory_id,qw.order_id,qw.work_id,qw.quote_revision)=(w.laboratory_id,w.order_id,w.id,q.quote_revision)
    WHERE w.laboratory_id=q.laboratory_id AND w.order_id=q.order_id AND w.retired_at IS NULL AND(qw.work_id IS NULL OR qw.work_revision IS DISTINCT FROM w.work_revision))
   OR EXISTS(SELECT 1 FROM order_quote_works qw LEFT JOIN works w ON(w.laboratory_id,w.order_id,w.id)=(qw.laboratory_id,qw.order_id,qw.work_id)
-   WHERE qw.laboratory_id=q.laboratory_id AND qw.order_id=q.order_id AND qw.quote_revision=q.quote_revision AND(w.id IS NULL OR w.retired_at IS NOT NULL)) AS trabajo,
-  EXISTS(SELECT 1 FROM works w JOIN order_quote_works qw ON(qw.laboratory_id,qw.order_id,qw.work_id,qw.quote_revision)=(w.laboratory_id,w.order_id,w.id,q.quote_revision)
-   JOIN work_admin wa ON(wa.laboratory_id,wa.work_id)=(w.laboratory_id,w.id) JOIN work_versions wv ON(wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
-   WHERE w.laboratory_id=q.laboratory_id AND w.order_id=q.order_id AND w.retired_at IS NULL
-    AND((CASE WHEN q.kind='aceptada_portal' THEN qw.source_urgency_pct ELSE qw.urgency_pct END) IS DISTINCT FROM wa.urgency_pct OR qw.urgency_requested IS DISTINCT FROM wv.urgent)) AS urgencia
+   WHERE qw.laboratory_id=q.laboratory_id AND qw.order_id=q.order_id AND qw.quote_revision=q.quote_revision AND(w.id IS NULL OR w.retired_at IS NOT NULL)) AS trabajo
   FROM order_quotes q JOIN orders o ON(o.laboratory_id,o.id)=(q.laboratory_id,q.order_id)
   JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
   WHERE q.laboratory_id=$1 AND q.order_id=$2 AND q.quote_revision=$3`,[config.labId,orderId,quoteRevision])).rows[0];
@@ -56,7 +52,6 @@ async function queCambioDeLaCotizacion(c,config,{orderId,quoteRevision}){
  if(row?.trabajo)que.push('la versión de un trabajo');
  if(row?.cliente)que.push('el cliente');
  if(row?.dentista)que.push('el dentista solicitante');
- if(row?.urgencia)que.push('el % de urgencia');
  return que.length?que.join(', '):'lo que cotiza';
 }
 export const textoCotizacionDesactualizada=({que,economia})=>`La cotización guardada ya no corresponde a la orden: cambió ${que}. ${economia?'Guarda la cotización otra vez.':'Pide a quien ve importes que la guarde otra vez.'}`;
@@ -88,17 +83,13 @@ export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,qu
  if(reconciliationKey!==null)await exigirSolicitudesCompatiblesActualizacion(c,config,auth,{orderId:dto.order_id,contextId,revision:dto.revision,key:reconciliationKey});
  const missing=[],add=(code,message)=>missing.push({code,message}),today=await labToday(c,config);
  if(reconciliationKey===null){const abierta=await solicitudAbiertaFaltante(c,config,dto.order_id);if(abierta)add('SOLICITUD_ABIERTA',abierta);}
- const conPct=new Set((await c.query('SELECT work_id FROM work_admin WHERE laboratory_id=$1 AND work_id=ANY($2::uuid[]) AND urgency_pct IS NOT NULL',[config.labId,dto.works.map(w=>w.work_id)])).rows.map(r=>r.work_id));
- const urgentes=dto.works.filter(w=>w.urgent&&!conPct.has(w.work_id)).map(w=>w.work_id);
  const quote=await comprobarVigenciaCotizacionCaptura(c,config,{orderId:dto.order_id,quoteRevision,complete:true}).catch(e=>{
   if(e.code==='ACEPTACION_INCOMPLETA'){return preciosPendientesV080(c,config,auth,{orderId:dto.order_id,quoteRevision}).then(filas=>{
-   // R-130 (V-087): los % de urgencia faltantes se nombran aparte; el texto genérico solo sale si hay otra causa.
    for(const f of filas)add(f.code,f.message);
-   if(!filas.length&&!urgentes.length)add(e.code,e.message);return null;});}
+   if(!filas.length)add(e.code,e.message);return null;});}
   if(soloFaltantes&&e.code==='COTIZACION_REQUERIDA'){add(e.code,'La orden todavía no tiene una cotización guardada.');return null;}
   if(e.code==='COTIZACION_DESACTUALIZADA'){return queCambioDeLaCotizacion(c,config,{orderId:dto.order_id,quoteRevision}).then(que=>{add(e.code,textoCotizacionDesactualizada({que,economia:Boolean(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'))}));return null;});}
   if(e.code==='NO_ENCONTRADO'){add('PRECIOS_PENDIENTES',e.message);return null;}throw e;});
- for(const [i,w] of dto.works.entries())if(urgentes.includes(w.work_id))add('URGENCIA_SIN_PORCENTAJE',textoUrgenciaSinPorcentaje({n:i+1}));
  const pointer=(await c.query('SELECT current_quote_revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,dto.order_id])).rows[0];
  if(pointer.current_quote_revision!==quoteRevision)add('COTIZACION_DESACTUALIZADA','La cotización revisada no es la cotización actual.');
  if(!(await c.query('SELECT 1 FROM customer_dentists cd JOIN dentists d ON(d.laboratory_id,d.id)=(cd.laboratory_id,cd.dentist_id) WHERE cd.laboratory_id=$1 AND cd.customer_id=$2 AND cd.dentist_id=$3 AND cd.active AND d.active',[config.labId,dto.customer_id,dto.header.requesting_dentist_id])).rowCount)add('DENTISTA_NO_ACTIVO','El dentista debe seguir vinculado y activo.');
@@ -152,7 +143,7 @@ export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,qu
  if(soloFaltantes)return {missing};// los duplicados bloquean con su propia decisión (§10.9), no son un faltante; su comprobación toma cerrojos y la vista es de solo lectura.
  const duplicate=await comprobarDuplicadosCaptura(c,config,auth,{orderId:dto.order_id,contextId});
  if(duplicate){const error=new ApiError(duplicate.status,duplicate.code);error.duplicate=duplicate.details;error.duplicateRejection=duplicate.rejection;throw error;}
- if(missing.length){const error=new ApiError(409,'ACEPTACION_INCOMPLETA','Falta completar los requisitos de aceptación.');error.acceptance_errors=missing;if(missing.some(m=>m.code==='URGENCIA_SIN_PORCENTAJE'))error.subcode='URGENCIA_SIN_PORCENTAJE';throw error;}
+ if(missing.length){const error=new ApiError(409,'ACEPTACION_INCOMPLETA','Falta completar los requisitos de aceptación.');error.acceptance_errors=missing;throw error;}
  return {quote,dates};
 }
 // Lista de faltantes de la orden vigente para la revisión. Las fechas compromiso son entrada del revisor: aquí no se evalúan.

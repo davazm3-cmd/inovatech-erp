@@ -133,7 +133,7 @@ export async function registrar({app, pool, config}) {
     // Todos los trabajos de la orden, también los retirados: las posiciones nuevas no reutilizan ninguna.
     const todos = (await c.query(`SELECT w.id,w.position,w.work_revision::text AS work_revision,(w.retired_at IS NOT NULL) AS retirado,
         v.catalog_item_id,v.catalog_item_version::text AS catalog_item_version,v.description,v.quantity::text AS quantity,v.unit,v.instructions,
-        v.details_schema_version,v.details,v.urgent,v.urgent_marked_by,v.requested_due_date,
+        v.details_schema_version,v.details,v.requested_due_date,
         EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=w.laboratory_id AND pu.work_id=w.id) AS incorporado
       FROM works w JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
       WHERE w.laboratory_id=$1 AND w.order_id=$2 ORDER BY w.position FOR UPDATE OF w`, [config.labId, orderId])).rows;
@@ -198,11 +198,11 @@ export async function registrar({app, pool, config}) {
       const rev = String(BigInt(cur.work_revision) + 1n);
       // Los pasos 4 a 6 de la captura (219) y el metal (220) no se corrigen aquí: se conservan los de la revisión anterior.
       await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,description,quantity,unit,instructions,
-        details_schema_version,details,urgent,urgent_marked_by,requested_due_date,shade,cervical_finish_code,requires_design,design_note,metal_process,cervical_finish_other,dentist_questions)
-        SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,shade,cervical_finish_code,requires_design,design_note,metal_process,cervical_finish_other,dentist_questions
-        FROM work_versions WHERE laboratory_id=$1 AND work_id=$2 AND work_revision=$15`, [config.labId, cur.id, rev, nuevo.catalog_item_id, nuevo.catalog_item_version,
+        details_schema_version,details,requested_due_date,shade,cervical_finish_code,requires_design,design_note,metal_process,cervical_finish_other,dentist_questions)
+        SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,shade,cervical_finish_code,requires_design,design_note,metal_process,cervical_finish_other,dentist_questions
+        FROM work_versions WHERE laboratory_id=$1 AND work_id=$2 AND work_revision=$13`, [config.labId, cur.id, rev, nuevo.catalog_item_id, nuevo.catalog_item_version,
         nuevo.description, nuevo.quantity, nuevo.unit, nuevo.instructions, nuevo.details_schema_version, nuevo.details,
-        cur.urgent, cur.urgent_marked_by, cur.requested_due_date, cur.work_revision]);
+        cur.requested_due_date, cur.work_revision]);
       await c.query("INSERT INTO work_assignments VALUES($1,$2,$3,'pendiente','RUTA_OPERATIVA_PENDIENTE')", [config.labId, cur.id, rev]);
       await c.query('UPDATE works SET work_revision=$3 WHERE laboratory_id=$1 AND id=$2', [config.labId, cur.id, rev]);
       trabajos.push({work_id: cur.id, position: cur.position, work_revision: rev});

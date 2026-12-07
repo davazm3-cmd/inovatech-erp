@@ -31,7 +31,7 @@ async function fixture(db){
   await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price) VALUES($1,$2,$3,'unico',100)",
    [LAB_ID,priceList,item]);
   await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,1)',[LAB_ID,work,orderId]);
-  await c.query("INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details,urgent,urgent_marked_by) VALUES($1,$2,1,$3,1,1,'conjunto','sin-detalles-v1','{}',true,$4)",[LAB_ID,work,item,users.admin]);
+  await c.query("INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details) VALUES($1,$2,1,$3,1,1,'conjunto','sin-detalles-v1','{}')",[LAB_ID,work,item]);
   await c.query('INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,line_key,catalog_item_id,catalog_item_version,quantity) VALUES($1,$2,1,$3,1,1,$4,$5,1,1)',[LAB_ID,orderId,work,line,item]);
   await c.query("INSERT INTO order_sent_items(laboratory_id,order_id,header_revision,item_no,kind,label,other_text) VALUES($1,$2,1,1,'otro','Otro','Modelo S2 SINTÉTICO')",[LAB_ID,orderId]);
   const configurationOperation=randomUUID();
@@ -72,14 +72,10 @@ async function login(browser,role){
 test('S2 L4/L5/L9/L10 y S2-A VL06: acciones por permiso y notas internas privadas',{timeout:180000},async()=>{
  const db=new pg.Pool(ownerDb(cargarConfig()));let browser,contextosCreados=[];
  try{
-  const {orderId,contexts,workId}=await fixture(db);browser=await chromium.launch();let quotedTotal;contextosCreados=Object.values(contexts);
+  const {orderId,contexts}=await fixture(db);browser=await chromium.launch();let quotedTotal;contextosCreados=Object.values(contexts);
   const quoteActor=await login(browser,'admin');
   try{
    const session=await(await quoteActor.page.request.get(`${base}/api/v1/session`)).json();
-   const urgency=await quoteActor.page.request.post(`${base}/api/v1/captura/ordenes/${orderId}/urgencia`,{
-    headers:{'x-csrf-token':session.csrf_token,'x-order-context':contexts.admin,'idempotency-key':randomUUID(),Origin:base},
-    data:{context_id:contexts.admin,expected_revision:'0',work_id:workId,pct:'10',reason:'Urgencia S2-A SINTÉTICA'}});
-   assert.equal(urgency.status(),200,await urgency.text());
    const revision=(await db.query('SELECT revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',
     [LAB_ID,orderId])).rows[0].revision;
    const quote=await quoteActor.page.request.post(`${base}/api/v1/captura/ordenes/${orderId}/cotizacion`,{
@@ -105,7 +101,7 @@ test('S2 L4/L5/L9/L10 y S2-A VL06: acciones por permiso y notas internas privada
    const breakdown=await quoted.json();quotedTotal=breakdown.current.quote.total;
    assert.equal(breakdown.current.lines[0].price_origin,'lista');
    assert.equal(breakdown.current.lines[0].adjustment_amount,'10.00'); // C5: el ajuste '+' de 10.00 sustituye al descuento de 10.00
-   assert.ok(Number(breakdown.current.works[0].urgency_amount)>0,'recargo urgente guardado');
+   assert.equal('urgency_amount' in breakdown.current.works[0],false,'la cotización ya no trae recargo de urgencia');
   }finally{await quoteActor.context.close();}
   for(const role of ['recepcion','coordinador','admin']){
    const actor=await login(browser,role);
@@ -122,7 +118,7 @@ test('S2 L4/L5/L9/L10 y S2-A VL06: acciones por permiso y notas internas privada
      const breakdown=quotation.getByRole('table',{name:'Desglose de cotización actual'});
      assert.match(await breakdown.innerText(),/lista/);
      assert.match(await breakdown.innerText(),/\$10\.00/);
-     assert.match(await quotation.innerText(),/Urgencia [\d.]+ % sobre \$[\d,.]+ = \$[1-9]/);
+     assert.doesNotMatch(await quotation.innerText(),/Urgencia/);
     }else assert.equal(await quotation.count(),0,`${role}: sin desglose económico`);
     const labels=await actions.locator('option').allTextContents();
     assert.equal(labels.includes('Cancelar orden'),role!=='recepcion',role);
@@ -154,7 +150,7 @@ test('S2 L4/L5/L9/L10 y S2-A VL06: acciones por permiso y notas internas privada
    await quotation.getByRole('heading',{name:'Cotización actual'}).waitFor();
    await quotation.getByText(new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(Number(quotedTotal)),{exact:false}).first().waitFor();
    assert.match(await quotation.getByRole('table',{name:'Desglose de cotización actual'}).innerText(),/lista[\s\S]*\$10\.00/);
-   assert.match(await quotation.innerText(),/Urgencia [\d.]+ % sobre \$[\d,.]+ = \$[1-9]/);
+   assert.doesNotMatch(await quotation.innerText(),/Urgencia/);
    // Respuesta 42 (2026-10-22): Dirección tiene los permisos de Administración y cotiza, así que ve la vista previa;
    // Finanzas solo consulta el importe guardado.
    assert.equal(await quotation.getByRole('region',{name:'Vista previa'}).count(),role==='direccion'?1:0,
@@ -170,7 +166,7 @@ test('S2 L4/L5/L9/L10 y S2-A VL06: acciones por permiso y notas internas privada
    const portalQuote=portal.page.getByRole('region',{name:'Cotización de la orden'});
    await portalQuote.getByRole('heading',{name:'Cotización actual'}).waitFor();
    assert.match(await portalQuote.getByRole('table',{name:'Desglose de cotización actual'}).innerText(),/lista[\s\S]*\$10\.00/);
-   assert.match(await portalQuote.innerText(),/Urgencia [\d.]+ % sobre \$[\d,.]+ = \$[1-9]/);
+   assert.doesNotMatch(await portalQuote.innerText(),/Urgencia/);
    await portalQuote.getByText(new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(Number(quotedTotal)),{exact:false}).first().waitFor();
    assert.equal(await portal.page.getByRole('region',{name:'Notas internas'}).count(),0);
    assert.equal(await portal.page.getByText('Nota de S2-A visible solo al laboratorio · SINTÉTICA').count(),0);

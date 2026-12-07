@@ -1,13 +1,12 @@
-import {habilitarUrgenciaClientesSintetica} from './captura-configuracion-fixture.js';
 import test,{before,after}from'node:test';import assert from'node:assert/strict';
-import{owner,config,USERS,nuevaApp,cliente,sesion}from'./helpers.js';
+import{owner,config,nuevaApp,cliente,sesion}from'./helpers.js';
 import{prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda,cotizarSonda,fuenteElementos}from'./captura-paridad-clinica-builder.mjs';
 import{ordenBoca}from'../../../shared/captura-odontograma.mjs';
 // S28-T2: cotejo por API de CA-092, CA-093, CA-094, CA-095 y CA-098 contra la SPEC. Datos SINTÉTICOS (catálogo de ejemplo Vértice).
 // Las pruebas de CA-098 cambian políticas compartidas (precio por segmento, segmentos, lista del cliente): van al final, en un grupo aislado.
 // Lo que depende de pantalla (el texto «incluido en Provisional PMMA fresado» del desglose) no se cotea aquí: solo la anotación guardada.
 let app,http,admin,env;
-before(async()=>{await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);});
+before(async()=>{app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);});
 after(async()=>{await app?.close();await owner.end();});
 const role=(name,normal=false,absent=false)=>({role:name,admits_normal:normal,admits_ausente:absent,admits_implante:false});
 const nOrdenes=async()=>(await owner.query('SELECT count(*)::int n FROM orders WHERE laboratory_id=$1',[config.labId])).rows[0].n;
@@ -64,18 +63,15 @@ test('CA-093 la lista rechaza el precio de un concepto «incluido» (API) y el d
  await assert.rejects(owner.query('INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price,zero_declared)VALUES($1,$2,$3,$4,$5,false)',[config.labId,env.list,incluido.id,'unico','10.00']),/PRECIO_INCLUIDO|PRECIO_NO_PERMITIDO/);
  assert.equal((await owner.query('SELECT count(*)::int n FROM price_list_items WHERE laboratory_id=$1 AND catalog_item_id=$2',[config.labId,incluido.id])).rows[0].n,0,'no queda ningún precio del incluido');
 });
-test('CA-093 CASO-007: dos provisionales PMMA (37 y 45) con material incluido cotizan 900 + urgencia 30 % = 1,170 sin cobrar el incluido',async()=>{
+test('CA-093 CASO-007: dos provisionales PMMA (37 y 45) con material incluido cotizan 900 sin recargo sin cobrar el incluido',async()=>{
  pmma=await conceptoSonda(env,definicionSonda({display_name:'Provisional PMMA fresado S28 SINTÉTICO',material_mode:'pide_material',restoration_kind:'provisional'}),{priceSource:'provisional_pmma'});
  const linea=lineaSonda(pmma,{arch:'inferior',teeth:dientes([37,45]),restoration_kind:'provisional',material_item_id:incluido.id,material_item_version:incluido.revision});
- const hecha=await crearSonda(env,cuerpoSonda(env,[{...trabajoSonda(pmma,linea),urgent:true}]));ordenPmma=hecha.order_id;
- const d=await env.dto(ordenPmma),w=d.works[0];
- const u=await env.post(`/api/v1/captura/ordenes/${ordenPmma}/urgencia`,{context_id:env.context,expected_revision:w.admin_revision,work_id:w.work_id,pct:'30',reason:'Urgencia del 30 % de CASO-007 SINTÉTICA'});
- assert.equal(u.status,200,JSON.stringify(u.body));
- const cot=await cotizarSonda(env,ordenPmma);assert.equal(Number(cot.total),1170);
+ const hecha=await crearSonda(env,cuerpoSonda(env,[trabajoSonda(pmma,linea)]));ordenPmma=hecha.order_id;
+ const cot=await cotizarSonda(env,ordenPmma);assert.equal(Number(cot.total),900);
  const f=await filas(ordenPmma);assert.equal(f.length,1,'el incluido no es línea de precio');
  assert.deepEqual([f[0].line_kind,f[0].q,f[0].unit_price,f[0].amount],['concepto','2','450.00','900.00']);
- const trabajo=(await owner.query('SELECT urgency_pct::text pct,urgency_base::text base,urgency_amount::text amount,total::text total,included_annotations FROM order_quote_works WHERE laboratory_id=$1 AND order_id=$2 ORDER BY quote_revision DESC LIMIT 1',[config.labId,ordenPmma])).rows[0];
- assert.deepEqual([Number(trabajo.pct),Number(trabajo.base),Number(trabajo.amount),Number(trabajo.total)],[30,900,270,1170]);
+ const trabajo=(await owner.query('SELECT subtotal::text subtotal,total::text total,included_annotations FROM order_quote_works WHERE laboratory_id=$1 AND order_id=$2 ORDER BY quote_revision DESC LIMIT 1',[config.labId,ordenPmma])).rows[0];
+ assert.deepEqual([Number(trabajo.subtotal),Number(trabajo.total)],[900,900]);
  assert.equal(trabajo.included_annotations.length,1,'el incluido queda anotado');
  assert.equal(trabajo.included_annotations[0].unidad,'incluido');assert.equal(trabajo.included_annotations[0].concepto_id,incluido.id);
 });

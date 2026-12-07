@@ -15,7 +15,7 @@ const armar=async(trabajos)=>{
  const r=await fixture.bodyFor(src);r.body.header.patient_reference='Fecha trabajo S41 SINTÉTICO '+randomUUID();
  const item=await r.env.post('/api/v1/configuracion/catalogos/elementos_enviados',{code:'s41-'+randomUUID().slice(0,8),label:'Modelo SINTÉTICO S41',description:null,attributes:{tipos_trabajo:['removible'],avisar_si_falta_en:[]}});
  assert.equal(item.status,201,JSON.stringify(item.body));
- r.body.works.forEach(w=>{w.urgent=false;});assert.equal(r.body.works.length,trabajos);return r;
+ assert.equal(r.body.works.length,trabajos);return r;
 };
 const hastaEnviada=async(env,body)=>{
  const c=await env.post('/api/v1/captura/ordenes',body);assert.equal(c.status,201,JSON.stringify(c.body));

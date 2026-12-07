@@ -63,7 +63,7 @@ test('el rol runtime no se salta RLS: sin BYPASSRLS, sin superusuario, sin ser d
   assert.deepEqual((await owner.query(`SELECT rolname FROM pg_roles WHERE rolsuper AND pg_has_role('innovatech_api',oid,'MEMBER')`)).rows, []);
   assert.deepEqual((await owner.query(`SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.member WHERE r.rolname='innovatech_api'`)).rows, []);
   // Y las tablas con laboratory_id existen y son del dueño de la instalación, no del runtime.
-  assert.ok((await owner.query(`SELECT count(*)::int AS n FROM pg_class c WHERE ${TABLAS_LAB}`)).rows[0].n >= 297);
+  assert.ok((await owner.query(`SELECT count(*)::int AS n FROM pg_class c WHERE ${TABLAS_LAB}`)).rows[0].n >= 295);
 });
 
 // La definición vigente (la de la 253: la misma regla que la expresión regular de la 242, sin expresión regular, porque se evalúa
@@ -185,7 +185,7 @@ test('un objeto de otro esquema o de pg_temp con el nombre laboratorio_sesion no
 
 test('toda política de una tabla con laboratory_id es exactamente laboratory_id = laboratorio_sesion() en USING y en WITH CHECK', async () => {
   const {tablas, desviadas} = await politicasDesviadas(owner);
-  assert.ok(tablas >= 297, `tablas con laboratory_id: ${tablas}`);
+  assert.ok(tablas >= 295, `tablas con laboratory_id: ${tablas}`);
   assert.deepEqual(desviadas, []);
   // La única tabla sin laboratory_id con política o RLS es una decisión explícita: ninguna.
   assert.deepEqual((await owner.query(`SELECT c.relname FROM pg_class c WHERE c.relnamespace='public'::regnamespace AND c.relkind IN ('r','p')
@@ -219,7 +219,7 @@ test('el oráculo de políticas falla con el caso malo (transacción revertida):
 });
 
 // El mismo criterio que usa la cobertura de Salud (`rls_ok` de salud-cache.js, que lee el árbol almacenado de la política porque
-// pg_get_expr bloquea la tabla): debe aceptar las 297 tablas y rechazar cada caso malo. Si otra versión de PostgreSQL cambiara el
+// pg_get_expr bloquea la tabla): debe aceptar las 295 tablas y rechazar cada caso malo. Si otra versión de PostgreSQL cambiara el
 // formato del árbol, esta prueba falla en vez de dejar a Salud sin caché sin que nadie lo note.
 const COBERTURA = `SELECT t.relname, ${RLS_POLITICA_EXACTA_SQL} AS ok FROM pg_class t WHERE ${TABLAS_LAB.replaceAll('c.', 't.')} AND t.relrowsecurity ORDER BY 1`;
 const POL = (usando, comprobar, para = 'TO innovatech_api', cmd = 'ALL') => `DROP POLICY rls_laboratorio ON public.sites; CREATE POLICY rls_laboratorio ON public.sites AS PERMISSIVE FOR ${cmd} ${para} USING (${usando}) ${comprobar === null ? '' : `WITH CHECK (${comprobar})`}`;
@@ -227,7 +227,7 @@ const EXACTA = 'laboratory_id = public.laboratorio_sesion()';
 
 test('rls_ok de salud-cache.js acepta las tablas con la política exacta y rechaza USING (true), WITH CHECK distinto, política extra y otro rol', async () => {
   const buenas = (await owner.query(COBERTURA)).rows;
-  assert.ok(buenas.length >= 297);
+  assert.ok(buenas.length >= 295);
   assert.deepEqual(buenas.filter(r => r.ok !== true).map(r => r.relname), []);
   const casos = [
     ['USING (true)', POL('true', EXACTA)],

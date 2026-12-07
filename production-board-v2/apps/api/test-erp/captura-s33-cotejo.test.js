@@ -58,7 +58,7 @@ async function crear({prices=['100.00'],sentItems=[],patient='S33 SINTÉTICO'}={
    await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price,zero_declared,zero_reason)VALUES($1,$2,$3,'unico',$4,false,NULL)",[lab,list,item,price]);items.push(item);}
   await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  const body={contract_version:'2',context_id:context,customer_id:customer,header:{patient_reference:`${patient} ${randomUUID()}`,requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:sentItems,tooth_states:[],
-  works:items.map((item,i)=>({client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo S33 '+i,instructions:null,urgent:false,requested_due_date:null,
+  works:items.map((item,i)=>({client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo S33 '+i,instructions:null,requested_due_date:null,
    lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11+i,role:'unidad'}],connectors:[]}]}))};
  const made=OK(await post('/api/v1/captura/ordenes',body),201);return{id:made.order_id,items,patient:body.header.patient_reference,quoteRevision:null};
 }

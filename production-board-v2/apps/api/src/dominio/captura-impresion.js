@@ -12,7 +12,7 @@ export function proyectarHojaProduccion(order,{identity,lines,commitments,scanLi
  return {order_id:order.order_id,revision:order.revision,header_revision:order.header_revision,folio:order.cycle.folio,case_number:caseNumber,
   identity,patient:order.header.patient_reference,received_at:order.header.received_at,dentition:order.header.dentition,
   instructions:order.header.instructions,tooth_states:order.tooth_states,sent_items:order.sent_items.map(x=>({label:x.label,other_text:x.other_text})),scan_links:scanLinks.map(x=>x.url),
-  works:order.works.map(w=>({work_id:w.work_id,work_revision:w.work_revision,name:w.display_name,description:w.description,quantity:w.quantity,urgent:w.urgent,instructions:w.instructions,details:proyectarDetallesColoresCaptura(w.details),color_labels:(w.color_labels??[]).map(c=>({use:c.use,value:c.value})),cervical_finish_label:w.cervical_finish_label??null,metal_label:w.metal_label??null,requires_design:w.requires_design??null,design_note:w.design_note??null,dentist_questions:w.dentist_questions??null,
+  works:order.works.map(w=>({work_id:w.work_id,work_revision:w.work_revision,name:w.display_name,description:w.description,quantity:w.quantity,instructions:w.instructions,details:proyectarDetallesColoresCaptura(w.details),color_labels:(w.color_labels??[]).map(c=>({use:c.use,value:c.value})),cervical_finish_label:w.cervical_finish_label??null,metal_label:w.metal_label??null,requires_design:w.requires_design??null,design_note:w.design_note??null,dentist_questions:w.dentist_questions??null,
    requested_due_date:w.requested_due_date??order.header.requested_due_date,
    requested_due_time:w.requested_due_date?w.requested_due_time??null:order.header.requested_due_time??null,committed_due_date:commitments.get(w.work_id)??null,
    lines:lines.get(w.work_id)??[],proofs:w.planned_proofs.filter(p=>!['cancelada','cerrada_por_cancelacion'].includes(p.state)).map(p=>({label:p.name??null,other_text:p.other_text??null,position:p.plan_order??null}))}))};
@@ -90,7 +90,7 @@ export async function leerDocumentoClinica(c,config,auth,{orderId,contextId,lock
   const saved=pointer?await leerCotizacionCaptura(c,config,{orderId,quoteRevision:pointer}):null;
   document.commercial={quote:saved?{quote_revision:saved.quote.quote_revision,total:saved.quote.total}:null,
    lines:saved?.lines.map(l=>({name:l.display_name,quantity:l.quantity,unit_price:l.unit_price,line_amount:l.line_amount,line_discount_amount:l.line_discount_amount,line_discount_reason:l.line_discount_reason,adjustment_amount:l.adjustment_amount,adjustment_reason:l.adjustment_reason}))??[],
-   works:saved?.works.map(w=>({work_id:w.work_id,subtotal:w.subtotal,urgency_amount:w.urgency_amount,total:w.total}))??[]};
+   works:saved?.works.map(w=>({work_id:w.work_id,subtotal:w.subtotal,total:w.total}))??[]};
  }
  return document;
 }
