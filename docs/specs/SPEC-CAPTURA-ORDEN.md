@@ -72,8 +72,9 @@ que ese documento marca «Decide David» (§3 de ese documento) esperan su respu
   diámetro en milímetros (obligatorios) y código de referencia (opcional); el pilar va por implante, como el sistema y
   la conexión. El color del colorímetro también es obligatorio en Barras. Se exigen al enviar (portal), al registrar
   (laboratorio, también en el alta directa), al convertir un presupuesto en orden, al reenviar tras una devolución y al
-  aceptar; el borrador se guarda incompleto (422 `DATOS_BARRA_INCOMPLETOS`). La repetición copia los datos de la orden
-  original y no se frena: si a la original le faltan (órdenes anteriores a la 256), los pide la aceptación. «¿Tienes dudas sobre esta barra?» abre un texto libre de hasta 500 caracteres; no impide
+  aceptar; el borrador se guarda incompleto (422 `DATOS_BARRA_INCOMPLETOS`). La repetición también se frena (David,
+  2026-12-06): su panel muestra la misma tabla por implante, precargada con lo de la orden original y editable, copia el
+  color de la original y, si no lo tiene, pide escribirlo. «¿Tienes dudas sobre esta barra?» abre un texto libre de hasta 500 caracteres; no impide
   enviar ni aceptar, y el laboratorio lo ve resaltado en la tarjeta, en la revisión y en la hoja de producción. Solo
   aplica a Barras: Fija, Removible e Implante esperan PRO-20.
 - **Plazos por línea (PRO-08, 2026-11-10):** 5 días Fija, 7 Removible y 10 Implantología. Son datos del laboratorio: la

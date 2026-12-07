@@ -46,3 +46,19 @@ test('BAR-11: el odontograma rechaza medidas del pilar inválidas y pilar fuera 
  assert.deepEqual(validar([implante(13,{abutment_reference:'x'.repeat(101)})]),['PILAR_INVALIDO']);
  assert.deepEqual(validar([{tooth:21,state:'ausente',abutment_height:'2'}]),['IMPLANTE_INVALIDO']);
 });
+
+import {propuestaRepeticionOrden,cuerpoRepeticionOrden,categoriaRepeticionCaptura} from '../apps/web/src/components/captura/repeticionOrdenFormulario.mjs';
+test('BAR-11: la repetición de una barra copia el color y no se envía sin pilar del implante; otro tipo no copia color',()=>{
+ const work=(id,category,shade)=>({work_id:id,work_revision:'1',catalog_item_id:'item',catalog_item_version:'1',quantity:'1',description:'Trabajo',instructions:null,category,shade,planned_proofs:[],lines:[{line_no:1,line_key:'old',catalog_item_id:'item',catalog_item_version:'1',teeth:[{tooth:13,role:'anclaje_componente'},{tooth:16,role:'anclaje_componente'}],connectors:[]}]});
+ const source={order_id:'o',customer_id:'c',revision:'3',header:{patient_reference:'Ana',requesting_dentist_id:'d',dentition:'adulta',instructions:null},tooth_states:[implante(13),implante(16,{abutment_height:null})],sent_items:[{kind:'otro',other_text:'Modelo'}],
+  works:[work('b','barras',{guide:'g',tone:'a2'}),work('f','fija',{guide:'g',tone:'a2'})]};
+ const metadata={source,context_id:'ctx',can_create:true,eligible_work_ids:['b','f'],reasons:[{code:'motivo',configured:true}]};
+ let n=0;const p=propuestaRepeticionOrden({metadata,selectedWorkIds:['b','f'],uuid:()=>`k${++n}`});
+ assert.deepEqual(p.capture.works[0].shade,{guide:'g',tone:'a2'});assert.equal('shade' in p.capture.works[1],false);
+ assert.deepEqual(p.capture.works.map(w=>categoriaRepeticionCaptura(metadata,p,w.client_work_key)),['barras','fija']);
+ assert.equal(cuerpoRepeticionOrden({metadata,proposal:p,reasonCode:'motivo'}).error,'Trabajo 1 · implante 16: falta la altura del pilar del implante.');
+ p.capture.tooth_states=fijarPilarCaptura(p.capture,16,{altura:'2'}).tooth_states;
+ assert.equal(cuerpoRepeticionOrden({metadata,proposal:p,reasonCode:'motivo'}).error,undefined);
+ p.capture.works[0].shade={other:' '};
+ assert.equal(cuerpoRepeticionOrden({metadata,proposal:p,reasonCode:'motivo'}).error,'Trabajo 1: elige el color en el colorímetro.');
+});
