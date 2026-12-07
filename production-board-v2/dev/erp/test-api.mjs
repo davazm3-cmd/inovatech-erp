@@ -59,7 +59,7 @@ const aislados = [
   ['api_clientes_errores', 'captura-clientes-errores-controlados.test.js'],
   ['api_s2c_dias_heredados', 'captura-s2c-dias-heredados.test.js'],
   ['api_s2b_implante', 'captura-s2b-implante-alta.test.js'],
-  ['api_s2b_sucursal', 'captura-s2b-sucursal.test.js'],
+  ['api_s2b_sucursal_politica', 'captura-s2b-sucursal-politica.test.js'],
   ['api_ca027_ca033_legacy', 'ca027-ca033-legacy-orders.test.js'],
   ['api_captura_actores', 'captura-actores.test.js'],
   ['api_ca027_recepcion', 'captura-ca027-recepcion.test.js'],
