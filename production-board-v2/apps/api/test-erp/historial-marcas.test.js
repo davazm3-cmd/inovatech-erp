@@ -433,6 +433,7 @@ test('historial: ventana de días completos y sin recálculo por el paso del tie
     assert.ok(h.station_flow.some(r=>r.day===primerDia&&r.code===estacion.code&&r.type==='entrada'),'el evento de las 00:01 de hoy−29 cuenta');
     assert.deepEqual(h.days.map(d=>d.day)[0],primerDia,'misma ventana que la serie por día');
     const n=canonicas;
+    assert.ok(n>0,'la primera lectura tras la escritura calcula el historial');
     await new Promise(r=>setTimeout(r,1500));
     await leer();
     assert.equal(canonicas,n,'sin escrituras, el paso del tiempo no recalcula el historial');

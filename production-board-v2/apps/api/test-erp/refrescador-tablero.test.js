@@ -141,7 +141,7 @@ test('frontera de la ventana de 30 días: el refrescador reconstruye al vencer y
     for(let i=0;i<5;i++){const r=await corte();assert.equal(r.status,201,JSON.stringify(r.body));}
     const d=delta(antes,tablero());
     assert.equal(d.productores,0,'ningún lector produce tras la frontera');
-    assert.equal(d.hit,5);
+    assert.equal(d.hit,5,JSON.stringify(d));
   } finally { await moverEntrega(entregada.id,'$3',[entregada.delivered_at]);await app.close(); }
 });
 
