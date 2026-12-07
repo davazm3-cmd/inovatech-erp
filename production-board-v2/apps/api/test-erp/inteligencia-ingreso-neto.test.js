@@ -41,7 +41,8 @@ async function leer(customerId) {
   return {
     kpi: k.valor, cobertura: k.cobertura, sede: porId(rent.por_sede), linea: porId(rent.por_linea),
     sumaSede: await suma(rent.por_sede.map(f => f.ingreso)), sumaLinea: await suma(rent.por_linea.map(f => f.ingreso)),
-    top: cli.top.find(x => x.id === customerId)?.ingreso_cargado ?? null, concentracion: kpi(cli, 'clientes.concentracion_top5'),
+    top: cli.top.find(x => x.id === customerId)?.ingreso_cargado ?? null, topN: cli.top.length, topMin: cli.top.at(-1)?.ingreso_cargado ?? null,
+    concentracion: kpi(cli, 'clientes.concentracion_top5'),
     concFilas: conc.filas, concNombre: nombre, dso: kpi(fin, 'finanzas.dso'), dsoFilas: dso.filas,
     mes: fin.mensual.find(m => m.en_curso).cargado, canceladas: rent.canceladas, enProduccion: rent.canceladas_en_produccion, hechos: hechos.filas,
   };
@@ -70,7 +71,12 @@ test('cancelar una orden antes de producción: por sede, por línea, top de clie
   assert.equal(aprobada.sumaSede, aprobada.kpi, 'por sede suma el KPI');
   assert.equal(aprobada.sede[sede], await mas(antes.sede[sede] ?? '0', '2400.00'));
   assert.equal(aprobada.linea[linea], await mas(antes.linea[linea] ?? '0', '2400.00'));
-  const ingresoClienteEsperado = await mas(antes.top ?? '0', '2400.00');
+  // El top de clientes son los 10 primeros: si CLN-007 no estaba, su ingreso previo no se ve (otras pruebas del grupo pueden
+  // haberle cargado algo en el periodo). Entonces se deduce de lo aprobado y se comprueba que de verdad no alcanzaba el top.
+  const previo = antes.top ?? await mas(aprobada.top ?? '0', '-2400.00');
+  if (antes.top == null) assert.ok(Number(previo) === 0 || (antes.topN === 10 && Number(previo) >= 0 && Number(previo) <= Number(antes.topMin)),
+    `fuera del top antes: su ingreso previo (${previo}) no alcanzaba al décimo (${antes.topMin})`);
+  const ingresoClienteEsperado = await mas(previo, '2400.00');
   assert.equal(aprobada.top, ingresoClienteEsperado);
   assert.ok(aprobada.concFilas.some(f => f.cliente === aprobada.concNombre && f.cargado === ingresoClienteEsperado));
   assert.equal(aprobada.mes, await mas(antes.mes, '2400.00'));
