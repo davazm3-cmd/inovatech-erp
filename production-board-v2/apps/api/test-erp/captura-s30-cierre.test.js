@@ -86,14 +86,14 @@ test('V-056/V-327: compromiso distinto de la propuesta sin motivo es AVISO_SIN_M
 
 test('R-236: aceptar y ajustar el compromiso con motivo de la lista y sin texto guarda el motivo sin texto',async()=>{
  const f=await preparar({receivedAt:new Date().toISOString()});
- const aceptada=await http.post(admin,rutaAceptacion(f),await cuerpoAceptacion(f,[{work_id:f.work,committed_due_date:await suma(7),requested_due_date_response:null,reason_code:'urgencia',reason:null}]));
+ const aceptada=await http.post(admin,rutaAceptacion(f),await cuerpoAceptacion(f,[{work_id:f.work,committed_due_date:await suma(7),requested_due_date_response:null,reason_code:'peticion_clinica',reason:null}]));
  assert.equal(aceptada.status,200,JSON.stringify(aceptada.body));
  const ruta=`/api/v1/captura/ordenes/${f.order}/ajustes-administrativos`;
  const meta=await http.raw(admin,{url:ruta,headers:{'x-order-context':f.context}});assert.equal(meta.status,200,JSON.stringify(meta.body));
- const ok=await http.post(admin,ruta,{context_id:f.context,kind:'compromiso',expected_revision:meta.body.revision,expected_admin_revision:meta.body.admin_revision,work_id:f.work,committed_due_date:await suma(8),reason_code:'urgencia'},{extraHeaders:{'x-order-context':f.context}});
+ const ok=await http.post(admin,ruta,{context_id:f.context,kind:'compromiso',expected_revision:meta.body.revision,expected_admin_revision:meta.body.admin_revision,work_id:f.work,committed_due_date:await suma(8),reason_code:'peticion_clinica'},{extraHeaders:{'x-order-context':f.context}});
  assert.equal(ok.status,200,JSON.stringify(ok.body));
  const fila=(await owner.query('SELECT reason_code,reason_label,reason FROM work_commitment_changes WHERE laboratory_id=$1 AND work_id=$2 ORDER BY at DESC,id DESC LIMIT 1',[f.lab,f.work])).rows[0];
- assert.equal(fila.reason_code,'urgencia');assert.ok(fila.reason_label);assert.equal(fila.reason,null);
+ assert.equal(fila.reason_code,'peticion_clinica');assert.ok(fila.reason_label);assert.equal(fila.reason,null);
  const otro=await http.post(admin,ruta,{context_id:f.context,kind:'compromiso',expected_revision:meta.body.revision,expected_admin_revision:String(BigInt(meta.body.admin_revision)+1n),work_id:f.work,committed_due_date:await suma(9),reason_code:'otro'},{extraHeaders:{'x-order-context':f.context}});
  assert.equal(otro.status,422,JSON.stringify(otro.body));assert.equal(otro.body.code,'MOTIVO_REQUERIDO');
 });
