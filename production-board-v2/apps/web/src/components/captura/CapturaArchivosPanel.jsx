@@ -1,3 +1,4 @@
+import {Button} from '@/components/ui/button';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {api,download,describeError} from '@/lib/api';
 import {useCommand} from '@/lib/useApi';
@@ -46,7 +47,7 @@ function FotoAdjuntaCaptura({file,contextId}){
  };
  return <div aria-label={`Foto ${file.file_name}`}>
   {url&&<><button type="button" onClick={()=>dialog.current?.showModal()} aria-label={`Ver foto ${file.file_name}`}><img src={url} alt={`Miniatura de ${file.file_name}`} width="96" height="96" style={{objectFit:'contain'}}/></button>
-   <dialog data-capture-id="captura.captura-archivos-panel.pantalla-01" data-help-id="captura.archivos" ref={dialog} aria-label={`Visor de ${file.file_name}`}><img src={url} alt={file.file_name} style={{maxWidth:'100%',maxHeight:'80vh'}}/><button type="button" onClick={print}>Imprimir foto</button><button type="button" onClick={()=>dialog.current?.close()}>Cerrar visor</button></dialog></>}
+   <dialog data-capture-id="captura.captura-archivos-panel.pantalla-01" data-help-id="captura.archivos" ref={dialog} aria-label={`Visor de ${file.file_name}`} className="m-auto max-w-[min(64rem,92vw)] rounded-lg border bg-background p-6 text-foreground shadow-lg backdrop:bg-black/80"><img src={url} alt={file.file_name} style={{maxWidth:'100%',maxHeight:'75vh'}} className="mx-auto"/><div className="mt-4 flex justify-end gap-2"><Button type="button" variant="outline" onClick={print}>Imprimir foto</Button><Button type="button" onClick={()=>dialog.current?.close()}>Cerrar visor</Button></div></dialog></>}
   {error&&<p data-capture-id="captura.captura-archivos-panel.error-01" data-help-id="captura.archivos" role="alert">{error}</p>}
  </div>;
 }
