@@ -160,15 +160,15 @@ jobs:
         working-directory: production-board-v2
       - run: npm test
         working-directory: production-board-v2
-      # Sondas 39/39 y comprobaciones K 8/8 (tests/oraculo/LEEME.md): C5 (David, 2026-11-09) retiró el descuento del dentista
+      # Sondas 35/35 (257, David 2026-12-06: sin urgencia, se retiran S-05, S-10, S-42 y S-43) y comprobaciones K 8/8 (tests/oraculo/LEEME.md): C5 (David, 2026-11-09) retiró el descuento del dentista
       # (S-06, S-31 y S-32, commit f3f0d52) y el descuento por línea, DP6 (S-09, S-41, K-04 y K-05, commit 374bf48). El total
       # queda en 70/70 con los nueve casos de Convenio a precio de lista (C1; aclaración de David del 2026-11-19).
-      - name: El oráculo de dinero reproduce su resultado (70/70 · 39/39 · 8/8)
+      - name: El oráculo de dinero reproduce su resultado (70/70 · 35/35 · 8/8)
         working-directory: production-board-v2
         run: |
           node tests/oraculo/calc-spec.mjs > /dev/null
           git diff --exit-code -- tests/oraculo/resultados-spec.json
-          node -e "const r=require('./tests/oraculo/resultados-spec.json').resumen; if(r.total!=='70/70'||r.sondas!=='39/39'||r.comprobaciones_dec_cap_109!=='8/8'){console.error(r);process.exit(1)}"
+          node -e "const r=require('./tests/oraculo/resultados-spec.json').resumen; if(r.total!=='70/70'||r.sondas!=='35/35'||r.comprobaciones_dec_cap_109!=='8/8'){console.error(r);process.exit(1)}"
       - name: gitleaks sobre todo el historial (valores ocultos en el reporte)
         run: docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --redact --no-banner
 
