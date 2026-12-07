@@ -23,8 +23,8 @@ async function fixture(c){
  await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,dentition)
   VALUES($1,$2::uuid,1,'Paciente105SINTÉTICO '||$2::uuid::text,$3,'adulta')`,[lab,order,dentist]);
  await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,1)',[lab,work,order]);
- await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details,urgent)
-  VALUES($1,$2,1,$3,1,1,'pieza','sin-detalles-v1','{}',false)`,[lab,work,item]);
+ await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details)
+  VALUES($1,$2,1,$3,1,1,'pieza','sin-detalles-v1','{}')`,[lab,work,item]);
  await c.query(`INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,line_key,catalog_item_id,catalog_item_version,arch)
   VALUES($1,$2,1,$3,1,1,$4,$5,1,'superior')`,[lab,order,work,line,item]);
  await c.query("INSERT INTO work_line_teeth(laboratory_id,work_id,work_revision,line_no,tooth,role) VALUES($1,$2,1,1,11,'unidad')",[lab,work]);
@@ -39,15 +39,15 @@ async function quote(c,f,{total='100.00',lineAmount='100.00',otherWork=null}={})
  await c.query(`INSERT INTO order_quotes(laboratory_id,order_id,quote_revision,kind,base_order_revision,priced_customer_id,priced_dentist_id,
   pricing_settings_revision,total,missing_count,created_by,context_id,operation_id)
   VALUES($1,$2,1,'guardada',1,$3,$4,1,$5,0,$6,$7,$8)`,[f.lab,f.order,f.customer,f.dentist,total,USERS.admin,f.context,f.operation]);
- await c.query(`INSERT INTO order_quote_works(laboratory_id,order_id,quote_revision,work_id,work_revision,subtotal,urgency_requested,total)
-  VALUES($1,$2,1,$3,1,$4,false,$4)`,[f.lab,f.order,f.work,lineAmount]);
+ await c.query(`INSERT INTO order_quote_works(laboratory_id,order_id,quote_revision,work_id,work_revision,subtotal,total)
+  VALUES($1,$2,1,$3,1,$4,$4)`,[f.lab,f.order,f.work,lineAmount]);
  await c.query(`INSERT INTO order_price_lines(laboratory_id,order_id,quote_revision,line_no,work_id,work_revision,catalog_item_id,catalog_item_version,
   work_line_key,line_kind,price_key,quantity,unit_price,line_amount,price_status)
   VALUES($1,$2,1,1,$3,1,$4,1,$5,'concepto','unico',1,$6,$6,'con_precio')`,[f.lab,f.order,f.work,f.item,f.line,lineAmount]);
  if(otherWork){
   const secondLine=(await c.query('SELECT line_key FROM work_lines WHERE laboratory_id=$1 AND work_id=$2 AND work_revision=1',[f.lab,otherWork])).rows[0].line_key;
-  await c.query(`INSERT INTO order_quote_works(laboratory_id,order_id,quote_revision,work_id,work_revision,subtotal,urgency_requested,total)
-   VALUES($1,$2,1,$3,1,$4,false,$4)`,[f.lab,f.order,otherWork,lineAmount]);
+  await c.query(`INSERT INTO order_quote_works(laboratory_id,order_id,quote_revision,work_id,work_revision,subtotal,total)
+   VALUES($1,$2,1,$3,1,$4,$4)`,[f.lab,f.order,otherWork,lineAmount]);
   await c.query(`INSERT INTO order_price_lines(laboratory_id,order_id,quote_revision,line_no,work_id,work_revision,catalog_item_id,catalog_item_version,
    work_line_key,line_kind,price_key,quantity,unit_price,line_amount,price_status)
    VALUES($1,$2,1,2,$3,1,$4,1,$5,'concepto','unico',1,$6,$6,'con_precio')`,[f.lab,f.order,otherWork,f.item,secondLine,lineAmount]);
@@ -81,8 +81,8 @@ test('CA202/CA204/CA206: repetición con NC de trabajo entregado y rechazo de NC
  try{
   await c.query('BEGIN');f=await fixture(c);
   await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,2)',[f.lab,otherWork,f.order]);
-  await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details,urgent)
-   SELECT laboratory_id,$2,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details,urgent
+  await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details)
+   SELECT laboratory_id,$2,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details
    FROM work_versions WHERE laboratory_id=$1 AND work_id=$3 AND work_revision=1`,[f.lab,otherWork,f.work]);
   await c.query(`INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,line_key,catalog_item_id,catalog_item_version,arch)
    SELECT laboratory_id,order_id,header_revision,$2,work_revision,line_no,$3,catalog_item_id,catalog_item_version,arch
@@ -102,6 +102,8 @@ test('CA202/CA204/CA206: repetición con NC de trabajo entregado y rechazo de NC
    ['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],
    ['ordenes.repeticion',{motivos:[{codigo:'ensayo114',trato:'descuento',pct:'10'}]}],
    ['ordenes.duplicados',{valor:24,unidad:'horas'}],
+   // David 2026-12-06: la repetición captura pruebas en texto libre aunque «Permitir prueba Otro» esté apagado.
+   ['ordenes.pruebas',{admite_otro:false,maximo_por_trabajo:null}],
    ['clientes.estados',{[status]:{bloquea_aprobacion:false}}],
    ['finanzas.credito',{dias_credito_default:30,avisar_tope_credito:true,bloquear_con_vencido:false}],
   ]){
@@ -143,15 +145,19 @@ test('CA202/CA204/CA206: repetición con NC de trabajo entregado y rechazo de NC
  const before=(await owner.query('SELECT revision::text,header_revision::text FROM orders WHERE laboratory_id=$1 AND id=$2',[f.lab,f.order])).rows[0];
  const newWork=randomUUID(),capture={contract_version:'2',context_id:context,customer_id:f.customer,
   header:{patient_reference:`Paciente105SINTÉTICO ${f.order}`,requesting_dentist_id:f.dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},
-  tooth_states:[],works:[{client_work_key:newWork,catalog_item_id:f.item,catalog_item_version:'1',quantity:'1',urgent:false,
-   lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:f.item,catalog_item_version:'1',restoration_kind:'definitiva',teeth:[{tooth:11,role:'unidad'}],connectors:[]}]}]};
+  tooth_states:[],works:[{client_work_key:newWork,catalog_item_id:f.item,catalog_item_version:'1',quantity:'1',lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:f.item,catalog_item_version:'1',restoration_kind:'definitiva',teeth:[{tooth:11,role:'unidad'}],connectors:[]}],
+   planned_proofs:[{kind:'otro',other_text:'Prueba de metal SINTÉTICA',plan_order:1}]}]};
  const body={capture,original_order_revision:before.revision,reason_code:'ensayo114',nonconformity_id:nc.body.nc_id,
   work_mappings:[{original_work_id:f.work,client_work_key:newWork}]};
  const key=randomUUID(),path=`/api/v1/captura/ordenes/${f.order}/repeticiones`;
+ const blank={...body,capture:{...capture,works:[{...capture.works[0],planned_proofs:[{kind:'otro',other_text:'',plan_order:1}]}]}};
+ const rejected=await http.post(reception,path,blank,{extraHeaders:{'x-order-context':context}});
+ assert.ok(rejected.status>=400&&rejected.status<500,JSON.stringify(rejected.body));
  const created=await http.post(reception,path,body,{key,extraHeaders:{'x-order-context':context}});
  assert.equal(created.status,201,JSON.stringify(created.body));assert.ok(created.body.folio);assert.notEqual(created.body.order_id,f.order);
  assert.equal((await owner.query('SELECT nonconformity_id FROM order_repetitions WHERE laboratory_id=$1 AND order_id=$2',
   [f.lab,created.body.order_id])).rows[0].nonconformity_id,nc.body.nc_id);
+ assert.deepEqual((await owner.query('SELECT kind,other_text FROM order_proofs WHERE laboratory_id=$1 AND order_id=$2',[f.lab,created.body.order_id])).rows,[{kind:'otro',other_text:'Prueba de metal SINTÉTICA'}]);
  assert.ok(!('total'in created.body));assert.deepEqual((await http.post(reception,path,body,{key,extraHeaders:{'x-order-context':context}})).body,created.body);
  assert.deepEqual((await owner.query('SELECT revision::text,header_revision::text FROM orders WHERE laboratory_id=$1 AND id=$2',[f.lab,f.order])).rows[0],before);
  const next=(await owner.query(`SELECT a.review_status,a.approved_at,a.frozen_at,q.total::text,
@@ -168,4 +174,24 @@ test('CA202/CA204/CA206: repetición con NC de trabajo entregado y rechazo de NC
  const wrong=await http.post(reception,path,{...body,nonconformity_id:otherNc.body.nc_id},
   {extraHeaders:{'x-order-context':context}});
  assert.deepEqual([wrong.status,wrong.body.code],[422,'ORIGEN_CALIDAD_INVALIDO']);
+ // BAR-11 (David, 2026-12-06): repetir como barra sin el pilar del implante ni color da 422 y no crea la orden.
+ const barra=randomUUID(),sfx=randomUUID().slice(0,8),sistema='rep_bar11_sis_'+sfx,conexion='rep_bar11_con_'+sfx;
+ {const cc=await owner.connect();try{await cc.query('BEGIN');
+ await cc.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'barras')",[f.lab,barra]);
+ await cc.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days,implant_data_policy,size_axis)
+  VALUES($1,$2,1,'Barra repetición SINTÉTICA','arcada','sin-detalles-v1',true,true,'principal','rep-bar11-'||$3,'arcada','incluye_material','definitiva',0,'obligatorio','sin_tamano')`,[f.lab,barra,sfx]);
+ await cc.query("INSERT INTO catalog_item_version_roles(laboratory_id,item_id,version,role,admits_normal,admits_ausente,admits_implante)VALUES($1,$2,1,'anclaje_componente',false,false,true)",[f.lab,barra]);
+ await cc.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'implante_sistemas',$3,'Sistema SINTÉTICO','{}'::jsonb)",[f.lab,randomUUID(),sistema]);
+ await cc.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'implante_conexiones',$3,'Conexión SINTÉTICA',$4::jsonb)",[f.lab,randomUUID(),conexion,JSON.stringify({sistema})]);
+ await cc.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'elementos_enviados',$3,'Modelo SINTÉTICO',$4::jsonb)ON CONFLICT DO NOTHING",[f.lab,randomUUID(),'rep_bar11_'+sfx,JSON.stringify({tipos_trabajo:['barras'],avisar_si_falta_en:[]})]);
+  await cc.query('COMMIT');}catch(e){await cc.query('ROLLBACK');throw e;}finally{cc.release();}}
+ const implante=tooth=>({tooth,state:'implante',implant_system_catalog:'implante_sistemas',implant_system_code:sistema,implant_connection_catalog:'implante_conexiones',implant_connection_code:conexion});
+ const barraWork=randomUUID(),barraCapture={...capture,header:{...capture.header,patient_reference:'Paciente BAR-11 repetición '+sfx},tooth_states:[implante(13),implante(16)],
+  works:[{client_work_key:barraWork,catalog_item_id:barra,catalog_item_version:'1',quantity:'1',lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:barra,catalog_item_version:'1',arch:'superior',restoration_kind:'definitiva',teeth:[{tooth:13,role:'anclaje_componente'},{tooth:16,role:'anclaje_componente'}],connectors:[]}]}]};
+ const ordersBefore=(await owner.query('SELECT count(*)::int n FROM order_repetitions WHERE laboratory_id=$1 AND original_order_id=$2',[f.lab,f.order])).rows[0].n;
+ const incompleta=await http.post(reception,path,{...body,nonconformity_id:null,capture:barraCapture,work_mappings:[{original_work_id:f.work,client_work_key:barraWork}]},{extraHeaders:{'x-order-context':context}});
+ assert.equal(incompleta.status,422,JSON.stringify(incompleta.body));assert.equal(incompleta.body.code,'DATOS_BARRA_INCOMPLETOS');
+ assert.match(incompleta.body.message,/implante 13: falta la altura del pilar del implante y el diámetro del pilar del implante\./);
+ assert.match(incompleta.body.message,/elige el color en el colorímetro/);
+ assert.equal((await owner.query('SELECT count(*)::int n FROM order_repetitions WHERE laboratory_id=$1 AND original_order_id=$2',[f.lab,f.order])).rows[0].n,ordersBefore,'no se creó la repetición');
 });

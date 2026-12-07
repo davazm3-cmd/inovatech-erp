@@ -52,7 +52,9 @@ const serie = (id, kpi) => {
 const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
   const tone = scoreTone(constraint.constraintScore);
   const t = TONE[tone];
-  const over = constraint.sobrecapacidad > 0;
+  // Sin capacidad configurada en la estación no hay utilización ni sobrecapacidad que mostrar (A1 de la auditoría de UX).
+  const conCapacidad = constraint.capacityTotal > 0;
+  const over = conCapacidad && constraint.sobrecapacidad > 0;
   const title = `Cuello de botella: ${constraint.label}`;
   const Contenedor = onNavigate ? 'button' : 'div';
   const enlace = onNavigate ? { type: 'button', onClick: () => onNavigate('constraint'), 'aria-label': `Cuello de botella: ${constraint.label}. Ver capacidad` } : {};
@@ -69,18 +71,20 @@ const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
     >
       <AlertTriangle className={cn('shrink-0', t.text, compact ? 'h-3.5 w-3.5' : 'h-4 w-4')} />
       <span className="min-w-0 leading-tight">
-        {!compact && <span className={cn('block text-[10px] font-semibold uppercase tracking-[0.08em]', t.text)}>Cuello de botella</span>}
-        <span className={cn('font-semibold text-foreground', compact ? 'text-[11px]' : 'text-[13px]')}>
-          {compact && <span className={cn('mr-1 text-[10px] font-semibold uppercase tracking-[0.08em]', t.text)}>Cuello de botella</span>}
+        {!compact && <span className={cn('block text-xs font-semibold uppercase tracking-[0.08em]', t.text)}>Cuello de botella</span>}
+        <span className={cn('font-semibold text-foreground', compact ? 'text-xs' : 'text-[13px]')}>
+          {compact && <span className={cn('mr-1 text-xs font-semibold uppercase tracking-[0.08em]', t.text)}>Cuello de botella</span>}
           {constraint.label}
         </span>
       </span>
-      <span className={cn('flex items-center gap-3 border-l pl-3 text-muted-foreground', t.border, compact ? 'text-[10px]' : 'text-[11px]')}>
-        <span className="whitespace-nowrap">
-          Utilización <span className={cn('font-mono font-semibold', over ? 'text-red-700' : 'text-foreground')}>{constraint.utilization}%</span>
-        </span>
+      <span className={cn('flex items-center gap-3 border-l pl-3 text-muted-foreground', t.border, 'text-xs')}>
+        {conCapacidad && (
+          <span className="whitespace-nowrap">
+            Utilización <span className={cn('font-mono font-semibold', over ? 'text-orange-700' : 'text-foreground')}>{constraint.utilization}%</span>
+          </span>
+        )}
         {over && (
-          <span className="whitespace-nowrap rounded-full border border-red-200 bg-white/70 px-1.5 py-px font-semibold text-red-700">
+          <span className="whitespace-nowrap rounded-full border border-orange-200 bg-white/70 px-1.5 py-px font-semibold text-orange-700">
             Sobrecapacidad +{constraint.sobrecapacidad} UP
           </span>
         )}
@@ -122,11 +126,11 @@ const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact: compactPedid
                 compact ? 'flex items-center gap-1.5 px-2.5 py-0.5' : 'flex min-w-[118px] flex-col justify-center gap-0.5 px-3 py-0.5',
               )}
             >
-              <span className={cn('whitespace-nowrap font-medium uppercase tracking-[0.06em] text-muted-foreground', compact ? 'text-[10px]' : 'text-[10px]')}>
+              <span className={cn('whitespace-nowrap font-medium uppercase tracking-[0.06em] text-muted-foreground', 'text-xs')}>
                 {k.label}
               </span>
               <span className="flex items-center gap-2">
-                <span className={cn('whitespace-nowrap font-mono font-semibold leading-none tabular-nums tracking-tight', compact ? 'text-[13px]' : 'text-[16px]', danger && 'text-red-700')}>
+                <span className={cn('whitespace-nowrap font-mono font-semibold leading-none tabular-nums tracking-tight', compact ? 'text-[13px]' : 'text-[16px]', danger && 'text-orange-700')}>
                   {k.display}
                 </span>
                 {!compact && data && <Sparkline data={data} height={16} stroke={danger ? CHART.bad : CHART.s1} />}
@@ -136,8 +140,10 @@ const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact: compactPedid
         })}
 
         {constraint && <ConstraintBlock constraint={constraint} compact={compact} onNavigate={onNavigate} />}
-        {aviso}
       </BarraDesplazable>
+      {/* El aviso de ajustes faltantes queda fijo a la derecha, fuera del carril que se desplaza: dentro se cortaba
+          («Faltan 3 ajustes para calcular lo…», auditoría de UX del 2026-12-05, A1). */}
+      {aviso && <div className="flex shrink-0 items-center py-1 pl-2 pr-3 empty:hidden sm:pr-5">{aviso}</div>}
     </div>
   );
 };

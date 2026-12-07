@@ -1,5 +1,6 @@
 import { SEDES_ACTIVAS } from '@/lib/sedes';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { useDireccion } from '@/lib/useRegistro';
 import { Search, RotateCcw, Cog, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,6 +11,7 @@ import { useEquipos } from './datos';
 import { EquipoFormSheet } from './dialogos';
 import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import { EmptyState, StatusBadge, TipoBadge, EquipoIcon } from './shared';
+import { fecha as fechaLab } from '@/lib/fechas';
 
 // Filtro con nombre visible: «Tipo: Todos». Los filtros con una sola opción no se muestran.
 const FiltroNombrado = ({ nombre, value, onChange, todos, children }) => (
@@ -27,7 +29,11 @@ const FiltroNombrado = ({ nombre, value, onChange, todos, children }) => (
 
 const Catalogo = ({ onOpenFicha }) => {
   const { lista, tipos, sedes, puedeGestionar } = useEquipos();
-  const [search, setSearch] = useState('');
+  const { parametros, escribir } = useDireccion();
+  const escribirRef = useRef(escribir);
+  escribirRef.current = escribir;
+  const [search, setSearchLocal] = useState(parametros.q ?? '');
+  const setSearch = useCallback((v) => { setSearchLocal(v); escribirRef.current({ q: v.trim() || null }); }, []);
   const [tipo, setTipo] = useState('all');
   const [status, setStatus] = useState('all');
   const [sede, setSede] = useState('all');
@@ -100,7 +106,7 @@ const Catalogo = ({ onOpenFicha }) => {
         </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-          <p className="mb-3 text-[11px] text-muted-foreground">Mostrando {filtered.length} de {lista.length}</p>
+          <p className="mb-3 text-xs text-muted-foreground">Mostrando {filtered.length} de {lista.length}</p>
           {filtered.length === 0 ? (
             <EmptyState
               icon={Cog}
@@ -122,20 +128,20 @@ const Catalogo = ({ onOpenFicha }) => {
                     <EquipoIcon tipo={e.type_code} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-[11px] text-muted-foreground">{e.code}</span>
+                        <span className="font-mono text-xs text-muted-foreground">{e.code}</span>
                         <TipoBadge tipo={e.type_code} />
                       </div>
                       <p className="mt-1 line-clamp-1 text-[13px] font-semibold text-foreground">{e.name}</p>
-                      <p className="text-[11px] text-muted-foreground">{[e.brand, e.model].filter(Boolean).join(' · ') || 'Sin marca ni modelo'}</p>
+                      <p className="text-xs text-muted-foreground">{[e.brand, e.model].filter(Boolean).join(' · ') || 'Sin marca ni modelo'}</p>
                     </div>
                   </div>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                     <StatusBadge status={e.status} />
-                    <span className="text-[11px] text-muted-foreground">
-                      {e.status === 'retirado' ? 'Dado de baja' : `Próximo servicio: ${e.next_due_on ?? 'sin plan'}`}
+                    <span className="text-xs text-muted-foreground">
+                      {e.status === 'retirado' ? 'Dado de baja' : `Próximo servicio: ${e.next_due_on ? fechaLab(e.next_due_on) : 'sin plan'}`}
                     </span>
                   </div>
-                  {e.station_label && <p className="mt-2 text-[11px] text-muted-foreground">Estación: {e.station_label}</p>}
+                  {e.station_label && <p className="mt-2 text-xs text-muted-foreground">Estación: {e.station_label}</p>}
                 </button>
               ))}
             </div>

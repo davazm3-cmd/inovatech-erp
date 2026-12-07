@@ -32,7 +32,7 @@ export async function registrar({app,pool,config}) {
   // 1 minuto. Depende del reloj (SLA, hora, día), así que cada foto vale como mucho ese minuto aunque nada cambie, y nunca
   // más allá de la vigencia de la preparación del tablero de la que salió; el refrescador de lecturas la renueva antes.
   // El tablero y sus cortes siguen exactos.
-  const leerResumen=crearCacheLectura({nombre:'resumen_produccion',limite:8,frescuraMs:config.frescura.panelMs,
+  const leerResumen=crearCacheLectura({nombre:'resumen_produccion',limite:8,recientesMax:8,frescuraMs:config.frescura.panelMs,
     vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms,refrescables:app.lecturasRefrescables??null,
     calcular:async(c,{facetas})=>{
       const {resumen,vence_ms,desde_ms}=await calcularTablero.resumenFacetas(c,facetas,{conVigencia:true});

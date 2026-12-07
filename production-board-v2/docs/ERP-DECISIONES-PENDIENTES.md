@@ -542,6 +542,7 @@ minimizar el nombre del paciente (CLI-05).
 - **Filas:** «Usuarios…» (:207), «Correo de acceso y 2FA» (:226); exclusiones E-03 y E-11.
 - **Captura de orden (SPEC §15.4, 2026-10-05):** Siguen abiertas; ahora hay usuarios externos. Mientras tanto, alta manual documentada en Keycloak y segundo factor para quien ve dinero (DEC-CAP-39, aprobada). Fichas: DEC-CAP-39; R-17.
 - **Decidida por David (2026-10-06), AUD-18:** alta por invitación vinculada al aceptar, segundo factor para Administración y para quien vea dinero o costos, bloqueo por intentos, y recuperar el acceso desactiva la cuenta anterior. El proveedor lo opera David hasta D9 y D10.
+- **Segundo factor, superado (2026-12-06):** PLA-09, opción A («sin segundo factor por ahora», `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md`, cierre del 2026-11-10 en la misma fila), y `apps/api/src/oidc.js` («nadie entra con segundo factor», David, 2026-10-21) prevalecen sobre las líneas anteriores de esta ficha que piden segundo factor para Administración o para quien vea dinero (la recomendación de OTP, DEC-CAP-39 y AUD-18). Lo demás de AUD-18 (alta por invitación, bloqueo por intentos, recuperar el acceso desactiva la cuenta anterior) sigue.
 
 **TRV-05 [M] · Datos personales: retención, disociación y exportación**
 - **Pregunta:** ¿Cuánto tiempo se conservan las órdenes y los datos del paciente? ¿Se disocia el nombre del paciente al
@@ -651,7 +652,7 @@ minimizar el nombre del paciente (CLI-05).
 - **Captura de orden (SPEC §15.4, segunda ronda, 2026-10-05):** deja de estar abierta. Se aprueba la recomendación: el nombre del paciente se ve en pantalla para quien fabrica o entrega; exportar listados (CSV) con el nombre del paciente exige `ordenes.exportar_pacientes` [I nombre]. Retención y disociación siguen en TRV-05, pendientes de criterio legal. Fichas: DEC-CAP-45; R-34, R-158.
 - **Decidida por David (2026-10-05):** [O] se aprueba la recomendación: nombre en pantalla para quien fabrica o entrega; CSV con nombre solo con permiso explícito.
 
-**ORD-01 [M] · P1: datos mínimos por variante para aprobar**
+**ORD-01 [M] · P1: datos mínimos por variante para aprobar** · **Superada (2026-12-06): la pregunta vive en la fila PRO-20 de `docs/PREGUNTAS-LABORATORIO.md`.**
 - **Pregunta:** ¿Qué datos deben estar completos para aprobar cada variante (p. ej., colores en coronas, arcada en
   prótesis totales)? ¿Quién los define?
 - **Hoy:** la captura dental valida formato y compatibilidades, pero «sin mínimos clínicos nuevos» (SPEC-03 §12). El
@@ -764,7 +765,7 @@ minimizar el nombre del paciente (CLI-05).
 - **Cambio:** Código (regla de validación al publicar).
 - **Filas:** 2; «Validar y publicar» (:150).
 
-**RUT-06 [M] · Catálogo real de rutas, estaciones, variantes y recetas (P2)**
+**RUT-06 [M] · Catálogo real de rutas, estaciones, variantes y recetas (P2)** · **Superada (2026-12-06): se atiende en PRO-33 y PRO-02 de `docs/PREGUNTAS-LABORATORIO.md`.**
 - **Pregunta:** ¿Cuáles son las rutas, estaciones, variantes y recetas reales del laboratorio? ¿Qué nodos de cada ruta
   no siempre aplican?
 - **Hoy:** todo es ejemplo sintético; «No son rutas aprobadas por el laboratorio (P2 sigue abierto)»
@@ -817,7 +818,7 @@ minimizar el nombre del paciente (CLI-05).
 
 ### 4.4 Equipos
 
-**EQU-01 [M] · ¿Un bloqueo vigente impide avanzar UP?**
+**EQU-01 [M] · ¿Un bloqueo vigente impide avanzar UP?** · **Superada (2026-12-06): DV-1130-08 y DV-1201-02 en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`; migración `239_estacion_bloqueo_detiene.sql`.**
 - **Pregunta:** Si un equipo está bloqueado, ¿el sistema impide que las UP entren a su estación (con o sin excepción de
   supervisión), solo avisa, o solo reduce capacidad?
 - **Hoy (2026-12-01):** el motor lo consulta y detiene la estación solo si su ajuste es «Detiene» (DV-1201-02); antes era informativo (sección 3.2). El motor no consultaba los bloqueos
@@ -827,7 +828,7 @@ minimizar el nombre del paciente (CLI-05).
 - **Cambio:** Código.
 - **Filas:** 4 (:193).
 
-**EQU-02 [M] · ¿A qué alcanza un bloqueo?**
+**EQU-02 [M] · ¿A qué alcanza un bloqueo?** · **Superada (2026-12-06): DV-1201-02, punto D, en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`: cada estación elige «Detiene» o «Solo avisa» y el alcance es la estación.**
 - **Pregunta:** ¿Afecta solo a los nodos que necesitan ese equipo, a toda la estación, o a la estación solo en la misma
   sede?
 - **Hoy:** las «UP afectadas» son todas las de la estación, sin atribuirlas a una máquina; aparte se cuentan las de la
@@ -850,7 +851,7 @@ minimizar el nombre del paciente (CLI-05).
 - **Cambio:** Código + migración (permiso). Alternativa: Configuración (dar `equipos.gestionar`, más amplio).
 - **Filas:** «Planes preventivos y órdenes de trabajo» (:188), :190.
 
-**EQU-04 [M] · Excepción y liberación**
+**EQU-04 [M] · Excepción y liberación** · **Superada (2026-12-06): DV-1130-08 en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`: quien tiene `produccion.supervisar` fuerza con motivo (construido 2026-12-01).**
 - **Pregunta:** Si EQU-01 decide bloquear, ¿quién puede forzar el avance y con qué registro? ¿Quién libera el bloqueo?
 - **Hoy:** liberar exige `equipos.gestionar` y una nota. Cerrar la orden correctiva con la opción «liberar bloqueos»
   también lo libera (prueba «falla crítica…»).
@@ -920,7 +921,7 @@ minimizar el nombre del paciente (CLI-05).
 - **Cambio:** Código + migración.
 - **Filas:** 3 (:176).
 
-**DES-02 [M] · Reparto con colaboradores** *(sin objeto desde CX-08, 2026-11-28: el laboratorio no tiene responsables por área; se paga sin roles ni 30 % de colaborador)*
+**DES-02 [M] · Reparto con colaboradores** *(sin objeto desde CX-08, 2026-11-28: el laboratorio no tiene responsables por área; se paga sin roles ni 30 % de colaborador)* · **Superada (2026-12-06): sin objeto desde CX-08 (`docs/DECISIONES-DISCREPANCIAS-SPEC.md`; `DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`).**
 - **Pregunta:** ¿El colaborador cobra un porcentaje del monto de la estación (como hoy) o su propia tarifa de
   «colaborador»? ¿Qué porcentaje por defecto?
 - **Hoy:**
@@ -954,7 +955,7 @@ minimizar el nombre del paciente (CLI-05).
 - **Filas:** :175.
 - **En parte decidida por David (2026-10-06), AUD-16:** el importe a pagar siempre va en centavos; «Sin redondeo» deja de ofrecerse para pagar. Por línea o por total sigue abierta.
 
-**DES-05 [M] · Unidades de pago**
+**DES-05 [M] · Unidades de pago** · **Aplicada por omisión, revisable (2026-12-06): se paga por la cantidad del trabajo (valor por omisión); el registro lo citaba como decidida en el archivo del 10-30, que no la contiene. Sin respuesta de David; confirmación en «Decide David» de `docs/PREGUNTAS-LABORATORIO.md`.**
 - **Pregunta:** ¿Se paga por la cantidad del trabajo de la UP o por las piezas que registra cada técnico?
 - **Hoy:** por defecto, la cantidad del trabajo (informe Destajo §6). R-DES-18 advierte riesgo de doble pago si se
   registran piezas además de UP.
@@ -1095,7 +1096,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 - **Cambio:** Código + migración.
 - **Filas:** 6 (:360).
 
-**INV-03 [M] · Cierre de unidades abiertas por el técnico**
+**INV-03 [M] · Cierre de unidades abiertas por el técnico** · **Aplicada por omisión, revisable (2026-12-06): el defecto se corrigió (DEF-02, bloque A, `ERP-PENDIENTES.md`), pero la pregunta de fondo (¿el técnico puede cerrar una unidad abierta con merma?) sigue sin respuesta de David y está en «Decide David» de `docs/PREGUNTAS-LABORATORIO.md`.**
 - **Reclasificación (fase 4, `docs/ERP-PENDIENTES.md`):** es un defecto (DEF-02): registrar una merma ya exige `inventario.ajustar` y el cierre de una unidad abierta la registra con `produccion.operar`. Cerrarla aplica la regla existente. **Bloque A (2026-10-03):** corregido; con remanente, cerrar exige `inventario.ajustar` (403 sin efectos) y la interfaz oculta el control. Sigue abierta la pregunta de fondo (¿debe el técnico poder cerrar con merma?), que ahora parte de la regla vigente.
 - **Pregunta:** ¿El técnico puede cerrar una unidad abierta, con el remanente registrado como merma, o debe hacerlo
   Almacén?
@@ -1185,7 +1186,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 | ID | Pregunta | Hoy (evidencia) | Impacto | Recomendación (no aprobada) | Cambio | Filas |
 |---|---|---|---|---|---|---|
 | INV-05 [O] | ¿La OC se envía al proveedor desde el sistema? | «Enviar» la registra como enviada (`modulos/inventarios/abastecimiento.js:403`); la interfaz dice «no disponible» | Operativo menor; depende de TRV-02 | Registro interno, más PDF o impresión para enviarla por fuera | Código (+ servicio externo) | 6 (:360) |
-| INV-06 [O] | ¿Una sola ventana «por caducar» para Inventarios e Inteligencia? | Hay dos ámbitos independientes, ambos con 90 días: `inventario.caducidad.ventana_dias` e `inteligencia.tablero.dias_por_caducar` (`apps/web/src/components/configuracion/estructura.js:728`) | Coherencia de cifras | Unificar: que Inteligencia lea la de Inventarios | Código | :218 |
+| INV-06 [O] | ¿Una sola ventana «por caducar» para Inventarios e Inteligencia? **Superada (2026-12-06): CX-01 y la decisión del 2026-11-30 en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`.** | Hay dos ámbitos independientes, ambos con 90 días: `inventario.caducidad.ventana_dias` e `inteligencia.tablero.dias_por_caducar` (`apps/web/src/components/configuracion/estructura.js:728`) | Coherencia de cifras | Unificar: que Inteligencia lea la de Inventarios | Código | :218 |
 | INV-07 [O] | ¿Hace falta un calendario de conteos cíclicos? | La frecuencia no es un ajuste: «cada conteo se crea en Inventarios cuando se necesita» (`estructura.js:530`) | Control de existencias | Calendario por clase de artículo si el laboratorio lo pide (con TRV-03) | Código | :355 |
 | INV-11 [O] | ¿El conteo ciego también aplica al conteo móvil? **Decidida por David (2026-10-06): opción 1, construida** (`ERP-PENDIENTES.md` §12): el conteo móvil sigue el ajuste, y con él activo la pantalla de quien cuenta no muestra cantidades, valor ni diferencia antes de enviar. Ocultar Existencias a quien cuenta (D6 c) también se decidió y construyó el mismo día. | Antes de la decisión: Con «Conteo ciego» activo (`inventario.conteos`), el conteo creado en Inventarios lo respeta (`modulos/inventarios/conteos.js:158`), pero el conteo desde el móvil se crea siempre sin ciego (`conteos.js:275`, `blind=false`) y la pantalla muestra la diferencia aproximada antes de enviar (`apps/web/src/components/inventarios/MovilAlmacen.jsx:171`). Detectado en la limpieza del 2026-10-06 | Control interno: con el ajuste activo, quien cuenta desde el móvil ve el esperado | Que el móvil respete el ajuste (sin diferencia previa cuando el conteo es ciego); decidirlo junto con DEC-INV-12 (D6 c) | Código | — |
 
@@ -1204,7 +1205,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 - **Cambio:** Código + configuración.
 - **Filas:** «Revisar: aprobar» (:88).
 
-**FIN-02 [M] · Anticipos y notas de cargo**
+**FIN-02 [M] · Anticipos y notas de cargo** · **Superada (2026-12-06): `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md` N2: «el anticipo se aplica a la orden que lo paga»; `modulos/captura-anticipo.js`.**
 - **Pregunta:** ¿Los anticipos también se aplican solos a las notas de cargo, o solo al cargo de la orden (como dice la
   decisión acordada)?
 - **Hoy:** solo al cargo de orden (`apps/api/src/dominio/ordenes.js:88-113`). La nota de cargo vence hoy + días de
@@ -1233,7 +1234,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 - **En parte decidida por David (2026-10-06), AUD-07:** el anticipo que el sistema aplicó a una orden cancelada antes de producción vuelve a ser saldo a favor. Construido el 2026-10-08 (rama `aud8/dinero5`, `ERP-PENDIENTES.md` §13.12). Devolver dinero sigue abierto aquí.
 - **AUD-59 (David, 2026-10-07; construida el mismo día, rama `aud3/cartera`):** mientras cobranza decide, el saldo de una orden cancelada antes de producción con un pago aplicado por una persona va aparte en la antigüedad de saldos («Orden cancelada · por decidir») y no entra al DSO. Si cobranza acredita el resto, el pago queda aplicado a la orden cancelada: devolverlo sigue abierto aquí.
 
-**FIN-05 [M] · Otros métodos de cobro**
+**FIN-05 [M] · Otros métodos de cobro** · **Superada (2026-12-06): `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md` §6, C3 y C4: efectivo sin IVA, transferencia más IVA.**
 - **Pregunta:** ¿Se mantienen solo efectivo y transferencia en esta fase? ¿Cheque, depósito o tarjeta se registran de
   algún modo?
 - **Hoy:**
@@ -1268,7 +1269,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 - **Cambio:** Código + migración.
 - **Filas:** «Compras y CxP» (:321).
 
-**FIN-13 [M] · Mermas atribuibles a una orden**
+**FIN-13 [M] · Mermas atribuibles a una orden** · **Superada (2026-12-06): D13, opción B (David, 2026-10-30, `ERP-INVENTARIOS-DECISIONES-ABIERTAS.md`): se reparte la merma entre los trabajos que usaron el disco; por construir.**
 - **Pregunta:** ¿Las mermas causadas por una orden (rotura, repetición) se suman al costo de material de esa orden?
 - **Hoy:** no: «Las mermas no se cargan a la orden» (`apps/api/src/dominio/rentabilidad.js:12-13`). La merma ya puede
   guardar la orden y la UP (`apps/api/migrations/026_inventarios.sql:292`).
@@ -1330,7 +1331,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 
 ### 4.8 Logística
 
-**LOG-01 [M] · Cobro en la entrega**
+**LOG-01 [M] · Cobro en la entrega** · **Superada (2026-12-06): DV-1201-03, DV-1201-06, DV-1201-11 y DV-1201-12 en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`.**
 - **Pregunta:** ¿Quién marca que un envío se cobra al entregar, cuánto se cobra y si el mensajero puede ver el saldo?
 - **Hoy:**
   - El mensajero declara lo que recibió; Logística no ve saldos, por la regla de economía (informe Logística §6).
@@ -1447,7 +1448,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 
 ### 4.10 Configuración
 
-**CFG-01 [M] · Retirar un precio de una lista**
+**CFG-01 [M] · Retirar un precio de una lista** · **Superada (2026-12-06): era implementación y está hecha (IMP-04, bloque E, `ERP-PENDIENTES.md`).**
 - **Reclasificación (fase 4, `docs/ERP-PENDIENTES.md`):** el comportamiento ya está definido y pasa a implementación (IMP-04): retiro lógico con motivo (la política del repositorio no borra) y un precio retirado se trata como faltante, con el importe manual y motivo que ya existen. No queda decisión indispensable. **Bloque E (2026-10-03):** implementado.
 - **Pregunta:** ¿Se puede quitar un precio de una lista? Si sí:
   - ¿se borra o queda «retirado» con su historia?
@@ -3825,6 +3826,7 @@ pruebas y lo que quedó abierto están en `ERP-PENDIENTES.md` §13.8.
     «AUD-65…», también en Firefox).
 
 **AUD-66 [O] · Botón «← Órdenes» para quien no ve Órdenes**
+- **Anulada por David el 2026-12-05** (auditoría de UX, A5): ya no hay botón de volver; el logo lleva al inicio de cada perfil. Ver ERP-GUIA-MODULOS, «Navegación de la barra principal».
 - **Decidida por David (2026-10-07):** para quien no ve Órdenes, el botón dice «← Inicio» y lleva a su pantalla de inicio;
   si ya está ahí, no aparece.
 - **Toca:** AUD-53.
@@ -4851,7 +4853,7 @@ AUD-129 confirma lo construido.
   - pantalla: `ComprasCxP.jsx` muestra la marca y el diálogo lo explica. Dirección ve la marca sin importes;
   - pruebas: `cxp-excedente-pagada.test.js` y `tests/erp-cierre-tanda11.e2e.mjs`.
 
-**AUD-128 [O] · Barra ejecutiva en el teléfono**
+**AUD-128 [O] · Barra ejecutiva en el teléfono** · **Superada (2026-12-06): DD, 2026-12-05 (`feat/ux-auditoria-f2`): la barra principal se rediseñó y AUD-66 se anuló.**
 - **Antes:** desde AUD-101 y AUD-124, en Órdenes la barra sigue completa en el teléfono y ocupa el inicio de la pantalla.
 - **Aceptada por autorización previa de David (2026-10-08, noche):**
   - en pantallas de teléfono (menos de 768 px de ancho), la barra va compacta en todos los módulos, también Órdenes y
@@ -4969,7 +4971,7 @@ petición explícita (D-A5e y sprint 5).
   aplica el valor por omisión (estricta) hasta que David decida; con el refrescador (D-A5b) la espera solo ocurre si la
   escritura cae dentro de ese intervalo antes de la lectura.
 
-**D-A2 [O] · Frescura de la auditoría de inventario que calcula Salud**
+**D-A2 [O] · Frescura de la auditoría de inventario que calcula Salud** · **Aplicada por omisión, revisable (2026-12-06): valor por omisión aplicado y construido (`docs/ERP-P7-SPRINT-4A-INFORME.md`, `docs/ERP-P7-INFORME-FINAL.md`); sin respuesta de David. Confirmación en «Decide David» de `docs/PREGUNTAS-LABORATORIO.md`.**
 - **Hoy:** se recalcula entera en el siguiente GET de Salud tras cualquier marca.
 - **Por decidir:** estricta (un solo productor con espera) o acotada (último estado auditado con marca visible).
 - **Afecta a:** sprints 1b y 4a. **Fecha límite:** fin del sprint 1. **Valor por omisión:** estricta.
@@ -5068,7 +5070,7 @@ petición explícita (D-A5e y sprint 5).
 - **Extensión confirmada (David, 2026-10-15):** el refrescador de lecturas (Salud, auditoría, consumo, diferencias y
   corte de Órdenes) y el arranque en caliente quedan como están.
 
-**D-A5c [T] · Temporizador interno en fronteras temporales**
+**D-A5c [T] · Temporizador interno en fronteras temporales** · **Aplicada por omisión, revisable (2026-12-06): aplicada por omisión el 2026-10-15 (`docs/ERP-P7-SPRINT-3-INFORME.md`); sin respuesta de David. Confirmación en «Decide David» de `docs/PREGUNTAS-LABORATORIO.md`.**
 - **Hoy (antes):** la caducidad en la hora en punto, el día y la ventana de 30 días la pagaba el primer lector.
 - **Cifras medidas (tanda 2 del sprint 1, 2026-10-15):** en la copia anual un evento sale de la ventana móvil de 30 días cada ≈12 s en horario activo (≈289 por hora en el borde), así que la versión caduca entre oleadas aunque no haya escrituras; en 2 de 4 corridas con escritura en t=0 el Resumen de la oleada siguiente subió a 947–1 163 ms por `expired` (meta ≤ 500). Con el volumen real (≈100 órdenes/día) la frecuencia es del mismo orden.
 - **Aplicada por omisión (2026-10-15, derivada de D-A5b; revisable):** el refrescador recibe la vigencia de cada versión producida y, al vencer, reserva y reconstruye como si hubiera una marca (`refrescador-tablero.js`, contadores `fronteras_programadas`; prueba «frontera de la ventana de 30 días»). Se apaga con el refrescador. Costo esperado en la copia anual: ≈1 refresco cada ≈12 s (≈1,4 s de productor en caliente), medido en la tanda 3. Alternativa si el costo resulta alto: cuantizar la frontera de la ventana al minuto (decisión de producto: una UP saldría de «últimos 30 días» hasta 59 s tarde).
@@ -5080,7 +5082,7 @@ petición explícita (D-A5e y sprint 5).
   commits 2eb6a9e (correcciones de caché), bbf156b (trazas de diagnóstico), 39e00a2 (resguardo sin despliegue) y f7f7b65
   (sondas P6). Sin push.
 
-**D-A5e [T] · Push de resguardo y PR de `feat/p7-railway-20261012`**
+**D-A5e [T] · Push de resguardo y PR de `feat/p7-railway-20261012`** · **Superada (2026-12-06): P7 está en `dev` (PR #36, #58 y #69).**
 - **Hoy:** 25 commits solo en este Mac (a99dd4b).
 - **Por decidir:** push de resguardo sin PR y PR a `dev` con esos 25 commits más el de correcciones de caché, para que A
   parta de `dev`.
@@ -5096,7 +5098,7 @@ petición explícita (D-A5e y sprint 5).
   **Valor por omisión:** se mide con dos supuestos (1 escritura cada 10 s y 1 por segundo) y la pregunta entra al
   cuestionario de levantamiento como bloqueante.
 
-**D-A7 [T] · Marcas que invalidan Producción sin cambiar su fuente**
+**D-A7 [T] · Marcas que invalidan Producción sin cambiar su fuente** · **Aplicada por omisión, revisable (2026-12-06): valor por omisión, no se hace (`docs/ERP-P7-SPRINT-0-INFORME.md`); sin respuesta de David. Confirmación en «Decide David» de `docs/PREGUNTAS-LABORATORIO.md`.**
 - **Hoy:** cualquier transacción que deje marca en `health_changes` (comandos confirmados y rechazados, outbox,
   planificador, notificaciones) invalida el tablero; solo unidades e historial tienen marcas por alcance (100 y 101).
 - **Por decidir:** migración nueva al estilo de la 096 que exima las marcas sin efecto sobre Producción.
@@ -5106,7 +5108,7 @@ petición explícita (D-A5e y sprint 5).
   planificador apagado. Sin cola pendiente no hay marcas espurias que justifiquen una migración ahora; se aplica el valor
   por omisión.
 
-**D-A8 [O] · Reloj del corte de Producción**
+**D-A8 [O] · Reloj del corte de Producción** · **Aplicada por omisión, revisable (2026-12-06): valor por omisión, el del POST (`docs/ERP-P7-SPRINT-1-INFORME.md`); sin respuesta de David. Confirmación en «Decide David» de `docs/PREGUNTAS-LABORATORIO.md`.**
 - **Hoy:** el del POST (`corte` = `transaction_timestamp` del POST; SLA y riesgo calculados con él).
 - **Por decidir:** conservarlo o usar el de la versión por generación.
 - **Afecta a:** sprint 2. **Fecha límite:** fin del sprint 1. **Valor por omisión:** el del POST.

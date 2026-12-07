@@ -15,6 +15,7 @@ import {Input} from '@/components/ui/input';
 import Paginacion from './Paginacion';
 import {ordenDesdeApi} from '@/lib/operacion';
 import { Button } from '@/components/ui/button';
+import { FichaRegistro } from '@/components/ui/ficha-registro';
 import {
   Select,
   SelectContent,
@@ -45,7 +46,9 @@ const TABS = [
 
 // Detalle de orden (Producción → Detalle de orden y Órdenes → detalle completo). Todo se lee del servidor; las
 // acciones (revisar, incorporar, cambiar datos, entregar, notas, archivos) son comandos autorizados en el servidor.
-const OrdenDetalle = ({ orderId: fijo, orders: ordenesDadas, onBack, canSeeCosts, onOpenInventarios, onChanged, onEntregar }) => {
+// `pagina` (Órdenes, Fase 3 de paneles): la misma orden como página completa con `FichaRegistro` (`volver` = «← Órdenes de trabajo»,
+// `acciones` = botones del encabezado); sin él, es el detalle de siempre (Producción lo abre en una hoja).
+const OrdenDetalle = ({ orderId: fijo, orders: ordenesDadas, onBack, canSeeCosts, onOpenInventarios, onChanged, onEntregar, pagina: enPagina = false, volver, acciones }) => {
   const [busqueda,setBusqueda] = useState('');
   const pagina = useConsultaLista(!fijo ? '/tablero/ordenes' : null,{q:busqueda});
   // Con una orden fija («Detalle completo» de Órdenes) no se consulta otra lista: la orden se resuelve en la lista que ya tiene la página.
@@ -65,6 +68,53 @@ const OrdenDetalle = ({ orderId: fijo, orders: ordenesDadas, onBack, canSeeCosts
   const pr = PRIORITIES[d?.priority || orden?.priority] || PRIORITIES.normal;
   const counts = { notas: d?.counts?.notes, archivos: d?.counts?.files, chat: chat.data?.items?.[0]?.unread_count };
 
+  const cuerpo = (
+      <div className="flex min-h-0 flex-1 flex-col">
+        {detalle.loading && !d ? (
+          <LoadingState label="Cargando orden…" />
+        ) : detalle.error ? (
+          <ErrorState description={describeError(detalle.error)} onRetry={detalle.reload} />
+        ) : d && (
+          <>
+            {tab === 'resumen' && <Resumen detalle={d} orden={orden} onGoTab={setTab} onChanged={recargar} onEntregar={onEntregar} />}
+            {tab === 'materiales' && <MaterialesPartida detalle={d} canSeeCosts={canSeeCosts} onOpenLote={onOpenInventarios} />}
+            {tab === 'actividad' && <Actividad ordenId={d.order_id} />}
+            {tab === 'notas' && <NotasInternas ordenId={d.order_id} cerrada={Boolean(d.cancelled_at || d.delivered_at)} onChanged={recargar} />}
+            {tab === 'chat' && <ChatOrden key={d.order_id} detalle={d} />}
+            {tab === 'archivos' && <Archivos ordenId={d.order_id} cerrada={Boolean(d.cancelled_at || d.delivered_at)} economia={d.economy?.visible} onChanged={recargar} />}
+          </>
+        )}
+      </div>
+  );
+
+  if (enPagina) {
+    const nombre = (d?.works || []).map((w) => w.name).join(' + ') || orden?.work;
+    const paciente = d?.patient_reference || orden?.patient;
+    return (
+      <FichaRegistro
+        testId="orden-pagina"
+        volver={volver}
+        codigo={d?.folio || orden?.code || '…'}
+        insignias={<span className={cn('rounded-full border px-2 py-0.5 text-xs font-medium', pr.chip)}>{pr.label}</span>}
+        titulo={[nombre, paciente].filter(Boolean).join(' · ') || 'Orden de trabajo'}
+        subtitulo={SEDES_ACTIVAS && d?.site_name ? d.site_name : undefined}
+        acciones={<>
+          {acciones}
+          <Button variant="ghost" size="sm" className="h-9 w-9 p-0" onClick={recargar} title="Actualizar" aria-label="Actualizar"><RefreshCw className="h-3.5 w-3.5" /></Button>
+        </>}
+        pestanas={TABS.map((t) => ({ id: t.id, label: <><t.icon className={cn('h-4 w-4', t.lock && 'text-violet-600')} strokeWidth={1.9} aria-hidden="true" />{t.label}{t.lock && <span className="text-xs" aria-hidden="true">🔒</span>}</>, contador: counts[t.id] > 0 ? counts[t.id] : undefined }))}
+        pestana={tab}
+        onPestana={setTab}
+        etiquetaPestanas="Secciones de la orden"
+        idBase="orden"
+        testIdPestana={(id) => `orden-pestana-${id}`}
+        relleno={false}
+      >
+        {cuerpo}
+      </FichaRegistro>
+    );
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-3 sm:px-5">
@@ -80,9 +130,9 @@ const OrdenDetalle = ({ orderId: fijo, orders: ordenesDadas, onBack, canSeeCosts
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="font-mono text-base font-bold text-foreground">{d?.folio || orden?.code || '…'}</span>
-              <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-medium', pr.chip)}>{pr.label}</span>
+              <span className={cn('rounded-full border px-2 py-0.5 text-xs font-medium', pr.chip)}>{pr.label}</span>
             </div>
-            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+            <p className="mt-0.5 truncate text-xs text-muted-foreground">
               {(d?.works || []).map((w) => w.name).join(' + ') || orden?.work} · {d?.patient_reference || orden?.patient}{SEDES_ACTIVAS && d?.site_name ? ` · ${d.site_name}` : ''}
             </p>
           </div>
@@ -109,9 +159,9 @@ const OrdenDetalle = ({ orderId: fijo, orders: ordenesDadas, onBack, canSeeCosts
               className={cn('relative flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[13px] font-medium transition-colors', active ? 'text-primary' : 'text-muted-foreground hover:text-foreground')}>
               <t.icon className={cn('h-4 w-4', t.lock && 'text-violet-600')} strokeWidth={1.9} />
               {t.label}
-              {t.lock && <span className="text-[11px]" aria-hidden>🔒</span>}
+              {t.lock && <span className="text-xs" aria-hidden>🔒</span>}
               {typeof count === 'number' && count > 0 && (
-                <span className={cn('rounded-full px-1.5 py-0.5 text-[10px] font-semibold', active ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>{count}</span>
+                <span className={cn('rounded-full px-1.5 py-0.5 text-xs font-semibold', active ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>{count}</span>
               )}
               {active && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-t-full bg-primary" />}
             </button>
@@ -119,22 +169,7 @@ const OrdenDetalle = ({ orderId: fijo, orders: ordenesDadas, onBack, canSeeCosts
         })}
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col">
-        {detalle.loading && !d ? (
-          <LoadingState label="Cargando orden…" />
-        ) : detalle.error ? (
-          <ErrorState description={describeError(detalle.error)} onRetry={detalle.reload} />
-        ) : d && (
-          <>
-            {tab === 'resumen' && <Resumen detalle={d} orden={orden} onGoTab={setTab} onChanged={recargar} onEntregar={onEntregar} />}
-            {tab === 'materiales' && <MaterialesPartida detalle={d} canSeeCosts={canSeeCosts} onOpenLote={onOpenInventarios} />}
-            {tab === 'actividad' && <Actividad ordenId={d.order_id} />}
-            {tab === 'notas' && <NotasInternas ordenId={d.order_id} cerrada={Boolean(d.cancelled_at || d.delivered_at)} onChanged={recargar} />}
-            {tab === 'chat' && <ChatOrden key={d.order_id} detalle={d} />}
-            {tab === 'archivos' && <Archivos ordenId={d.order_id} cerrada={Boolean(d.cancelled_at || d.delivered_at)} economia={d.economy?.visible} onChanged={recargar} />}
-          </>
-        )}
-      </div>
+      {cuerpo}
     </div>
   );
 };

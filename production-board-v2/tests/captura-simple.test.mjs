@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {arcadasCaptura,modoToqueCaptura,tocarDienteCaptura,fijarRetencionCaptura,pideRetencionCaptura,fijarArcadaCaptura,estadosBocaCaptura,choquesBocaCaptura,fijarNumeroPruebasCaptura,numeroPruebasCaptura,elegirPruebaCaptura,erroresPruebasSimplesCaptura,marcarEnviadoCaptura,repartirEnviadosCaptura,pruebasDelTrabajoCaptura,ajustarPruebasAlMaterialCaptura,cobrarPruebasCaptura,pideCantidadCaptura,fijarCantidadCaptura} from '../apps/web/src/components/captura/capturaSimple.mjs';
+import {arcadasCaptura,modoToqueCaptura,tocarDienteCaptura,fijarRetencionCaptura,pideRetencionCaptura,fijarArcadaCaptura,estadosBocaCaptura,choquesBocaCaptura,fijarRequierePruebasCaptura,textoPruebasCaptura,numeroPruebasCaptura,erroresPruebasSimplesCaptura,marcarEnviadoCaptura,repartirEnviadosCaptura,pruebasDelTrabajoCaptura,ajustarPruebasAlMaterialCaptura,cobrarPruebasCaptura,pideCantidadCaptura,fijarCantidadCaptura,avisoAmbasCaptura} from '../apps/web/src/components/captura/capturaSimple.mjs';
 import {validarCapturaOdontograma} from '../shared/captura-odontograma.mjs';
 
 const rol=(role,n,a,i)=>({role,admits_normal:n,admits_ausente:a,admits_implante:i});
@@ -60,12 +60,13 @@ test('Un diente con estados distintos en dos trabajos se avisa',()=>{
  let f=form(trabajo('a',corona),trabajo('b',coronaImp));f=tocarDienteCaptura(f,'a',11,corona).form;f=tocarDienteCaptura(f,'b',11,coronaImp).form;
  assert.equal(choquesBocaCaptura(f.works,catalogo).length,1);
 });
-test('Pruebas por número: crecen y bajan sin tocar las guardadas',()=>{
- let plan=fijarNumeroPruebasCaptura([],3,'w');assert.equal(numeroPruebasCaptura(plan),3);
- plan=elegirPruebaCaptura(plan,plan[0].client_key,'resina',[{code:'resina',label:'Prueba de resina'}]);plan=elegirPruebaCaptura(plan,plan[1].client_key,'__otra',[]);
- assert.deepEqual(erroresPruebasSimplesCaptura([{planned_proofs:plan}]),['Trabajo 1: escribe cuál es la prueba 2.','Trabajo 1: elige la prueba 3.']);
- plan=fijarNumeroPruebasCaptura(plan,1,'w');assert.deepEqual(plan.map(p=>p.name),['Prueba de resina']);
- assert.equal(numeroPruebasCaptura(fijarNumeroPruebasCaptura([{id:'x',kind:'catalogo',proof_code:'a',state:'creada'}],0,'w')),1);
+test('Pruebas en texto libre (David, 2026-12-06): marcar abre un texto, vacío no pasa y desmarcar no toca las guardadas',()=>{
+ let plan=fijarRequierePruebasCaptura([],true,'w');assert.equal(numeroPruebasCaptura(plan),1);assert.equal(plan[0].kind,'otro');
+ assert.equal(numeroPruebasCaptura(fijarRequierePruebasCaptura(plan,true,'w')),1);
+ assert.deepEqual(erroresPruebasSimplesCaptura([{planned_proofs:plan}]),['Trabajo 1: escribe qué pruebas requiere.']);
+ plan=textoPruebasCaptura(plan,plan[0].client_key,'Prueba de metal y de bizcocho');assert.deepEqual(erroresPruebasSimplesCaptura([{planned_proofs:plan}]),[]);
+ assert.equal(numeroPruebasCaptura(fijarRequierePruebasCaptura(plan,false,'w')),0);
+ assert.equal(numeroPruebasCaptura(fijarRequierePruebasCaptura([{id:'x',kind:'catalogo',proof_code:'a',state:'creada'}],false,'w')),1);
 });
 test('Lo enviado se marca por trabajo y viaja como unión de la orden',()=>{
  let f=form({...trabajo('a',corona),sent_items:[]},{...trabajo('b',coronaImp),sent_items:[]});
@@ -114,7 +115,7 @@ test('solo el material principal que se cobra por cantidad pide la cantidad y se
 });
 
 test('pasos 4 a 6: colorímetro, terminación y diseño se fijan por trabajo y solo viaja lo completo',async()=>{
- const {fijarColorimetroCaptura,fijarTerminacionCaptura,fijarDisenoCaptura,dtoPasosTrabajoCaptura}=await import('../apps/web/src/components/captura/capturaSimple.mjs');
+ const {fijarColorimetroCaptura,fijarTerminacionCaptura,fijarTerminacionOtraCaptura,erroresTerminacionCaptura,TERMINACION_OTRA,fijarDisenoCaptura,dtoPasosTrabajoCaptura}=await import('../apps/web/src/components/captura/capturaSimple.mjs');
  let f=form(trabajo('w1',corona),trabajo('w2',corona));
  f=fijarColorimetroCaptura(f,'w1',{guide:'g1'});
  assert.deepEqual(f.works[0].shade,{guide:'g1',tone:''});assert.equal(f.works[1].shade,undefined);
@@ -125,11 +126,19 @@ test('pasos 4 a 6: colorímetro, terminación y diseño se fijan por trabajo y s
  f=fijarColorimetroCaptura(f,'w1',{guide:''});assert.equal(dtoPasosTrabajoCaptura(f.works[0]).shade,null,'sin color quita el guardado');
  f=fijarTerminacionCaptura(f,'w2','hombro');assert.equal(dtoPasosTrabajoCaptura(f.works[1]).cervical_finish_code,'hombro');
  f=fijarTerminacionCaptura(f,'w2','');assert.equal(dtoPasosTrabajoCaptura(f.works[1]).cervical_finish_code,null);
+ // «Otra» (David, 2026-12-06): vacía el código, pide la descripción (obligatoria, hasta 100) y viaja recortada.
+ f=fijarTerminacionCaptura(f,'w2','hombro');f=fijarTerminacionCaptura(f,'w2',TERMINACION_OTRA);
+ assert.deepEqual([f.works[1].cervical_finish_code,f.works[1].cervical_finish_other],[null,'']);
+ assert.deepEqual(erroresTerminacionCaptura(f.works),['Trabajo 2: describe la terminación cervical.']);
+ f=fijarTerminacionOtraCaptura(f,'w2','x'.repeat(101));assert.match(erroresTerminacionCaptura(f.works)[0],/hasta 100 caracteres; lleva 101/);
+ f=fijarTerminacionOtraCaptura(f,'w2','  Chaflán invertido  ');assert.deepEqual(erroresTerminacionCaptura(f.works),[]);
+ assert.deepEqual([dtoPasosTrabajoCaptura(f.works[1]).cervical_finish_code,dtoPasosTrabajoCaptura(f.works[1]).cervical_finish_other],[null,'Chaflán invertido']);
+ f=fijarTerminacionCaptura(f,'w2','');assert.equal(f.works[1].cervical_finish_other,null);
  f=fijarDisenoCaptura(f,'w1',{nota:'antes'});assert.equal(f.works[0].design_note,undefined,'sin Sí no hay nota');
  f=fijarDisenoCaptura(f,'w1',{requiere:true});f=fijarDisenoCaptura(f,'w1',{nota:'  Mandar diseño  '});
- assert.deepEqual(dtoPasosTrabajoCaptura(f.works[0]),{shade:null,cervical_finish_code:null,requires_design:true,design_note:'Mandar diseño',metal_process:null});
+ assert.deepEqual(dtoPasosTrabajoCaptura(f.works[0]),{shade:null,cervical_finish_code:null,cervical_finish_other:null,requires_design:true,design_note:'Mandar diseño',metal_process:null,dentist_questions:null});
  f=fijarDisenoCaptura(f,'w1',{requiere:false});assert.deepEqual({r:f.works[0].requires_design,n:f.works[0].design_note},{r:false,n:null});
- assert.deepEqual(dtoPasosTrabajoCaptura(f.works[1]),{shade:null,cervical_finish_code:null,requires_design:null,design_note:null,metal_process:null},'sin tocar: nada elegido por fábrica');
+ assert.deepEqual(dtoPasosTrabajoCaptura(f.works[1]),{shade:null,cervical_finish_code:null,cervical_finish_other:null,requires_design:null,design_note:null,metal_process:null,dentist_questions:null},'sin tocar: nada elegido por fábrica');
 });
 
 test('metal del trabajo (220): se fija por trabajo y viaja vacío si no se eligió',async()=>{
@@ -147,4 +156,21 @@ test('Odontograma en arcada: «Ambas» solo en conceptos por arcada que no son r
  let f=fijarArcadaCaptura(form(trabajo('w',barras)),'w','ambas');f=tocarDienteCaptura(f,'w',14,barras).form;f=tocarDienteCaptura(f,'w',36,barras).form;
  assert.deepEqual(f.works[0].lines[0].teeth.map(t=>t.tooth),[14,36]);
  f=fijarArcadaCaptura(f,'w','superior');assert.deepEqual(f.works[0].lines[0].teeth.map(t=>t.tooth),[14]);
+});
+test('V-175 (R-81, David 2026-12-05): «Ambas» en Barras avisa que son dos barras y que cada una se cobra; sin «Ambas» o fuera de Barras no hay aviso',()=>{
+ const f=fijarArcadaCaptura(form(trabajo('w',barras)),'w','ambas');
+ assert.equal(avisoAmbasCaptura(barras,f.works[0].lines[0]),'Ambas arcadas son dos barras, una superior y una inferior. Cada una se cobra.');
+ assert.equal(avisoAmbasCaptura(barras,fijarArcadaCaptura(f,'w','superior').works[0].lines[0]),null);
+ assert.equal(avisoAmbasCaptura({...barras,category:'implante'},{arch:'ambas'}),null);
+});
+test('Pruebas en texto libre no exigen «Permitir prueba Otro» en la captura; el panel aparte sí',async()=>{
+ const {erroresPlanCaptura}=await import('../apps/web/src/components/captura/captura-plan-editor.mjs');
+ const plan=[{kind:'otro',other_text:'Prueba de metal',state:'creada'}];
+ assert.deepEqual(erroresPlanCaptura(plan,{admite_otro:false},{textoLibre:true}),[]);
+ assert.ok(erroresPlanCaptura(plan,{admite_otro:false}).length>0);
+ // Repetición (David, 2026-12-06): también texto libre; el panel trata el ajuste como permitido, pero el texto sigue obligatorio.
+ const {readFileSync}=await import('node:fs');
+ const panel=readFileSync(new URL('../apps/web/src/components/captura/RepeticionOrdenPanel.jsx',import.meta.url),'utf8');
+ assert.match(panel,/policy=\{data\.proof_policy\}textoLibre=\{true\}/);
+ assert.deepEqual(erroresPlanCaptura([{kind:'otro',other_text:'  ',state:'creada'}],{admite_otro:true}),['Escribe el nombre de la prueba en «Otro».']);
 });

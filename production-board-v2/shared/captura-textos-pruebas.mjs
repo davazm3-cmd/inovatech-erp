@@ -1,3 +1,4 @@
+import {fechaDiaTexto} from './fechas-texto.js';
 // Textos literales de la SPEC de Captura de orden para las pruebas: V-230, V-231, V-233, V-235, V-331 a V-336 (R-136 a R-140),
 // más V-003 y V-013 que remiten a esas filas. Funciones puras: las usan el servidor y la pantalla. Un texto que la SPEC no da
 // no se inventa aquí (p. ej. el motivo al cancelar una prueba no tiene texto propio).
@@ -45,4 +46,4 @@ export const textoMotivoRecorridoPrueba=({prueba,intento,dias})=>`${prueba}, int
 export const TITULO_COMPROMISO_SIN_CALENDARIO='Falta el calendario laboral';
 export const textoCompromisoSinCalendario=({prueba})=>`Volvió «${prueba}», pero la fecha compromiso no se recorrió porque no hay calendario laboral. Configúralo en Configuración › Captura de órdenes › Calendario laboral.`;
 export const TITULO_COMPROMISO_RECORRIDO='Fecha compromiso recorrida por la prueba';
-export const textoCompromisoRecorrido=({n,antes,despues,motivo})=>`Trabajo ${n}: la fecha compromiso pasó del ${antes} al ${despues}. Motivo: ${motivo}`;
+export const textoCompromisoRecorrido=({n,antes,despues,motivo})=>`Trabajo ${n}: la fecha compromiso pasó del ${fechaDiaTexto(antes)} al ${fechaDiaTexto(despues)}. Motivo: ${motivo}`;

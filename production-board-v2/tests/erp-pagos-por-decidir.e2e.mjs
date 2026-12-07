@@ -10,7 +10,7 @@
 // decide su saldo y registra notas con los comandos reales (app en proceso sobre la misma base); con SQL de dueño en la base del
 // arnés lleva el cargo de la orden por decidir a un vencimiento antiguo (el primero de la lista). Solo corre con el arnés aislado. Uso
 // (desde production-board-v2):
-//   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
+//   env ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
 //     --web 3023 --api 3123 -- node --test --test-concurrency=1 tests/erp-pagos-por-decidir.e2e.mjs
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David); con CARTERA_CAPTURAS=<carpeta> guarda una captura de cada vista.
 import {test, before, after} from 'node:test';
@@ -241,13 +241,13 @@ test('AUD-83: la nota de crédito posterior a la decisión se ve dentro de «can
   await recuadro.waitFor({timeout: 20000});
   const tr = await texto(recuadro);
   assert.ok(tr.includes(`${bi.canceladas_se_cobra.notas_credito} nota(s) de crédito posteriores`) && tr.includes(dinero(bi.canceladas_se_cobra.importe)), tr);
-  // El renglón «cancelada · se cobra» por línea dice que también lleva lo acreditado y los pagos revertidos después de la decisión.
+  // El renglón «cancelada · se cobra» por línea trae el conteo de movimientos y su importe.
   const sede = bi.por_linea.find(f => f.id === 'cancelada_se_cobra');
   assert.ok(Number.isInteger(sede.decisiones) && sede.decisiones > 0, 'por_linea: el renglón «cancelada · se cobra» trae el conteo de movimientos');
   const renglon = page.locator('[data-dimension="cancelada_se_cobra"]').first();
   const tsede = await texto(renglon);
-  assert.ok(tsede.includes(`${sede.decisiones} movimiento(s)`) && tsede.includes('lo acreditado después de la decisión, más los pagos revertidos después')
-    && tsede.includes(dinero(sede.ingreso)), tsede);
+  // B5 (2026-12-05): la nota que explicaba qué suma el renglón salió de la pantalla; quedan el conteo y el importe.
+  assert.ok(tsede.includes(`${sede.decisiones} movimiento(s)`) && tsede.includes(dinero(sede.ingreso)), tsede);
   await recuadro.scrollIntoViewIfNeeded();
   await captura(page, '6-inteligencia-nota-posterior');
   assert.deepEqual(errores, []);

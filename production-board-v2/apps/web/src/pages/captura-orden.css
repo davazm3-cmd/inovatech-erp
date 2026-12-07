@@ -12,7 +12,7 @@
 .captura-orden-page .captura-datos{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 1rem;margin-bottom:1rem}
 .captura-orden-page .captura-datos>.captura-campos{grid-column:span 2;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
 .captura-orden-page .captura-datos>p,.captura-orden-page .captura-datos>div:not(.captura-campos){grid-column:1/-1}
-.captura-orden-page .captura-contexto label,.captura-orden-page .captura-datos label{font-size:.72rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:hsl(var(--muted-foreground))}
+.captura-orden-page .captura-contexto label,.captura-orden-page .captura-datos label{font-size:.75rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:hsl(var(--muted-foreground))}
 .captura-orden-page .captura-contexto label>*,.captura-orden-page .captura-datos label>*{font-size:.9rem;font-weight:400;letter-spacing:0;text-transform:none;color:hsl(var(--foreground))}
 .captura-orden-page .captura-contexto label>small,.captura-orden-page .captura-datos label>small{font-size:.78rem;color:hsl(var(--muted-foreground))}
 .captura-orden-page .captura-cuerpo{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:start}
@@ -59,14 +59,13 @@
 
 /* Hora opcional junto a la fecha deseada de cada trabajo (2026-10-19). */
 .captura-fecha-trabajo{display:flex;gap:.75rem;flex-wrap:wrap;align-items:end}
-.captura-orden-page .captura-urgencia-apagada{align-self:end;color:var(--muted-foreground)}
 
 /* David (2026-10-20): ayuda como botón discreto a la derecha; abierta ocupa el ancho como tarjeta. */
 .captura-orden-page aside[data-help-id="captura.ayuda"]{display:flex;flex-direction:column;align-items:flex-end;margin-bottom:.25rem}
 .captura-orden-page aside[data-help-id="captura.ayuda"]>details[open]{align-self:stretch;border:1px solid hsl(var(--border));border-radius:.85rem;padding:.75rem 1rem;background:hsl(var(--card))}
 .captura-orden-page aside[data-help-id="captura.ayuda"]>details>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:.4rem;font-size:.85rem;font-weight:500;color:var(--captura-acento);border:1px solid hsl(var(--captura-acento-hsl)/.35);border-radius:999px;padding:.3rem .8rem;background:hsl(var(--card))}
 .captura-orden-page aside[data-help-id="captura.ayuda"]>details>summary::-webkit-details-marker{display:none}
-.captura-orden-page aside[data-help-id="captura.ayuda"]>details>summary::before{content:"?";display:inline-flex;align-items:center;justify-content:center;width:1.1rem;height:1.1rem;border-radius:999px;background:var(--captura-acento);color:#fff;font-size:.72rem;font-weight:700}
+.captura-orden-page aside[data-help-id="captura.ayuda"]>details>summary::before{content:"?";display:inline-flex;align-items:center;justify-content:center;width:1.1rem;height:1.1rem;border-radius:999px;background:var(--captura-acento);color:#fff;font-size:.75rem;font-weight:700}
 .captura-orden-page aside[data-help-id="captura.ayuda"]>details[open]>summary{margin-bottom:.5rem}
 .captura-orden-page nav[aria-label="Navegación de Captura"] a{display:inline-flex;font-size:.85rem;font-weight:500;color:var(--captura-acento);border:1px solid hsl(var(--captura-acento-hsl)/.35);border-radius:999px;padding:.3rem .8rem;text-decoration:none}
 .captura-orden-page nav[aria-label="Navegación de Captura"] a:hover{background:hsl(var(--captura-acento-hsl)/.07)}
@@ -93,7 +92,7 @@
 .captura-orden-page input[type=checkbox],.captura-orden-page input[type=radio]{width:1.1rem;height:1.1rem;accent-color:var(--cap-primario)}
 .captura-orden-page button{min-height:2.5rem;border-color:var(--cap-campo);border-radius:.65rem;font-weight:600;color:var(--cap-texto)}
 .captura-orden-page button:hover:not(:disabled){background:var(--cap-tinte);border-color:#9cc3f2}
-.captura-orden-page .captura-datos label,.captura-orden-page .captura-contexto label,.captura-orden-page .captura-campos>label,.captura-orden-page .captura-campo-tipo>label,.captura-orden-page .captura-recepcion-titulo{font-size:.72rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#3b475a}
+.captura-orden-page .captura-datos label,.captura-orden-page .captura-contexto label,.captura-orden-page .captura-campos>label,.captura-orden-page .captura-campo-tipo>label,.captura-orden-page .captura-recepcion-titulo{font-size:.75rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#3b475a}
 .captura-orden-page .captura-campos>label>*,.captura-orden-page .captura-campo-tipo>label>*{font-size:.9rem;font-weight:400;letter-spacing:0;text-transform:none;color:var(--cap-texto)}
 .captura-orden-page .captura-checkbox{font-size:.9rem;font-weight:500;text-transform:none;letter-spacing:0;color:var(--cap-texto);gap:.6rem}
 /* Tarjetas de trabajo: cabecera con el tinte del trabajo. */
@@ -139,7 +138,7 @@
 .captura-orden-page input[type=file]{width:100%;box-sizing:border-box;padding:1.1rem;border:1.5px dashed #9cc3f2;border-radius:.8rem;background:#fbfcfe;min-height:4rem}
 .captura-orden-page input[type=file]::file-selector-button{margin-right:.8rem;padding:.5rem .9rem;border:1px solid var(--cap-primario);border-radius:.6rem;background:#fff;color:var(--cap-primario-osc);font-weight:600;cursor:pointer}
 .captura-tipos{grid-column:1/-1;display:flex;flex-direction:column;gap:.4rem}
-.captura-tipos-rotulo{font-size:.72rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#3b475a}
+.captura-tipos-rotulo{font-size:.75rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#3b475a}
 .captura-tipos-lista{display:flex;flex-wrap:wrap;gap:.45rem}
 .captura-orden-page .captura-tipo-pastilla{position:relative;display:inline-flex;align-items:center;min-height:2.4rem;padding:.35rem 1rem;border:1px solid var(--cap-campo);border-radius:999px;background:#fff;font-size:.88rem;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s}
 .captura-orden-page .captura-tipo-pastilla>input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
@@ -198,7 +197,7 @@
  .captura-orden-page .captura-barra-trabajos{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}
  .captura-orden-page .captura-barra-trabajos>li{display:grid;gap:.1rem;padding:.6rem .75rem;border-radius:.65rem;border:1px solid var(--cap-borde);border-left:4px solid var(--color-trabajo,var(--cap-primario))}
  .captura-orden-page .captura-barra-trabajos strong{display:flex;gap:.5rem;align-items:center;font-size:.9rem}
- .captura-orden-page .captura-barra-trabajos em{font-style:normal;font-size:.7rem;font-weight:700;color:#b42318;background:#fdecea;border-radius:999px;padding:0 .45rem}
+ .captura-orden-page .captura-barra-trabajos em{font-style:normal;font-size:.75rem;font-weight:700;color:#b42318;background:#fdecea;border-radius:999px;padding:0 .45rem}
  .captura-orden-page .captura-barra-trabajos span{font-size:.85rem}
  .captura-orden-page .captura-barra-trabajos small{color:var(--cap-suave);font-size:.78rem}
  .captura-orden-page .captura-barra-pendientes{border:1px solid #f5d48a;background:#fff8e6;border-radius:.65rem;padding:.65rem .8rem;color:#7a4b00}
@@ -223,7 +222,7 @@
 .captura-orden-page .captura-barra>section[data-help-id="captura.cotizacion"]{border:1px solid var(--cap-borde);border-radius:.65rem;padding:.75rem;background:#fafcff}
 .captura-orden-page .captura-barra>section[data-help-id="captura.cotizacion"] h2::before{display:none}
 /* Maqueta, secciones 5 y 6 (David, 2026-10-28): rótulos en mayúsculas, zona punteada para elegir archivos, enlace a la derecha y notas sin caja doble. */
-.captura-orden-page .captura-seccion-archivos label{display:grid;gap:.35rem;font-size:.72rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--cap-suave)}
+.captura-orden-page .captura-seccion-archivos label{display:grid;gap:.35rem;font-size:.75rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--cap-suave)}
 .captura-orden-page .captura-seccion-archivos label>*{font-size:.9rem;font-weight:400;letter-spacing:0;text-transform:none;color:var(--cap-texto)}
 .captura-orden-page .captura-seccion-archivos label>small{font-size:.78rem;color:var(--cap-suave)}
 .captura-orden-page .captura-seccion-archivos label:has(>input[type=file]){position:relative;place-items:center;min-height:5.5rem;padding:1rem;border:1.5px dashed #9cc0ee;border-radius:.75rem;background:#f2f7fe;color:var(--cap-primario-osc);font-size:.92rem;letter-spacing:0;text-transform:none;font-weight:700;cursor:pointer}
@@ -296,7 +295,6 @@
 .captura-orden-page .captura-recepcion-caja>:is(span,strong){font-size:14px;color:#3b475a}
 .captura-orden-page .captura-recepcion-caja>.captura-checkbox{text-transform:none;letter-spacing:0;font-weight:400}
 .captura-orden-page .captura-recepcion-nota{font-size:12px;color:var(--cap-suave)}
-.captura-orden-page .captura-datos>div[data-help-id="captura.fechas.trabajo"]{grid-column:1/-1}
 /* 2 Trabajos: trabajos y odontograma lado a lado, alineados arriba. */
 .captura-orden-page .captura-seccion-trabajos.captura-tarjeta{display:flex;flex-direction:column;gap:20px}
 .captura-orden-page .captura-seccion-trabajos>.captura-seccion-cabecera{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:start}
@@ -336,13 +334,6 @@
 .captura-orden-page [data-capture-id="captura.captura-orden-page.mensaje-v078"]{margin:0;font-size:12px;color:#8a4300;background:#fff8ea;border:1px solid #f0d9a8;border-radius:10px;padding:8px 12px}
 .captura-orden-page [data-capture-id="captura.captura-orden-page.mensaje-10"],.captura-orden-page [data-capture-id="captura.captura-orden-page.mensaje-ambas-protesis"]{margin:0;padding:12px 14px;border-radius:12px;background:#f7f9fc;font-size:13px;color:#3b475a}
 .captura-orden-page :is([data-capture-id="captura.captura-orden-page.mensaje-10"],[data-capture-id="captura.captura-orden-page.mensaje-ambas-protesis"])>button{height:36px;min-height:36px;margin:0 8px 0 0;padding:0 12px;border-radius:9px;background:#fff;font-size:13px}
-/* Urgente en recuadro ámbar. */
-.captura-orden-page .captura-urgencia{display:flex;align-items:flex-start;gap:10px;margin:0;padding:12px 14px;border:1px solid #f0d9a8;background:#fff8ea;border-radius:12px;cursor:pointer}
-.captura-orden-page .captura-urgencia>input{flex:none;margin:1px 0 0;accent-color:#b35c00}
-.captura-orden-page .captura-urgencia>span{display:flex;flex-direction:column;gap:2px}
-.captura-orden-page .captura-urgencia strong{font-size:14px;font-weight:600;color:var(--cap-texto)}
-.captura-orden-page .captura-urgencia small{font-size:12px;color:#6b4a12}
-.captura-orden-page .captura-urgencia.captura-urgencia-apagada{cursor:default;align-self:stretch}
 /* Servicios y extras, plan de pruebas y textos del trabajo. */
 .captura-orden-page .captura-trabajo-tarjeta .captura-extras,.captura-orden-page .captura-trabajo-tarjeta .captura-subseccion{margin:0 16px;padding-top:14px;border-top:1px solid #e6ebf2}
 .captura-orden-page .captura-extras>h4,.captura-orden-page .captura-plan-pruebas>legend{margin:0;font-size:14px;font-weight:700;padding:0}
@@ -402,7 +393,7 @@
 .captura-orden-page .captura-barra .captura-barra-trabajos>li{display:flex;flex-direction:column;gap:6px;padding:0 0 10px;border:0;border-bottom:1px solid #eef2f7;border-radius:0}
 .captura-orden-page .captura-barra .captura-barra-trabajos strong{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700}
 .captura-orden-page .captura-barra-punto{flex:none;width:10px;height:10px;border-radius:999px;background:var(--color-trabajo)}
-.captura-orden-page .captura-barra .captura-barra-trabajos em{font-style:normal;font-size:11px;font-weight:700;color:#8a4300;background:#fdebd8;border-radius:999px;padding:2px 8px}
+.captura-orden-page .captura-barra .captura-barra-trabajos em{font-style:normal;font-size:12px;font-weight:700;color:#8a4300;background:#fdebd8;border-radius:999px;padding:2px 8px}
 .captura-orden-page .captura-barra-renglon{display:flex;justify-content:space-between;gap:12px;font-size:13px}
 .captura-orden-page .captura-barra-renglon>span{display:flex;flex-direction:column;gap:1px;min-width:0;font-size:13px}
 .captura-orden-page .captura-barra .captura-barra-renglon small{font-size:12px;color:var(--cap-suave)}
@@ -474,7 +465,6 @@
 #captura-maqueta .captura-simple-datos .captura-dentista{display:flex;flex-direction:column;gap:6px}
 #captura-maqueta .captura-simple-datos .captura-dentista>p{margin:0}
 #captura-maqueta .captura-simple-fechas{grid-column:1/-1;padding-top:16px;border-top:1px solid var(--m-linea)}
-#captura-maqueta .captura-simple-datos>div[data-help-id="captura.fechas.trabajo"]{grid-column:1/-1}
 #captura-maqueta .captura-seccion-trabajos.captura-tarjeta{background:none;border:0;padding:0;display:flex;flex-direction:column;gap:20px}
 #captura-maqueta .captura-seccion-trabajos>.captura-seccion-cabecera{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:0}
 #captura-maqueta .captura-seccion-trabajos>.captura-seccion-cabecera>h2{font-size:20px}
@@ -511,7 +501,6 @@
 #captura-maqueta .captura-simple-envios>label:has(input:checked){border-color:var(--m-azul);background:var(--m-tinte)}
 #captura-maqueta .captura-simple-envios input[type=checkbox]{width:16px;height:16px;flex:none}
 #captura-maqueta .captura-simple-ayuda{margin:0;font-size:14px;color:var(--m-suave)}
-#captura-maqueta .captura-urgencia{margin:0}
 #captura-maqueta{max-width:1180px;margin:0 auto;padding:32px 24px 64px;box-sizing:border-box;display:flex;flex-direction:column;gap:20px}
 #captura-maqueta>*{margin:0}
 #captura-maqueta .captura-encabezado{display:flex;flex-direction:column;gap:12px;padding:0;margin:0;background:none;border:0}
@@ -554,7 +543,6 @@
 #captura-maqueta .captura-tipo-pastilla{display:inline-flex;align-items:center;justify-content:center;line-height:1}
 #captura-maqueta .captura-simple-datos textarea{display:flex;align-items:center;padding:12px;line-height:20px;min-height:46px;height:46px}
 #captura-maqueta .captura-seccion-cabecera{padding-left:0;min-height:0}
-#captura-maqueta .captura-simple-paso:has(.captura-urgencia){padding-top:0;border-top:0}
 #captura-maqueta .captura-encabezado-acciones .captura-agregar-trabajo{min-height:52px;padding:0 26px 0 18px;border-radius:14px;border:0;background:linear-gradient(135deg,var(--m-azul2),var(--m-azul));color:#fff;font-size:16px;font-weight:700;gap:12px}
 #captura-maqueta .captura-encabezado-acciones{align-items:center}
 #captura-maqueta .captura-simple-trabajo>.captura-extras-vacio{margin:0;font-size:14px;color:var(--m-suave)}
@@ -579,11 +567,25 @@
 #captura-maqueta .captura-implante-alta label{display:grid;gap:6px;width:100%;font-size:13px;font-weight:600}
 #captura-maqueta .captura-implante-alta input{min-height:42px;border:1px solid #C9D3E1;border-radius:10px;padding:0 12px;font-size:14px}
 #captura-maqueta .captura-implante-alta>span>button{align-self:flex-start}
+/* Implante y pilar de cada implante en Barras (BAR-11, maqueta aprobada por David el 2026-12-06): una tabla que se
+   desplaza de lado en pantallas angostas; las dudas del dentista resaltan en ámbar cuando tienen texto. */
+#captura-maqueta .captura-barra-tabla-caja{overflow-x:auto;border:1px solid #E3E8EF;border-radius:12px}
+#captura-maqueta .captura-barra-tabla{width:100%;min-width:620px;table-layout:fixed;border-collapse:collapse;font-size:13px}
+#captura-maqueta .captura-barra-tabla th{text-align:left;font-weight:600;color:#3A4656;padding:8px 6px;white-space:normal;line-height:1.25;vertical-align:bottom}
+#captura-maqueta .captura-barra-tabla th:first-child{width:52px}
+#captura-maqueta .captura-barra-tabla th[scope="row"]{padding:8px 10px;vertical-align:middle;font-weight:700}
+/* «Agregar sistema…» y «Agregar conexión…» dentro de la tabla de la barra: enlace pequeño bajo la lista, no botón grande. */
+#captura-maqueta .captura-barra-tabla .captura-implante-alta>button{display:inline;width:auto;min-height:0;height:auto;margin:4px 0 0;padding:0;border:0;background:none;color:#2C64C9;font-size:12px;font-weight:500;text-decoration:underline;cursor:pointer}
+#captura-maqueta .captura-barra-tabla tbody tr{border-top:1px solid #E3E8EF}
+#captura-maqueta .captura-barra-tabla td{padding:8px 6px;vertical-align:top}
+#captura-maqueta .captura-barra-tabla :is(input,select){width:100%;min-height:42px;border:1px solid #C9D3E1;border-radius:10px;padding:0 10px;font-size:14px;background:#fff}
+#captura-maqueta .captura-barra-dudas.con-dudas{background:#FFFBEB;border-color:#FCD34D}
 /* Odontograma en arcada: maqueta aprobada por David (2026-11-12), mismas medidas y colores. */
-#captura-maqueta .captura-simple-odontograma{flex:2 1 520px;min-width:0;background:#F7F9FB;border:1px solid #DBE3EA;border-radius:12px;padding:16px 20px;display:flex;flex-direction:column;gap:8px;overflow-x:auto}
+#captura-maqueta .captura-simple-odontograma{flex:2 1 520px;min-width:0;background:#F7F9FB;border:1px solid #DBE3EA;border-radius:12px;padding:16px 20px;display:flex;flex-direction:column;gap:8px;overflow-x:hidden}
 #captura-maqueta .captura-simple-etiqueta{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#4B5A6B}
 #captura-maqueta .captura-simple-odontograma-cabecera{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:12px;color:#4B5A6B}
-#captura-maqueta .captura-simple-boca{position:relative;width:660px;height:560px;flex:none;align-self:center}
+#captura-maqueta .captura-simple-boca-caja{width:100%;flex:none}
+#captura-maqueta .captura-simple-boca{position:relative;width:660px;height:560px;flex:none}
 #captura-maqueta .captura-simple-lado{position:absolute;top:262px;font-size:12px;color:#5B6878}
 #captura-maqueta .captura-simple-lado.derecha{left:0}
 #captura-maqueta .captura-simple-lado.izquierda{right:0}
@@ -624,3 +626,54 @@
 #captura-maqueta section[data-capture-id$="-panel.pantalla-01"] button:not([class])[type=submit]{background:var(--m-azul);border-color:var(--m-azul);color:#fff}
 #captura-maqueta section[data-capture-id$="-panel.pantalla-01"] button:not([class]):disabled{opacity:.5;cursor:not-allowed}
 #captura-maqueta section[data-capture-id$="-panel.pantalla-01"] :is(ul,ol){margin:0;padding-left:1.1rem;display:flex;flex-direction:column;gap:4px}
+/* Bandeja «Por aceptar» (David, 2026-12-05): mismo encabezado, tarjetas y campos que la Captura. */
+.captura-bandeja .captura-bandeja-filtros{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px 16px;padding:20px 24px;margin:0 0 20px}
+.captura-bandeja .captura-bandeja-filtros label{display:flex;flex-direction:column;gap:6px;margin:0;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--cap-suave)}
+.captura-bandeja .captura-bandeja-filtros label>:is(input,select){width:100%;box-sizing:border-box;text-transform:none;letter-spacing:0;font-weight:400}
+.captura-bandeja .captura-bandeja-filtros-acciones{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px}
+.captura-bandeja button{height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--cap-campo);background:#fff;color:var(--cap-texto);font-size:14px;font-weight:600;cursor:pointer}
+.captura-bandeja button.captura-boton-principal{border-color:var(--cap-primario);background:var(--cap-primario);color:#fff}
+.captura-bandeja button.captura-boton-principal:hover:not(:disabled){background:#084b9c;border-color:#084b9c}
+.captura-bandeja .captura-bandeja-aviso{margin:0 0 16px;padding:12px 16px;border-radius:12px;background:var(--cap-tinte);color:var(--cap-primario-osc)}
+.captura-bandeja .captura-bandeja-aviso[data-tono=error]{background:#fdecec;color:#9b1c1c;border:1px solid #f5c2c2}
+.captura-bandeja .captura-bandeja-vacia{text-align:center;color:var(--cap-suave);padding:40px 24px}
+.captura-bandeja .captura-bandeja-tabla{padding:0;overflow-x:auto}
+.captura-bandeja .captura-bandeja-tabla table{width:100%;border-collapse:collapse;font-size:14px}
+.captura-bandeja .captura-bandeja-tabla th{position:sticky;top:0;background:#f6f8fb;text-align:left;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--cap-suave);padding:12px 14px;border-bottom:1px solid var(--cap-borde);white-space:nowrap}
+.captura-bandeja .captura-bandeja-tabla td{padding:12px 14px;border-bottom:1px solid var(--cap-borde);vertical-align:middle}
+.captura-bandeja .captura-bandeja-tabla tbody tr:last-child td{border-bottom:0}
+.captura-bandeja .captura-bandeja-tabla tbody tr:hover{background:var(--cap-tinte)}
+.captura-bandeja .captura-bandeja-folio{font-weight:700;color:var(--cap-primario);text-decoration:none}
+.captura-bandeja .captura-bandeja-folio:hover{text-decoration:underline}
+.captura-bandeja .captura-bandeja-estado{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.captura-bandeja .captura-bandeja-estado[data-estado=lista]{background:#e7f6ec;color:#16653a}
+.captura-bandeja .captura-bandeja-estado[data-estado=pendiente]{background:#fff4e0;color:#8a4b00}
+.captura-bandeja .captura-bandeja-mas{display:block;margin:16px auto 0}
+/* Cuarentena de inventario (David, 2026-12-05): mismo encabezado y tarjetas que la Captura. */
+.cuarentena-page .cuarentena-sesion{font-size:13px;color:var(--cap-suave)}
+.cuarentena-page .cuarentena-cuerpo{display:flex;flex-direction:column;gap:20px}
+.cuarentena-page .cuarentena-bloque{display:flex;flex-direction:column;gap:12px}
+.cuarentena-page .cuarentena-bloque-cabecera{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.cuarentena-page h2{font-size:17px;font-weight:700;margin:0}
+.cuarentena-page h3{font-size:15px;font-weight:700;margin:0 0 4px}
+.cuarentena-page :is(section[aria-label],.cuarentena-seccion){background:#fff;border:1px solid var(--cap-borde);border-radius:16px;box-shadow:0 1px 3px rgba(20,32,51,.05);padding:20px 24px;display:flex;flex-direction:column;gap:10px}
+.cuarentena-page section[aria-label] p.text-xs.uppercase{font-size:12px;letter-spacing:.04em;color:var(--cap-suave)}
+.cuarentena-page .cuarentena-nota,.cuarentena-page .cuarentena-suave{font-size:12px;color:var(--cap-suave)}
+.cuarentena-page .cuarentena-vacio{margin:0;padding:24px;text-align:center;color:var(--cap-suave);background:#fff;border:1px dashed var(--cap-borde);border-radius:16px}
+.cuarentena-page section[aria-label] .cuarentena-vacio{border:0;padding:12px}
+.cuarentena-page .cuarentena-aviso{margin:0;padding:12px 16px;border-radius:12px;background:var(--cap-tinte);color:var(--cap-primario-osc)}
+.cuarentena-page .cuarentena-aviso[data-tono=ok]{background:#e7f6ec;color:#16653a}
+.cuarentena-page .cuarentena-aviso[data-tono=error]{background:#fdecec;color:#9b1c1c}
+.cuarentena-page :is(.cuarentena-tabla,.overflow-x-auto){overflow-x:auto;border:1px solid var(--cap-borde);border-radius:12px}
+.cuarentena-page table{width:100%;border-collapse:collapse;font-size:14px}
+.cuarentena-page th{background:#f6f8fb;text-align:left;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--cap-suave);padding:10px 12px;border-bottom:1px solid var(--cap-borde);white-space:nowrap}
+.cuarentena-page td{padding:10px 12px;border-bottom:1px solid var(--cap-borde);vertical-align:top}
+.cuarentena-page tbody tr:last-child td{border-bottom:0}
+.cuarentena-page tbody tr:hover,.cuarentena-page tbody tr[aria-current=true]{background:var(--cap-tinte)}
+.cuarentena-page .cuarentena-enlace{font-weight:700;color:var(--cap-primario);text-decoration:none}
+.cuarentena-page .cuarentena-enlace:hover{text-decoration:underline}
+.cuarentena-page dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 16px;margin:0}
+.cuarentena-page dt{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--cap-suave)}
+.cuarentena-page dd{margin:2px 0 0}
+.cuarentena-page [role=alert]{border-radius:12px}
+.cuarentena-page textarea{width:100%;border:1px solid var(--cap-campo);border-radius:10px;padding:10px 12px}

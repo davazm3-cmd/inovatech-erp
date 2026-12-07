@@ -9,9 +9,9 @@ test('listas: «13», «13 y 14», «13, 14 y 15»',()=>{
  assert.equal(listaConY([13,14,15]),'13, 14 y 15');
  assert.equal(listaConY([]),'');
 });
-test('fechas: «21 de octubre de 2026», también desde un instante ISO',()=>{
- assert.equal(fechaLargaCaptura('2026-10-21'),'21 de octubre de 2026');
- assert.equal(fechaLargaCaptura('2026-01-05T10:00:00Z'),'5 de enero de 2026');
+test('fechas: «21 oct 2026», también desde un instante ISO',()=>{
+ assert.equal(fechaLargaCaptura('2026-10-21'),'21 oct 2026');
+ assert.equal(fechaLargaCaptura('2026-01-05T10:00:00Z'),'5 ene 2026');
 });
 test('V-105: estados en minúsculas; V-106: papel con artículo',()=>{
  const uid=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;

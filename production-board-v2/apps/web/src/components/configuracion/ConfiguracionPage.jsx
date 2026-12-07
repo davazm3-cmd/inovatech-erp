@@ -1,7 +1,6 @@
 import ColoresCapturaView from './ColoresCapturaView';
 import ConectoresMayoresView from './ConectoresMayoresView';
 import PoliticasCaptura from './PoliticasCaptura';
-import UrgenciaClientes from './UrgenciaClientes';
 import ImportarClientes from './ImportarClientes';
 import ImportarDentistas from './ImportarDentistas';
 import ExocadConfiguracion from './ExocadConfiguracion';
@@ -12,7 +11,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { toast } from 'sonner';
 import {
-  ArrowLeft,
   Lock,
   Search,
   RotateCcw,
@@ -71,7 +69,6 @@ const VISTAS = {
   'captura-colores':ColoresCapturaView,
   'captura-conectores-mayores':ConectoresMayoresView,
   'captura-politicas':PoliticasCaptura,
-  'captura-urgencia':UrgenciaClientes,
   'importar-clientes':ImportarClientes,
   'importar-dentistas':ImportarDentistas,
   'removible-clinico':RemovibleConceptosConfig,
@@ -104,7 +101,7 @@ function Seccion({ section, onNavigateModule }) {
       return <ConfigSection section={section}><CatalogoView clave={section.catalogKey} /></ConfigSection>;
     case 'pendiente':
       return (
-        <ConfigSection section={section} meta={<span className="hidden rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 sm:inline">No disponible</span>}>
+        <ConfigSection section={section} meta={<span className="hidden whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs font-medium text-slate-600 sm:inline">No disponible</span>}>
           <Aviso tono="ambar" icon={Clock3} className="mt-3">
             {section.modulo
               ? `Sin configuración en el servidor todavía: la definirá el módulo ${section.modulo}. Estos ajustes del prototipo no se pueden guardar en esta versión.`
@@ -113,11 +110,11 @@ function Seccion({ section, onNavigateModule }) {
           <ul className="my-2 space-y-1">
             {section.items.map((t) => (
               <li key={t} className="flex items-center justify-between gap-2 rounded-md border bg-muted/20 px-3 py-2 text-[12px] text-muted-foreground">
-                <span>{t}</span><span className="text-[10px]">pendiente</span>
+                <span>{t}</span><span className="text-xs">pendiente</span>
               </li>
             ))}
           </ul>
-          {section.nota && <p className="pb-2 text-[11px] leading-relaxed text-muted-foreground">{section.nota}</p>}
+          {section.nota && <p className="pb-2 text-xs leading-relaxed text-muted-foreground">{section.nota}</p>}
         </ConfigSection>
       );
     default:
@@ -178,8 +175,7 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
   }, [quickNav?.nonce]);
 
   const categoria = useMemo(() => categorias.find((c) => c.id === activeId) || categorias[0], [categorias, activeId]);
-  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
-  const regreso = volver?.(categoria.id);
+  volver?.(categoria.id); // anota la pestaña en la dirección (H-45); ya no hay botón «← Órdenes»
 
   const guardarTodo = async (motivo) => {
     const secciones = [...sucios].map((scope) => registro.current.get(scope)).filter(Boolean);
@@ -215,12 +211,7 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
   const sidebarNav = (
     <div className="flex h-full flex-col">
       <div className="shrink-0 border-b px-3 py-3">
-        {/* SPEC-CONFIGURACION RC-10: sin encabezado del módulo; «← Órdenes» (AUD-66) encabeza el menú. */}
-        {regreso && (
-          <Button variant="ghost" size="sm" className="mb-2 h-8 gap-1.5 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver">
-            <ArrowLeft className="h-4 w-4" /> {regreso.etiqueta}
-          </Button>
-        )}
+        {/* SPEC-CONFIGURACION RC-10: sin encabezado del módulo; el menú de categorías va primero (AUD-66 anulada: ya no hay «← Órdenes»). */}
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -274,7 +265,7 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
               );
             })}
             {!vis.listo && (
-              <li className="flex items-center gap-2 px-2.5 py-2 text-[11px] text-muted-foreground">
+              <li className="flex items-center gap-2 px-2.5 py-2 text-xs text-muted-foreground">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" /> Cargando las secciones de tu perfil…
               </li>
             )}
@@ -282,10 +273,10 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
         ) : (
           <div className="px-3 py-8 text-center">
             <Search className="mx-auto h-5 w-5 text-muted-foreground" />
-            <p className="mt-2 text-[11px] text-muted-foreground">
+            <p className="mt-2 text-xs text-muted-foreground">
               Ninguna configuración coincide con «{search}».
             </p>
-            <Button variant="ghost" size="sm" className="mt-3 h-7 gap-1.5 text-[11px]" onClick={() => setSearch('')}>
+            <Button variant="ghost" size="sm" className="mt-3 h-7 gap-1.5 text-xs" onClick={() => setSearch('')}>
               <RotateCcw className="h-3 w-3" /> Borrar búsqueda
             </Button>
           </div>
@@ -330,11 +321,6 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
           <div className="flex min-w-0 flex-1 flex-col">
             {/* Botón para abrir sidebar en móvil */}
             <div className="flex shrink-0 items-center justify-between gap-2 border-b bg-card px-4 py-2 md:hidden">
-              {regreso && (
-                <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={regreso.ir} aria-label={`Volver a ${regreso.etiqueta}`}>
-                  <ArrowLeft className="h-4 w-4" />
-                </Button>
-              )}
               <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => setMobileNavOpen(true)}>
                 <Settings2 className="h-3.5 w-3.5" /> Categorías
               </Button>
@@ -363,12 +349,12 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
       </RegistradosContext.Provider>
 
       {!modifica && (
-        <div className="flex shrink-0 items-center gap-1.5 border-t bg-amber-50/60 px-4 py-2 text-[11px] text-amber-700 sm:px-6">
+        <div className="flex shrink-0 items-center gap-1.5 border-t bg-amber-50/60 px-4 py-2 text-xs text-amber-700 sm:px-6">
           <Lock className="h-3 w-3" /> Solo lectura: puedes consultar la configuración, pero no modificarla.
         </div>
       )}
       {modifica && !gestionaTodo && (
-        <div className="flex shrink-0 items-center gap-1.5 border-t bg-slate-50 px-4 py-2 text-[11px] text-slate-600 sm:px-6">
+        <div className="flex shrink-0 items-center gap-1.5 border-t bg-slate-50 px-4 py-2 text-xs text-slate-600 sm:px-6">
           <Info className="h-3 w-3" /> Las secciones que no puedes modificar llevan candado.
         </div>
       )}

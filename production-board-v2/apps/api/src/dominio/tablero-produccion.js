@@ -168,8 +168,9 @@ async function leerDatosTablero(c,config,auth,{detalleEntregadas=false}={},trace
 }
 
 // Reutiliza fuentes SQL, nunca el motor ni el reloj de la presentación. La
-// vigencia termina al salir el primer hecho de las ventanas móviles de 30 días
-// o al cambiar la fecha civil. No se usa una edad arbitraria como garantía.
+// vigencia termina al salir de la ventana de 30 días la primera entregada, en la
+// hora en punto o al cambiar la fecha civil (el historial que lleva dentro es de
+// días completos). No se usa una edad arbitraria como garantía.
 // Una lectura del tablero por configuración: la caché de la preparación única (sin facetas en la clave) y la memo del
 // resumen por generación, facetas y segundo de reloj.
 const lecturasTablero=new WeakMap();
@@ -200,19 +201,17 @@ export function crearLecturaTablero(config) {
     // pague un lector. El aviso sale del productor, no del registro: la entrada se registra antes de calcularse.
     const avisarVigencia=v=>{for(const f of compartido.vigencias)try{f(v);}catch{/* el aviso nunca afecta al productor */}};
     const raw=await medirAsync(trace,'espera_cache',()=>cache(c,ctx,async client=>{
+        // Vigencia: medianoche, hora en punto y la ventana de 30 días de las entregadas. El historial que lleva dentro ya es de
+        // días completos (leerHistorial), así que la salida de un evento de hace 30 días ya no la vence (2026-12-07).
         const bounds=await medirAsync(trace,'limites_vigencia',async()=>(await client.query(`SELECT (extract(epoch FROM least(
           (($2::date+1)::timestamp AT TIME ZONE $3),
           ((date_trunc('hour',transaction_timestamp() AT TIME ZONE $3)+interval '1 hour') AT TIME ZONE $3),
           (SELECT min(delivered_at)+interval '30 days' FROM production_units WHERE laboratory_id=$1 AND status='entregada'
-            AND delivered_at>transaction_timestamp()-interval '30 days'),
-          (SELECT min(at)+interval '30 days' FROM production_unit_events WHERE laboratory_id=$1 AND type IN ('entrada','salida','regreso')
-            AND at>transaction_timestamp()-interval '30 days')))*1000)::text AS vence,
+            AND delivered_at>transaction_timestamp()-interval '30 days')))*1000)::text AS vence,
           (extract(epoch FROM greatest(($2::date::timestamp AT TIME ZONE $3),
             (date_trunc('hour',transaction_timestamp() AT TIME ZONE $3) AT TIME ZONE $3),
             (SELECT max(delivered_at)+interval '30 days' FROM production_units WHERE laboratory_id=$1 AND status='entregada'
-              AND delivered_at<=transaction_timestamp()-interval '30 days'),
-            (SELECT max(at)+interval '30 days' FROM production_unit_events WHERE laboratory_id=$1 AND type IN ('entrada','salida','regreso')
-              AND at<=transaction_timestamp()-interval '30 days')))*1000)::text AS desde`,[config.labId,t.hoy,config.laboratoryTimezone])).rows[0]);
+              AND delivered_at<=transaction_timestamp()-interval '30 days')))*1000)::text AS desde`,[config.labId,t.hoy,config.laboratoryTimezone])).rows[0]);
         const source=await medirAsync(trace,'leer_datos_tablero',()=>leerDatosTablero(client,config,autorizacionProductorTablero(),{detalleEntregadas:true},trace));
         const preparation=medirSync(trace,'preparar_tablero',()=>prepararTablero(source,config));
         const vigencia={vence_ms:Math.floor(Number(bounds.vence))-1,desde_ms:Math.ceil(Number(bounds.desde))+1};

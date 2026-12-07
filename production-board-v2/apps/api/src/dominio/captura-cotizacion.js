@@ -1,7 +1,7 @@
 import {ApiError} from '../security.js';
 import {longitudTexto} from '../../../../shared/captura-textos.mjs';
 import {textoPrecioCeroSinDeclarar, textoDescuentoLineaRetirado, textoAjusteMenosRetirado,
-  textoPorcentajeInvalido, textoPrecioSegmentoRetirado, textoUrgenciaNoMarcada, textoPiezaAdicionalSinConcepto} from '../../../../shared/captura-textos-cotizacion.mjs';
+  textoPorcentajeInvalido, textoPrecioSegmentoRetirado, textoPiezaAdicionalSinConcepto} from '../../../../shared/captura-textos-cotizacion.mjs';
 
 // Componente interno de F3, SPEC §7.0 / R-96 a R-111. Todavía no registra rutas HTTP:
 // un adaptador autorizado debe resolver catálogo, precios y cantidades clínicas en el servidor.
@@ -10,7 +10,6 @@ import {textoPrecioCeroSinDeclarar, textoDescuentoLineaRetirado, textoAjusteMeno
 const MONEY = /^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,2})?$/;
 const dosDecimales = v => { const [e, d = ''] = v.split('.'); return `${e}.${d.padEnd(2, '0')}`; };
 const PCT = /^(?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,4})?$/;
-const URGENCY = /^(?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,2})?$/;
 // SPEC §5.5: la celda se resuelve antes de cotizar en pieza/prótesis.
 const UNITS = new Set(['pieza', 'unidad_puente', 'papel_puente', 'arcada', 'aparato', 'protesis', 'gancho', 'cantidad', 'celda']);
 const reject = (code, message = code, status = 422) => {throw new ApiError(status, code, message);};
@@ -19,11 +18,10 @@ function money(v) {
   if (typeof v !== 'string' || !MONEY.test(v)) reject('FORMATO_INVALIDO', 'El importe debe ser texto decimal con hasta 2 decimales.');
   return dosDecimales(v);
 }
-function pct(v, urgency = false) {
-  if (typeof v !== 'string' || !(urgency ? URGENCY : PCT).test(v)
+function pct(v) {
+  if (typeof v !== 'string' || !PCT.test(v)
     || BigInt(v.split('.')[0]) > 100n || (v.split('.')[0] === '100' && /[1-9]/.test(v.split('.')[1] ?? ''))) {
-    // V-084: 400 › FORMATO_INVALIDO. La urgencia (R-130) conserva su propio texto y estado.
-    if (urgency) reject('FORMATO_INVALIDO', 'El porcentaje de urgencia admite de 0 a 100 y hasta dos decimales.');
+    // V-084: 400 › FORMATO_INVALIDO.
     reject('FORMATO_INVALIDO', textoPorcentajeInvalido(), 400);
   }
   return v;
@@ -70,14 +68,8 @@ SELECT idx,trabajo,precio::numeric(14,2)::text AS precio_unitario,
  bruto::numeric(14,2)::text AS importe,trato::numeric(14,2)::text AS trato_repeticion,
  descuento::numeric(14,2)::text AS descuento,ajuste::numeric(14,2)::text AS ajuste,
  neto::numeric(14,2)::text AS neto,neto<0 AS negativo FROM net ORDER BY idx`;
-// C5 (David, 2026-11-10: «PLA-02 / PLA-03: se retira»): sin descuento del dentista; la urgencia se cobra sobre el subtotal (DP2).
-const TOTALS_SQL = `WITH input AS (
- SELECT * FROM jsonb_to_recordset($1::jsonb) AS i(idx int, subtotal text, urgencia_pct text)
-), surcharge AS (
- SELECT *,subtotal::numeric AS base,round(subtotal::numeric*coalesce(urgencia_pct::numeric,0)/100,2) AS recargo FROM input
-)
-SELECT idx,subtotal,base::numeric(14,2)::text AS base_recargo,recargo::numeric(14,2)::text AS recargo,
- (base+recargo)::numeric(14,2)::text AS total FROM surcharge ORDER BY idx`;
+// C5 (David, 2026-11-10: «PLA-02 / PLA-03: se retira»): sin descuento del dentista. Sin urgencia ni recargo (David,
+// 2026-12-06: «quita la urgencia por completo»; migración 257): el total del trabajo es su subtotal.
 
 export async function cotizarCaptura(c, entrada) {
   const prices = entrada?.politicas?.precios;
@@ -86,7 +78,7 @@ export async function cotizarCaptura(c, entrada) {
   // C1 (David, 2026-11-27): una sola lista de precios; los segmentos se borraron. El precio es el de la lista o el especial.
   const rows = [], descriptors = [], warnings = [], pending = [], workIds = new Set(), nombres = [];
   entrada.trabajos.forEach((work, wi) => {
-    if (!text(work.id) || workIds.has(work.id) || typeof work.urgente !== 'boolean'
+    if (!text(work.id) || workIds.has(work.id)
       || !Array.isArray(work.lineas) || (!work.lineas.length && !work.incluidas?.length)) reject('DATOS_INVALIDOS');
     if(work.incluidas!=null&&(!Array.isArray(work.incluidas)||work.incluidas.some(l=>
       !text(l.concepto_id)||!text(l.concepto_revision)||!text(l.work_line_key)||!text(l.nombre)
@@ -95,9 +87,6 @@ export async function cotizarCaptura(c, entrada) {
     // R-76 (decisión de David, 2026-10-21): pieza adicional sin concepto configurado = faltante explícito, sin precio inventado.
     if(work.faltantes!=null&&(!Array.isArray(work.faltantes)||work.faltantes.some(f=>f.codigo!=='PIEZA_ADICIONAL_SIN_CONCEPTO'||!text(f.work_line_key)||!/^[1-9][0-9]{0,11}$/.test(f.cantidad??''))))reject('DATOS_INVALIDOS');
     for(const f of work.faltantes??[])pending.push({codigo:f.codigo,trabajo_id:work.id,work_line_key:f.work_line_key,cantidad:f.cantidad,mensaje:textoPiezaAdicionalSinConcepto({n:wi+1,cantidad:f.cantidad})});
-    if (!work.urgente && work.urgencia_pct != null) reject('URGENCIA_NO_MARCADA', textoUrgenciaNoMarcada({n: wi + 1}));
-    if (work.urgente && work.urgencia_pct == null) pending.push({codigo: 'URGENCIA_SIN_PORCENTAJE', trabajo_id: work.id});
-    if (work.urgencia_pct != null) pct(work.urgencia_pct, true);
     const ids = new Set();
     for (const line of work.lineas) {
       const pendingCell = line.pending === 'CELDA_INACTIVA' && line.unidad === 'celda' && line.cantidad === null;
@@ -183,25 +172,23 @@ export async function cotizarCaptura(c, entrada) {
     }
   }
   const workRows = [];
-  for (const [wi, work] of entrada.trabajos.entries()) {
+  for (const wi of entrada.trabajos.keys()) {
     const lines = computed.filter(l => l.trabajo === wi);
     const sums = (await numericQuery(c, `SELECT coalesce(sum(x.neto::numeric),0)::numeric(14,2)::text AS subtotal
       FROM jsonb_to_recordset($1::jsonb) AS x(neto text)`, [JSON.stringify(lines.map(l => ({neto: l.neto})))])).rows[0];
-    workRows.push({idx: wi, subtotal: sums.subtotal, urgencia_pct: work.urgente ? work.urgencia_pct : null});
+    workRows.push({idx: wi, subtotal: sums.subtotal});
   }
-  const totals = (await numericQuery(c, TOTALS_SQL, [JSON.stringify(workRows)])).rows;
+  const totals = workRows;
   const sum = (await numericQuery(c, `SELECT sum(x.subtotal::numeric)::numeric(14,2)::text AS subtotal,
-    sum(x.recargo::numeric)::numeric(14,2)::text AS recargo,sum(x.total::numeric)::numeric(14,2)::text AS total
-    FROM jsonb_to_recordset($1::jsonb) AS x(subtotal text,recargo text,total text)`, [JSON.stringify(totals)])).rows[0];
+    sum(x.subtotal::numeric)::numeric(14,2)::text AS total
+    FROM jsonb_to_recordset($1::jsonb) AS x(subtotal text)`, [JSON.stringify(totals)])).rows[0];
   const missingWorkPrice = wi => computed.some(l=>l.trabajo===wi&&l.neto==null);
   const missingPrice = pending.some(p=>p.codigo==='PRECIOS_PENDIENTES');
   return {estado: pending.length ? 'sin_cotizar' : 'cotizada', pendientes: pending, avisos: warnings,
-    trabajos: entrada.trabajos.map((w, wi) => ({id: w.id, incluidas: (w.incluidas??[]).map(l=>({concepto_id:l.concepto_id,concepto_revision:l.concepto_revision,unidad:l.unidad,nombre:l.nombre,work_line_key:l.work_line_key})), revision: w.revision ?? null, urgente: w.urgente,
-      urgencia_pct: w.urgencia_pct ?? null, urgencia_actor_id: w.urgencia_actor_id ?? null,
-      subtotal: missingWorkPrice(wi)?null:totals[wi].subtotal, base_recargo: missingWorkPrice(wi)?null:totals[wi].base_recargo,
-      recargo: missingWorkPrice(wi)||(w.urgente&&w.urgencia_pct==null)?null:totals[wi].recargo,
+    trabajos: entrada.trabajos.map((w, wi) => ({id: w.id, incluidas: (w.incluidas??[]).map(l=>({concepto_id:l.concepto_id,concepto_revision:l.concepto_revision,unidad:l.unidad,nombre:l.nombre,work_line_key:l.work_line_key})), revision: w.revision ?? null,
+      subtotal: missingWorkPrice(wi)?null:totals[wi].subtotal,
       estado: pending.some(p => p.trabajo_id === w.id) ? 'sin_cotizar' : 'cotizada',
-      total: pending.some(p => p.trabajo_id === w.id) ? null : totals[wi].total,
+      total: pending.some(p => p.trabajo_id === w.id) ? null : totals[wi].subtotal,
       lineas: computed.filter(l => l.trabajo === wi).map(l => {
         const d = descriptors[l.idx];
         return {id: d.id, concepto_id: d.concepto_id, concepto_revision: d.concepto_revision,
@@ -217,5 +204,5 @@ export async function cotizarCaptura(c, entrada) {
           precio_unitario: l.neto == null ? null : l.precio_unitario, importe: l.importe,
           trato_repeticion: l.trato_repeticion, descuento: l.descuento, ajuste: l.ajuste, neto: l.neto};
       })})),
-    ...sum, subtotal: missingPrice?null:sum.subtotal, recargo: pending.length?null:sum.recargo, total: pending.length ? null : sum.total};
+    ...sum, subtotal: missingPrice?null:sum.subtotal, total: pending.length ? null : sum.total};
 }

@@ -80,7 +80,9 @@ const irModulo = async (page, nombre) => {
   await abrirModulo(page, nombre, {exact: false});
   await titulo(page, nombre).waitFor({timeout: 15000});
 };
-const volver = page => page.getByTestId('modulo-volver');
+// AUD-66 quedó anulada (David, 2026-12-05, A5): ya no hay botón «← Inicio/Órdenes»; el logo lleva a la pantalla de inicio del perfil.
+const botonVolver = page => page.getByTestId('modulo-volver');
+const logo = page => page.locator('[data-testid^="logo-inicio"]:visible').first();
 // La vista de Inventarios abierta (barra: aria-current; subvista: aria-pressed) a partir del testid anterior de su pestaña.
 const seleccionada = (page, testId) => esperarVistaInventarios(page, testId.replace(/^inv-tab-/, ''));
 // Clic que se repite hasta que la pantalla responde: el encabezado de Finanzas cambia de alto al llegar sus contadores y un clic
@@ -284,7 +286,7 @@ test('AUD-65 · Hoy › Cartera vencida: «Ir a Finanzas» abre el Resumen de Fi
   }
 });
 
-test('AUD-66 · solo «Pagos y costos»: sin botón en Nómina productiva; «← Inicio» la regresa desde otra pestaña, otro módulo y Mi cuenta; quien ve Órdenes sigue con «← Órdenes»', async () => {
+test('AUD-66 · solo «Pagos y costos»: sin botón de volver; el logo la regresa a Nómina productiva desde otro módulo; quien ve Órdenes va a Órdenes; Mi cuenta › Volver sigue igual', async () => {
   const nominaSeleccionada = page => page.waitForFunction(() => [...document.querySelectorAll('[role="tab"][data-tab="nomina"]')].some(t => t.getAttribute('aria-selected') === 'true'),
     null, {timeout: 15000});
   const adm = await login('admin-lab');
@@ -294,22 +296,19 @@ test('AUD-66 · solo «Pagos y costos»: sin botón en Nómina productiva; «←
     const pc = await login('recepcion');
     await titulo(pc.page, 'Finanzas').waitFor({timeout: 15000});
     await nominaSeleccionada(pc.page);
-    assert.equal(await volver(pc.page).count(), 0, 'en su pantalla de inicio no hay botón de volver');
+    assert.equal(await botonVolver(pc.page).count(), 0, 'el botón de volver ya no existe');
     assert.equal(await pc.page.getByRole('button', {name: 'Órdenes', exact: true}).count(), 0, 'ni «Órdenes», que no ve');
     // La valuación ya no es pestaña de Finanzas: su nueva casa es Inventarios › Valor y reportes; ahí «← Inicio» la regresa a
     // Nómina productiva y desaparece.
     await irModulo(pc.page, 'Inventarios');
     await abrirVistaInventarios(pc.page, 'valor');
-    await volver(pc.page).waitFor();
-    assert.equal((await volver(pc.page).innerText()).trim(), 'Inicio');
-    await volver(pc.page).click();
+    assert.equal(await botonVolver(pc.page).count(), 0);
+    await logo(pc.page).click();
     await nominaSeleccionada(pc.page);
-    assert.equal(await volver(pc.page).count(), 0);
     // Otro módulo (Inventarios › Compras): «← Inicio» la lleva a Finanzas › Nómina productiva.
     await irModulo(pc.page, 'Inventarios');
     await seleccionada(pc.page, 'inv-tab-compras');
-    assert.equal((await volver(pc.page).innerText()).trim(), 'Inicio');
-    await volver(pc.page).click();
+    await logo(pc.page).click();
     await titulo(pc.page, 'Finanzas').waitFor({timeout: 15000});
     await nominaSeleccionada(pc.page);
     // Mi cuenta › Volver: también a su pantalla de inicio.
@@ -329,11 +328,10 @@ test('AUD-66 · solo «Pagos y costos»: sin botón en Nómina productiva; «←
     await fijarRoles(adm, RECEPCION, [PAGOS_Y_COSTOS, 'Lee logística · SINTÉTICO']);
     const eq = await login('recepcion');
     await titulo(eq.page, 'Logística').waitFor({timeout: 15000});
-    assert.equal(await volver(eq.page).count(), 0);
+    assert.equal(await botonVolver(eq.page).count(), 0);
     await irModulo(eq.page, 'Finanzas');
     await nominaSeleccionada(eq.page);
-    assert.equal((await volver(eq.page).innerText()).trim(), 'Inicio');
-    await volver(eq.page).click();
+    await logo(eq.page).click();
     await titulo(eq.page, 'Logística').waitFor({timeout: 15000});
     assert.deepEqual(eq.errores, []);
     await eq.context.close();
@@ -344,8 +342,8 @@ test('AUD-66 · solo «Pagos y costos»: sin botón en Nómina productiva; «←
     await rec.page.getByPlaceholder(BUSCAR_ORDENES).waitFor({timeout: 15000});
     await irModulo(rec.page, 'Finanzas');
     await nominaSeleccionada(rec.page);
-    assert.equal((await volver(rec.page).innerText()).trim(), 'Órdenes');
-    await volver(rec.page).click();
+    assert.equal(await botonVolver(rec.page).count(), 0);
+    await logo(rec.page).click();
     await rec.page.getByPlaceholder(BUSCAR_ORDENES).waitFor({timeout: 15000});
     assert.equal(await titulo(rec.page, 'Finanzas').count(), 0);
     assert.deepEqual(rec.errores, []);

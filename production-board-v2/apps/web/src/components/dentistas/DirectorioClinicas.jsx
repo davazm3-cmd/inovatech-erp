@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDireccion } from '@/lib/useRegistro';
 import { Search, RotateCcw, Building2, ArrowRight, MapPin, Plus, LayoutDashboard, AlertTriangle } from 'lucide-react';
 import AltaClinica from './AltaClinica';
 import { Button } from '@/components/ui/button';
@@ -7,17 +8,26 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { describeError } from '@/lib/api';
 import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import { CLINICA_ESTADO, CLINICA_ESTADO_ORDER } from './catalogos';
+import { fecha as fechaLab } from '@/lib/fechas';
 import {
   EmptyState, ErrorState, LoadingState, RestrictedState, ClinicaEstadoBadge, CanalBadge, ClinicaIcon, Field, money, useDebounced, useListaPaginada, CargarMas,
   Restringido, EstadoCobroBadge, Badge,
 } from './shared';
 
 const DirectorioClinicas = ({ perms, opciones, version, onChanged, onOpenClinica, onOpenPortal }) => {
-  const [search, setSearch] = useState('');
+  const { parametros, escribir } = useDireccion();
+  const direccionRef = useRef({ parametros, escribir });
+  direccionRef.current = { parametros, escribir };
+  const [search, setSearch] = useState(parametros.q ?? '');
   const [estado, setEstado] = useState('all');
   const [tipo, setTipo] = useState('clinica');
   const [altaOpen, setAltaOpen] = useState(false);
   const q = useDebounced(search.trim());
+  // La búsqueda ya retrasada pasa a la dirección (una sola palabra; con espacios, lib/navegacion.js la quita).
+  useEffect(() => {
+    const { parametros: p, escribir: e } = direccionRef.current;
+    if ((p.q ?? '') !== q) e({ q: q || null });
+  }, [q]);
   const path = useMemo(() => {
     const p = new URLSearchParams({ tipo, limit: '60' });
     if (q) p.set('q', q);
@@ -58,7 +68,7 @@ const DirectorioClinicas = ({ perms, opciones, version, onChanged, onOpenClinica
 
       <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
         <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {meta ? `Mostrando ${meta.filtrados} de ${meta.total} clínicas` : 'Clínicas'} · elige una para ver su ficha.
         </p>
       </div>
@@ -90,22 +100,22 @@ const DirectorioClinicas = ({ perms, opciones, version, onChanged, onOpenClinica
                   <ClinicaIcon />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-[11px] text-muted-foreground">{c.codigo || 'Sin código'}</span>
+                      <span className="font-mono text-xs text-muted-foreground">{c.codigo || 'Sin código'}</span>
                       <ClinicaEstadoBadge estado={c.estado} />
                       {c.alertas > 0 && (
-                        <span className="inline-flex items-center gap-0.5 rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700"><AlertTriangle className="h-2.5 w-2.5" /> {c.alertas}</span>
+                        <span className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-700"><AlertTriangle className="h-2.5 w-2.5" /> {c.alertas}</span>
                       )}
                     </div>
                     <p className="mt-1 line-clamp-1 text-[13px] font-semibold text-foreground">{c.nombre}</p>
-                    <p className="line-clamp-1 text-[11px] text-muted-foreground">{c.razon_social || 'Sin razón social'}</p>
+                    <p className="line-clamp-1 text-xs text-muted-foreground">{c.razon_social || 'Sin razón social'}</p>
                   </div>
                   <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
                 </div>
-                <div className="mt-3 flex items-center gap-1.5 text-[11px] text-muted-foreground"><MapPin className="h-3 w-3 shrink-0" /><span className="line-clamp-1">{c.direccion || 'Sin dirección'}</span></div>
+                <div className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground"><MapPin className="h-3 w-3 shrink-0" /><span className="line-clamp-1">{c.direccion || 'Sin dirección'}</span></div>
                 <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t pt-3">
                   <Field label="Doctores" value={`${c.doctores}`} />
                   <Field label="Órdenes activas" value={`${c.ordenes_activas}`} />
-                  <Field label="Última orden" value={c.ultima_orden} />
+                  <Field label="Última orden" value={fechaLab(c.ultima_orden)} />
                   <Field label="Saldo por cobrar" value={c.economia.visible ? money(c.economia.saldo) : <Restringido />} />
                 </dl>
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
@@ -115,10 +125,10 @@ const DirectorioClinicas = ({ perms, opciones, version, onChanged, onOpenClinica
                   {c.economia.visible && Number(c.economia.por_decidir) > 0 && <Badge tone="amber">Por decidir {money(c.economia.por_decidir)}</Badge>}
                 </div>
                 <div className="mt-3 flex items-center gap-2 border-t pt-3">
-                  <Button size="sm" variant="outline" className="h-7 flex-1 gap-1.5 text-[11px]" onClick={(e) => { e.stopPropagation(); onOpenPortal(c.id); }}>
+                  <Button size="sm" variant="outline" className="h-7 flex-1 gap-1.5 text-xs" onClick={(e) => { e.stopPropagation(); onOpenPortal(c.id); }}>
                     <LayoutDashboard className="h-3 w-3" /> Abrir portal
                   </Button>
-                  <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground"><Building2 className="h-3 w-3" /> Cuenta matriz</span>
+                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Building2 className="h-3 w-3" /> Cuenta matriz</span>
                 </div>
               </div>
             ))}

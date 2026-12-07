@@ -56,7 +56,7 @@ test('K-09 financiero: trato de repetición sin descuento por línea', async () 
 test('K-10 financiero: encerado de diagnóstico suma su precio junto a corona y material', async () => {
   const value = input('CASO-004'), e = expected('K-10');
   const price = catalogoReferencia.catalogo.find(c => c.tipo_trabajo === 'fija' && c.codigo === 'encerado_diagnostico').precio;
-  value.trabajos.push({id: 'K-10:encerado', revision: '1', tipo: 'fija', urgente: false, urgencia_pct: null,
+  value.trabajos.push({id: 'K-10:encerado', revision: '1', tipo: 'fija', 
     incluidas: [], lineas: [{id: 'principal:encerado_diagnostico', concepto_id: 'encerado_diagnostico',
       concepto_revision: '1', clase: 'principal', unidad: 'pieza', cantidad: '1', precio_lista: `${price}.00`,
       precio_especial: null, sin_cargo: false, referencias: {lista_id: 'vertice-ejemplo', lista_revision: '1'}}]});

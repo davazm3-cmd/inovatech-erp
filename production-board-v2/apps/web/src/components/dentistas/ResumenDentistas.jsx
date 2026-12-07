@@ -17,12 +17,12 @@ const Cifra = ({ valor, etiqueta, nota, onClick, alerta, testId }) => (
     className="rounded-xl border p-3 text-left hover:border-primary/50 hover:bg-primary/5">
     <span className={cn('block truncate font-mono text-lg font-semibold', alerta && 'text-red-700')}>{valor}</span>
     <span className="block text-xs text-muted-foreground">{etiqueta}</span>
-    {nota && <span className="block text-[10px] text-muted-foreground">{nota}</span>}
+    {nota && <span className="block text-xs text-muted-foreground">{nota}</span>}
   </button>
 );
 const Grupo = ({ titulo, children }) => (
   <section className="space-y-2">
-    <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{titulo}</h3>
+    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{titulo}</h3>
     <div className="grid grid-cols-2 gap-2" role="group" aria-label={titulo}>{children}</div>
   </section>
 );
@@ -90,24 +90,24 @@ export default function ResumenDentistas({ query, perms, onElegir, onOpenClinica
 
             {eco?.visible && (
               <section className="space-y-2" data-testid="dent-resumen-dinero">
-                <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Dinero</h3>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Dinero</h3>
                 <div className="grid grid-cols-2 gap-2">
                   {/* AUD-25: cargos y notas de crédito del año, cada uno en su fecha. AUD-37: las canceladas del año se nombran aparte: las de
                       antes de producción quedan fuera del facturado y las de en producción dentro, por su neto. */}
                   <div className="rounded-xl border p-3" data-testid="dent-resumen-facturado">
                     <span className="block truncate font-mono text-lg font-semibold">{money(eco.facturado_anio)}</span>
                     <span className="block text-xs text-muted-foreground">Facturado en el año</span>
-                    <span className="block text-[10px] text-muted-foreground">Cargos menos notas de crédito, cada uno en su fecha</span>
-                    <span className="block text-[10px] text-muted-foreground">Fuera: {eco.canceladas_anio.ordenes} cancelada(s) antes de producción, {money(eco.canceladas_anio.importe)}</span>
-                    <span className="block text-[10px] text-muted-foreground">Dentro: {eco.canceladas_en_produccion_anio.ordenes} cancelada(s) en producción, {money(eco.canceladas_en_produccion_anio.neto)} neto</span>
+                    <span className="block text-xs text-muted-foreground">Cargos menos notas de crédito, cada uno en su fecha</span>
+                    <span className="block text-xs text-muted-foreground">Fuera: {eco.canceladas_anio.ordenes} cancelada(s) antes de producción, {money(eco.canceladas_anio.importe)}</span>
+                    <span className="block text-xs text-muted-foreground">Dentro: {eco.canceladas_en_produccion_anio.ordenes} cancelada(s) en producción, {money(eco.canceladas_en_produccion_anio.neto)} neto</span>
                   </div>
                   <div className="rounded-xl border p-3">
-                    <span className={cn('block truncate font-mono text-lg font-semibold', Number(eco.vencido) > 0 && 'text-red-700')}>{money(eco.saldo)}</span>
+                    <span className={cn('block truncate font-mono text-lg font-semibold', Number(eco.vencido) > 0 && 'text-orange-700')}>{money(eco.saldo)}</span>
                     <span className="block text-xs text-muted-foreground">Saldo por cobrar</span>
-                    <span className="block text-[10px] text-muted-foreground">Vencido {money(eco.vencido)}</span>
+                    <span className="block text-xs text-muted-foreground">Vencido {money(eco.vencido)}</span>
                     {/* AUD-73: lo por decidir no es vencido; su parte vencida va aparte, como en Finanzas. */}
                     {eco.vencido_por_decidir?.cargos > 0 && (
-                      <span className="block text-[10px] text-amber-800" data-testid="dentistas-summary-por-decidir">
+                      <span className="block text-xs text-amber-800" data-testid="dentistas-summary-por-decidir">
                         Aparte, {eco.vencido_por_decidir.etiqueta.toLowerCase()}: {money(eco.vencido_por_decidir.monto)} vencido
                       </span>
                     )}
@@ -123,7 +123,7 @@ export default function ResumenDentistas({ query, perms, onElegir, onOpenClinica
             )}
 
             <section className="space-y-2">
-              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">En riesgo o con alertas abiertas</h3>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">En riesgo o con alertas abiertas</h3>
               {riesgo.length === 0 ? (
                 <p className="text-[12px] text-muted-foreground">Sin doctores en riesgo ni alertas abiertas.</p>
               ) : (
@@ -140,11 +140,11 @@ export default function ResumenDentistas({ query, perms, onElegir, onOpenClinica
                       </div>
                       <ul className="mt-1 space-y-0.5">
                         {e.alertas.map((a) => (
-                          <li key={a.id} className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
+                          <li key={a.id} className="flex items-start gap-1.5 text-xs text-muted-foreground">
                             <span className={cn('mt-1 h-1.5 w-1.5 shrink-0 rounded-full', severidadMeta(a.severidad).dot)} /><span>{a.texto}</span>
                           </li>
                         ))}
-                        {e.alertas.length === 0 && <li className="text-[11px] text-muted-foreground">Clasificado «en riesgo», sin alertas abiertas.</li>}
+                        {e.alertas.length === 0 && <li className="text-xs text-muted-foreground">Clasificado «en riesgo», sin alertas abiertas.</li>}
                       </ul>
                     </button>
                   ))}

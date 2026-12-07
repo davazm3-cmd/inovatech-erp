@@ -69,8 +69,8 @@ async function fixture(db){
     [LAB_ID,order]);
    await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,1)',[LAB_ID,work,order]);
    await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,
-    quantity,unit,details_schema_version,details,urgent,description,instructions,requested_due_date)
-    VALUES($1,$2,1,$3,1,1,'conjunto','captura-colores-v1',$4::jsonb,true,$5,$6,NULL)`,
+    quantity,unit,details_schema_version,details,description,instructions,requested_due_date)
+    VALUES($1,$2,1,$3,1,1,'conjunto','captura-colores-v1',$4::jsonb,$5,$6,NULL)`,
     [LAB_ID,work,item,JSON.stringify({colors:{work:{other:'A2'}}}),
      `Descripción ${name} SINTÉTICA`,`Instrucción del trabajo ${name} SINTÉTICA`]);
    await c.query(`INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,
@@ -91,8 +91,8 @@ async function fixture(db){
   await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,1)',
    [LAB_ID,draftWork,orders.privateDraft]);
   await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,
-   quantity,unit,details_schema_version,details,urgent)
-   VALUES($1,$2,1,$3,1,1,'conjunto','captura-colores-v1',$4::jsonb,false)`,
+   quantity,unit,details_schema_version,details)
+   VALUES($1,$2,1,$3,1,1,'conjunto','captura-colores-v1',$4::jsonb)`,
    [LAB_ID,draftWork,item,JSON.stringify({colors:{work:{other:'A2'}}})]);
   await c.query(`INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,
    line_key,catalog_item_id,catalog_item_version,quantity) VALUES($1,$2,1,$3,1,1,$4,$5,1,1)`,
@@ -150,7 +150,7 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
      instructions:`Instrucciones versionadas ${scope} SINTÉTICAS`},tooth_states:dto.tooth_states,
     works:dto.works.map(w=>({client_work_key:w.work_id,work_id:w.work_id,catalog_item_id:w.catalog_item_id,
      catalog_item_version:w.catalog_item_version,quantity:w.quantity,description:w.description,
-     instructions:w.instructions,urgent:w.urgent,requested_due_date:w.requested_due_date,details:w.details,lines:w.lines}))};
+     instructions:w.instructions,requested_due_date:w.requested_due_date,details:w.details,lines:w.lines}))};
    const changed=await http.post(lab,`${path}/edicion`,{edit,expected_admin_revision:dto.admin_revision,reenviar:false,quote_reference:null},
     {extraHeaders:{'x-order-context':contexts.lab}});
    assert.equal(changed.status,200,`${scope}: edición real ${JSON.stringify(changed.body)}`);
@@ -194,7 +194,7 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
    assert.equal(detail.body.works[0].work_revision,'1',`${name}: versión de trabajo sin cambios`);
    assert.equal(detail.body.works[0].catalog_item_version,'1',`${name}: versión de concepto`);
    assert.equal(detail.body.works[0].lines.length,1,`${name}: renglón`);
-   assert.equal(detail.body.works[0].urgent,true,`${name}: urgencia`);
+   assert.equal('urgent' in detail.body.works[0],false,`${name}: sin urgencia`);
    assert.equal(detail.body.works[0].planned_proofs[0].name,'Prueba S2-A SINTÉTICA',`${name}: prueba planificada`);
    assert.equal(detail.body.sent_items[0].other_text,'Archivo S2-A SINTÉTICO',`${name}: elemento enviado`);
    assert.equal(detail.body.cycle.review_status,'en_revision',`${name}: estado de revisión`);
@@ -281,7 +281,7 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
    assert.equal(detail.body.works[0].work_revision,'1',`${name}: versión de trabajo sin cambios`);
    assert.equal(detail.body.works[0].catalog_item_version,'1',`${name}: versión de concepto`);
    assert.equal(detail.body.works[0].lines.length,1,`${name}: renglón`);
-   assert.equal(detail.body.works[0].urgent,true,`${name}: urgencia`);
+   assert.equal('urgent' in detail.body.works[0],false,`${name}: sin urgencia`);
    assert.equal(detail.body.works[0].planned_proofs[0].name,'Prueba S2-A SINTÉTICA',`${name}: prueba planificada`);
    assert.equal(detail.body.sent_items[0].other_text,'Archivo S2-A SINTÉTICO',`${name}: elemento enviado`);
    assert.equal(detail.body.cycle.review_status,'en_revision',`${name}: estado de revisión`);
@@ -336,10 +336,9 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
     const dentistName=(await db.query('SELECT display_name FROM dentists WHERE laboratory_id=$1 AND id=$2',[LAB_ID,dentists[scope]])).rows[0].display_name;
     await actor.page.waitForFunction(n=>[...document.querySelectorAll('input')].some(x=>x.getAttribute('aria-label')==='Dentista solicitante'&&x.value.split(' · ')[0]===n),dentistName);
     assert.equal((await dentistaMostrado(actor.page)).split(' · ')[0],dentistName,`${name}: dentista solicitante`);
-    if(name==='lab')assert.equal(await actor.page.getByLabel('Fecha deseada',{exact:true}).inputValue(),'2030-01-01',
-     `${name}: fecha deseada`);
-    else assert.equal(await actor.page.getByLabel('Fecha deseada',{exact:true}).count(),0,`${name}: fecha deseada solo del laboratorio`);
-    assert.equal(await actor.page.getByRole('checkbox',{name:'Urgente'}).first().isChecked(),true,`${name}: urgencia`);
+    // David (2026-12-06): la captura ya no muestra la fecha deseada, ni al laboratorio.
+    assert.equal(await actor.page.getByLabel('Fecha deseada',{exact:true}).count(),0,`${name}: sin fecha deseada en la captura`);
+    assert.equal(await actor.page.getByRole('checkbox',{name:'Urgente'}).count(),0,`${name}: sin casilla de urgencia`);
     await actor.page.getByText('Prueba S2-A SINTÉTICA').first().waitFor();
     await actor.page.getByText('Estado de la orden',{exact:true}).waitFor();
     const names=await panel.locator('li > strong').allTextContents();
@@ -378,7 +377,7 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
      await actor.page.getByText('Ayuda de captura').click();
      const help=actor.page.getByRole('navigation',{name:'Temas de captura'});
      await help.getByText('Archivos y privacidad').click();
-     assert.match(await help.getByText('Elige la clasificación permitida',{exact:false}).innerText(),/el portal no recibe archivos internos/i);
+     assert.match(await help.getByText('Los archivos se suben como compartidos',{exact:false}).innerText(),/el portal no recibe archivos internos/i);
      await help.getByText('Historia de la orden').click();
      await help.getByText('Abre Historia para consultar versiones',{exact:false}).waitFor();
      await help.getByText('Mensajes y lectura').click();
@@ -414,9 +413,8 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
     assert.equal(await actor.page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).inputValue(),
      'Orden clinic SINTÉTICA',`${role}: paciente operativo`);
     assert.equal((await dentistaMostrado(actor.page)).split(' · ')[0],clinicDentistName,`${role}: solicitante`);
-    assert.equal(await actor.page.getByLabel('Fecha deseada',{exact:true}).inputValue(),'2030-01-01',
-     `${role}: fecha deseada`);
-    assert.equal(await actor.page.getByRole('checkbox',{name:'Urgente'}).first().isChecked(),true,`${role}: urgencia`);
+    assert.equal(await actor.page.getByLabel('Fecha deseada',{exact:true}).count(),0,`${role}: sin fecha deseada en la captura (David, 2026-12-06)`);
+    assert.equal(await actor.page.getByRole('checkbox',{name:'Urgente'}).count(),0,`${role}: sin casilla de urgencia`);
     await actor.page.getByText('Prueba S2-A SINTÉTICA').first().waitFor();
     await actor.page.getByText('Estado de la orden',{exact:true}).waitFor();
     const history=actor.page.getByRole('region',{name:'Historia de la orden'});

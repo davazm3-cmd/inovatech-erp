@@ -4,6 +4,7 @@ import {requireAny,audit} from '../comun.js';
 import {requireSettingsCaptura,configuracionPendienteCaptura} from './captura-configuracion.js';
 import {autorizarActorCaptura} from '../customer-access.js';
 import {leerOrdenCaptura,guardarOrdenCaptura} from './captura-ordenes.js';
+import {exigirDatosBarraCaptura} from './captura-barras.js';
 import {autorizarArchivosCaptura,listarEnlacesEscaneo} from './captura-archivos.js';
 import {aplicarAccionCiclo} from './captura-ciclo.js';
 import {guardarCotizacionRepeticionCaptura} from './captura-cotizacion-registro.js';
@@ -73,6 +74,8 @@ export async function crearRepeticionCaptura(c,config,{auth,key,originalOrderId,
  const prepared={...capture,works:capture.works.map(w=>{const {planned_proofs,...clinical}=w;return clinical;})};
  if(prepared.sent_items===undefined)prepared.sent_items=source.sent_items.map(s=>s.kind==='catalogo'?{kind:'catalogo',item_code:s.item_code}:{kind:'otro',other_text:s.other_text});
  const created=await guardarOrdenCaptura(c,config,{auth,key,body:prepared,sourceElementOrderId:originalOrderId});
+ // BAR-11 (David, 2026-12-06): la repetición envía la orden (se revisa antes de cotizar y de buscar duplicados); una barra sale con implantes, pilar del implante y color.
+ exigirDatosBarraCaptura(await leerOrdenCaptura(c,config,auth,created.order_id,capture.context_id));
  await c.query(`INSERT INTO order_repetitions(laboratory_id,order_id,original_order_id,reason_code,reason_label,reason_text,
   charge_treatment,discount_pct,settings_revision,nonconformity_id,rework_id,created_by,context_id,operation_id)
   VALUES($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9,$10,$11,$12,$13,$14)`,[config.labId,created.order_id,originalOrderId,treatment.reason_code,treatment.reason_label,body.reason_text,

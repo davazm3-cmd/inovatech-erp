@@ -17,7 +17,7 @@ const Produccion = ({ periodo, onDrilldown, model }) => {
 
             <EntregasYCiclo model={model} />
 
-            <Section title="Por dónde van los trabajos" description="Cada etapa es una cifra distinta del periodo; no se suman ni se mezclan">
+            <Section title="Por dónde van los trabajos">
               <div className="space-y-2 rounded-xl border bg-card p-4">
                 {data.embudo.map((f) => (
                   <div key={f.etapa}>

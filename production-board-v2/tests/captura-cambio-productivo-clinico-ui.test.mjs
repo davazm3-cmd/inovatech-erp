@@ -10,7 +10,7 @@ import {cambiarLineaClinica,cambiarDienteClinico,paresConectoresClinicos,errores
 let vite,Editor;before(async()=>{vite=await createServer({configFile:false,root:'apps/web',plugins:[react()],resolve:{alias:{'@':path.resolve('apps/web/src')}},optimizeDeps:{noDiscovery:true,entries:[]},server:{middlewareMode:true,hmr:false,ws:false},appType:'custom'});Editor=(await vite.ssrLoadModule('/src/components/captura/LineasClinicasCambioProductivo.jsx')).default;});after(async()=>vite?.close());
 
 const id=n=>`${String(n).padStart(8,'0')}-0000-4000-8000-000000000000`;
-const fixture=()=>({catalog_item_id:id(1),catalog_item_version:'1',quantity:'1',urgent:false,lines:[{
+const fixture=()=>({catalog_item_id:id(1),catalog_item_version:'1',quantity:'1',lines:[{
  line_key:id(2),line_no:1,catalog_item_id:id(1),catalog_item_version:'1',material_item_id:id(3),material_item_version:'1',arch:'superior',quantity:null,retention:'cementada',clinical_data:{},
  teeth:[{tooth:12,role:'pilar_puente',mouth_order:1},{tooth:11,role:'pontico',mouth_order:2}],connectors:[{tooth_a:12,tooth_b:11}],
 }]});

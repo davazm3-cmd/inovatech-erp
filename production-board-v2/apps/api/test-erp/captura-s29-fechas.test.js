@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {owner,config,nuevaApp,cliente,sesion} from './helpers.js';
 import {prepararParidad70} from './captura-paridad-clinica-api-70-fixture.mjs';
 import {casosReferencia} from './captura-paridad-clinica-api-70-casos.mjs';
+import {fechaDiaTexto} from '../../../shared/fechas-texto.js';
 // S29-T3: CA-121, CA-122 y CA-237 (V-050, V-328, V-329) sobre la API de captura.
 let app,http,admin,fixture;
 before(async()=>{app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');fixture=await prepararParidad70(http,admin,await sesion('logistica'));
@@ -18,7 +19,7 @@ test('CA-122: fecha deseada de ayer se rechaza con FECHA_DESEADA_PASADA y el tex
  const{env,body}=await uno(),ayer=await dia(-1);body.header.requested_due_date=ayer;
  const r=await env.post('/api/v1/captura/ordenes',body);
  assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'FECHA_DESEADA_PASADA');
- assert.equal(r.body.message,`La fecha deseada (${ayer}) ya pasó. Elige hoy o una fecha posterior.`);
+ assert.equal(r.body.message,`La fecha deseada (${fechaDiaTexto(ayer)}) ya pasó. Elige hoy o una fecha posterior.`);
 });
 test('CA-122: fecha con hora es FORMATO_INVALIDO con el texto V-328 y +10 días se guarda',async()=>{
  const{env,body}=await uno();body.header.requested_due_date=`${await dia(5)}T10:00:00Z`;

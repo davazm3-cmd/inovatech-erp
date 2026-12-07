@@ -21,7 +21,7 @@ export function entradaCasoSimple(c,{allowSegment=false}={}){
  const groups=new Map();
  for(const tooth of c.trabajo.dientes)for(const treatment of tooth.tratamientos){
   const code=treatment.codigo;let work=groups.get(code);
-  if(!work){work={id:`${c.id}:${code}`,revision:'1',tipo:'fija',urgente:c.urgente,urgencia_pct:c.urgente?String(c.recargo_urgencia_pct):null,lineas:[],incluidas:[]};groups.set(code,work);}
+  if(!work){work={id:`${c.id}:${code}`,revision:'1',tipo:'fija',lineas:[],incluidas:[]};groups.set(code,work);}
   const add=(code,clase)=>{const cat=catalogoReferencia.catalogo.find(x=>x.tipo_trabajo==='fija'&&x.codigo===code);if(!cat)throw new Error(`Catálogo original ausente: ${code}`);
    const key=`${clase}:${code}`,line=work.lineas.find(l=>l.id===key);if(line){line.cantidad=String(Number(line.cantidad)+1);return;}
    work.lineas.push({id:key,concepto_id:code,concepto_revision:'1',clase,unidad:'pieza',cantidad:'1',precio_lista:money(cat.precio),precio_especial:null,sin_cargo:false,referencias:{lista_id:'vertice-ejemplo',lista_revision:'1'}});
@@ -36,5 +36,5 @@ export function entradaCasoSimple(c,{allowSegment=false}={}){
 }
 // C1 (David, 2026-11-09): el esperado es el dinero que da el oráculo con la regla vigente (lista propia del cliente > lista predeterminada, sin segmentos).
 // `ref.esperado` conserva el importe de Vértice (con su rebaja de segmento) solo como evidencia histórica.
-export function esperadoCaso(c){const ref=resultadosReferencia.casos.find(r=>r.id===c.id);return {subtotal:ref.spec.subtotal,recargo:ref.spec.recargo,total:ref.spec.total};}
+export function esperadoCaso(c){const ref=resultadosReferencia.casos.find(r=>r.id===c.id);return {subtotal:ref.spec.subtotal,total:ref.spec.total};}
 export const casosVinculados=casosReferencia.filter(c=>!faltaBindingCaso(c));

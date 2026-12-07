@@ -27,6 +27,7 @@ esta SPEC deduce va marcado **[I]**, con su fundamento. Solo lo que David decidi
 | D-L8 | 2026-12-03 | Filtros con nombre visible («Estado: Todos»), «Quitar filtros» cuando hay alguno puesto y el contador «Mostrando N de M». No se muestra un filtro con una sola opción (no hay filtro de sede). |
 | D-L9 | 2026-12-03 | Nombres llanos: «trabajo» (no «UP»), «Listo para salir» (no «readiness»), «Armar envío» (no «Consolidar»), «Asignar a ruta» (no «Rutear»). |
 | D-L10 | 2026-12-03 | La vista propia del mensajero («Mi ruta», LOG-03) no cambia. |
+| D-L11 | 2026-12-05 | «NINGUNA nota con fórmulas» (David, 2026-12-05, regla B5 del ERP): es ley para todo el ERP, sin excepciones. Ninguna pantalla explica con notas cómo se calcula un importe, una cifra, una fecha o un estado: ni abierta, ni plegable, ni en un `title`, ni como «¿Cómo se calcula?» o «¿Cómo funciona?». Como máximo, una línea de uso en lenguaje llano. Prevalece sobre cualquier otra parte de esta SPEC. |
 
 **No cambian:** las reglas de salida (LOG-FR-031, LOG-FR-050), el candado del material del dentista (HR-1, LOG-FR-040 a
 LOG-FR-044), la foto por marca (DV-1202-01), la segregación de la caja (quien entrega el efectivo no confirma su
@@ -43,8 +44,7 @@ está en «Más», se muestra también en la barra, marcada.
 `centro` y `flujo` → `tablero`; `consolidador` y `empaque` → `envios`; `despacho` → `rutas`; `mensajero` → `entregas`;
 `recepcion` → `recolecciones` (Inteligencia, Finanzas, notificaciones y direcciones guardadas).
 
-**RL-03 · Un solo renglón.** Logística no tiene renglón de título ni subtítulo. En el renglón de la barra: a la izquierda
-«← Órdenes» (o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio, AUD-66); en el centro las
+**RL-03 · Un solo renglón.** (sin «← Órdenes»: AUD-66 anulada por David el 2026-12-05; el logo lleva al inicio) Logística no tiene renglón de título ni subtítulo. En el renglón de la barra: en el centro las
 vistas; a la derecha «Resumen» y «Actualizar». Sin insignia de permisos (D-L7): lo que la sesión no puede hacer no se
 ofrece o se muestra apagado, como hoy.
 
@@ -159,7 +159,7 @@ existentes; el que desaparezca porque su control se duplicaba se anota en el PR.
 
 - CA-L01: la barra muestra Tablero, Envíos, Rutas y Entregas, y «Más» con Recolecciones, Acuses, Almacén de salida,
   Caja (con permiso), Cadena de custodia y Alertas.
-- CA-L02: sin panel lateral ni renglón de título; «← Órdenes», «Resumen» y «Actualizar» van en el renglón de la barra.
+- CA-L02: sin panel lateral ni renglón de título ni «← Órdenes»; «Resumen» y «Actualizar» van en el renglón de la barra.
 - CA-L03: el Resumen muestra tránsito promedio y entregas en riesgo, y cada cifra abre su vista.
 - CA-L04: la tarjeta del Tablero abre su panel con «Listo para salir» y un solo «Ir a …»; el Tablero no crea envíos.
 - CA-L05: un envío se arma en Envíos y se empaca, sella e imprime en su página; «← Envíos» regresa a la lista.

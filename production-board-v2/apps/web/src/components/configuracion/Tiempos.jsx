@@ -75,8 +75,8 @@ function TablaTiempos({ data, ruta, producto }) {
   return (
     <div className="pb-3">
       <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full min-w-[700px] text-[11px]" data-testid="tabla-tiempos">
-          <thead className="bg-muted/40 text-left text-[10px] uppercase tracking-wide text-muted-foreground">
+        <table className="w-full min-w-[700px] text-xs" data-testid="tabla-tiempos">
+          <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
             <tr>
               <th className="px-2 py-2 font-medium">#</th>
               <th className="px-2 py-2 font-medium">Paso</th>
@@ -99,7 +99,7 @@ function TablaTiempos({ data, ruta, producto }) {
                   <td className="px-2 py-1.5 text-muted-foreground">{n.ordinal}</td>
                   <td className="px-2 py-1.5">
                     <p className="font-medium text-foreground">{n.label}</p>
-                    <p className="text-[10px] text-muted-foreground">{n.station_label}</p>
+                    <p className="text-xs text-muted-foreground">{n.station_label}</p>
                   </td>
                   <td className="px-2 py-1.5"><Duracion etiqueta={`Mínimo de ${n.label}`} valor={b.min_value} unidad={b.min_unit} disabled={!editable}
                     onValor={(v) => cambiar(n.node_code, 'min_value', v)} onUnidad={(v) => cambiar(n.node_code, 'min_unit', v)} /></td>
@@ -113,7 +113,7 @@ function TablaTiempos({ data, ruta, producto }) {
                     placeholder={b.depends ? 'De qué depende' : ''} className="h-8 min-w-[110px] px-2 text-xs" onChange={(e) => cambiar(n.node_code, 'note', e.target.value)} /></td>
                   <td className={cn('whitespace-nowrap px-2 py-1.5', minutos == null ? 'text-amber-700' : 'text-foreground/80')}>
                     {minutos != null ? minutosTexto(minutos) : diaSinJornada ? 'falta la jornada' : 'sin dato'}
-                    {usaRuta && <p className="text-[10px] text-muted-foreground">de la ruta: {textoTiempo(deRuta)}</p>}
+                    {usaRuta && <p className="text-xs text-muted-foreground">de la ruta: {textoTiempo(deRuta)}</p>}
                   </td>
                 </tr>
               );
@@ -122,7 +122,7 @@ function TablaTiempos({ data, ruta, producto }) {
         </table>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-2">
-        <p className="text-[10px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {sinDato ? `${sinDato} de ${ruta.nodes.length} pasos sin tiempo: el tablero usa el tiempo estándar de su estación y Riesgo de entrega avisa «estimación incompleta».`
             : 'Todos los pasos tienen tiempo.'}
         </p>
@@ -156,9 +156,7 @@ function Contenido({ data, lineId, setLineId, routeId, setRouteId, itemId, setIt
   const producto = ruta?.products.find((p) => p.catalog_item_id === itemId) ?? null;
   return (
     <div className="space-y-3 pt-2">
-      {data.jornada_horas
-        ? <Aviso>«1 día» equivale a una jornada de {data.jornada_horas} h (se configura en «Plazos sugeridos de compromiso»). Para calcular se usa el máximo de cada rango.</Aviso>
-        : <Aviso tono="ambar">Sin jornada configurada en «Plazos sugeridos de compromiso»: los tiempos en días quedan sin calcular hasta que se configure.</Aviso>}
+      {!data.jornada_horas && <Aviso tono="ambar">Falta configurar la jornada en «Plazos sugeridos de compromiso» para ver los tiempos en días.</Aviso>}
       <div className="grid gap-2 sm:grid-cols-3">
         <Campo label="Línea" htmlFor="tiempos-linea">
           <NativeSelect id="tiempos-linea" value={linea?.id ?? ''} onChange={(e) => { setLineId(e.target.value); setRouteId(''); setItemId(''); }}>
@@ -179,7 +177,7 @@ function Contenido({ data, lineId, setLineId, routeId, setRouteId, itemId, setIt
       </div>
       {ruta
         ? <TablaTiempos key={`${ruta.id}:${producto?.catalog_item_id ?? ''}:${(producto ?? ruta).times.revision}`} data={data} ruta={ruta} producto={producto} />
-        : <p className="px-1 pb-3 text-[11px] text-muted-foreground">Esta línea no tiene rutas con pasos. Las rutas se crean en Producción → Rutas de producción.</p>}
+        : <p className="px-1 pb-3 text-xs text-muted-foreground">Esta línea no tiene rutas con pasos. Las rutas se crean en Producción → Rutas de producción.</p>}
     </div>
   );
 }

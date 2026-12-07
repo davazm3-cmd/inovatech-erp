@@ -5,7 +5,7 @@
 // Inicia sesión real en Keycloak. MODIFICA datos: crea una orden SINTÉTICA de CLN-001, la aprueba en producción, le entrega y consume
 // colorante, la cancela y pierde lo entregado con los comandos reales (app en proceso sobre la misma base); lo anterior a la
 // cancelación se lleva 40 días atrás con SQL de dueño. Solo corre con el arnés aislado. Uso (desde production-board-v2):
-//   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
+//   env ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
 //     --web 3026 --api 3126 -- node --test --test-concurrency=1 tests/erp-ingreso-posterior.e2e.mjs
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David); con INGRESO_CAPTURAS=<carpeta> guarda una captura de cada vista.
 import {test, before, after} from 'node:test';
@@ -19,6 +19,7 @@ import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, procesarEventos,
 
 import {abrirModulo, abrirVistaFinanzas, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
 import {poolRuntime} from '../apps/api/src/conexiones.js';
+import {fechaDiaTexto} from '../shared/fechas-texto.js';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -133,7 +134,7 @@ test('Finanzas e Inteligencia › Rentabilidad: lo perdido después de cancelar 
   assert.ok((await texto(recuadro)).includes(`Costo posterior de órdenes canceladas en producción: ${dinero(f2.costo_posterior_canceladas_en_produccion.total)}`));
   const item = page.getByTestId(`rent-costo-posterior-${orden.folio}`);
   const t = await texto(item);
-  assert.ok(t.includes(`material ${dinero(orden.perdida)}`) && t.includes(`del ${orden.p1Dia} · cancelada en producción el ${orden.p1Dia}`), t);
+  assert.ok(t.includes(`material ${dinero(orden.perdida)}`) && t.includes(`del ${fechaDiaTexto(orden.p1Dia)} · cancelada en producción el ${fechaDiaTexto(orden.p1Dia)}`), t);
   await item.scrollIntoViewIfNeeded();
   await captura(page, '1-finanzas-costo-posterior');
   // «Últimos 90 días»: la fila de la orden conserva el consumo previo y su desglose marca la pérdida como posterior.
@@ -145,7 +146,8 @@ test('Finanzas e Inteligencia › Rentabilidad: lo perdido después de cancelar 
   await fila.click();
   const aviso = page.getByTestId('rent-fila-al-cancelar');
   await aviso.waitFor({timeout: 20000});
-  assert.match(await texto(aviso), /costo posterior de órdenes canceladas en producción/);
+  // B5 (2026-12-05): el aviso solo da la fecha; lo posterior se marca en el desglose (aserción siguiente).
+  assert.equal(await texto(aviso), `Cancelada en producción el ${fechaDiaTexto(orden.p1Dia)}.`);
   const sheet = page.getByRole('dialog');
   assert.equal(await sheet.getByText('después de cancelar · costo posterior').count(), 1, 'la pérdida, marcada como posterior');
   await captura(page, '2-finanzas-desglose');

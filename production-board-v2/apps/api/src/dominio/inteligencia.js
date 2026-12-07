@@ -1,3 +1,4 @@
+import {fechaDiaTexto} from '../../../../shared/fechas-texto.js';
 import {fail, labScope, isoText} from '../comun.js';
 import {SEDES_ACTIVAS} from './sedes.js';
 import {leerCalendarioPlazos} from './captura-fechas.js';
@@ -371,7 +372,7 @@ export async function alertas(c, ctx) {
     const x = {n: (await vencidasHabiles(c, ctx, calendario)).length};
     if (x.n > 0) items.push({id: 'ordenes_vencidas', tipo: 'ordenes_vencidas', severidad: vencidas.severidad, modulo: 'Órdenes', accion: 'Ver órdenes',
       titulo: `${x.n} orden(es) con fecha compromiso vencida sin entregar`, conteo: x.n,
-      detalle: calendario ? 'Fecha compromiso confirmada al aprobar, con al menos un día hábil de atraso.' : 'Fecha compromiso confirmada al aprobar, anterior a hoy.'});
+      detalle: 'Fecha compromiso vencida.'});
   }
   const porVencer = reglas.ordenes_por_vencer;
   if (porVencer?.activa) {
@@ -389,7 +390,7 @@ export async function alertas(c, ctx) {
         [ctx.lab, ctx.hoy, ctx.tz, ctx.diasPorAceptar]);
       if (x.n > 0) items.push({id: 'ordenes_revision_vieja', tipo: 'ordenes_revision_vieja', severidad: revisionVieja.severidad, modulo: 'Órdenes', accion: 'Ver por aceptar',
         titulo: `${x.n} pedido(s) en revisión con ${ctx.diasPorAceptar} día(s) o más sin aceptar`, conteo: x.n,
-        detalle: `Días naturales desde el envío · umbral en Configuración → Captura de órdenes: ${ctx.diasPorAceptar} día(s).`});
+        detalle: `Días desde el envío sin aceptar (límite: ${ctx.diasPorAceptar} día(s)).`});
     }
   }
   const faltantes = reglas.materiales_faltantes;
@@ -979,7 +980,7 @@ export async function kpisFinanzas(c, ctx, w) {
       CASE WHEN g.p>0 THEN round(($7::numeric-$11::numeric)/g.p*$8::numeric,1)::text END AS p,
       g.v::numeric(14,2)::text AS cargos,($6::numeric-$10::numeric)::numeric(14,2)::text AS saldo,g.sc::numeric(14,2)::text AS se_cobra,g.sc<>0 AS con_se_cobra FROM g`,
   [ctx.lab, w.desde, w.hasta, w.pdesde, w.phasta, ahora.saldo, antes.saldo, w.dias, ctx.tz, ahora.fuera_dso, antes.fuera_dso]);
-  const cmpCorte = `vs. corte del ${w.phasta}`;
+  const cmpCorte = `vs. corte del ${fechaDiaTexto(w.phasta)}`;
   const porDecidir = ahora.cargos_por_decidir ? `$${ahora.por_decidir} de ${ahora.cargos_por_decidir} orden(es) cancelada(s) · por decidir` : null;
   // En el corte de hoy, lo que el DSO deja fuera es lo por decidir (fuera_dso = por decidir).
   const fueraDso = ahora.cargos_fuera_dso ? `$${ahora.fuera_dso} de ${ahora.cargos_fuera_dso} orden(es) cancelada(s) · por decidir` : null;
@@ -1403,7 +1404,7 @@ export const METODO_PRONOSTICO = 'media_semanal_entregas';
 export async function pronostico(c, ctx) {
   const semanas = ctx.tablero?.semanas_base_pronostico ?? null;
   if (!semanas || !ctx.inicioSemana) {
-    return {configurado: false, detalle: !semanas ? 'Configura las semanas base del pronóstico (inteligencia.tablero).' : 'Configura el día de inicio de semana (laboratorio.operacion).'};
+    return {configurado: false, detalle: !semanas ? 'Configura las semanas base del pronóstico.' : 'Configura el día de inicio de semana (laboratorio.operacion).'};
   }
   const base = await filas(c, `WITH b AS (SELECT (clock_timestamp() AT TIME ZONE $2)::date AS hoy),s AS (SELECT b.hoy-((extract(isodow FROM b.hoy)::int-$3::int+7)%7) AS actual FROM b),
     w AS (SELECT (s.actual-7*g)::date AS inicio FROM s,generate_series(1,$4::int) g)

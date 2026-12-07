@@ -309,7 +309,7 @@ async function ordenDosTrabajos() {
     await c.query('COMMIT');
   } catch (e) {await c.query('ROLLBACK'); throw e;} finally {c.release();}
   const body = {contract_version: '2', context_id: k.context, customer_id: k.customer, header: {patient_reference: `Carrera A1 SINTÉTICO ${randomUUID()}`, requesting_dentist_id: k.dentist, dentition: 'adulta', received_at: null, requested_due_date: null, instructions: null},
-    sent_items: [], tooth_states: [], works: items.map((item, i) => ({client_work_key: randomUUID(), catalog_item_id: item, catalog_item_version: '1', quantity: '1', description: `Trabajo A1 ${i}`, instructions: null, urgent: false, requested_due_date: null,
+    sent_items: [], tooth_states: [], works: items.map((item, i) => ({client_work_key: randomUUID(), catalog_item_id: item, catalog_item_version: '1', quantity: '1', description: `Trabajo A1 ${i}`, instructions: null, requested_due_date: null,
       lines: [{line_no: 1, line_key: randomUUID(), catalog_item_id: item, catalog_item_version: '1', restoration_kind: 'definitiva', arch: 'superior', teeth: [{tooth: 11 + i, role: 'unidad'}], connectors: []}]}))};
   const made = await adm(S.admin, '/api/v1/captura/ordenes', body);
   assert.equal(made.status, 201, JSON.stringify(made.body));

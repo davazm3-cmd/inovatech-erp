@@ -23,6 +23,7 @@ sobre el código (AGENTS.md). Lo deducido va marcado **[I]** con su fundamento.
 | D-C6 | 2026-12-04 | Auditoría de Configuración: «Causas de regreso de estación» se conecta; la ventana de regresar unidad ofrece las causas del catálogo (más «Otro» con la causa escrita) en lugar de la lista fija. |
 | D-C7 | 2026-12-04 | Auditoría: el catálogo técnico «Materiales» sale de Configuración; nadie lo usaba (el material se elige del catálogo comercial). |
 | D-C8 | 2026-12-04 | Auditoría: las pruebas que cambian un ajuste y comprueban su efecto, donde faltan, van en una rama aparte después del rediseño. |
+| D-C9 | 2026-12-05 | «NINGUNA nota con fórmulas» (David, 2026-12-05, regla B5 del ERP): es ley para todo el ERP, sin excepciones. Ninguna pantalla explica con notas cómo se calcula un importe, una cifra, una fecha o un estado: ni abierta, ni plegable, ni en un `title`, ni como «¿Cómo se calcula?» o «¿Cómo funciona?». Como máximo, una línea de uso en lenguaje llano. Prevalece sobre cualquier otra parte de esta SPEC. |
 
 ## 2. Panel lateral (`ConfiguracionSummary`)
 
@@ -40,8 +41,7 @@ orden alfabético **[I]** (D-C3).
 
 ## 3. Página (`ConfiguracionPage`)
 
-**RC-10.** Sin encabezado del módulo (D-C4). «← Órdenes» (o «← Inicio», AUD-66) pasa al principio del menú de
-categorías, en lugar del título «Configuración · Parámetros, reglas y catálogos del sistema» **[I]** (es el mismo título
+**RC-10.** Sin encabezado del módulo (D-C4). El menú de categorías empieza sin título ni «← Órdenes» (sin «← Órdenes»: AUD-66 anulada por David el 2026-12-05; el logo lleva al inicio), en lugar del título «Configuración · Parámetros, reglas y catálogos del sistema» **[I]** (es el mismo título
 repetido).
 
 **RC-11.** Las categorías del menú, en orden alfabético (D-C3), también al buscar. La categoría inicial sigue siendo «Mi
@@ -80,7 +80,7 @@ borra.
 - **CA-C01.** El panel no muestra «Centro de control», cifras, «Tu acceso» ni «Entorno».
 - **CA-C02.** «Navegación rápida», sus grupos, «Estado de la configuración» y los bloques de cambios se pliegan y despliegan.
 - **CA-C03.** El menú de categorías y las categorías de cada grupo del panel están en orden alfabético.
-- **CA-C04.** La página no tiene encabezado; «← Órdenes» está en el menú y regresa.
+- **CA-C04.** La página no tiene encabezado ni «← Órdenes»; el logo lleva al inicio (AUD-66 anulada, 2026-12-05).
 - **CA-C05.** Ninguna pantalla de Configuración muestra los textos de RC-21 ni la línea «Lo aplica…».
 - **CA-C06.** Guardar sigue pidiendo motivo; permisos y validaciones sin cambio.
 - **CA-C07.** La ventana de regresar unidad ofrece exactamente las causas activas del catálogo más «Otro».

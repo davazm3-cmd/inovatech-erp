@@ -13,7 +13,7 @@ const line = (changes = {}) => ({id: 'l1', concepto_id: 'c1', nombre: 'Corona', 
   precio_especial: null, sin_cargo: false, referencias: {lista_id: 'lista', lista_revision: '1'}, ...changes});
 const input = (l = line()) => ({politicas: {precios:{revision: '1'}},
   dentista: {id: 'd1'}, segmento: null,
-  trabajos: [{id: 'w1', revision: '1', tipo: 'fija', urgente: false, urgencia_pct: null, lineas: [l]}]});
+  trabajos: [{id: 'w1', revision: '1', tipo: 'fija', lineas: [l]}]});
 
 // C5 (David, 2026-11-10): se quitaron V-082, V-083 y V-084 con sus variantes: el descuento por línea ya no se valida, no se aplica y avisa.
 const avisoRetirado = async (l) => {

@@ -4,7 +4,9 @@ import {z} from 'zod';
 import {ApiError} from '../../security.js';
 import {parse, uuid} from '../../contracts.js';
 import {receiptFrom, revision, shortText, optionalText, fail, audit, isoText, labScope, positiveQuantity, quantity} from '../../comun.js';
-import {MODULO, LEER, COSTOS, verCostos, fechaLaboratorio, funcionControlada, codigoCatalogo, existeActivo, almacenActivo, folio, ocultosPorConteo} from '../../dominio/inventarios.js';
+import {MODULO, LEER, COSTOS, verCostos, fechaLaboratorio, funcionControlada, codigoCatalogo, existeActivo, almacenActivo, folio, ocultosPorConteo,
+  POSICIONES_SQL, PARTES_SQL, ESTADOS} from '../../dominio/inventarios.js';
+import {reordenSql} from './abastecimiento-sql.js';
 
 // Datos maestros del inventario: almacenes (con su perfil y ubicaciones) y artículos (SKU con su perfil).
 // warehouses y skus siguen protegidos: el alta, la edición del nombre y la (des)activación pasan por las funciones
@@ -227,9 +229,30 @@ export function registrarMaestros({read, command, config}) {
       WHERE s.laboratory_id=$1 AND ($4='todos' OR ($4='activos')=s.active) AND ($5::text IS NULL OR sp.category_code=$5)
         AND ($6::text IS NULL OR s.code ILIKE $6 OR s.display_name ILIKE $6 OR coalesce(sp.presentation,'') ILIKE $6)
       ORDER BY s.code`, [config.labId, await almacenPredeterminado(c, config), fecha, q.estado, q.categoria ?? null, q.q ? `%${q.q}%` : null])).rows;
+    // Auditoría de UX (David, 2026-12-05, A2): la lista muestra lo disponible y el desglose por estado con la misma definición que la
+    // ficha del artículo (partes de POSICIONES_SQL), y el estado de reorden con la regla de «Por reordenar» (reordenSql), sin regla
+    // nueva: `reorder_status` es el peor de sus almacenes ('critico' antes que 'reorden'; 'ok' si ninguno; null sin punto de reorden).
+    const porEstado = new Map();
+    for (const r of (await c.query(`${POSICIONES_SQL}${PARTES_SQL} SELECT sku_id,state,sum(q)::numeric(14,4)::text AS qty FROM partes GROUP BY sku_id,state`,
+      [config.labId, fecha, null])).rows) {
+      if (!porEstado.has(r.sku_id)) porEstado.set(r.sku_id, {});
+      porEstado.get(r.sku_id)[r.state] = r.qty;
+    }
+    const PESO = {critico: 2, reorden: 1, ok: 0};
+    const reorden = new Map();
+    for (const r of (await reordenSql(c, config, fecha)).items) {
+      if (!(r.status in PESO)) continue;
+      if (!reorden.has(r.sku_id) || PESO[r.status] > PESO[reorden.get(r.sku_id)]) reorden.set(r.sku_id, r.status);
+    }
+    const conEstado = i => {
+      const e = porEstado.get(i.id) ?? {};
+      return {...i, available: e.disponible ?? '0.0000', by_state: Object.fromEntries(ESTADOS.map(s => [s, e[s] ?? '0.0000'])),
+        reorder_status: reorden.get(i.id) ?? null};
+    };
     // D6 (c): el artículo que se cuenta a ciegas sigue en la lista, sin su existencia.
     const ocultos = await ocultosPorConteo(c, config, auth);
-    return {items: items.map(i => (ocultos.visible(i.id) ? i : {...i, on_hand: null, positions: null, expired_positions: null, stock_hidden: true})),
+    return {items: items.map(i => (ocultos.visible(i.id) ? conEstado(i)
+      : {...i, on_hand: null, positions: null, expired_positions: null, available: null, by_state: null, reorder_status: null, stock_hidden: true})),
       costs_visible: costos, blind_count: ocultos.aviso};
   });
 

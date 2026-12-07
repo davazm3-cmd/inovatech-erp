@@ -14,20 +14,20 @@ Rutas relativas a `production-board-v2/`. `API` = `apps/api/src`, `MIG` = `apps/
 
 ## 1. Arquitectura
 
-- API Express con tres módulos de Finanzas: `API/modulos/finanzas.js` (CxC, 912 líneas), `finanzas-cxp.js` (690) y `finanzas-analisis.js` (217). Frontera: `API/modulos/captura-anticipo.js` (49), `API/modulos/logistica/comandos-caja.js` (197) y `API/manual-payment-grants.js`.
+- API Express con tres módulos de Finanzas: `API/modulos/finanzas.js` (CxC), `finanzas-cxp.js` y `finanzas-analisis.js`. Frontera: `API/modulos/captura-anticipo.js`, `API/modulos/logistica/comandos-caja.js` y `API/manual-payment-grants.js`.
 - Dominio: `API/dominio/finanzas.js`, `finanzas-cxp.js`, `pago-anticipado.js`, `ingreso-neto.js` y `rentabilidad.js`. Ajustes en `API/ajustes/finanzas.js`.
 - Cada lectura se declara con `read(ruta, permisos, fn)` y cada comando con `command(ruta, {name, permissions, authorize, schema, receipt, execute})`: idempotencia por `Idempotency-Key`, acuse tipado y `guarded` para convertir violaciones de la base en 409.
-- Concurrencia: `bloquearCuenta`, `revisionEsperada`, `avanzarCuenta` y `comprobarSaldos` (`apps/api/src/dominio/finanzas.js:37-61`); en CxP, bloqueo por proveedor (`API/dominio/finanzas-cxp.js`).
-- Libro de solo alta: los triggers `guard_payment` e `immutable_payment_application` niegan UPDATE y DELETE sobre pagos y aplicaciones, y `payments` solo admite UPDATE de las columnas de reverso (`apps/api/migrations/024_cxc.sql:95`, `:109`, `:143-145`).
-- Web: `WEB/components/finanzas/` (19 archivos), pestañas en `apps/web/src/components/finanzas/FinanzasPage.jsx:34-49`.
+- Concurrencia: `bloquearCuenta`, `revisionEsperada`, `avanzarCuenta` y `comprobarSaldos` (`apps/api/src/dominio/finanzas.js`); en CxP, bloqueo por proveedor (`API/dominio/finanzas-cxp.js`).
+- Libro de solo alta: los triggers `guard_payment` e `immutable_payment_application` niegan UPDATE y DELETE sobre pagos y aplicaciones, y `payments` solo admite UPDATE de las columnas de reverso (`apps/api/migrations/024_cxc.sql`).
+- Web: `WEB/components/finanzas/` (19 archivos), pestañas en `apps/web/src/components/finanzas/FinanzasPage.jsx`.
 
 ## 2. Lecturas
 
-`finanzas.js` bajo `/api/v1/finanzas/` (permiso `finanzas.leer`): contadores (165), resumen (214), cuentas (260), cuentas/:customerId (294), cargos (327), aging (358), estados-cuenta/:customerId (367), pagos (419), pagos/:id (445), notas (463), cobranza (484), cobranza/casos/:id/gestiones (515), cobranza/responsables (532).
+`finanzas.js` bajo `/api/v1/finanzas/` (permiso `finanzas.leer`): contadores, resumen, cuentas, cuentas/:customerId, cargos, aging, estados-cuenta/:customerId, pagos, pagos/:id, notas, cobranza, cobranza/casos/:id/gestiones, cobranza/responsables.
 
-`finanzas-cxp.js` bajo `/api/v1/finanzas/cxp/` (`finanzas.leer` o `finanzas.cxp`): resumen 179, compras 187, compras/:id 212, facturas 244, proveedores 302, proveedores/:id 317, pagos 334, pagos/:id 357, aging 373.
+`finanzas-cxp.js` bajo `/api/v1/finanzas/cxp/` (`finanzas.leer` o `finanzas.cxp`): resumen, compras, compras/:id, facturas, proveedores, proveedores/:id, pagos, pagos/:id, aging.
 
-`finanzas-analisis.js` bajo `/api/v1/finanzas/`: rentabilidad/ordenes 90, rentabilidad/ordenes/:orderId 109, rentabilidad/unidades 130, inventario/valuacion 139, activos 181.
+`finanzas-analisis.js` bajo `/api/v1/finanzas/`: rentabilidad/ordenes, rentabilidad/ordenes/:orderId, rentabilidad/unidades, inventario/valuacion, activos.
 
 Anticipos (`captura-anticipo.js`): `GET /api/v1/captura/ordenes/:id/pago-anticipado` y `GET /api/v1/finanzas/anticipos`.
 
@@ -35,33 +35,33 @@ Anticipos (`captura-anticipo.js`): `GET /api/v1/captura/ordenes/:id/pago-anticip
 
 Ruta bajo `/api/v1/finanzas/` salvo indicación.
 
-| Ruta | Línea | `name` | Permiso | Errores principales |
-|---|---|---|---|---|
-| `avisos-vencidos/evaluacion` | 575 | `evaluarSaldosVencidos` | `finanzas.cobranza` | candado consultivo |
-| `pagos` | 582 | `registrarPago` | `finanzas.leer` + `payments.manual.record` | `FACULTAD_PAGO_REQUERIDA`, `CLIENTE_FUERA_DE_CONTEXTO`, `FECHA_FUTURA`, `CARGO_AJENO`, `APLICACION_EXCEDE_*` |
-| `pagos/:id/aplicacion` | 616 | `aplicarPago` | `finanzas.cobranza` | `PAGO_REVERSADO`, `APLICACION_EXCEDE_*` |
-| `pagos/:id/reverso` | 641 | `reversarPago` | `finanzas.reversar` | `YA_REVERSADO`, `EFECTIVO_CONCILIADO` |
-| `notas-credito` | 685 | `registrarNotaCredito` | `finanzas.facturar` | `NOTA_EXCEDE_SALDO` |
-| `cargos/:id/decision` | 723 | `registrarDecisionCobranza` | `finanzas.cobranza` (+ `finanzas.facturar` si se acredita) | `NO_AUTORIZADO`, `NO_POR_DECIDIR` |
-| `decisiones-cobranza/:id/reversion` | 787 | `revertirDecisionCobranza` | `finanzas.cobranza` | `NO_REVERSIBLE`, `YA_REVERTIDA`, `MOVIMIENTOS_POSTERIORES` |
-| `notas-cargo` | 829 | `registrarNotaCargo` | `finanzas.facturar`, exige ajuste `finanzas.credito` | `SALDO_CAMBIO` |
-| `cobranza/casos` | 853 | `guardarCasoCobranza` | `finanzas.cobranza` | `RESPONSABLE_INVALIDO`, `REVISION_CAMBIO` |
-| `cobranza/casos/:id/gestiones` | 885 | `registrarGestionCobranza` | `finanzas.cobranza` | `TIPO_GESTION_INVALIDO`, `FECHA_INVALIDA` |
-| `cxp/facturas` | 409 | `registrarFacturaProveedor` | `finanzas.cxp` | `OC_NO_FACTURABLE`, `FECHA_FUTURA`, `RECEPCION_YA_FACTURADA`, `RECEPCION_AJENA`, `FOLIO_PROVEEDOR_DUPLICADO`, `CONFIGURACION_PENDIENTE` |
-| `cxp/facturas/:id/autorizacion-excedente` | 483 | `autorizarExcedenteFactura` | `finanzas.cxp` | `SIN_EXCEDENTE`, `YA_AUTORIZADA`, `AUTORIZA_OTRA_PERSONA`, `YA_ANULADA` |
-| `cxp/facturas/:id/recepciones` | 530 | `ampararRecepcionesFactura` | `finanzas.cxp` | `RECEPCION_YA_FACTURADA`, `FACTURA_ANULADA`, `FACTURA_AJENA` |
-| `cxp/facturas/:id/anulacion` | 581 | `anularFacturaProveedor` | `finanzas.cxp` | `FACTURA_CON_PAGOS` |
-| `cxp/pagos` | 611 | `registrarPagoProveedor` | `finanzas.cxp` | `EXCEDENTE_SIN_AUTORIZACION`, `SALDO_CAMBIO` |
-| `cxp/pagos/:id/aplicacion` | 639 | `aplicarPagoProveedor` | `finanzas.cxp` | `SALDO_INVALIDO`, `PAGO_REVERSADO`, `EXCEDE_*` |
-| `cxp/pagos/:id/reverso` | 664 | `reversarPagoProveedor` | `finanzas.reversar` y `finanzas.cxp` | motivo obligatorio |
+| Ruta | `name` | Permiso | Errores principales |
+|---|---|---|---|
+| `avisos-vencidos/evaluacion` | `evaluarSaldosVencidos` | `finanzas.cobranza` | candado consultivo |
+| `pagos` | `registrarPago` | `finanzas.leer` + `payments.manual.record` | `FACULTAD_PAGO_REQUERIDA`, `CLIENTE_FUERA_DE_CONTEXTO`, `FECHA_FUTURA`, `CARGO_AJENO`, `APLICACION_EXCEDE_*` |
+| `pagos/:id/aplicacion` | `aplicarPago` | `finanzas.cobranza` | `PAGO_REVERSADO`, `APLICACION_EXCEDE_*` |
+| `pagos/:id/reverso` | `reversarPago` | `finanzas.reversar` | `YA_REVERSADO`, `EFECTIVO_CONCILIADO` |
+| `notas-credito` | `registrarNotaCredito` | `finanzas.facturar` | `NOTA_EXCEDE_SALDO` |
+| `cargos/:id/decision` | `registrarDecisionCobranza` | `finanzas.cobranza` (+ `finanzas.facturar` si se acredita) | `NO_AUTORIZADO`, `NO_POR_DECIDIR` |
+| `decisiones-cobranza/:id/reversion` | `revertirDecisionCobranza` | `finanzas.cobranza` | `NO_REVERSIBLE`, `YA_REVERTIDA`, `MOVIMIENTOS_POSTERIORES` |
+| `notas-cargo` | `registrarNotaCargo` | `finanzas.facturar`, exige ajuste `finanzas.credito` | `SALDO_CAMBIO` |
+| `cobranza/casos` | `guardarCasoCobranza` | `finanzas.cobranza` | `RESPONSABLE_INVALIDO`, `REVISION_CAMBIO` |
+| `cobranza/casos/:id/gestiones` | `registrarGestionCobranza` | `finanzas.cobranza` | `TIPO_GESTION_INVALIDO`, `FECHA_INVALIDA` |
+| `cxp/facturas` | `registrarFacturaProveedor` | `finanzas.cxp` | `OC_NO_FACTURABLE`, `FECHA_FUTURA`, `RECEPCION_YA_FACTURADA`, `RECEPCION_AJENA`, `FOLIO_PROVEEDOR_DUPLICADO`, `CONFIGURACION_PENDIENTE` |
+| `cxp/facturas/:id/autorizacion-excedente` | `autorizarExcedenteFactura` | `finanzas.cxp` | `SIN_EXCEDENTE`, `YA_AUTORIZADA`, `AUTORIZA_OTRA_PERSONA`, `YA_ANULADA` |
+| `cxp/facturas/:id/recepciones` | `ampararRecepcionesFactura` | `finanzas.cxp` | `RECEPCION_YA_FACTURADA`, `FACTURA_ANULADA`, `FACTURA_AJENA` |
+| `cxp/facturas/:id/anulacion` | `anularFacturaProveedor` | `finanzas.cxp` | `FACTURA_CON_PAGOS` |
+| `cxp/pagos` | `registrarPagoProveedor` | `finanzas.cxp` | `EXCEDENTE_SIN_AUTORIZACION`, `SALDO_CAMBIO` |
+| `cxp/pagos/:id/aplicacion` | `aplicarPagoProveedor` | `finanzas.cxp` | `SALDO_INVALIDO`, `PAGO_REVERSADO`, `EXCEDE_*` |
+| `cxp/pagos/:id/reverso` | `reversarPagoProveedor` | `finanzas.reversar` y `finanzas.cxp` | motivo obligatorio |
 
-Anticipo (`API/modulos/captura-anticipo.js`): `registrarAnticipoCaptura` (34, `POST /api/v1/captura/ordenes/:id/anticipo`), `validarAnticipoCaptura` (41) y `rechazarAnticipoCaptura` (45), con `POST /api/v1/finanzas/anticipos/:id/validacion` y `/rechazo`.
+Anticipo (`API/modulos/captura-anticipo.js`): `registrarAnticipoCaptura` (`POST /api/v1/captura/ordenes/:id/anticipo`), `validarAnticipoCaptura` y `rechazarAnticipoCaptura`, con `POST /api/v1/finanzas/anticipos/:id/validacion` y `/rechazo`.
 
-Caja (`API/modulos/logistica/comandos-caja.js`, bajo `/api/v1/logistica/caja`): `registrarEfectivo` (22), `entregarEfectivo` (53), `recibirEfectivo` (71), `conciliarEfectivo` (99), `reabrirConciliacionEfectivo` (139) y `evaluarAlertasLogistica` (166).
+Caja (`API/modulos/logistica/comandos-caja.js`, bajo `/api/v1/logistica/caja`): `registrarEfectivo`, `entregarEfectivo`, `recibirEfectivo`, `conciliarEfectivo`, `reabrirConciliacionEfectivo` y `evaluarAlertasLogistica`.
 
-Facultades: `API/manual-payment-grants.js` (`GET /api/v1/manual-payment-grants`, `GET /:contextId`, `POST /:contextId`, `GET /api/v1/manual-payment-grant-operations/:key`) y `GET` y `POST /api/v1/configuracion/facultades/pago-manual` (`apps/api/src/modulos/configuracion.js:833`, `:842`).
+Facultades: `API/manual-payment-grants.js` (`GET /api/v1/manual-payment-grants`, `GET /:contextId`, `POST /:contextId`, `GET /api/v1/manual-payment-grant-operations/:key`) y `GET` y `POST /api/v1/configuracion/facultades/pago-manual` (`apps/api/src/modulos/configuracion.js`).
 
-Corrección de recepciones y consumos (Inventarios, `inventario.ajustar`): `corregirCaptura` (registrado en `apps/api/migrations/046_arranque_datos_reales.sql:207`, comando en `apps/api/src/modulos/inventarios/correcciones.js:211`) y `corregirConsumo` (`apps/api/migrations/051_correcciones_oc_consumos.sql:452`).
+Corrección de recepciones y consumos (Inventarios, `inventario.ajustar`): `corregirCaptura` (registrado en `apps/api/migrations/046_arranque_datos_reales.sql`, comando en `apps/api/src/modulos/inventarios/correcciones.js`) y `corregirConsumo` (`apps/api/migrations/051_correcciones_oc_consumos.sql`).
 
 ## 4. Tablas y migraciones
 
@@ -89,7 +89,7 @@ Triggers diferidos `check_application_balances` y `check_credit_balance` validan
 | `finanzas.estimaciones_flujo` | porcentajes de material y mano de obra por minuto | idem |
 | `finanzas.cxp` | `tolerancia_factura_pct` (vacía), `dias_por_proveedor`, `dias_credito_default`, `excedente_autoriza_otra_persona` | idem; apagar la regla exige `finanzas.politica_pagos_manuales` |
 | `finanzas.depreciacion` | método, valor residual, fecha base; sin ajuste, `configuracion_pendiente` | `finanzas.activos` |
-| `finanzas.credito` | `dias_credito_default: 30`, `avisar_tope_credito`, `bloquear_con_vencido`; se carga al instalar (`apps/api/src/ajustes-fabrica.js:25`) | `finanzas.leer` |
+| `finanzas.credito` | `dias_credito_default: 30`, `avisar_tope_credito`, `bloquear_con_vencido`; se carga al instalar (`apps/api/src/ajustes-fabrica.js`) | `finanzas.leer` |
 | `comercial.pago_anticipado` | porcentaje del 10 %; sin valor, `SIN_PORCENTAJE` | Configuración |
 | `facultades.pago_manual` | `prohibir_autoconcesion` | `configuracion.gestionar`; apagar exige `finanzas.politica_pagos_manuales` |
 

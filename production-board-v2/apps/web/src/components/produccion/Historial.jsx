@@ -108,7 +108,7 @@ const Historial = ({ onOpenTimeline }) => {
                   <span className={cn('absolute left-0 top-4 h-3.5 w-3.5 rounded-full ring-2 ring-background', meta.dot)} aria-hidden="true" />
                   <div className="rounded-lg border bg-card px-3.5 py-2.5">
                     <div className="flex flex-wrap items-center gap-2 text-[12px]">
-                      <span className={cn('inline-flex rounded-full border px-2 py-0.5 text-[10.5px] font-medium', meta.chip)}>{meta.label}</span>
+                      <span className={cn('inline-flex rounded-full border px-2 py-0.5 text-xs font-medium', meta.chip)}>{meta.label}</span>
                       <button type="button" onClick={() => abrirUnidad(h.unitId)} className="font-mono font-semibold text-foreground hover:text-primary hover:underline">{h.unidad}</button>
                       <span className="text-muted-foreground">· {h.folio}{h.station ? ` · ${h.station}` : ''}</span>
                       <span className="ml-auto text-muted-foreground">{fmtFechaHora(h.at)}</span>

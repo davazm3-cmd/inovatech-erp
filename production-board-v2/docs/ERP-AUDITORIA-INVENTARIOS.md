@@ -1082,17 +1082,17 @@ INV-04 (aviso de recall).
 ### 8.2 Comandos ejecutados y resultados
 
 Entorno de las ejecuciones:
-- pila de pruebas `labden-erp-dev` (PostgreSQL 55442 y Keycloak 58092), arrancada para esta auditoría y **detenida al
+- pila de pruebas `inovatech-erp-dev` (PostgreSQL 55442 y Keycloak 58092), arrancada para esta auditoría y **detenida al
   terminar**, igual que estaba;
 - Node 22.23.3 (`.nvmrc`);
 - arnés aislado `dev/erp/entorno-prueba.mjs`, que crea una base nueva, migra, siembra, ejecuta y la **elimina**;
 - `--sin-servidores`, de modo que no hubo ninguna API en marcha.
 
-No se tocaron la pila de trabajo `labden-erp-local` ni su base `innovatech_erp_local`, ni la pila
+No se tocaron la pila de trabajo `inovatech-erp-local` ni su base `innovatech_erp_local`, ni la pila
 `innovatech-backend-modulos-h021-*` de otra sesión.
 
 ```sh
-ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/compose.mjs up -d --wait
+ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/compose.mjs up -d --wait
 # 1) Suite existente del módulo (línea base del árbol actual)
 … node dev/erp/entorno-prueba.mjs --caso auditoria_base --sin-servidores -- node --test --test-concurrency=1 apps/api/test-erp/inventarios.test.js
 #    → tests 18 · pass 18 · fail 0
@@ -1102,7 +1102,7 @@ ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node de
 # 3) Comprobaciones E14–E15
 … node dev/erp/entorno-prueba.mjs --caso auditoria2 --sin-servidores -- node --test --test-concurrency=1 <evidencia>/auditoria-inventario-2.test.mjs
 #    → tests 2 · pass 2
-ERP_COMPOSE_PROJECT=labden-erp-dev … node dev/erp/compose.mjs stop
+ERP_COMPOSE_PROJECT=inovatech-erp-dev … node dev/erp/compose.mjs stop
 ```
 
 **Evidencia completa:** `_analisis/auditoria-inventarios-20261004/`, que contiene los dos archivos de comprobación, los JSON

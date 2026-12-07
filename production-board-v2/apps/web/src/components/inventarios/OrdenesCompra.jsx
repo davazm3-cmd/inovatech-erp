@@ -93,7 +93,7 @@ function NuevaOC({ open, onOpenChange, onCreada, orden = null }) {
           <CampoSelect label="Proveedor" value={supplier} onChange={elegirProveedor} testId="inv-oc-proveedor"
             options={(cat?.proveedores ?? []).filter((p) => p.active).map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))} />
           {cambiaProveedor && (
-            <p className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800" data-testid="inv-oc-cambio-proveedor">
+            <p className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800" data-testid="inv-oc-cambio-proveedor">
               {permisos.costos
                 ? 'Cambiaste el proveedor: los precios del anterior no pasan al nuevo. Escribe los del nuevo proveedor o déjalos pendientes; sin todos los precios la OC no se aprueba ni se envía.'
                 : 'Cambiar el proveedor deja todas las líneas con precio pendiente: quien tiene el permiso de costos («Pagos y costos») vuelve a capturarlos antes de que la OC se apruebe y se envíe.'}
@@ -107,7 +107,7 @@ function NuevaOC({ open, onOpenChange, onCreada, orden = null }) {
             {lineas.map((l, i) => (
               <div key={l.key} className="grid gap-2 rounded-lg border p-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-muted-foreground">Línea {i + 1}</span>
+                  <span className="text-xs font-semibold text-muted-foreground">Línea {i + 1}</span>
                   {lineas.length > 1 && <Button variant="ghost" size="sm" className="h-6 px-1.5" onClick={() => setLineas((ls) => ls.filter((x) => x.key !== l.key))}><Trash2 className="h-3 w-3" /></Button>}
                 </div>
                 <CampoSelect label="Artículo" value={l.sku_id} onChange={(v) => setLinea(l.key, { sku_id: v })}
@@ -121,7 +121,7 @@ function NuevaOC({ open, onOpenChange, onCreada, orden = null }) {
               </div>
             ))}
             <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setLineas((ls) => [...ls, lineaVacia()])}><Plus className="h-3.5 w-3.5" /> Agregar línea</Button>
-            {repetidas && <p className="text-[11px] text-red-700">Un artículo solo puede aparecer una vez por OC.</p>}
+            {repetidas && <p className="text-xs text-red-700">Un artículo solo puede aparecer una vez por OC.</p>}
           </div>
           <CampoNota label="Notas" value={notas} onChange={setNotas} />
         </div>
@@ -166,7 +166,7 @@ function CapturarPrecios({ orden, onOpenChange }) {
             <div key={l.line} className="grid grid-cols-[1fr_9rem] items-end gap-2 rounded-lg border p-2.5">
               <div className="min-w-0 text-[12px]">
                 <span className="font-medium">{l.line}. {l.sku_code} · {l.sku_name}</span>
-                <div className="font-mono text-[11px] text-muted-foreground">{fmtQty(l.quantity, l.unit)}{l.priced ? '' : ' · precio pendiente'}</div>
+                <div className="font-mono text-xs text-muted-foreground">{fmtQty(l.quantity, l.unit)}{l.priced ? '' : ' · precio pendiente'}</div>
               </div>
               <CampoTexto label={`Costo por ${l.unit}`} value={precios[l.line] ?? ''} onChange={(v) => setPrecios((p) => ({ ...p, [l.line]: v }))} placeholder="0.00"
                 data-testid={`inv-oc-precio-linea-${i}`} />
@@ -216,18 +216,18 @@ function RecibirOC({ orden, onOpenChange }) {
         </SheetHeader>
         <div className="grid gap-3 px-4 py-4">
           <CampoTexto label="Referencia (remisión / factura del proveedor)" value={referencia} onChange={setReferencia} placeholder={orden?.folio} />
-          {pendientes.length === 0 && <p className="text-[11px] text-muted-foreground">No hay líneas pendientes.</p>}
+          {pendientes.length === 0 && <p className="text-xs text-muted-foreground">No hay líneas pendientes.</p>}
           {pendientes.map((l) => {
             const c = capturas[l.line] ?? { modo: 'nuevo' };
             return (
               <div key={l.line} className="grid gap-2 rounded-lg border p-2.5" data-testid="inv-oc-recibir-linea">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[12px] font-medium">{l.line}. {l.sku_code} · {l.sku_name}</span>
-                  <span className="font-mono text-[11px] text-muted-foreground">pendiente {fmtQty(l.pending, l.unit)}</span>
+                  <span className="font-mono text-xs text-muted-foreground">pendiente {fmtQty(l.pending, l.unit)}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <Button type="button" size="sm" variant={c.modo === 'nuevo' ? 'default' : 'outline'} className="h-7 text-[11px]" onClick={() => set(l.line, { modo: 'nuevo' })}>Lote nuevo</Button>
-                  <Button type="button" size="sm" variant={c.modo === 'existente' ? 'default' : 'outline'} className="h-7 text-[11px]" onClick={() => set(l.line, { modo: 'existente' })}>Lote existente</Button>
+                  <Button type="button" size="sm" variant={c.modo === 'nuevo' ? 'default' : 'outline'} className="h-7 text-xs" onClick={() => set(l.line, { modo: 'nuevo' })}>Lote nuevo</Button>
+                  <Button type="button" size="sm" variant={c.modo === 'existente' ? 'default' : 'outline'} className="h-7 text-xs" onClick={() => set(l.line, { modo: 'existente' })}>Lote existente</Button>
                 </div>
                 {c.modo === 'existente' ? (
                   <LoteExistente skuId={l.sku_id} value={c.lot_id ?? ''} onChange={(v) => set(l.line, { lot_id: v })} />
@@ -285,13 +285,13 @@ function OCDetalle({ id }) {
           <div className="shrink-0 border-b bg-card px-4 py-3 sm:px-5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-base font-bold text-foreground">{o.folio}</span>
-              <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(PO_STATUS[o.status]?.tone))}>{PO_STATUS[o.status]?.label}</span>
-              <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(PO_APPROVAL[o.approval_status]?.tone))} data-testid="inv-oc-aprobacion">
+              <span className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium', toneBadge(PO_STATUS[o.status]?.tone))}>{PO_STATUS[o.status]?.label}</span>
+              <span className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium', toneBadge(PO_APPROVAL[o.approval_status]?.tone))} data-testid="inv-oc-aprobacion">
                 {o.approval_stale ? 'Aprobación vencida por cambios' : PO_APPROVAL[o.approval_status]?.label}
               </span>
-              {o.requests.length > 0 && <span className="font-mono text-[11px] text-muted-foreground">· {o.requests.map((r) => r.folio).join(', ')}</span>}
+              {o.requests.length > 0 && <span className="font-mono text-xs text-muted-foreground">· {o.requests.map((r) => r.folio).join(', ')}</span>}
               {o.status === 'borrador' && o.missing_prices > 0 && (
-                <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge('amber'))} data-testid="inv-oc-precios-pendientes">
+                <span className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium', toneBadge('amber'))} data-testid="inv-oc-precios-pendientes">
                   {o.missing_prices} línea(s) sin precio
                 </span>
               )}
@@ -314,7 +314,7 @@ function OCDetalle({ id }) {
             <Separator className="my-4" />
             <div className="overflow-x-auto rounded-lg border">
               <table className="w-full text-xs">
-                <thead className="bg-muted/40 text-[10px] uppercase tracking-wide text-muted-foreground">
+                <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
                   <tr>
                     <th className="px-3 py-2 text-left font-medium">Artículo</th>
                     <th className="px-3 py-2 text-right font-medium">Pedido</th>
@@ -327,8 +327,8 @@ function OCDetalle({ id }) {
                 <tbody className="divide-y">
                   {o.lines_list.map((l) => (
                     <tr key={l.line}>
-                      <td className="px-3 py-2"><span className="font-mono text-[10px] text-muted-foreground">{l.sku_code}</span><div className="text-foreground">{l.sku_name}</div>
-                        {!l.priced && <span className="text-[10px] font-medium text-amber-700">Precio pendiente</span>}</td>
+                      <td className="px-3 py-2"><span className="font-mono text-xs text-muted-foreground">{l.sku_code}</span><div className="text-foreground">{l.sku_name}</div>
+                        {!l.priced && <span className="text-xs font-medium text-amber-700">Precio pendiente</span>}</td>
                       <td className="px-3 py-2 text-right font-mono tabular-nums">{fmtQty(l.quantity, l.unit)}</td>
                       {o.prices_visible && <td className="px-3 py-2 text-right font-mono tabular-nums">{fmtMoney(l.unit_cost)}</td>}
                       {o.prices_visible && <td className="px-3 py-2 text-right font-mono tabular-nums">{fmtMoney(l.amount)}</td>}
@@ -341,19 +341,19 @@ function OCDetalle({ id }) {
             </div>
             {o.receipts.length > 0 && (
               <div className="mt-4">
-                <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Recepciones</h3>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Recepciones</h3>
                 <ul className="mt-2 space-y-1.5">
                   {o.receipts.map((r) => (
-                    <li key={r.id} className="rounded-md border bg-muted/20 px-2.5 py-1.5 text-[11px]">
+                    <li key={r.id} className="rounded-md border bg-muted/20 px-2.5 py-1.5 text-xs">
                       <span className="font-medium">{fmtDateTime(r.created_at)} · {r.received_by}</span> · ref. {r.reference}
                       {(r.lines ?? []).map((x) => (
-                        <div key={x.movement_id} className="flex items-center gap-2 font-mono text-[10px] text-muted-foreground" data-testid="inv-oc-recepcion-linea">
+                        <div key={x.movement_id} className="flex items-center gap-2 font-mono text-xs text-muted-foreground" data-testid="inv-oc-recepcion-linea">
                           <span className="min-w-0 flex-1">
                             L{x.po_line} {x.sku_code} {x.lot_code} {fmtQty(x.quantity)}
                             {Number(x.corrected) > 0 && <span className="text-amber-700"> · corregido {fmtQty(x.corrected)}, queda {fmtQty(x.net)}</span>}
                           </span>
                           {permisos.ajustar && Number(x.net) > 0 && (
-                            <Button size="sm" variant="ghost" className="h-5 px-1.5 text-[10px]" data-testid="inv-oc-recepcion-corregir"
+                            <Button size="sm" variant="ghost" className="h-5 px-1.5 text-xs" data-testid="inv-oc-recepcion-corregir"
                               onClick={() => setCorregir(x.movement_id)}>Corregir</Button>
                           )}
                         </div>
@@ -381,7 +381,7 @@ function OCDetalle({ id }) {
               {o.status === 'borrador' && permisos.comprar && (
                 <Button size="sm" className="gap-1.5" disabled={busy || Boolean(bloqueoEnvio(o))} title={bloqueoEnvio(o) ?? undefined} onClick={() => enviar(o)} data-testid="inv-oc-enviar"><Send className="h-3.5 w-3.5" /> Enviar</Button>
               )}
-              {o.status === 'borrador' && bloqueoEnvio(o) && <span className="text-[11px] text-amber-700" data-testid="inv-oc-bloqueo-envio">{bloqueoEnvio(o)}</span>}
+              {o.status === 'borrador' && bloqueoEnvio(o) && <span className="text-xs text-amber-700" data-testid="inv-oc-bloqueo-envio">{bloqueoEnvio(o)}</span>}
               {['enviada', 'parcial'].includes(o.status) && permisos.recibir && (
                 <Button size="sm" className="gap-1.5" onClick={() => setRecibir(true)} data-testid="inv-oc-recibir"><PackageCheck className="h-3.5 w-3.5" /> Recibir</Button>
               )}
@@ -391,7 +391,7 @@ function OCDetalle({ id }) {
               {o.status === 'parcial' && permisos.comprar && (
                 <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setDialogo('cerrar')}><Lock className="h-3.5 w-3.5" /> Cerrar con faltante</Button>
               )}
-              <span className="ml-auto text-[11px] text-muted-foreground" data-testid="inv-oc-precios-visibilidad">
+              <span className="ml-auto text-xs text-muted-foreground" data-testid="inv-oc-precios-visibilidad">
                 {!o.prices_visible ? 'Precios ocultos: requieren el permiso de costos o el de aprobar compras'
                   : permisos.costos ? 'Precios visibles por el permiso de costos' : 'Precios visibles por el permiso de aprobar compras'}
               </span>
@@ -409,10 +409,10 @@ function OCDetalle({ id }) {
               if (r) setDialogo(null);
               return !!r;
             }}>
-            <div className="grid gap-1 rounded-md border bg-muted/30 px-2.5 py-1.5 text-[11px]" data-testid="inv-oc-aprobar-total">
+            <div className="grid gap-1 rounded-md border bg-muted/30 px-2.5 py-1.5 text-xs" data-testid="inv-oc-aprobar-total">
               <span>{o.supplier} → {o.warehouse_name}</span>
               {o.prices_visible && o.lines_list.map((l) => (
-                <span key={l.line} className="font-mono text-[10px] text-muted-foreground">{l.line}. {l.sku_code} · {fmtQty(l.quantity, l.unit)} × {fmtMoney(l.unit_cost)} = {fmtMoney(l.amount)}</span>
+                <span key={l.line} className="font-mono text-xs text-muted-foreground">{l.line}. {l.sku_code} · {fmtQty(l.quantity, l.unit)} × {fmtMoney(l.unit_cost)} = {fmtMoney(l.amount)}</span>
               ))}
               <span className="font-semibold">{o.total ? `Total de la OC: ${fmtMoney(o.total)}` : 'Total no disponible: faltan precios o no tienes permiso para verlos.'}</span>
             </div>
@@ -485,15 +485,15 @@ export default function OrdenesCompra({ abrirId, onAbierto }) {
                   className={cn('w-full rounded-lg border bg-card p-3 text-left transition-colors', selected === o.id ? 'border-primary ring-1 ring-primary/30' : 'border-border hover:border-primary/40')}>
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-xs font-semibold text-foreground">{o.folio}</span>
-                    <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(PO_STATUS[o.status]?.tone))}>{PO_STATUS[o.status]?.label}</span>
+                    <span className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium', toneBadge(PO_STATUS[o.status]?.tone))}>{PO_STATUS[o.status]?.label}</span>
                   </div>
                   {o.status === 'borrador' && (
-                    <span className={cn('mt-1 inline-block rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(PO_APPROVAL[o.approval_status]?.tone))}>
+                    <span className={cn('mt-1 inline-block whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium', toneBadge(PO_APPROVAL[o.approval_status]?.tone))}>
                       {o.approval_stale ? 'Aprobación vencida por cambios' : PO_APPROVAL[o.approval_status]?.label}
                     </span>
                   )}
                   <p className="mt-1.5 line-clamp-1 text-[13px] font-medium text-foreground">{o.supplier}</p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">{o.lines_received}/{o.lines} línea(s) recibidas · {o.warehouse_code}{o.total ? ` · ${fmtMoney(o.total)}` : ''}
+                  <p className="mt-0.5 text-xs text-muted-foreground">{o.lines_received}/{o.lines} línea(s) recibidas · {o.warehouse_code}{o.total ? ` · ${fmtMoney(o.total)}` : ''}
                     {o.status === 'borrador' && o.missing_prices > 0 ? <span className="text-amber-700"> · precios pendientes</span> : null}</p>
                 </button>
               ))}

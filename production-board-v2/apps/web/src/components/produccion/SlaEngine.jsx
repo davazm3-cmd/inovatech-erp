@@ -3,6 +3,8 @@ import { History, Stethoscope } from 'lucide-react';
 import { STATIONS } from '@/lib/orderConfig';
 import { fmtHours, fmtMin } from '@/lib/flow';
 import { cn } from '@/lib/utils';
+import { sinCapacidad, AJUSTE_CAPACIDAD } from '@/lib/utilizacion';
+import { TarjetaFaltaConfigurar } from '@/components/ui/falta-configurar';
 import { Button } from '@/components/ui/button';
 import {
   Table,
@@ -13,13 +15,13 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { CHART, SlaChip, FlowKpi, SectionHeader } from '@/components/flow/shared';
+import { fechaHora as fechaHoraLab } from '@/lib/fechas';
 
 // Riesgo de entrega (SPEC-PRODUCCION RP-30). Sin notas de cálculo en pantalla (D-P7): la entrega estimada suma, desde ahora,
 // la espera base y los minutos estándar de los pasos que faltan; el margen es la fecha compromiso menos esa entrega estimada.
 // En riesgo cuando el margen es menor al umbral de plazos configurado; incumplido cuando es negativo.
 
-const fmtDateTime = (ts) =>
-  new Date(ts).toLocaleString('es-MX', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(',', ' ·');
+const fmtDateTime = (ts) => fechaHoraLab(ts, { tabla: true });
 const margen = (h) => `${h < 0 ? '−' : ''}${fmtHours(Math.abs(h))}`;
 
 const BUCKETS = [
@@ -34,6 +36,8 @@ const SlaEngine = ({ model, onOpenTimeline, onConfigurar }) => {
   const { sla } = model;
   const { atRisk, ordersAtRisk, committedPct, committedMin, prediccion, live } = sla;
   const [vista, setVista] = useState('unidad');
+  const sinCap = sinCapacidad(model.capacity?.total);
+  const ir = onConfigurar ? () => onConfigurar('estaciones') : undefined;
 
   const buckets = useMemo(
     () => BUCKETS.map((b, i) => ({ ...b, count: sla.buckets?.[i] ?? live.filter((u) => b.test(u.bufferH)).length })),
@@ -59,13 +63,21 @@ const SlaEngine = ({ model, onOpenTimeline, onConfigurar }) => {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <FlowKpi label="Órdenes en riesgo" value={sla.counts?.ordersAtRisk ?? ordersAtRisk.length} sub="contexto comercial" tone={ordersAtRisk.length ? 'amber' : 'emerald'} />
         <FlowKpi label="Unidades en riesgo" value={sla.counts?.atRisk ?? atRisk.length} sub={`de ${sla.counts?.live ?? live.length} en flujo`} tone={atRisk.length ? 'amber' : 'emerald'} />
-        <FlowKpi label="Capacidad comprometida" value={`${committedPct}%`} sub={`${fmtMin(committedMin)} de proceso pendiente`} tone={committedPct >= 50 ? 'red' : committedPct >= 25 ? 'amber' : 'sky'} />
-        <FlowKpi
-          label="Probabilidad de cumplimiento"
-          value={prediccion.probabilidad == null ? '—' : `${Math.max(0, 100 - prediccion.probabilidad)}%`}
-          sub={prediccion.predichas == null ? 'falta configurar' : `${prediccion.incumplidas} incumplidas · ${prediccion.predichas} probables`}
-          tone={prediccion.total == null ? undefined : prediccion.total ? 'red' : 'emerald'}
-        />
+        {sinCap ? (
+          <TarjetaFaltaConfigurar label="Capacidad comprometida" que={AJUSTE_CAPACIDAD} onConfigurar={ir} testId="sla-comprometida-falta-configurar" />
+        ) : (
+          <FlowKpi label="Capacidad comprometida" value={`${committedPct}%`} sub={`${fmtMin(committedMin)} de proceso pendiente`} tone={committedPct >= 50 ? 'orange' : committedPct >= 25 ? 'amber' : 'sky'} />
+        )}
+        {prediccion.predichas == null ? (
+          <TarjetaFaltaConfigurar label="Probabilidad de cumplimiento" que="Umbral de incumplimiento (horas)" onConfigurar={ir} testId="sla-probabilidad-falta-configurar" />
+        ) : (
+          <FlowKpi
+            label="Probabilidad de cumplimiento"
+            value={prediccion.probabilidad == null ? '—' : `${Math.max(0, 100 - prediccion.probabilidad)}%`}
+            sub={`${prediccion.incumplidas} incumplidas · ${prediccion.predichas} probables`}
+            tone={prediccion.total == null ? undefined : prediccion.total ? 'orange' : 'emerald'}
+          />
+        )}
       </div>
 
       <section className="rounded-xl border bg-card p-4" data-testid="margen-tramos">
@@ -105,15 +117,15 @@ const SlaEngine = ({ model, onOpenTimeline, onConfigurar }) => {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="text-[11px]">Unidad</TableHead>
-                <TableHead className="text-[11px]">Tipo</TableHead>
-                <TableHead className="text-[11px]">Orden</TableHead>
-                <TableHead className="text-[11px]">Dentista</TableHead>
-                <TableHead className="text-[11px]">Estación actual</TableHead>
-                <TableHead className="text-[11px]">Entrega estimada</TableHead>
-                <TableHead className="text-[11px]">Fecha compromiso</TableHead>
-                <TableHead className="text-right text-[11px]">Margen</TableHead>
-                <TableHead className="text-[11px]">Estado</TableHead>
+                <TableHead className="text-xs">Unidad</TableHead>
+                <TableHead className="text-xs">Tipo</TableHead>
+                <TableHead className="text-xs">Orden</TableHead>
+                <TableHead className="text-xs">Dentista</TableHead>
+                <TableHead className="text-xs">Estación actual</TableHead>
+                <TableHead className="text-xs">Entrega estimada</TableHead>
+                <TableHead className="text-xs">Fecha compromiso</TableHead>
+                <TableHead className="text-right text-xs">Margen</TableHead>
+                <TableHead className="text-xs">Estado</TableHead>
                 <TableHead className="w-[90px]" />
               </TableRow>
             </TableHeader>
@@ -121,21 +133,21 @@ const SlaEngine = ({ model, onOpenTimeline, onConfigurar }) => {
               {atRisk.map((u) => {
                 const neg = u.bufferH < 0;
                 return (
-                  <TableRow key={u.id} className={cn(neg && 'bg-red-50/40')}>
+                  <TableRow key={u.id} className={cn(neg && 'bg-orange-50/40')}>
                     <TableCell className="py-2 font-mono text-[12px] font-semibold">{u.id}</TableCell>
                     <TableCell className="py-2 text-[12px]">{u.tipo}{u.detalle ? <span className="text-muted-foreground"> · {u.detalle}</span> : null}</TableCell>
                     <TableCell className="py-2 font-mono text-[12px]">{u.orderCode}</TableCell>
                     <TableCell className="py-2 text-[12px] text-muted-foreground"><span className="inline-flex items-center gap-1"><Stethoscope className="h-3 w-3" />{u.dentista}</span></TableCell>
                     <TableCell className="py-2 text-[12px]">{STATIONS[u.stationIndex]?.label || u.station}</TableCell>
-                    <TableCell className={cn('py-2 font-mono text-[12px]', neg && 'text-red-700')}>
+                    <TableCell className={cn('py-2 font-mono text-[12px]', neg && 'text-orange-700')}>
                       {fmtDateTime(u.etaTs)}
-                      {u.estimacionIncompleta && <span className="block font-sans text-[11px] text-amber-700">estimación incompleta</span>}
+                      {u.estimacionIncompleta && <span className="block font-sans text-xs text-amber-700">estimación incompleta</span>}
                     </TableCell>
                     <TableCell className="py-2 font-mono text-[12px] text-muted-foreground">{fmtDateTime(u.dueTs)}</TableCell>
-                    <TableCell className={cn('py-2 text-right font-mono text-[12.5px] font-semibold tabular-nums', neg ? 'text-red-700' : 'text-amber-700')}>{margen(u.bufferH)}</TableCell>
+                    <TableCell className={cn('py-2 text-right font-mono text-[12.5px] font-semibold tabular-nums', neg ? 'text-orange-700' : 'text-amber-700')}>{margen(u.bufferH)}</TableCell>
                     <TableCell className="py-2"><SlaChip sla={u.sla} /></TableCell>
                     <TableCell className="py-2 text-right">
-                      <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-[11px]" onClick={() => onOpenTimeline?.(u)}><History className="h-3 w-3" /> Línea de tiempo</Button>
+                      <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => onOpenTimeline?.(u)}><History className="h-3 w-3" /> Línea de tiempo</Button>
                     </TableCell>
                   </TableRow>
                 );
@@ -146,27 +158,27 @@ const SlaEngine = ({ model, onOpenTimeline, onConfigurar }) => {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="text-[11px]">Orden</TableHead>
-                <TableHead className="text-[11px]">Paciente</TableHead>
-                <TableHead className="text-[11px]">Dentista</TableHead>
-                <TableHead className="text-[11px]">Fecha compromiso</TableHead>
-                <TableHead className="text-right text-[11px]">Menor margen</TableHead>
-                <TableHead className="text-[11px]">Unidades en riesgo</TableHead>
+                <TableHead className="text-xs">Orden</TableHead>
+                <TableHead className="text-xs">Paciente</TableHead>
+                <TableHead className="text-xs">Dentista</TableHead>
+                <TableHead className="text-xs">Fecha compromiso</TableHead>
+                <TableHead className="text-right text-xs">Menor margen</TableHead>
+                <TableHead className="text-xs">Unidades en riesgo</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {ordenes.map((o) => (
-                  <TableRow key={o.orderCode} className={cn(o.worstBuffer < 0 && 'bg-red-50/40')}>
+                  <TableRow key={o.orderCode} className={cn(o.worstBuffer < 0 && 'bg-orange-50/40')}>
                     <TableCell className="py-2 font-mono text-[12px] font-semibold">{o.orderCode}</TableCell>
                     <TableCell className="py-2 text-[12px]">{o.paciente}</TableCell>
                     <TableCell className="py-2 text-[12px] text-muted-foreground"><span className="inline-flex items-center gap-1"><Stethoscope className="h-3 w-3" />{o.dentista}</span></TableCell>
                     <TableCell className="py-2 font-mono text-[12px] text-muted-foreground">{fmtDateTime(o.dueTs)}</TableCell>
-                    <TableCell className={cn('py-2 text-right font-mono text-[12.5px] font-semibold tabular-nums', o.worstBuffer < 0 ? 'text-red-700' : 'text-amber-700')}>{margen(o.worstBuffer)}</TableCell>
+                    <TableCell className={cn('py-2 text-right font-mono text-[12.5px] font-semibold tabular-nums', o.worstBuffer < 0 ? 'text-orange-700' : 'text-amber-700')}>{margen(o.worstBuffer)}</TableCell>
                     <TableCell className="py-2">
                       <div className="flex flex-wrap gap-1">
                         {o.units.map((u) => (
                           <button key={u.id} type="button" onClick={() => onOpenTimeline?.(u)} title={`${u.tipo} · ver detalle`}
-                            className="rounded-full border bg-muted/40 px-2 py-0.5 font-mono text-[11px] font-medium hover:border-primary/40 hover:text-primary">{u.id}</button>
+                            className="rounded-full border bg-muted/40 px-2 py-0.5 font-mono text-xs font-medium hover:border-primary/40 hover:text-primary">{u.id}</button>
                         ))}
                       </div>
                     </TableCell>

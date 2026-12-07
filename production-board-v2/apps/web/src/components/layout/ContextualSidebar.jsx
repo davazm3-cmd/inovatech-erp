@@ -19,6 +19,7 @@ const ContextualSidebar = ({
   quickNav,
   flowModel,
   calculadoEn,
+  onInicio,
 }) => {
   const { session } = useSession();
   const moduleLabel = MODULES.find((m) => m.id === activeModule)?.label || 'Laboratorio';
@@ -46,24 +47,26 @@ const ContextualSidebar = ({
   return (
     <div className="flex h-full flex-col bg-card">
       {/* Cabecera consistente: logo + nombre del laboratorio */}
-      <div className="flex h-16 shrink-0 items-center gap-3 border-b px-5">
+      {/* El logo lleva a la pantalla de inicio de la sesión (David, 2026-12-05). */}
+      <button type="button" onClick={onInicio} aria-label="Ir al inicio" title="Ir al inicio" data-testid="logo-inicio-panel"
+        className="flex h-16 shrink-0 items-center gap-3 border-b px-5 text-left transition-colors hover:bg-muted/40">
         <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
           <ToothMark className="h-5 w-5" />
         </div>
         <div className="min-w-0">
           <p className="truncate text-sm font-bold leading-tight tracking-tight" data-testid="nombre-laboratorio">{session?.laboratory_name || 'Mancilla InovvaTech'}</p>
-          <p className="truncate text-[11px] leading-tight text-muted-foreground">
+          <p className="truncate text-xs leading-tight text-muted-foreground">
             {moduleLabel}
           </p>
         </div>
-      </div>
+      </button>
 
       {/* Cuerpo contextual por módulo */}
       {renderBody()}
       {/* Los resúmenes del panel son una foto compartida con hasta 1 minuto de atraso (P7 frescura). */}
       <ActualizadoHace
         iso={activeModule === 'ordenes' ? calculadoEn?.ordenes : null}
-        className="shrink-0 px-5 pb-2 text-[11px] text-muted-foreground"
+        className="shrink-0 px-5 pb-2 text-xs text-muted-foreground"
       />
 
     </div>

@@ -16,6 +16,7 @@ import { useEquipos, useConsultaEquipos } from './datos';
 import { VidaUtilDialog } from './dialogos';
 import { EmptyState, StatusBadge, EquipoIcon, money, toneBadge, EstadoConsulta, IncompleteState } from './shared';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 // Qué equipos seguir usando, cuáles revisar y cuáles cambiar. Une la vida útil (todos con permiso de Equipos) con el costo
 // de mantenimiento de las órdenes (solo con permiso económico). La reserva, el remanente y la depreciación viven en Finanzas.
 const VidaUtilCostos = ({ onOpenFicha, onNavigateModule }) => {
@@ -65,7 +66,7 @@ const VidaUtilCostos = ({ onOpenFicha, onNavigateModule }) => {
           )}
 
           <div className={cn('mb-4 grid gap-3', conCosto ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}>
-            <Cifra label="Por reponer" value={porReponer} tone="red" />
+            <Cifra label="Por reponer" value={porReponer} tone="orange" />
             <Cifra label="Por evaluar" value={porEvaluar} tone="amber" />
             {conCosto && <Cifra label={`Costo de mantenimiento, ${meses} meses`} value={money(fin.data.totales.costo_periodo)} />}
           </div>
@@ -78,7 +79,7 @@ const VidaUtilCostos = ({ onOpenFicha, onNavigateModule }) => {
             <div className="overflow-hidden rounded-xl border bg-card">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-muted/40 text-[11px] text-muted-foreground">
+                  <thead className="bg-muted/40 text-xs text-muted-foreground">
                     <tr>
                       <th scope="col" className="px-3 py-2.5 font-medium">Equipo</th>
                       <th scope="col" className="px-3 py-2.5 font-medium">Años de uso</th>
@@ -91,7 +92,7 @@ const VidaUtilCostos = ({ onOpenFicha, onNavigateModule }) => {
                     {filtered.map((e) => {
                       const rmeta = RECOMENDACION_META[e.recommendation];
                       const pct = e.life_pct ?? 0;
-                      const vidaBar = pct >= 100 ? 'bg-red-400' : cfg && pct >= cfg.umbral_evaluar_pct ? 'bg-amber-400' : 'bg-emerald-400';
+                      const vidaBar = pct >= 100 ? 'bg-orange-400' : cfg && pct >= cfg.umbral_evaluar_pct ? 'bg-amber-400' : 'bg-emerald-400';
                       return (
                         <tr key={e.id}>
                           <td className="px-3 py-3">
@@ -101,7 +102,7 @@ const VidaUtilCostos = ({ onOpenFicha, onNavigateModule }) => {
                                 {onOpenFicha ? (
                                   <button type="button" onClick={() => onOpenFicha(e.id)} className="block text-left text-[13px] font-semibold text-foreground hover:underline">{e.name}</button>
                                 ) : <p className="text-[13px] font-semibold text-foreground">{e.name}</p>}
-                                <p className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+                                <p className="flex flex-wrap items-center gap-1.5 font-mono text-xs text-muted-foreground">
                                   {e.code}{e.status === 'retirado' && <StatusBadge status={e.status} />}
                                 </p>
                               </div>
@@ -117,9 +118,9 @@ const VidaUtilCostos = ({ onOpenFicha, onNavigateModule }) => {
                           </td>
                           <td className="px-3 py-3">
                             {rmeta
-                              ? <span className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium', toneBadge(rmeta.tone))}>{rmeta.label}</span>
+                              ? <span className={cn('whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', toneBadge(rmeta.tone))}>{rmeta.label}</span>
                               : <span className="text-muted-foreground">Sin recomendación</span>}
-                            {e.replacement_target_date && <p className="mt-1 text-[11px] text-muted-foreground">Reposición para {e.replacement_target_date}</p>}
+                            {e.replacement_target_date && <p className="mt-1 text-xs text-muted-foreground">Reposición para {fechaLab(e.replacement_target_date)}</p>}
                           </td>
                           {conCosto && <td className="px-3 py-3 text-right font-mono tabular-nums">{money(costos.get(e.id))}</td>}
                           <td className="px-3 py-3 text-right">
@@ -153,7 +154,7 @@ const VidaUtilCostos = ({ onOpenFicha, onNavigateModule }) => {
 const Cifra = ({ label, value, tone }) => (
   <div className="rounded-xl border bg-card p-4">
     <p className="text-xs text-muted-foreground">{label}</p>
-    <p className={cn('mt-1 text-2xl font-bold tabular-nums', tone === 'red' && 'text-red-700', tone === 'amber' && 'text-amber-700')}>{value}</p>
+    <p className={cn('mt-1 text-2xl font-bold tabular-nums', tone === 'orange' && 'text-orange-700', tone === 'amber' && 'text-amber-700')}>{value}</p>
   </div>
 );
 

@@ -37,6 +37,7 @@ import { describeError } from '@/lib/api';
 import { DotBadge, EntregaBadge, ResguardoAviso, VistaApi, EmptyState, FormDialog, Campo, useLogistica, useAccion, fijarZona } from './shared';
 import { RECOLECCION_ESTADOS, RUTA_ESTADOS } from './constantes';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 // Entregas (SPEC-LOGISTICA RL-23): ruta del día de un mensajero. Cargar = los bultos salen del almacén y quedan en
 // custodia del mensajero; entregar exige quién recibe y, si la configuración lo pide, foto adjunta; registra la entrega
 // de los trabajos (origen Logística) sin duplicarlos. «No entregado» es la devolución al laboratorio. Esta vista es
@@ -137,7 +138,7 @@ const Entregas = () => {
 
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
               {d.rutas.length === 0 && d.recolecciones.length === 0 && (
-                <EmptyState icon={Truck} title="Sin rutas ni recolecciones" description={`${d.courier?.name ?? 'El mensajero'} no tiene rutas publicadas ni recolecciones el ${d.fecha}.`} />
+                <EmptyState icon={Truck} title="Sin rutas ni recolecciones" description={`${d.courier?.name ?? 'El mensajero'} no tiene rutas publicadas ni recolecciones el ${fechaLab(d.fecha)}.`} />
               )}
               {d.rutas.map((ruta) => (
                 <div key={ruta.id} className="mx-auto mb-5 max-w-2xl">
@@ -145,9 +146,9 @@ const Entregas = () => {
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="font-mono text-[13px] font-bold text-foreground">Ruta {ruta.code}</p>
-                        <p className="text-[11px] text-muted-foreground">{SEDES_ACTIVAS ? `${ruta.site_name ?? 'Sin sede'} · ` : ''}{ruta.zone_code ? `zona ${ruta.zone_code}` : 'sin zona'} · {RUTA_ESTADOS[ruta.status]?.label ?? ruta.status}</p>
+                        <p className="text-xs text-muted-foreground">{SEDES_ACTIVAS ? `${ruta.site_name ?? 'Sin sede'} · ` : ''}{ruta.zone_code ? `zona ${ruta.zone_code}` : 'sin zona'} · {RUTA_ESTADOS[ruta.status]?.label ?? ruta.status}</p>
                       </div>
-                      <span className="font-mono text-[11px] text-muted-foreground">{ruta.paradas.filter((p) => p.estado === 'entregado').length}/{ruta.paradas.length} paradas</span>
+                      <span className="font-mono text-xs text-muted-foreground">{ruta.paradas.filter((p) => p.estado === 'entregado').length}/{ruta.paradas.length} paradas</span>
                     </div>
                   </div>
                   <div className="mt-3 space-y-2.5">
@@ -157,15 +158,15 @@ const Entregas = () => {
                         <div key={p.shipment_id} className="rounded-xl border bg-card p-3.5" data-testid={`parada-${p.code}`}>
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
-                              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">{idx + 1}</span>
-                              <span className="font-mono text-[11px] font-semibold text-foreground">{p.code}</span>
+                              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary whitespace-nowrap text-xs font-bold text-primary-foreground">{idx + 1}</span>
+                              <span className="font-mono text-xs font-semibold text-foreground">{p.code}</span>
                             </div>
                             <EntregaBadge estado={p.estado} />
                           </div>
                           <p className="mt-2 truncate text-[13px] font-medium text-foreground">{p.destino}</p>
                           <ResguardoAviso resguardo={p.resguardo} className="mt-1" />
-                          <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{p.direccion ?? 'Sin dirección registrada'}</p>
-                          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground">{p.direccion ?? 'Sin dirección registrada'}</p>
+                          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                             <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" /> {p.ventana ?? 'sin ventana'}</span>
                             <span className="inline-flex items-center gap-1"><Package className="h-3 w-3" /> {p.bultos} bultos{p.bultos_entregados ? ` · ${p.bultos_entregados} entregados` : ''}</span>
                             <span className="font-mono">{p.folios.join(', ')}</span>
@@ -174,10 +175,10 @@ const Entregas = () => {
                           {p.incidencias.length > 0 && (
                             <div className="mt-2 space-y-1">
                               {p.incidencias.map((inc) => (
-                                <div key={inc.id} className="flex items-center justify-between gap-2 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-[10px] text-red-700">
+                                <div key={inc.id} className="flex items-center justify-between gap-2 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs text-red-700">
                                   <span className="flex min-w-0 items-center gap-1.5 break-words"><AlertTriangle className="h-3 w-3 shrink-0" /> {inc.code} · {inc.type_label}: {inc.description}</span>
                                   {inc.stage === 'entrega' && operar && (
-                                    <Button variant="ghost" size="sm" className="h-9 shrink-0 px-2 text-[11px] text-red-700 hover:bg-red-100"
+                                    <Button variant="ghost" size="sm" className="h-9 shrink-0 px-2 text-xs text-red-700 hover:bg-red-100"
                                       data-testid={`reintentar-${inc.code}`} onClick={() => { setReintentar({ parada: p, incidencia: inc }); setForm({ nota: '' }); }}>
                                       Reintentar
                                     </Button>
@@ -188,7 +189,7 @@ const Entregas = () => {
                           )}
                           {p.evidencias_sin_usar > 0 && (
                             <div className="mt-2 flex flex-wrap gap-1">
-                              <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] text-emerald-700">
+                              <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-xs text-emerald-700">
                                 <Camera className="h-3 w-3" /> {p.evidencias_sin_usar} foto(s) sin usar
                               </span>
                             </div>
@@ -196,7 +197,7 @@ const Entregas = () => {
                           {/* Cargar, incidencia y devolución exigen logistica.operar; el mensajero propio entrega y marca «No entregado».
                               El servidor vuelve a autorizar cada comando (403). */}
                           {p.material_pendiente && (
-                            <p className="mt-2 text-[11px] text-amber-700" data-testid={`material-pendiente-${p.code}`}>Falta registrar el material del dentista (en Rutas).</p>
+                            <p className="mt-2 text-xs text-amber-700" data-testid={`material-pendiente-${p.code}`}>Falta registrar el material del dentista (en Rutas).</p>
                           )}
                           <div className="mt-3 flex flex-wrap gap-2">
                             {operar && (
@@ -239,11 +240,11 @@ const Entregas = () => {
                     {d.recolecciones.map((rc) => (
                       <div key={rc.id} className="rounded-xl border bg-card p-3" data-testid={`recoleccion-${rc.code}`}>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[11px] font-semibold">{rc.code}</span>
+                          <span className="font-mono text-xs font-semibold">{rc.code}</span>
                           <DotBadge tone={RECOLECCION_ESTADOS[rc.status]?.tone}>{RECOLECCION_ESTADOS[rc.status]?.label}</DotBadge>
                         </div>
                         <p className="mt-1 text-[12px] font-medium">{rc.origin_name}</p>
-                        <p className="text-[11px] text-muted-foreground">{rc.address ?? 'Sin dirección'} · {rc.window_start ? `${rc.window_start}–${rc.window_end}` : 'sin ventana'} · {rc.expected_cases ?? '—'} caso(s)</p>
+                        <p className="text-xs text-muted-foreground">{rc.address ?? 'Sin dirección'} · {rc.window_start ? `${rc.window_start}–${rc.window_end}` : 'sin ventana'} · {rc.expected_cases ?? '—'} caso(s)</p>
                         <div className="mt-2 flex gap-2">
                           <Button size="sm" variant="outline" className="h-9 bg-card text-[12px]" disabled={rc.status !== 'programada' || !operar || busy}
                             onClick={() => ejecutar(`/logistica/recolecciones/${rc.id}/estado`, { expected_revision: rc.revision, status: 'en_ruta' }, { success: `${rc.code} en ruta` })}>
@@ -278,7 +279,7 @@ const Entregas = () => {
                         hint={`${paradaEntrega.evidencias_sin_usar} foto(s) nueva(s) sin usar; cada entrega necesita la suya. PNG, JPG o WEBP.`}>
                         <Input type="file" accept="image/png,image/jpeg,image/webp" disabled={subiendo || !entregar} data-testid="entrega-evidencia"
                           onChange={(e) => { subirEvidencia(paradaEntrega, e.target.files?.[0]); e.target.value = ''; }} className="h-9 text-xs" />
-                        {subiendo && <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> Subiendo…</span>}
+                        {subiendo && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> Subiendo…</span>}
                       </Campo>
                       <Campo label="Bultos entregados" hint={permiteParcial ? 'Desmarca los que no se entregan.' : 'Se entregan todos los bultos.'}>
                         <div className="space-y-1 rounded-md border p-2">
@@ -299,7 +300,7 @@ const Entregas = () => {
                           <Campo label="Recibo entregado (ref.)"><Input value={form.recibo ?? ''} onChange={(e) => setForm((f) => ({ ...f, recibo: e.target.value }))} className="h-9 text-xs" /></Campo>
                         </div>
                       ) : (
-                        paradaEntrega.cobro && <p className="text-[11px] text-amber-700">Esta entrega lleva cobro en efectivo; registrarlo requiere permiso de caja.</p>
+                        paradaEntrega.cobro && <p className="text-xs text-amber-700">Esta entrega lleva cobro en efectivo; registrarlo requiere permiso de caja.</p>
                       )}
                       <Campo label="Nota"><Textarea value={form.nota ?? ''} onChange={(e) => setForm((f) => ({ ...f, nota: e.target.value }))} className="min-h-[50px] text-xs" /></Campo>
                       {pruebasAbiertas.length > 0 && <section role="alert" className="rounded border border-amber-400 bg-amber-50 p-3 text-xs text-amber-950">
@@ -349,7 +350,7 @@ const Entregas = () => {
                 <Campo label="Foto · obligatoria" hint={`${paradaVigente(devolver).evidencias_sin_usar} foto(s) nueva(s) sin usar; cada parada necesita la suya. PNG, JPG o WEBP.`}>
                   <Input type="file" accept="image/png,image/jpeg,image/webp" disabled={subiendo} data-testid="devolucion-evidencia"
                     onChange={(e) => { subirEvidencia(paradaVigente(devolver), e.target.files?.[0]); e.target.value = ''; }} className="h-9 text-xs" />
-                  {subiendo && <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> Subiendo…</span>}
+                  {subiendo && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> Subiendo…</span>}
                 </Campo>
               )}
             </FormDialog>

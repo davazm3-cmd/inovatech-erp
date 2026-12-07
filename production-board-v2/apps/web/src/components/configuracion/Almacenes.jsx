@@ -171,18 +171,18 @@ function FilaUbicacion({ u, puedeEditar }) {
   };
   return (
     <tr className={cn(!u.active && 'opacity-60')}>
-      <td className="px-2 py-1.5 font-mono text-[11px] text-muted-foreground">{u.code}</td>
+      <td className="px-2 py-1.5 font-mono text-xs text-muted-foreground">{u.code}</td>
       <td className="px-2 py-1.5">
         {puedeEditar ? (
           <div className="flex items-center gap-1.5">
             <Input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} aria-label={`Nombre de la ubicación ${u.code}`} className="h-7 text-xs" disabled={ocupado} />
             {label.trim() !== u.label && (
-              <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" disabled={ocupado || !label.trim()} onClick={() => guardar({ label })}>Guardar</Button>
+              <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={ocupado || !label.trim()} onClick={() => guardar({ label })}>Guardar</Button>
             )}
           </div>
         ) : <span className="text-foreground">{u.label}</span>}
       </td>
-      <td className="px-2 py-1.5 text-[11px] text-muted-foreground">{u.positions}</td>
+      <td className="px-2 py-1.5 text-xs text-muted-foreground">{u.positions}</td>
       <td className="px-2 py-1.5">
         {puedeEditar
           ? <Switch checked={u.active} disabled={ocupado} onCheckedChange={(v) => guardar({ active: v })} aria-label={`Ubicación ${u.code} activa`} />
@@ -221,7 +221,7 @@ function UbicacionesDialog({ almacen, puedeEditar, onClose }) {
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-[12px]">
                 <thead>
-                  <tr className="border-b text-[10px] uppercase tracking-wide text-muted-foreground">
+                  <tr className="border-b text-xs uppercase tracking-wide text-muted-foreground">
                     <th className="px-2 py-1.5 font-semibold">Código</th><th className="px-2 py-1.5 font-semibold">Nombre</th>
                     <th className="px-2 py-1.5 font-semibold">Lotes</th><th className="px-2 py-1.5 font-semibold">Activa</th>
                   </tr>
@@ -230,13 +230,13 @@ function UbicacionesDialog({ almacen, puedeEditar, onClose }) {
                   {data.items.map((u) => <FilaUbicacion key={u.id} u={u} puedeEditar={puedeEditar} />)}
                 </tbody>
               </table>
-              {!data.items.length && <p className="py-3 text-center text-[11px] text-muted-foreground">Sin ubicaciones.</p>}
+              {!data.items.length && <p className="py-3 text-center text-xs text-muted-foreground">Sin ubicaciones.</p>}
             </div>
           )}
         </Consulta>
         {puedeEditar && (almacen.active ? (
           <div className="space-y-2 rounded-md border bg-muted/20 p-2.5">
-            <p className="text-[11px] font-medium text-foreground">Agregar ubicación</p>
+            <p className="text-xs font-medium text-foreground">Agregar ubicación</p>
             {error && <Aviso tono="rojo" role="alert">{error}</Aviso>}
             <div className="flex flex-wrap items-end gap-2">
               <Campo label="Código" htmlFor="ubi-code" error={nueva.code && !codigoOk ? 'Código no válido.' : null}>
@@ -272,11 +272,11 @@ export function AlmacenesView() {
       {(data) => (
         <div className="pb-3">
           <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-3 pt-2">
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {data.items.filter((a) => a.active).length} almacenes activos{inactivos ? ` · ${data.items.length} en total` : ''}
             </p>
             <div className="flex items-center gap-3">
-              <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Switch checked={inactivos} onCheckedChange={setInactivos} aria-label="Mostrar almacenes inactivos" /> Mostrar inactivos
               </label>
               <Button size="sm" className="h-8 gap-1.5 text-xs" disabled={!puedeEditar} title={puedeEditar ? undefined : 'Requiere configurar Inventarios'}
@@ -293,9 +293,9 @@ export function AlmacenesView() {
                 <div>
                   <p className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
                     {r.name}
-                    {r.is_default && <span className="rounded-full border border-primary/30 bg-primary/10 px-1.5 text-[10px] font-medium text-primary">Predeterminado</span>}
+                    {r.is_default && <span className="whitespace-nowrap rounded-full border border-primary/30 bg-primary/10 px-1.5 text-xs font-medium text-primary">Predeterminado</span>}
                   </p>
-                  <p className="font-mono text-[10px] text-muted-foreground">{r.code}</p>
+                  <p className="font-mono text-xs text-muted-foreground">{r.code}</p>
                 </div>
               ) },
               { key: 'kind', label: 'Tipo', render: (r) => <span className="text-foreground/80">{r.kind ? TIPOS[r.kind] ?? r.kind : 'Sin perfil'}</span> },
@@ -303,7 +303,7 @@ export function AlmacenesView() {
               { key: 'existencia', label: 'Existencia', render: (r) => (
                 <div className="text-muted-foreground">
                   <p>{r.skus} artículos · {r.positions} lotes</p>
-                  <p className="text-[10px]">{r.open_reservations === 1 ? '1 reserva abierta' : `${r.open_reservations} reservas abiertas`}</p>
+                  <p className="text-xs">{r.open_reservations === 1 ? '1 reserva abierta' : `${r.open_reservations} reservas abiertas`}</p>
                 </div>
               ) },
               { key: 'ubicaciones', label: 'Ubicaciones', render: (r) => (
@@ -323,7 +323,7 @@ export function AlmacenesView() {
               ) },
             ]}
           />
-          {!puedeEditar && <p className="mt-2 px-1 text-[10px] text-muted-foreground">Solo lectura: administrar almacenes requiere configurar Inventarios.</p>}
+          {!puedeEditar && <p className="mt-2 px-1 text-xs text-muted-foreground">Solo lectura: administrar almacenes requiere configurar Inventarios.</p>}
           {dialogo?.tipo === 'almacen' && (
             <AlmacenDialog almacen={dialogo.almacen} kinds={data.kinds} sedes={sedes.data?.items ?? null} onClose={() => setDialogo(null)} />
           )}

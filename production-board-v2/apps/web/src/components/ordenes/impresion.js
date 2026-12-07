@@ -3,6 +3,7 @@ import { SEDES_ACTIVAS } from '../../lib/sedes';
 // el servidor para la sesión; los importes aparecen únicamente si la sesión tiene permiso de economía, y el listado lleva
 // el nombre del paciente solo con `ordenes.exportar_pacientes` (AUD-24).
 import { nombreLaboratorio } from '@/lib/marca';
+import { fechaHora } from '../../lib/fechas';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const dinero = (n) => (n == null ? '—' : Number(n).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' }));
@@ -13,8 +14,8 @@ function abrir(titulo, cuerpo) {
   w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(titulo)}</title>
 <style>body{font-family:system-ui,-apple-system,sans-serif;font-size:12px;color:#111;margin:24px}h1{font-size:18px;margin:0 0 4px}
 .sub{color:#555;margin:0 0 16px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:4px 6px;text-align:left;vertical-align:top}
-th{background:#f3f4f6}.aviso{margin-top:16px;color:#777;font-size:10px}</style></head><body>${cuerpo}
-<p class="aviso">Documento de trabajo, sin validez fiscal · impreso ${esc(new Date().toLocaleString('es-MX'))}</p>
+th{background:#f3f4f6}.aviso{margin-top:16px;color:#777;font-size:12px}</style></head><body>${cuerpo}
+<p class="aviso">Documento de trabajo, sin validez fiscal · impreso ${esc(fechaHora(new Date()))}</p>
 <script>window.addEventListener('load',()=>{window.print();});</script></body></html>`);
   w.document.close();
   return true;

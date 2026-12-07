@@ -6,11 +6,11 @@ import {chromium} from 'playwright';
 const root=process.cwd();
 const props={commercialAccess:{canRead:true,canEdit:true,canQuote:true,canRequote:true,frozen:false,closed:false,commercialRevision:'1'},
  current:{quote:{total:'1.00'},lines:[{work_line_key:'line-1',line_kind:'concepto',price_key:'principal',display_name:'Corona'}]},
- adminRevision:'1',contextId:'contexto-sintetico',works:[{id:'work-1',urgent:true,admin_revision:'1'}],
+ adminRevision:'1',contextId:'contexto-sintetico',works:[{id:'work-1',admin_revision:'1'}],
  reasonCodes:[{code:'otro',label:'Otro'}]};
 
 test('CA-220: pegar 501 caracteres en motivos comerciales conserva el texto, muestra contador y bloquea callbacks',async()=>{
- const bundle=await build({stdin:{contents:`import React from 'react';import{createRoot}from'react-dom/client';import CotizacionCaptura from './apps/web/src/components/captura/CotizacionCaptura.jsx';window.calls=[];createRoot(document.getElementById('app')).render(React.createElement(CotizacionCaptura,{...${JSON.stringify(props)},onSaveQuote:v=>window.calls.push(['quote',v]),onCommercial:v=>window.calls.push(['commercial',v]),onUrgency:v=>window.calls.push(['urgency',v])}));`,resolveDir:root,loader:'jsx'},bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
+ const bundle=await build({stdin:{contents:`import React from 'react';import{createRoot}from'react-dom/client';import CotizacionCaptura from './apps/web/src/components/captura/CotizacionCaptura.jsx';window.calls=[];createRoot(document.getElementById('app')).render(React.createElement(CotizacionCaptura,{...${JSON.stringify(props)},onSaveQuote:v=>window.calls.push(['quote',v]),onCommercial:v=>window.calls.push(['commercial',v])}));`,resolveDir:root,loader:'jsx'},bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
  const browser=await chromium.launch({headless:true});
  try{
   const page=await browser.newPage(),pageErrors=[];page.on('pageerror',e=>pageErrors.push(e.message));await page.setContent('<div id="app"></div>');await page.addScriptTag({content:bundle.outputFiles[0].text});
@@ -24,10 +24,7 @@ test('CA-220: pegar 501 caracteres en motivos comerciales conserva el texto, mue
   const commercialReason=commercial.getByRole('textbox',{name:'Detalle del motivo'}),commercialButton=commercial.getByRole('button',{name:'Guardar cambio comercial'});
   await commercialReason.fill('A'.repeat(501));assert.equal((await commercialReason.inputValue()).length,501);assert.match(await commercial.textContent(),/501 \/ 500 caracteres/);assert.equal(await commercialButton.isDisabled(),true);assert.equal((await page.evaluate(()=>window.calls)).length,1);
   await commercialReason.fill('A'.repeat(500));await commercialButton.click();assert.equal((await page.evaluate(()=>window.calls)).length,2);
-  const urgency=page.getByRole('form',{name:'Porcentaje de urgencia'});await urgency.getByRole('combobox',{name:'Trabajo urgente'}).selectOption('work-1');await urgency.getByRole('textbox',{name:'Porcentaje'}).fill('10');
-  const urgencyReason=urgency.getByRole('textbox',{name:'Motivo'}),urgencyButton=urgency.getByRole('button',{name:'Guardar porcentaje de urgencia'});
-  await urgencyReason.fill('U'.repeat(501));assert.equal((await urgencyReason.inputValue()).length,501);assert.match(await urgency.textContent(),/501 \/ 500 caracteres/);assert.equal(await urgencyButton.isDisabled(),true);assert.equal((await page.evaluate(()=>window.calls)).length,2);
-  await urgencyReason.fill('U'.repeat(500));await urgencyButton.click();assert.deepEqual((await page.evaluate(()=>window.calls)).map(x=>x[0]),['quote','commercial','urgency']);
+  assert.deepEqual((await page.evaluate(()=>window.calls)).map(x=>x[0]),['quote','commercial']);assert.equal(await page.getByRole('form',{name:'Porcentaje de urgencia'}).count(),0);
  }finally{await browser.close();}
 });
 

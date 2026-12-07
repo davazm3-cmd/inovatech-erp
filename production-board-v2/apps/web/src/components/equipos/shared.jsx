@@ -1,6 +1,7 @@
 import { TONE_BADGE, TONE_DOT, TIPO_TONE, EQUIPO_STATUS } from './meta';
 import { describeError } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { conFechas } from '@/lib/fechas';
 import {
   SearchX,
   Loader2,
@@ -26,7 +27,7 @@ export { money } from './meta';
 export const Badge = ({ tone = 'slate', children, className }) => (
   <span
     className={cn(
-      'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium',
+      'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium',
       toneBadge(tone),
       className,
     )}
@@ -57,8 +58,8 @@ export const TipoBadge = ({ tipo }) => {
 
 export const Field = ({ label, value }) => (
   <div className="min-w-0">
-    <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
-    <dd className="mt-0.5 truncate text-[13px] text-foreground" title={typeof value === 'string' ? value : undefined}>{value ?? '—'}</dd>
+    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
+    <dd className="mt-0.5 truncate text-[13px] text-foreground" title={typeof value === 'string' ? value : undefined}>{typeof value === 'string' ? conFechas(value) : value ?? '—'}</dd>
   </div>
 );
 
@@ -174,7 +175,7 @@ export const EstadoConsulta = ({ query, loadingLabel, restrictedDescription, chi
 };
 
 export const SoloLectura = () => (
-  <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
     <Lock className="h-3 w-3" /> Solo lectura
   </span>
 );

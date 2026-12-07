@@ -59,7 +59,7 @@ test('CA-064: alta, portal, presupuesto y edición montan los mismos componentes
 test('CA-064: la edición devuelve al servidor todo campo visible (ida y vuelta de formulario a payload)',()=>{
  const clinical={grosor:'2.5',color:{catalog_key:'colores',code:'otro',other:'Tono SINTÉTICO'},espacio_interoclusal:'Nota SINTÉTICA'};
  const l=line(guarda,{arch:'superior',clinical_data:clinical,teeth:[{tooth:16,role:null,mouth_order:1,shade_catalog:'colores',shade_code:'A2',tooth_mark:'otro',mark_text:'Excepción SINTÉTICA'}]});
- const order={customer_id:id(91),header:{patient_reference:'Paciente SINTÉTICO',requesting_dentist_id:id(3),dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},tooth_states:[],sent_items:[],works:[{work_id:id(5),client_work_key:id(5),work_revision:'1',category:'fija',catalog_item_id:guarda.id,catalog_item_version:'1',quantity:'1',description:null,instructions:null,urgent:false,requested_due_date:null,planned_proofs:[],lines:[l]}]};
+ const order={customer_id:id(91),header:{patient_reference:'Paciente SINTÉTICO',requesting_dentist_id:id(3),dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},tooth_states:[],sent_items:[],works:[{work_id:id(5),client_work_key:id(5),work_revision:'1',category:'fija',catalog_item_id:guarda.id,catalog_item_version:'1',quantity:'1',description:null,instructions:null,requested_due_date:null,planned_proofs:[],lines:[l]}]};
  const form=page.formularioDesdeOrdenCaptura(structuredClone(order)),body=page.payloadCaptura(form,id(90),id(91));
  assert.deepEqual(body.works[0].lines,[l]);
  assert.equal(body.works[0].selected_type,'fija');
@@ -73,7 +73,7 @@ test('CA-064: las tres listas de campos clínicos (contrato, editor, impresión)
  // Los 12 campos del formato sobre implante (respuesta 4 del cuestionario, David 2026-10-22) los ofrece el concepto que los pide, no la guarda.
  assert.equal(visibles.length,CAMPOS_CLINICOS.length-CLAVES_FORMATO_IMPLANTE.length,'el editor ofrece un campo por cada campo del contrato de guarda');
  const clinical_data={grosor:'2.5',color:'A2',espacio_interoclusal:'Nota SINTÉTICA'};
- const doc={folio:'O-1',patient:'P',identity:{},sent_items:[],scan_links:[],works:[{work_id:'w',name:'Guarda SINTÉTICA',quantity:'1',urgent:false,lines:[{concept:'Guarda SINTÉTICA',arch:'superior',clinical_data,teeth:[{tooth:16,role:null,warning:'Excepción SINTÉTICA'}],connectors:[]}],proofs:[]}]};
+ const doc={folio:'O-1',patient:'P',identity:{},sent_items:[],scan_links:[],works:[{work_id:'w',name:'Guarda SINTÉTICA',quantity:'1',lines:[{concept:'Guarda SINTÉTICA',arch:'superior',clinical_data,teeth:[{tooth:16,role:null,warning:'Excepción SINTÉTICA'}],connectors:[]}],proofs:[]}]};
  const out=htmlHojaProduccion(doc,{printedAt:'hoy'});
  for(const [k,v] of Object.entries(clinical_data))assert.ok(out.includes(v),`la impresión muestra ${k}`);
  for(const label of camposGuarda)assert.ok(out.includes(`<strong>${label}:`),label);
@@ -83,7 +83,7 @@ test('CA-064: las tres listas de campos clínicos (contrato, editor, impresión)
 
 test('CA-064: la impresión no despacha por tipo; imprime solo lo capturado, igual para cualquier concepto',()=>{
  for(const f of ['apps/web/src/components/captura/hojaProduccion.mjs','apps/web/src/components/captura/odontogramaImpresion.mjs'])assert.doesNotMatch(src(f),/category|['"]fija['"]/,f);
- const base=type=>({folio:'O-2',patient:'P',identity:{},sent_items:[],scan_links:[],works:[{work_id:'w',name:type,quantity:'1',urgent:false,lines:[{concept:type,arch:'inferior',clinical_data:{},teeth:[],connectors:[]}],proofs:[]}]});
+ const base=type=>({folio:'O-2',patient:'P',identity:{},sent_items:[],scan_links:[],works:[{work_id:'w',name:type,quantity:'1',lines:[{concept:type,arch:'inferior',clinical_data:{},teeth:[],connectors:[]}],proofs:[]}]});
  const g=htmlHojaProduccion(base('Guarda'),{printedAt:'hoy'}),f=htmlHojaProduccion(base('Corona'),{printedAt:'hoy'});
  assert.equal(g.replaceAll('Guarda','X'),f.replaceAll('Corona','X'));
  for(const label of ['Espacio interoclusal'])assert.ok(!g.includes(label)&&!f.includes(label));
@@ -97,6 +97,6 @@ test('CA-064: una sola fuente de etiquetas clínicas; editor e impresión muestr
   assert.match(t,/shared\/captura-etiquetas-clinicas\.mjs/,f);assert.ok(!/Grosor objetivo en mm|Espacio interoclusal/.test(t),`${f} no duplica etiquetas`);}
  const html=render(guarda,{arch:'superior'});
  const clinical_data={grosor:'2.5',color:'A2',espacio_interoclusal:'Nota SINTÉTICA'};
- const out=htmlHojaProduccion({folio:'O-3',patient:'P',identity:{},sent_items:[],scan_links:[],works:[{work_id:'w',name:'G',quantity:'1',urgent:false,lines:[{concept:'G',arch:'superior',clinical_data,teeth:[],connectors:[]}],proofs:[]}]},{printedAt:'hoy'});
+ const out=htmlHojaProduccion({folio:'O-3',patient:'P',identity:{},sent_items:[],scan_links:[],works:[{work_id:'w',name:'G',quantity:'1',lines:[{concept:'G',arch:'superior',clinical_data,teeth:[],connectors:[]}],proofs:[]}]},{printedAt:'hoy'});
  for(const [k,label] of Object.entries(ETIQUETAS_CAMPOS_CLINICOS).filter(([k])=>!CLAVES_FORMATO_IMPLANTE.includes(k))){assert.ok(html.includes(label),`editor: ${k}`);assert.ok(out.includes(`<strong>${label}:</strong>`),`impresión: ${k}`);}
 });

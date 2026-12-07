@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
-import { ArrowLeft, Plus, RefreshCw, ArrowLeftRight } from 'lucide-react';
+import { Plus, RefreshCw, ArrowLeftRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/lib/session';
 import { pestanaVisible } from '@/lib/orderConfig';
-import { pestanaVigente } from '@/lib/navegacion';
+import { pestanaVigente, VALOR_DIRECCION } from '@/lib/navegacion';
+import { useRegistro } from '@/lib/useRegistro';
 import BarraInventarios from './BarraInventarios';
 import ResumenInventarios from './ResumenInventarios';
 import Subvistas from './Subvistas';
@@ -74,6 +75,17 @@ export const vistaInventarios = (key) => {
 
 const SUB_INICIAL = { existencias: 'articulo', consumo: 'surtir', compras: 'solicitudes', conteos: 'conteos' };
 
+// Ficha abierta desde la dirección (`registro` = código del artículo, único e inmutable). Resuelve código → id con la lista de
+// artículos (activos e inactivos) y toma solo la coincidencia exacta; si no existe o no se puede leer, avisa para quitarlo.
+const FichaPorCodigo = ({ codigo, onVolver, onSelectLot, onNoExiste }) => {
+  const query = useInvQuery(`/inventario/articulos?${new URLSearchParams({ q: codigo, estado: 'todos' })}`);
+  const articulo = query.data?.items?.find((a) => a.code === codigo) ?? null;
+  const sinResolver = !query.loading && (!!query.error || (!!query.data && !articulo));
+  useEffect(() => { if (sinResolver) onNoExiste(); }, [sinResolver, onNoExiste]);
+  if (articulo) return <ArticuloDetalle skuId={articulo.id} onVolver={onVolver} onSelectLot={onSelectLot} />;
+  return <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground" data-testid="inv-art-cargando">Cargando el artículo…</div>;
+};
+
 const InventariosPage = ({ volver, quickNav, onNavigateModule }) => {
   const permisos = usePermisos();
   const { can, status } = useSession();
@@ -91,6 +103,8 @@ const InventariosPage = ({ volver, quickNav, onNavigateModule }) => {
   const [selectedLot, setSelectedLot] = useState(null); // id de lote
   const [selectedSku, setSelectedSku] = useState(null); // id de artículo (ficha como página dentro de Existencias)
   const [nuevoArticulo, setNuevoArticulo] = useState(false);
+  // Ficha del artículo en la dirección (`registro` = código): recargar la conserva y «Atrás» regresa a la lista.
+  const { registro, abrir: abrirRegistro, cerrar: cerrarRegistro, escribir } = useRegistro({ pagina: true });
   // Señal para abrir «Registrar movimiento» desde Existencias → Movimientos.
   const [registerSignal, setRegisterSignal] = useState(0);
   // Cada «Actualizar» vuelve a montar la vista actual, que así pide sus datos de nuevo.
@@ -104,27 +118,34 @@ const InventariosPage = ({ volver, quickNav, onNavigateModule }) => {
     return !!v && visibles.some((t) => t.id === v.tab);
   }, [visibles]);
   const subDe = (id) => sub[id] ?? SUB_INICIAL[id] ?? (id === 'reportes' ? (pestanaVisible('inventarios', 'valor', can) ? 'valor' : 'reportes') : undefined);
+  // Cambiar de vista suelta la ficha abierta, sea la de la dirección o la abierta solo por id.
+  const soltarFicha = useCallback(() => {
+    setSelectedSku(null);
+    if (registro) escribir({ registro: null });
+  }, [registro, escribir]);
   const ir = useCallback((key, subvista) => {
     const v = vistaInventarios(key);
     if (!v || !visibles.some((t) => t.id === v.tab)) return;
     setTab(v.tab);
-    setSelectedSku(null);
+    soltarFicha();
     const destino = subvista ?? v.sub;
     if (destino) setSub((s) => ({ ...s, [v.tab]: destino }));
-  }, [visibles]);
-  const elegir = (id) => { setTab(id); setSelectedSku(null); };
-  const abrirFicha = useCallback((id) => {
+  }, [visibles, soltarFicha]);
+  const elegir = (id) => { setTab(id); soltarFicha(); };
+  // `codigo` abre la ficha por la dirección; sin código (o con uno que la dirección no admite) queda como antes, solo por id.
+  const abrirFicha = useCallback((id, codigo) => {
     if (!visibles.some((t) => t.id === 'existencias')) return;
     setTab('existencias');
     setSelectedLot(null);
-    setSelectedSku(id);
-  }, [visibles]);
+    if (codigo && VALOR_DIRECCION.test(codigo)) { setSelectedSku(null); abrirRegistro(codigo); } else setSelectedSku(id);
+  }, [visibles, abrirRegistro]);
 
   // Navegación desde otros módulos y desde el panel de navegación rápida.
   useEffect(() => {
     if (quickNav && quickNav.module === 'inventarios' && quickNav.key) {
       const v = vistaInventarios(quickNav.key);
-      if (v) { setTab(v.tab); setSelectedSku(null); if (v.sub) setSub((s) => ({ ...s, [v.tab]: v.sub })); }
+      // Una pestaña que viene de la dirección conserva su registro (recargar o «Atrás»); las demás lo sueltan.
+      if (v) { setTab(v.tab); if (quickNav.desdeDireccion) setSelectedSku(null); else soltarFicha(); if (v.sub) setSub((s) => ({ ...s, [v.tab]: v.sub })); }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quickNav?.nonce]);
@@ -155,8 +176,7 @@ const InventariosPage = ({ volver, quickNav, onNavigateModule }) => {
     setRegisterSignal((n) => n + 1);
   };
   const actualizar = () => { reloadResumen(); setVersion((n) => n + 1); };
-  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
-  const regreso = volver?.(actual);
+  volver?.(actual); // anota la pestaña en la dirección (H-45); ya no hay botón «← Órdenes»
   const poner = (id) => (v) => setSub((s) => ({ ...s, [id]: v }));
 
   const verValor = pestanaVisible('inventarios', 'valor', can);
@@ -180,12 +200,6 @@ const InventariosPage = ({ volver, quickNav, onNavigateModule }) => {
         onChange={elegir}
         counts={counts}
         cuarentena={permisos.resolver}
-        left={regreso && (
-          <Button variant="ghost" size="sm" className="h-8 gap-1 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver"
-            title={regreso.etiqueta === 'Órdenes' ? 'Volver a Órdenes de trabajo' : 'Volver a tu pantalla de inicio'} aria-label={regreso.etiqueta}>
-            <ArrowLeft className="h-4 w-4" /> <span className="hidden sm:inline">{regreso.etiqueta}</span>
-          </Button>
-        )}
         right={(
           <div className="flex shrink-0 items-center gap-1.5">
             {permisos.listo && permisos.leer && <ResumenInventarios resumen={resumen} onElegir={ir} />}
@@ -199,7 +213,9 @@ const InventariosPage = ({ volver, quickNav, onNavigateModule }) => {
 
       {/* Contenido */}
       <div className="flex min-h-0 flex-1 flex-col" key={`${actual}-${version}`}>
-        {actual === 'existencias' && (selectedSku ? (
+        {actual === 'existencias' && (registro ? (
+          <FichaPorCodigo codigo={registro} onVolver={cerrarRegistro} onSelectLot={setSelectedLot} onNoExiste={cerrarRegistro} />
+        ) : selectedSku ? (
           <ArticuloDetalle skuId={selectedSku} onVolver={() => setSelectedSku(null)} onSelectLot={setSelectedLot} />
         ) : (
           <>

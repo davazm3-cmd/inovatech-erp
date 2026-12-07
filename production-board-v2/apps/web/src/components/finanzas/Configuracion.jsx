@@ -10,6 +10,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { ApiEstado, Badge } from './shared';
 import { useComando } from './useComando';
 import { useEntorno } from '@/lib/session';
+import { fecha } from '@/lib/fechas';
 
 // Configuración financiera: ámbitos versionados del laboratorio (settings_versions). Cada guardado es una versión
 // inmutable con motivo; el servidor valida el esquema y la revisión (409 si otro la cambió). Escritura: finanzas.configurar
@@ -33,7 +34,7 @@ const ETIQUETAS = {
 };
 const etiqueta = (scope, k) => ETIQUETAS[`${scope}.${k}`] || ETIQUETAS[k] || k;
 // Valores con nombre propio (el resto se muestra tal cual). Redondeo de precios: DP1, al centavo por línea (H-73).
-const VALORES = { 'comercial.precios.redondeo': { ninguno: 'Al centavo por línea, mitad hacia arriba (el total no se redondea)' } };
+const VALORES = { 'comercial.precios.redondeo': { ninguno: 'Al centavo por línea' } };
 const textoValor = (v, scope, k) => (VALORES[`${scope}.${k}`]?.[v] ?? (typeof v === 'boolean' ? (v ? 'Sí' : 'No') : Array.isArray(v) ? v.join(', ') : v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k}: ${x}`).join(' · ') : String(v)));
 
 function Formulario({ scope, payload, onChange }) {
@@ -58,7 +59,7 @@ function Formulario({ scope, payload, onChange }) {
       <div className="grid gap-1.5">
         <Label className="text-xs" htmlFor="cfg-tramos">Límites de los tramos (días vencidos, crecientes, separados por coma)</Label>
         <Input id="cfg-tramos" value={payload._texto ?? (payload.limites_dias || []).join(', ')} onChange={(e) => onChange({ ...payload, _texto: e.target.value })} className="h-8 text-xs" placeholder="30, 60, 90" />
-        <p className="text-[10px] text-muted-foreground">Con 30, 60, 90 los tramos son: Corriente, 1–30, 31–60, 61–90 y Más de 90 días.</p>
+        <p className="text-xs text-muted-foreground">Con 30, 60, 90 los tramos son: Corriente, 1–30, 31–60, 61–90 y Más de 90 días.</p>
       </div>
     );
   }
@@ -69,7 +70,7 @@ function Formulario({ scope, payload, onChange }) {
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {Object.keys({ fija: 0, removible: 0, implanto: 0, otros: 0, ...pct }).map((k) => (
             <div key={k} className="grid gap-1">
-              <Label className="text-[11px]" htmlFor={`cfg-mat-${k}`}>Material % · {k}</Label>
+              <Label className="text-xs" htmlFor={`cfg-mat-${k}`}>Material % · {k}</Label>
               <Input id={`cfg-mat-${k}`} type="number" min={0} max={100} step="0.1" value={pct[k] ?? ''} className="h-8 text-xs"
                 onChange={(e) => onChange({ ...payload, material_pct_por_linea: { ...pct, [k]: e.target.value === '' ? '' : Number(e.target.value) } })} />
             </div>
@@ -92,7 +93,7 @@ function Formulario({ scope, payload, onChange }) {
           <Label className="text-xs" htmlFor="cfg-cxp-dias">{etiqueta(scope, 'dias_credito_default')}</Label>
           <Input id="cfg-cxp-dias" type="number" min={0} max={365} value={payload.dias_credito_default ?? ''} className="h-8 w-32 text-xs"
             onChange={(e) => onChange({ ...payload, dias_credito_default: e.target.value === '' ? '' : Number(e.target.value) })} />
-          <p className="text-[10px] text-muted-foreground">El catálogo de proveedores de Inventarios no tiene días de crédito: aquí se fijan para el vencimiento de sus facturas.</p>
+          <p className="text-xs text-muted-foreground">El catálogo de proveedores de Inventarios no tiene días de crédito: aquí se fijan para el vencimiento de sus facturas.</p>
         </div>
         <div className="grid gap-1.5">
           <Label className="text-xs">{ETIQUETAS.dias_por_proveedor}</Label>
@@ -104,7 +105,7 @@ function Formulario({ scope, payload, onChange }) {
               <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => set(filas.filter((_, j) => j !== i))} aria-label="Quitar proveedor"><X className="h-3.5 w-3.5" /></Button>
             </div>
           ))}
-          <Button variant="outline" size="sm" className="h-7 w-fit gap-1 bg-card text-[11px]" onClick={() => set([...filas, { code: '', dias: '' }])}><Plus className="h-3.5 w-3.5" /> Agregar proveedor</Button>
+          <Button variant="outline" size="sm" className="h-7 w-fit gap-1 bg-card text-xs" onClick={() => set([...filas, { code: '', dias: '' }])}><Plus className="h-3.5 w-3.5" /> Agregar proveedor</Button>
         </div>
       </div>
     );
@@ -138,7 +139,7 @@ function Formulario({ scope, payload, onChange }) {
             <SelectContent><SelectItem value="compra">Fecha de compra</SelectItem><SelectItem value="instalacion">Fecha de instalación</SelectItem></SelectContent>
           </Select>
         </div>
-        <p className="text-[10px] text-muted-foreground">Depreciación de gestión, no fiscal. El factor solo aplica a saldos decrecientes (p. ej. 2 = doble saldo decreciente).</p>
+        <p className="text-xs text-muted-foreground">Depreciación de gestión, no fiscal.</p>
       </div>
     );
   }
@@ -213,17 +214,17 @@ function AmbitoCard({ item }) {
                 ))}
               </dl>
             ) : (
-              <p className="text-[11px] text-amber-800">Sin configuración vigente: las vistas que dependen de ella muestran «configuración pendiente».</p>
+              <p className="text-xs text-amber-800">Sin configuración vigente: las vistas que dependen de ella muestran «configuración pendiente».</p>
             )}
             {!editando && (
               <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-                <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
-                  <History className="h-3 w-3" /> {d.versiones[0] ? `${d.versiones[0].actor} · ${new Date(d.versiones[0].created_at).toLocaleDateString('es-MX')} · ${d.versiones[0].reason || 'sin motivo'}` : 'Sin versiones'}
+                <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <History className="h-3 w-3" /> {d.versiones[0] ? `${d.versiones[0].actor} · ${fecha(d.versiones[0].created_at)} · ${d.versiones[0].reason || 'sin motivo'}` : 'Sin versiones'}
                 </span>
                 {editableAqui ? (
-                  <Button size="sm" variant="outline" className="h-7 bg-card text-[11px]" onClick={() => setEditando(true)}>Editar</Button>
+                  <Button size="sm" variant="outline" className="h-7 bg-card text-xs" onClick={() => setEditando(true)}>Editar</Button>
                 ) : (
-                  <span className="text-[10px] text-muted-foreground">{EDITABLES_AQUI.has(item.scope) ? 'Tu sesión no puede editarlo' : 'Se edita en su módulo (Configuración, Producción, Inventarios o Equipos)'}</span>
+                  <span className="text-xs text-muted-foreground">{EDITABLES_AQUI.has(item.scope) ? 'Tu sesión no puede editarlo' : 'Se edita en su módulo (Configuración, Producción, Inventarios o Equipos)'}</span>
                 )}
               </div>
             )}
@@ -235,11 +236,11 @@ function AmbitoCard({ item }) {
 }
 
 const FUERA = [
-  { icon: Tags, titulo: 'Listas de precios', texto: 'La lista de precios y las listas propias de cada cliente viven en Configuración y Dentistas; Finanzas usa el importe congelado al aprobar la orden.' },
+  { icon: Tags, titulo: 'Listas de precios', texto: 'La lista de precios y las listas propias de cada cliente viven en Configuración y Dentistas; Finanzas usa el importe de la orden aprobada.' },
   { icon: CreditCard, titulo: 'Métodos de pago', texto: 'Solo efectivo y transferencia, por usuarios internos con la concesión de pago manual (se concede en Configuración). Sin cuentas bancarias ni pasarela.' },
-  { icon: Percent, titulo: 'Anticipos y parcialidades', texto: 'Regla confirmada: un pago sin aplicar es anticipo y se aplica, del más antiguo al más reciente, al nacer el cargo de la orden. No hay porcentajes de anticipo configurables.' },
+  { icon: Percent, titulo: 'Anticipos y parcialidades', texto: 'No hay porcentajes de anticipo configurables.' },
   { icon: FileText, titulo: 'Comprobantes', texto: 'El estado de cuenta se imprime desde su pestaña. No hay plantillas ni envío por correo en este entorno.' },
-  { icon: Building2, titulo: 'Datos fiscales', texto: 'Fuera de alcance: sin CFDI, timbrado, RFC validado ni facturación fiscal. «Facturar» en este sistema solo autoriza notas internas; las facturas de proveedor se capturan con el importe total del documento, sin calcular IVA.' },
+  { icon: Building2, titulo: 'Datos fiscales', texto: 'Fuera de alcance: sin CFDI, timbrado ni facturación fiscal.' },
 ];
 
 const Configuracion = () => {
@@ -249,8 +250,8 @@ const Configuracion = () => {
     <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
       <div className="flex items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2">
         <Lock className="h-3.5 w-3.5 text-muted-foreground" />
-        <p className="text-[11px] text-muted-foreground">
-          Políticas versionadas del laboratorio: cada cambio lleva su motivo. Sin reglas fiscales.
+        <p className="text-xs text-muted-foreground">
+          Políticas del laboratorio; cada cambio lleva su motivo.
           {entorno === 'desarrollo' && ' Los valores de la semilla son ejemplos tomados del prototipo: confírmalos o cámbialos.'}
         </p>
       </div>
@@ -279,7 +280,7 @@ const Configuracion = () => {
             <div key={s.titulo} className={cn('flex flex-col rounded-xl border bg-card p-4 opacity-90')}>
               <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600"><Icon className="h-4 w-4" strokeWidth={1.8} /></span>
               <p className="mt-3 text-[13px] font-semibold text-foreground">{s.titulo}</p>
-              <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{s.texto}</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{s.texto}</p>
             </div>
           );
         })}

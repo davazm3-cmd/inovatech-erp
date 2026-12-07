@@ -3,7 +3,7 @@
  "area": "Barras",
  "titulo": "Dudas sobre el apartado de Barras",
  "intro": "Lo que no queda claro del apartado Barras de sus flujos de producción, frente a su lista de precios. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.",
- "generado": "2026-11-27",
+ "generado": "2026-12-06",
  "abiertas": [
   {
    "id": "BAR-13",
@@ -102,67 +102,5 @@
    "nota": ""
   }
  ],
- "entregas": [],
- "resueltas": [
-  {
-   "id": "BAR-05",
-   "decision": "Barra metálica con acrílico: la pregunta BAR-02 ya pide cómo casa cada nombre de la lista con el flujo (2026-11-19).",
-   "estado": "no aplica"
-  },
-  {
-   "id": "BAR-01",
-   "decision": "Sí lleva prueba de rodillo, como dice la lista de precios (B). Qué es la prueba de CI sigue en BAR-13.",
-   "estado": "por construir"
-  },
-  {
-   "id": "BAR-02",
-   "decision": "Sí: metálico quiere decir titanio y van en ese orden (A); «el metal para barras por default debe ser titanio».",
-   "estado": "por construir"
-  },
-  {
-   "id": "BAR-03",
-   "decision": "P1 = PF1 y P2-P3 = PF2/PF3, y lo indica el dentista en la orden (A).",
-   "estado": "por construir"
-  },
-  {
-   "id": "BAR-04",
-   "decision": "El provisional va dentro de la barra y cambia el precio (A); manda lo escrito: «un provicional (pmma) es para lagar duracion en boca y el provicional impreso es de corta duracion, no es nylon es resina impresa». Donde la lista de precios dice «Nylon» es resina impresa. Cuándo se entrega sigue en BAR-17.",
-   "estado": "por construir"
-  },
-  {
-   "id": "BAR-06",
-   "decision": "Primero la barra primaria y después la secundaria (A).",
-   "estado": "por construir"
-  },
-  {
-   "id": "BAR-07",
-   "decision": "Manda lo escrito sobre la letra B: «si el acabado final incluye acrilico siempre sera prueba de dientes, si el acabado final incluye zi siempre sera prueba de resina». No dijeron qué pasa si el acabado lleva acrílico y zirconia a la vez; no es duda nueva salvo que Barras lo necesite al construir (2026-11-26).",
-   "estado": "por construir"
-  },
-  {
-   "id": "BAR-08",
-   "decision": "El titanio se fresa en el laboratorio (A).",
-   "estado": "por construir"
-  },
-  {
-   "id": "BAR-09",
-   "decision": "Barra cuando no quedan piezas naturales que determinen la relación oclusal; con 4 implantes puede ser puente (A). Quién decide sigue en BAR-15.",
-   "estado": "por construir"
-  },
-  {
-   "id": "BAR-10",
-   "decision": "10 días hábiles o menos (B): 2 días hábiles a la primera prueba, 2 a la segunda y 3 a la finalización, sin contar los días en prueba (2026-11-26). Si vale para todos los tipos sigue en BAR-16.",
-   "estado": "por construir; BAR-16 espera respuesta"
-  },
-  {
-   "id": "BAR-11",
-   "decision": "Datos obligatorios (B): nombre del paciente, tipo de barra, conexión y marca de los implantes, medidas del multiunit o mini pilar (ancho y alto). Se construye con PRO-20.",
-   "estado": "por construir"
-  },
-  {
-   "id": "BAR-12",
-   "decision": "Cerámica hace maquillaje y glaseado, y ahí se hace la encía (A).",
-   "estado": "por construir"
-  }
- ]
+ "entregas": []
 }

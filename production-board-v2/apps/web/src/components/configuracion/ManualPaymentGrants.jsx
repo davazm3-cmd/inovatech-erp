@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { useCommand } from '@/lib/useApi';
+import { fechaHora } from '@/lib/fechas';
 
 const permission = 'payments.manual.record';
 const storageKey = 'innovatech.manual-payment-grant.operation';
@@ -37,9 +38,9 @@ function ReglaAutoconcesion({ onChange }) {
     if (r) { setEditando(false); setMotivo(''); onChange?.(); }
   };
   return <div className="space-y-2 rounded border p-3" data-testid="regla-autoconcesion">
-    <p><span className="font-medium">Regla:</span> {regla.regla}. <span className={regla.activa ? 'text-emerald-700' : 'text-amber-700'}>{regla.activa ? 'Encendida' : 'Apagada'}</span> · revisión {regla.revision}</p>
+    <p><span className="font-medium">Autoconcesión de la facultad:</span> <span className={regla.activa ? 'text-emerald-700' : 'text-amber-700'}>{regla.activa ? 'Encendida' : 'Apagada'}</span> · revisión {regla.revision}</p>
     {!regla.activa && <p className="text-amber-800">Con la regla apagada, quien administra puede cambiar su propia facultad; cada cambio así queda en la bitácora como excepción.</p>}
-    {regla.versiones?.[0] && <p className="text-muted-foreground">Último cambio: {regla.versiones[0].actor} · {new Date(regla.versiones[0].created_at).toLocaleString('es-MX')} · {regla.versiones[0].reason}</p>}
+    {regla.versiones?.[0] && <p className="text-muted-foreground">Último cambio: {regla.versiones[0].actor} · {fechaHora(regla.versiones[0].created_at)} · {regla.versiones[0].reason}</p>}
     {regla.puede_editar && !editando && !sinPermisoParaApagar && <Button variant="outline" disabled={busy} onClick={() => setEditando(true)}>{regla.activa ? 'Apagar regla' : 'Encender regla'}</Button>}
     {regla.puede_editar && sinPermisoParaApagar && <p className="text-muted-foreground" data-testid="regla-autoconcesion-sin-permiso">Apagar esta regla exige el permiso «{regla.apagar_exige.etiqueta}» ({regla.apagar_exige.permiso}), que asigna Administración en Configuración › Roles y permisos.</p>}
     {editando && <div className="space-y-2">
@@ -168,7 +169,7 @@ export default function ManualPaymentGrants() {
 
   return <section aria-label="Concesión de pagos manuales" className="space-y-4 rounded-lg border bg-background p-4 text-sm">
     <div><h3 className="font-semibold">Concesión de pagos manuales</h3>
-      <p className="mt-1 text-muted-foreground">Configura únicamente la facultad de registrar pagos manuales. Los pagos (efectivo o transferencia) se registran en Finanzas → Pagos y aplicaciones.</p></div>
+      <p className="mt-1 text-muted-foreground">Quién puede registrar pagos manuales. Los pagos se registran en Finanzas → Pagos y aplicaciones.</p></div>
     {session && <ReglaAutoconcesion onChange={() => { if (context && !sending.current) void refresh(null).catch(failure); }} />}
     {!loaded && <p role="status">Comprobando sesión…</p>}
     {loaded && !session && <a className="underline" href="/auth/login">Iniciar sesión para administrar concesiones</a>}
@@ -194,7 +195,7 @@ export default function ManualPaymentGrants() {
       <p>Facultad: {item.enabled ? 'Concedida' : 'No concedida'} · revisión {item.revision}</p>
       <Button variant="outline" disabled={busy} onClick={() => inspect(item)}>Consultar estado e historial</Button>{' '}
       <Button disabled={busy || Boolean(pending) || (item.own && rule?.active !== false)} onClick={() => { setConfirmation(item); setNotice(''); }}>{item.enabled ? 'Retirar facultad' : 'Conceder facultad'}</Button>
-      {item.own && rule?.active !== false && <p className="text-muted-foreground" data-testid="concesion-propia">Es tu propia facultad: la cambia otra persona que administre la concesión. {rule?.text ?? 'Nadie se concede ni se retira a sí mismo la facultad de pago manual'}.</p>}
+      {item.own && rule?.active !== false && <p className="text-muted-foreground" data-testid="concesion-propia">Es tu propia facultad: la cambia otra persona que administre la concesión.</p>}
       {item.own && rule?.active === false && <p className="text-amber-800" data-testid="concesion-propia">Es tu propia facultad y la regla está apagada: el cambio quedará en la bitácora como excepción.</p>}
     </div>)}
     {confirmation && <div role="dialog" aria-modal="true" aria-labelledby="manual-grant-confirm" className="space-y-3 rounded border-2 border-primary bg-background p-4">
@@ -207,7 +208,7 @@ export default function ManualPaymentGrants() {
     {detail && <div className="space-y-2 border-t pt-3"><h4 className="font-semibold">Historial de {detail.display_name}</h4>
       <p>Estado consultado: {detail.enabled ? 'Concedida' : 'No concedida'} · revisión {detail.revision}</p>
       {!detail.history?.length && <p>Sin cambios registrados.</p>}
-      {detail.history?.map((entry) => <p key={entry.operation_id}>{entry.occurred_at} · {entry.actor_name || entry.actor_id} ({entry.actor_id}) · {entry.before ? 'Concedida' : 'No concedida'} → {entry.after ? 'Concedida' : 'No concedida'} · revisión {entry.revision} · operación {entry.operation_id}</p>)}
+      {detail.history?.map((entry) => <p key={entry.operation_id}>{fechaHora(entry.occurred_at)} · {entry.actor_name || entry.actor_id} ({entry.actor_id}) · {entry.before ? 'Concedida' : 'No concedida'} → {entry.after ? 'Concedida' : 'No concedida'} · revisión {entry.revision} · operación {entry.operation_id}</p>)}
     </div>}
   </section>;
 }

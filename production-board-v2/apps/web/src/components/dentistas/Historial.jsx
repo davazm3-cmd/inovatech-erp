@@ -8,6 +8,7 @@ import { ESTADO_GENERAL, ESTADO_GENERAL_ORDER } from './catalogos';
 import { EmptyState, ErrorState, LoadingState, RestrictedState, Avatar, EstadoGeneralBadge, useDebounced, useListaPaginada, CargarMas } from './shared';
 import SelectorDentista from './SelectorDentista';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 const ESTADO_FILTERS = [{ id: 'all', label: 'Todos' }, ...ESTADO_GENERAL_ORDER.map((id) => ({ id, label: ESTADO_GENERAL[id].label }))];
 
 // Historial de órdenes por cliente y doctor (proyección operativa, sin importes ni paciente). El detalle operativo vive
@@ -54,7 +55,7 @@ const Historial = ({ perms, opciones, version, filtroInicial, onOpenOrdenes }) =
       <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto border-b bg-card px-4 py-2 sm:px-5">
         {ESTADO_FILTERS.map((f) => (
           <button key={f.id} type="button" onClick={() => setEstado(f.id)} aria-pressed={estado === f.id}
-            className={cn('inline-flex shrink-0 items-center rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors', estado === f.id ? 'border-primary/30 bg-primary/10 text-primary' : 'border-border bg-card text-muted-foreground hover:text-foreground')}>
+            className={cn('inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition-colors', estado === f.id ? 'border-primary/30 bg-primary/10 text-primary' : 'border-border bg-card text-muted-foreground hover:text-foreground')}>
             {f.label}
           </button>
         ))}
@@ -62,7 +63,7 @@ const Historial = ({ perms, opciones, version, filtroInicial, onOpenOrdenes }) =
 
       <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
         <History className="h-3.5 w-3.5 text-muted-foreground" />
-        <p className="text-[11px] text-muted-foreground">{meta ? `Mostrando ${meta.filtrados} de ${meta.total} órdenes` : 'Órdenes'} · el detalle de cada orden está en Órdenes de trabajo y Producción.</p>
+        <p className="text-xs text-muted-foreground">{meta ? `Mostrando ${meta.filtrados} de ${meta.total} órdenes` : 'Órdenes'} · el detalle de cada orden está en Órdenes de trabajo y Producción.</p>
       </div>
 
       {lista.error && !lista.meta ? (
@@ -77,7 +78,7 @@ const Historial = ({ perms, opciones, version, filtroInicial, onOpenOrdenes }) =
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
           <div className="hidden overflow-hidden rounded-xl border bg-card md:block">
             <table className="w-full text-left text-[12px]">
-              <thead className="bg-muted/40 text-[10px] uppercase tracking-wide text-muted-foreground">
+              <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th className="px-3 py-2 font-medium">Folio</th><th className="px-3 py-2 font-medium">Doctor</th><th className="px-3 py-2 font-medium">Clínica / cuenta</th>
                   <th className="px-3 py-2 font-medium">Trabajo</th><th className="px-3 py-2 font-medium">Ingreso</th><th className="px-3 py-2 font-medium">Estado</th><th className="px-3 py-2" />
@@ -86,14 +87,14 @@ const Historial = ({ perms, opciones, version, filtroInicial, onOpenOrdenes }) =
               <tbody className="divide-y">
                 {lista.items.map((h) => (
                   <tr key={h.order_id} className="hover:bg-muted/20">
-                    <td className="px-3 py-2.5 font-mono text-foreground">{h.folio}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 font-mono text-foreground">{h.folio}</td>
                     <td className="px-3 py-2.5 text-foreground">{h.dentista}</td>
                     <td className="px-3 py-2.5 text-muted-foreground">{h.cliente ?? 'Sin cliente (contrato anterior)'}</td>
                     <td className="max-w-[260px] truncate px-3 py-2.5 text-foreground" title={h.trabajo}>{h.trabajo || '—'}</td>
-                    <td className="px-3 py-2.5 font-mono text-muted-foreground">{h.fecha}</td>
-                    <td className="px-3 py-2.5"><EstadoGeneralBadge estado={h.estado_general} /></td>
+                    <td className="whitespace-nowrap px-3 py-2.5 font-mono text-muted-foreground">{fechaLab(h.fecha, { tabla: true })}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5"><EstadoGeneralBadge estado={h.estado_general} /></td>
                     <td className="px-3 py-2.5 text-right">
-                      {perms.ordenes && <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px] text-primary" onClick={() => verEnOrdenes(h)}>Ver en Órdenes <ExternalLink className="h-3 w-3" /></Button>}
+                      {perms.ordenes && <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs text-primary" onClick={() => verEnOrdenes(h)}>Ver en Órdenes <ExternalLink className="h-3 w-3" /></Button>}
                     </td>
                   </tr>
                 ))}
@@ -103,18 +104,18 @@ const Historial = ({ perms, opciones, version, filtroInicial, onOpenOrdenes }) =
           <div className="space-y-2.5 md:hidden">
             {lista.items.map((h) => (
               <div key={h.order_id} className="rounded-xl border bg-card p-3">
-                <div className="flex items-center justify-between gap-2"><span className="font-mono text-[11px] text-muted-foreground">{h.folio}</span><EstadoGeneralBadge estado={h.estado_general} /></div>
+                <div className="flex items-center justify-between gap-2"><span className="font-mono text-xs text-muted-foreground">{h.folio}</span><EstadoGeneralBadge estado={h.estado_general} /></div>
                 <p className="mt-1.5 text-[13px] font-medium text-foreground">{h.trabajo || '—'}</p>
                 <div className="mt-2 flex items-center gap-2">
                   <Avatar nombre={h.dentista} size="sm" />
-                  <div className="min-w-0"><p className="truncate text-[12px] text-foreground">{h.dentista}</p><p className="truncate text-[11px] text-muted-foreground">{h.cliente ?? '—'} · {h.fecha}</p></div>
+                  <div className="min-w-0"><p className="truncate text-[12px] text-foreground">{h.dentista}</p><p className="truncate text-xs text-muted-foreground">{h.cliente ?? '—'} · {fechaLab(h.fecha)}</p></div>
                 </div>
-                {perms.ordenes && <Button variant="outline" size="sm" className="mt-3 w-full gap-1.5 text-[11px]" onClick={() => verEnOrdenes(h)}>Ver en Órdenes <ArrowRight className="h-3 w-3" /></Button>}
+                {perms.ordenes && <Button variant="outline" size="sm" className="mt-3 w-full gap-1.5 text-xs" onClick={() => verEnOrdenes(h)}>Ver en Órdenes <ArrowRight className="h-3 w-3" /></Button>}
               </div>
             ))}
           </div>
           <CargarMas lista={lista} />
-          <p className="mt-4 text-center text-[11px] text-muted-foreground">La creación y el detalle operativo de órdenes se gobiernan en Órdenes de trabajo; el avance productivo en Producción.</p>
+          <p className="mt-4 text-center text-xs text-muted-foreground">La creación y el detalle operativo de órdenes se gobiernan en Órdenes de trabajo; el avance productivo en Producción.</p>
         </div>
       )}
     </div>

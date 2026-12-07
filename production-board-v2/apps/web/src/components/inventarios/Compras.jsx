@@ -10,7 +10,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import {
-  Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle,
+  Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle,
 } from '@/components/ui/sheet';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -26,10 +26,6 @@ import CostosReferencia from './CostoReferencia';
 import Reorden from './Reorden';
 import Proveedores from './Proveedores';
 
-// AUD-33: con «aprobador distinto», no aprueba quien pidió la solicitud ni quien eligió la cotización.
-const reglas = (s) => (s
-  ? `${s.requiere_aprobacion ? 'La selección de cotización requiere aprobación' : 'Seleccionar una cotización aprueba la solicitud'}${s.aprobador_distinto ? ' (aprueba alguien distinto de quien solicitó y de quien eligió la cotización)' : ''} · tolerancia de recepción ${s.tolerancia_recepcion_pct} %.`
-  : 'Configuración pendiente: sin ella no se puede seleccionar cotización ni aprobar.');
 // AUD-33: por qué quien consulta no aprueba esta solicitud (lo calcula el servidor: approval_blocked).
 const BLOQUEO_APROBACION = {
   eligio_cotizacion: 'Elegiste la cotización: con «aprobador distinto», la aprueba otra persona con «Aprobar compras», así el precio que se compromete lo ven dos personas.',
@@ -60,7 +56,6 @@ function NuevaSolicitud({ open, onOpenChange, onCreada }) {
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
         <SheetHeader>
           <SheetTitle className="text-base">Nueva solicitud de compra</SheetTitle>
-          <SheetDescription className="text-xs">Después, quien tiene el permiso de costos registra las cotizaciones de proveedores (con su precio); quien ve los precios (costos o aprobar compras) elige una y, según la configuración, se aprueba antes de generar la OC.</SheetDescription>
         </SheetHeader>
         <div className="grid gap-3 px-4 py-4">
           <CampoSelect label="Artículo" value={sku} onChange={setSku} testId="inv-sol-sku"
@@ -156,7 +151,7 @@ const SolicitudDetalle = ({ s, settings, preciosVisibles, onVerOC }) => {
       <div className="shrink-0 border-b bg-card px-4 py-3 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-mono text-base font-bold text-foreground">{s.folio}</span>
-          <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(REQUEST_STATUS[s.status]?.tone))}>{REQUEST_STATUS[s.status]?.label}</span>
+          <span className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium', toneBadge(REQUEST_STATUS[s.status]?.tone))}>{REQUEST_STATUS[s.status]?.label}</span>
           {s.po_folio && <button className="font-mono text-xs text-primary hover:underline" onClick={() => onVerOC(s.purchase_order_id)}>· {s.po_folio}</button>}
         </div>
         <p className="mt-0.5 text-xs text-muted-foreground">{s.sku_name} · {fmtQty(s.quantity, s.unit)} → {s.warehouse_code}</p>
@@ -168,14 +163,14 @@ const SolicitudDetalle = ({ s, settings, preciosVisibles, onVerOC }) => {
             return (
               <div key={st} className="flex flex-1 items-stretch gap-1.5">
                 <div className={cn('flex flex-1 flex-col rounded-lg border px-2.5 py-1.5', current ? 'border-primary bg-primary/5' : done ? 'border-emerald-200 bg-emerald-50' : 'border-border bg-muted/40')}>
-                  <span className={cn('text-[10px] font-semibold uppercase tracking-wide', current ? 'text-primary' : done ? 'text-emerald-700' : 'text-muted-foreground')}>{meta.label}</span>
+                  <span className={cn('text-xs font-semibold uppercase tracking-wide', current ? 'text-primary' : done ? 'text-emerald-700' : 'text-muted-foreground')}>{meta.label}</span>
                 </div>
                 {i < STAGE_ORDER.length - 1 && <ChevronRight className="my-auto h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
               </div>
             );
           })}
         </div>
-        {terminal && <p className="mt-2 text-[11px] text-red-700">Solicitud {REQUEST_STATUS[s.status]?.label.toLowerCase()}{s.decision_note ? `: ${s.decision_note}` : ''}</p>}
+        {terminal && <p className="mt-2 text-xs text-orange-700">Solicitud {REQUEST_STATUS[s.status]?.label.toLowerCase()}{s.decision_note ? `: ${s.decision_note}` : ''}</p>}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
@@ -188,22 +183,21 @@ const SolicitudDetalle = ({ s, settings, preciosVisibles, onVerOC }) => {
           {s.decided_by && <Field label="Decisión" value={`${s.decided_by} · ${fmtDateTime(s.decided_at)}`} />}
           {s.decision_note && !terminal && <Field label="Nota" value={s.decision_note} />}
         </dl>
-        {s.reason && <p className="mt-2 text-[11px] text-muted-foreground">Motivo: {s.reason}</p>}
+        {s.reason && <p className="mt-2 text-xs text-muted-foreground">Motivo: {s.reason}</p>}
         <Separator className="my-4" />
         <div className="flex items-center gap-2">
           <Scale className="h-4 w-4 text-primary" />
           <h3 className="text-sm font-semibold">Cotizaciones y comparación</h3>
           {s.status === 'abierta' && permisos.costos && (
-            <Button size="sm" variant="outline" className="ml-auto h-7 gap-1.5 text-[11px]" onClick={() => setCotizar(true)} data-testid="inv-cot-nueva"><Plus className="h-3 w-3" /> Cotización</Button>
+            <Button size="sm" variant="outline" className="ml-auto h-7 gap-1.5 text-xs" onClick={() => setCotizar(true)} data-testid="inv-cot-nueva"><Plus className="h-3 w-3" /> Cotización</Button>
           )}
         </div>
-        <p className="mt-0.5 text-[11px] text-muted-foreground" data-testid="inv-cot-precios-nota">
-          {preciosVisibles ? 'Ordenadas por costo unitario. El total es costo × cantidad solicitada.'
-            : 'Los precios de compra solo los ve quien tiene el permiso de costos («Pagos y costos») o el de aprobar compras, y es quien elige la cotización; las cotizaciones las registra quien tiene el permiso de costos.'}
-        </p>
+        {!preciosVisibles && <p className="mt-0.5 text-xs text-muted-foreground" data-testid="inv-cot-precios-nota">
+          {'Los precios de compra solo los ve quien tiene el permiso de costos («Pagos y costos») o el de aprobar compras, y es quien elige la cotización; las cotizaciones las registra quien tiene el permiso de costos.'}
+        </p>}
         <div className="mt-3 overflow-x-auto rounded-lg border">
           <table className="w-full text-xs">
-            <thead className="bg-muted/40 text-[10px] uppercase tracking-wide text-muted-foreground">
+            <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
                 <th className="px-3 py-2 text-left font-medium">Proveedor</th>
                 {preciosVisibles && <th className="px-3 py-2 text-right font-medium">Costo unit.</th>}
@@ -215,7 +209,7 @@ const SolicitudDetalle = ({ s, settings, preciosVisibles, onVerOC }) => {
               </tr>
             </thead>
             <tbody className="divide-y">
-              {s.quotes.length === 0 && <tr><td colSpan={preciosVisibles ? 7 : 5} className="px-3 py-3 text-[11px] text-muted-foreground">Sin cotizaciones registradas.</td></tr>}
+              {s.quotes.length === 0 && <tr><td colSpan={preciosVisibles ? 7 : 5} className="px-3 py-3 text-xs text-muted-foreground">Sin cotizaciones registradas.</td></tr>}
               {s.quotes.map((q) => (
                 <tr key={q.id} className={cn(q.selected && 'bg-emerald-50/60')} data-testid="inv-cot-fila">
                   <td className="px-3 py-2 font-medium text-foreground">{q.supplier}</td>
@@ -225,9 +219,9 @@ const SolicitudDetalle = ({ s, settings, preciosVisibles, onVerOC }) => {
                   <td className="px-3 py-2 text-foreground/80">{fmtDate(q.valid_until)}</td>
                   <td className="px-3 py-2 text-muted-foreground">{q.note ?? ''}</td>
                   <td className="px-3 py-2 text-right">
-                    {q.selected ? <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700"><Check className="h-3 w-3" /> Seleccionada</span>
+                    {q.selected ? <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700"><Check className="h-3 w-3" /> Seleccionada</span>
                       : s.status === 'abierta' && eligeCotizacion && settings ? (
-                        <Button size="sm" variant="outline" className="h-6 px-2 text-[10px]" disabled={busy} onClick={() => seleccionar(q)} data-testid="inv-cot-seleccionar">Seleccionar</Button>
+                        <Button size="sm" variant="outline" className="h-6 px-2 text-xs" disabled={busy} onClick={() => seleccionar(q)} data-testid="inv-cot-seleccionar">Seleccionar</Button>
                       ) : null}
                   </td>
                 </tr>
@@ -235,16 +229,12 @@ const SolicitudDetalle = ({ s, settings, preciosVisibles, onVerOC }) => {
             </tbody>
           </table>
         </div>
-        <div className="mt-4 rounded-lg border bg-muted/30 p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Reglas vigentes</p>
-          <p className="mt-1 text-xs text-foreground/80">{reglas(settings)}</p>
-        </div>
       </div>
 
       <div className="shrink-0 border-t bg-card px-4 py-3 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">
           {s.status === 'en_aprobacion' && !permisos.aprobarCompras && (
-            <span className="text-[11px] text-amber-700" data-testid="inv-sol-espera-aprobacion">Pendiente de quien tenga el permiso «Aprobar compras».</span>
+            <span className="text-xs text-amber-700" data-testid="inv-sol-espera-aprobacion">Pendiente de quien tenga el permiso «Aprobar compras».</span>
           )}
           {s.status === 'en_aprobacion' && permisos.aprobarCompras && (
             <>
@@ -260,13 +250,13 @@ const SolicitudDetalle = ({ s, settings, preciosVisibles, onVerOC }) => {
           {['abierta', 'en_aprobacion', 'aprobada'].includes(s.status) && permisos.comprar && (
             <Button size="sm" variant="ghost" className="gap-1.5 text-red-700" onClick={() => setDialogo('cancelar')}><XCircle className="h-3.5 w-3.5" /> Cancelar solicitud</Button>
           )}
-          <span className="ml-auto text-[11px] text-muted-foreground" data-testid="inv-sol-precios-visibilidad">
+          <span className="ml-auto text-xs text-muted-foreground" data-testid="inv-sol-precios-visibilidad">
             {!preciosVisibles ? 'Precios ocultos: requieren el permiso de costos o el de aprobar compras'
               : permisos.costos ? 'Precios visibles por el permiso de costos' : 'Precios visibles por el permiso de aprobar compras'}
           </span>
         </div>
         {s.status === 'en_aprobacion' && permisos.aprobarCompras && s.approval_blocked && (
-          <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800" data-testid="inv-sol-aprobar-bloqueado">
+          <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800" data-testid="inv-sol-aprobar-bloqueado">
             {BLOQUEO_APROBACION[s.approval_blocked] ?? 'Con «aprobador distinto», la aprueba otra persona con «Aprobar compras».'}
           </p>
         )}
@@ -279,7 +269,7 @@ const SolicitudDetalle = ({ s, settings, preciosVisibles, onVerOC }) => {
         description={dialogo === 'devolver' ? 'La solicitud vuelve a «abierta» y se borra la selección de cotización.' : undefined}
         onConfirm={decidir}>
         {dialogo === 'aprobar' && elegida && (
-          <p className="rounded-md border bg-muted/30 px-2.5 py-1.5 text-[11px]" data-testid="inv-sol-aprobar-total">
+          <p className="rounded-md border bg-muted/30 px-2.5 py-1.5 text-xs" data-testid="inv-sol-aprobar-total">
             Cotización seleccionada: {elegida.supplier}
             {preciosVisibles ? ` · ${fmtMoney(elegida.unit_cost)} por ${s.unit} · total ${fmtMoney(elegida.total)}` : ''}
           </p>
@@ -322,10 +312,6 @@ function Solicitudes({ onVerOC }) {
         {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>}
         {permisos.comprar && <Button size="sm" className="h-8 gap-1.5" onClick={() => setNueva(true)} data-testid="inv-sol-nueva"><Plus className="h-3.5 w-3.5" /> Nueva solicitud</Button>}
       </div>
-      <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
-        <Scale className="h-3.5 w-3.5 text-muted-foreground" />
-        <p className="text-[11px] text-muted-foreground">Flujo: solicitud → cotización → comparación → aprobación → orden de compra → recepción. {query.data ? reglas(query.data.settings) : ''}</p>
-      </div>
       <QueryState query={query} restrictedTitle="Acceso restringido a compras" restrictedText="Los costos y proveedores no se muestran a perfiles sin permiso de compras o «Pagos y costos».">
         {() => (items.length === 0 ? (
           <Vacio icon={ShoppingCart} title={hasFilters ? 'Ninguna solicitud coincide con los filtros' : 'Sin solicitudes de compra'}
@@ -348,11 +334,11 @@ function Solicitudes({ onVerOC }) {
                     className={cn('w-full rounded-lg border bg-card p-3 text-left transition-colors', active ? 'border-primary ring-1 ring-primary/30' : 'border-border hover:border-primary/40')}>
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-xs font-semibold text-foreground">{c.folio}</span>
-                      <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(meta.tone))}>{meta.label}</span>
+                      <span className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium', toneBadge(meta.tone))}>{meta.label}</span>
                     </div>
                     <p className="mt-1.5 line-clamp-1 text-[13px] font-medium text-foreground">{c.sku_name}</p>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">{fmtQty(c.quantity, c.unit)} · solicitado por {c.requested_by}</p>
-                    {c.po_folio && <p className="mt-1 font-mono text-[10px] text-primary">{c.po_folio}</p>}
+                    <p className="mt-0.5 text-xs text-muted-foreground">{fmtQty(c.quantity, c.unit)} · solicitado por {c.requested_by}</p>
+                    {c.po_folio && <p className="mt-1 font-mono text-xs text-primary">{c.po_folio}</p>}
                   </button>
                 );
               })}

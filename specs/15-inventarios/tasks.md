@@ -24,8 +24,8 @@ modulo: 15-inventarios
 ## Huecos frente a decisiones (sin resolver; ver `spec.md` §9)
 
 - [ ] Aviso de «sin avance» en días hábiles (Dif. 1; el calendario `leerCalendarioCaptura` existe en `API/dominio/captura-fechas.js`, sin uso aquí).
-- [ ] Retiro o apagado del aviso de caducidad (Dif. 2) o confirmación de que D18 lo mantiene. **Decidida 2026-11-28: CX-01, manda la respuesta (docs/DECISIONES-DISCREPANCIAS-SPEC.md); se construye en la rama fix/contradicciones-cx.**
-- [ ] Traspaso solo de Almacén (Dif. 3, D6). **Decidida 2026-11-28: CX-02, manda la respuesta (docs/DECISIONES-DISCREPANCIAS-SPEC.md); se construye en la rama fix/contradicciones-cx.**
+- [ ] Retiro o apagado del aviso de caducidad (Dif. 2) o confirmación de que D18 lo mantiene. **Decidida 2026-11-28: CX-01, manda la respuesta (docs/DECISIONES-DISCREPANCIAS-SPEC.md).**
+- [ ] Traspaso solo de Almacén (Dif. 3, D6). **Decidida 2026-11-28: CX-02, manda la respuesta (docs/DECISIONES-DISCREPANCIAS-SPEC.md).**
 - [ ] Mínimos y máximos frente a «no hay máximos ni mínimos» y al 33 % (Dif. 4 y 5; INV-52 e INV-54 abiertas).
 - [ ] Devolución al proveedor (Dif. 6, D16).
 - [ ] Compras que no son de producción (Dif. 7, N7).
@@ -37,7 +37,7 @@ modulo: 15-inventarios
 
 - [ ] Ratificar o revocar la cobertura duplicada (D25, revisión obligatoria): sin tabla ni comando; la web aún dice «D25 sin decidir» (INV-FR-117).
 - [ ] D14 (flete e importación), D5, D12 y D13 sin código (INV-FR-148).
-- [ ] Condición de pago del proveedor (COM-01) y compra en depósito sin proveedor (COM-02; decide David); permiso por tipo de compra (COM-03); importador de artículos (INV-03) (§9, filas 12 a 15; fuente aún no en dev). **Decidido por David el 2026-11-30, DV-1130-09 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): se da de alta un proveedor genérico «Depósito» y en la nota de cada compra se escribe dónde se compró, sin construcción ni migración.**
+- [ ] Condición de pago del proveedor (COM-01) y compra en depósito sin proveedor (COM-02; decide David); permiso por tipo de compra (COM-03); importador de artículos (INV-03) (§9, filas 12 a 15;). **Decidido por David el 2026-11-30, DV-1130-09 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): se da de alta un proveedor genérico «Depósito» y en la nota de cada compra se escribe dónde se compró, sin construcción ni migración.**
 - [ ] Cargar en Configuración los motivos de merma (paso 16, INV-19) (INV-FR-145).
 - [ ] Pruebas ausentes: tolerancia de recepción, retención de lote directa, ajuste manual directo, reorden, conteo ciego, catálogo de motivos, ratificación de D25 (INV-FR-147).
 - [ ] Actualizar `docs/uml/04-inventarios.md` (INV-FR-144).

@@ -36,6 +36,7 @@ import { DotBadge, VistaApi, FormDialog, Campo, EmptyState, useLogistica, useAcc
 import { RUTA_ESTADOS } from './constantes';
 import { textoTrabajosEnviado } from '../../../../../shared/captura-textos-elementos.mjs';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 const SOL_ESTADO = {
   pendiente: { label: 'Sin ruta', tone: 'amber' },
   asignada: { label: 'Asignada (borrador)', tone: 'sky' },
@@ -109,7 +110,7 @@ const Rutas = () => {
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b bg-card px-4 py-2.5 sm:px-5">
             <h2 className="mr-2 text-sm font-semibold">Rutas</h2>
-            <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <CalendarDays className="h-3.5 w-3.5" /> Fecha:
               <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-8 w-[150px] text-xs" aria-label="Fecha de las rutas" data-testid="despacho-fecha" />
             </label>
@@ -120,7 +121,7 @@ const Rutas = () => {
             {hayFiltros && (
               <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={() => setSearch('')}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>
             )}
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
               Manifiesto:
               <Input type="date" value={manFecha || fecha} onChange={(e) => setManFecha(e.target.value)} className="h-8 w-[150px] text-xs" aria-label="Fecha del manifiesto" data-testid="manifiesto-fecha" />
               <Select value={manCliente || 'todas'} onValueChange={(v) => setManCliente(v === 'todas' ? '' : v)}>
@@ -139,7 +140,7 @@ const Rutas = () => {
           <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 lg:grid-cols-2">
             <div className="min-h-0 min-w-0 overflow-y-auto border-b px-4 py-4 sm:px-5 lg:border-b-0 lg:border-r">
               <h2 className="flex items-center gap-2 text-sm font-semibold"><MapPin className="h-4 w-4 text-primary" /> Envíos por asignar</h2>
-              <p className="mt-1 text-[11px] text-muted-foreground">Mostrando {solicitudes.length} de {todas.length}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Mostrando {solicitudes.length} de {todas.length}</p>
               {solicitudes.length === 0 && <p className="mt-3 text-xs text-muted-foreground">{todas.length ? 'Ningún envío coincide con la búsqueda.' : 'No hay envíos por asignar.'}</p>}
               <div className="mt-3 space-y-2">
                 {solicitudes.map((s) => {
@@ -148,33 +149,33 @@ const Rutas = () => {
                   return (
                     <div key={s.shipment_id} className="rounded-lg border bg-card p-3" data-testid={`solicitud-${s.code}`}>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] font-semibold text-foreground">{s.code}</span>
+                        <span className="font-mono text-xs font-semibold text-foreground">{s.code}</span>
                         <DotBadge tone={meta.tone}>{meta.label}{s.route_code ? ` · ${s.route_code}` : ''}</DotBadge>
                       </div>
                       <p className="mt-1 truncate text-[12px] text-foreground">{s.destino}</p>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                         <span className="inline-flex items-center gap-1"><Package className="h-3 w-3" /> {s.bultos} bulto(s)</span>
-                        <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" /> {s.ventana ? `${s.window_date} ${s.ventana}` : 'sin ventana'}</span>
+                        <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" /> {s.ventana ? `${fechaLab(s.window_date, { tabla: true })} ${s.ventana}` : 'sin ventana'}</span>
                         <span className="font-mono">{(s.folios ?? []).join(', ')}</span>
                         {s.cobro && <span className="inline-flex items-center gap-1 text-amber-700"><Banknote className="h-3 w-3" /> Cobro en entrega</span>}
                       </div>
-                      {listo ? <p className="mt-1.5 text-[11px] text-emerald-700">Listo para ruta</p> : <p className="mt-1.5 text-[11px] text-amber-700">No listo: falta {s.faltantes.join(', ')}</p>}
+                      {listo ? <p className="mt-1.5 text-xs text-emerald-700">Listo para ruta</p> : <p className="mt-1.5 text-xs text-amber-700">No listo: falta {s.faltantes.join(', ')}</p>}
                       {(s.material ?? []).some((o) => o.material_regreso.length > 0) && (
                         <div className="mt-2 rounded-md border border-amber-200 bg-amber-50/50 p-2" data-testid={`material-${s.code}`}>
-                          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Material que dejó el dentista</p>
-                          {s.material_pendiente && <p className="mt-1 text-[11px] font-medium text-amber-700" data-testid={`material-aviso-${s.code}`}>Falta registrar el material del dentista</p>}
+                          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Material que dejó el dentista</p>
+                          {s.material_pendiente && <p className="mt-1 text-xs font-medium text-amber-700" data-testid={`material-aviso-${s.code}`}>Falta registrar el material del dentista</p>}
                           {s.material.filter((o) => o.material_regreso.length > 0).map((o) => (
                             <div key={o.order_id} className="mt-1.5">
-                              <p className="font-mono text-[10px] text-muted-foreground">{o.folio}</p>
+                              <p className="font-mono text-xs text-muted-foreground">{o.folio}</p>
                               {o.material_regreso.map((pz) => (
                                 <div key={pz.item_no} className="mt-1 flex flex-wrap items-center gap-1.5">
-                                  <span className="min-w-0 flex-1 text-[11px]">{pz.other_text ? `${pz.label} (${pz.other_text})` : pz.label}{textoTrabajosEnviado(pz.trabajos)}</span>
+                                  <span className="min-w-0 flex-1 text-xs">{pz.other_text ? `${pz.label} (${pz.other_text})` : pz.label}{textoTrabajosEnviado(pz.trabajos)}</span>
                                   {pz.outcome ? (
                                     <>
                                       <DotBadge tone={pz.outcome === 'regresa' ? 'sky' : 'emerald'}>{pz.outcome === 'regresa' ? 'Se regresa' : 'Va en el trabajo'}</DotBadge>
-                                      {pz.corregido && <span className="text-[10px] italic text-muted-foreground" data-testid={`material-corregido-${s.code}-${o.folio}-${pz.item_no}`}>corregido</span>}
+                                      {pz.corregido && <span className="text-xs italic text-muted-foreground" data-testid={`material-corregido-${s.code}-${o.folio}-${pz.item_no}`}>corregido</span>}
                                       {pz.shipment_id === s.shipment_id && (
-                                        <Button size="sm" variant="ghost" className="h-9 px-2 text-[11px] sm:h-7" disabled={!operar || busy}
+                                        <Button size="sm" variant="ghost" className="h-9 px-2 text-xs sm:h-7" disabled={!operar || busy}
                                           data-testid={`material-corregir-${s.code}-${o.folio}-${pz.item_no}`}
                                           onClick={() => abrir('corregir', { shipment_id: s.shipment_id, order_id: o.order_id, item_no: pz.item_no, label: pz.label, actual: pz.outcome })}>
                                           Corregir
@@ -183,7 +184,7 @@ const Rutas = () => {
                                     </>
                                   ) : (
                                     ['regresa', 'va_en_trabajo'].map((outcome) => (
-                                      <Button key={outcome} size="sm" variant="outline" className="h-9 bg-card px-2 text-[11px] sm:h-7" disabled={!operar || busy}
+                                      <Button key={outcome} size="sm" variant="outline" className="h-9 bg-card px-2 text-xs sm:h-7" disabled={!operar || busy}
                                         data-testid={`material-${outcome}-${s.code}-${o.folio}-${pz.item_no}`}
                                         onClick={() => ejecutar(`/logistica/envios/${s.shipment_id}/material-regreso`,
                                           { expected_revision: s.revision, items: [{ order_id: o.order_id, item_no: pz.item_no, outcome }] },
@@ -199,11 +200,11 @@ const Rutas = () => {
                         </div>
                       )}
                       <div className="mt-2.5 flex min-w-0 items-center gap-2">
-                        <span className="shrink-0 text-[11px] text-muted-foreground">Asignar a ruta:</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">Asignar a ruta:</span>
                         <Select value={s.route_id ?? 'none'} disabled={!operar || busy || (!listo && !s.route_id)}
                           onValueChange={(v) => ejecutar(`/logistica/envios/${s.shipment_id}/ruta`, { expected_revision: s.revision, route_id: v === 'none' ? null : v },
                             { success: (x) => (x.route_code ? `${s.code} → ${x.route_code}${x.capacity_warning ? ' (capacidad excedida)' : ''}` : `${s.code} sin ruta`) })}>
-                          <SelectTrigger aria-label={`Ruta de ${s.code}`} className="h-9 min-w-0 flex-1 text-[12px] sm:h-7 sm:text-[11px]" data-testid={`asignar-${s.code}`}><SelectValue /></SelectTrigger>
+                          <SelectTrigger aria-label={`Ruta de ${s.code}`} className="h-9 min-w-0 flex-1 text-[12px] sm:h-7 sm:text-xs" data-testid={`asignar-${s.code}`}><SelectValue /></SelectTrigger>
                           <SelectContent>
                             <SelectItem value="none">Sin asignar</SelectItem>
                             {asignables.map((r) => <SelectItem key={r.id} value={r.id}>{r.code} · {r.courier_name} ({r.carga_bultos}/{r.capacity_bultos})</SelectItem>)}
@@ -220,9 +221,9 @@ const Rutas = () => {
             <div className="flex min-h-0 min-w-0 flex-col">
               <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-muted/20 px-4 py-2.5 sm:px-5">
                 <RouteIcon className="h-4 w-4 text-primary" />
-                <span className="text-[12px] font-semibold">Rutas del {d.fecha}</span>
+                <span className="text-[12px] font-semibold">Rutas del {fechaLab(d.fecha)}</span>
                 <Select value={selRuta ?? ''} onValueChange={setSelRuta} disabled={!rutas.length}>
-                  <SelectTrigger aria-label="Ruta seleccionada" className="h-9 w-full min-w-0 text-[12px] sm:h-7 sm:w-[180px] sm:text-[11px]" data-testid="ruta-selector"><SelectValue placeholder="Sin rutas" /></SelectTrigger>
+                  <SelectTrigger aria-label="Ruta seleccionada" className="h-9 w-full min-w-0 text-[12px] sm:h-7 sm:w-[180px] sm:text-xs" data-testid="ruta-selector"><SelectValue placeholder="Sin rutas" /></SelectTrigger>
                   <SelectContent>{rutas.map((r) => <SelectItem key={r.id} value={r.id}>{r.code} · {RUTA_ESTADOS[r.status]?.label}</SelectItem>)}</SelectContent>
                 </Select>
                 <Button size="sm" variant="outline" className="ml-auto h-9 gap-1 bg-card text-[12px]" disabled={!operar} data-testid="nueva-ruta"
@@ -239,31 +240,31 @@ const Rutas = () => {
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="font-mono text-[13px] font-bold text-foreground">{rutaSel.code}</p>
-                        <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                           <Users className="h-3 w-3" /> {rutaSel.courier_name} · {rutaSel.zone_code ? `zona ${rutaSel.zone_code}` : 'sin zona'}{rutaSel.window_start ? ` · ${rutaSel.window_start}–${rutaSel.window_end}` : ''}
                         </p>
                       </div>
                       <DotBadge tone={RUTA_ESTADOS[rutaSel.status]?.tone}>{RUTA_ESTADOS[rutaSel.status]?.label}</DotBadge>
                     </div>
                     <div className="mt-3">
-                      <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                      <div className="flex items-center justify-between text-xs text-muted-foreground">
                         <span>Capacidad</span><span className="font-mono">{rutaSel.carga_bultos}/{rutaSel.capacity_bultos} bultos</span>
                       </div>
                       <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
-                        <div className={cn('h-full rounded-full', rutaSel.carga_bultos > rutaSel.capacity_bultos ? 'bg-red-500' : 'bg-primary')}
+                        <div className={cn('h-full rounded-full', rutaSel.carga_bultos > rutaSel.capacity_bultos ? 'bg-orange-500' : 'bg-primary')}
                           style={{ width: `${Math.min(100, (rutaSel.carga_bultos / rutaSel.capacity_bultos) * 100)}%` }} />
                       </div>
                     </div>
                     <div className="mt-3">
-                      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Secuencia de paradas</p>
-                      {rutaSel.paradas.length === 0 && <p className="mt-2 text-[11px] text-muted-foreground">Sin paradas: asigna envíos desde «Envíos por asignar».</p>}
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Secuencia de paradas</p>
+                      {rutaSel.paradas.length === 0 && <p className="mt-2 text-xs text-muted-foreground">Sin paradas: asigna envíos desde «Envíos por asignar».</p>}
                       <div className="mt-2 space-y-1.5">
                         {rutaSel.paradas.map((p, idx) => (
                           <div key={p.shipment_id} className="flex items-center gap-2 rounded-md border bg-muted/20 px-2.5 py-2" data-testid={`orden-parada-${p.code}`}>
-                            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">{idx + 1}</span>
+                            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary whitespace-nowrap text-xs font-bold text-primary-foreground">{idx + 1}</span>
                             <div className="min-w-0 flex-1">
-                              <p className="truncate font-mono text-[11px] font-medium text-foreground">{p.code} · {p.status === 'entregada' ? 'entregado' : p.status === 'en_ruta' ? 'en ruta' : 'por cargar'}</p>
-                              <p className="truncate text-[10px] text-muted-foreground">{p.destino} · {p.ventana ?? 'sin ventana'} · {p.bultos} bulto(s)</p>
+                              <p className="truncate font-mono text-xs font-medium text-foreground">{p.code} · {p.status === 'entregada' ? 'entregado' : p.status === 'en_ruta' ? 'en ruta' : 'por cargar'}</p>
+                              <p className="truncate text-xs text-muted-foreground">{p.destino} · {p.ventana ?? 'sin ventana'} · {p.bultos} bulto(s)</p>
                             </div>
                             {/* Ordenar paradas exige logistica.operar: sin el permiso, las flechas no se muestran. */}
                             {operar && (
@@ -295,7 +296,7 @@ const Rutas = () => {
                         </Button>
                       )}
                       {['publicada', 'en_ruta'].includes(rutaSel.status) && (
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           Ya está con el mensajero.{' '}
                           <button type="button" className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => navegar('entregas')}>Ver en Entregas</button>
                         </p>
@@ -322,7 +323,7 @@ const Rutas = () => {
                           </Button>
                         </div>
                       )}
-                      {rutaSel.cancel_reason && <p className="text-[11px] text-red-700">Cancelada: {rutaSel.cancel_reason}</p>}
+                      {rutaSel.cancel_reason && <p className="text-xs text-red-700">Cancelada: {rutaSel.cancel_reason}</p>}
                     </div>
                   </div>
                 </div>
@@ -331,7 +332,7 @@ const Rutas = () => {
           </div>
 
           <FormDialog open={dialog === 'nueva'} onOpenChange={(o) => !o && setDialog(null)} title="Nueva ruta de reparto" busy={busy} submitLabel="Crear ruta"
-            description={`Fecha ${d.fecha}.`} disabled={!form.courier}
+            description={`Fecha ${fechaLab(d.fecha)}.`} disabled={!form.courier}
             onSubmit={async () => cerrar(await ejecutar('/logistica/rutas', { route_date: d.fecha, courier_staff_id: form.courier,
               ...(form.zona && form.zona !== 'ninguna' ? { zone_code: form.zona } : {}), ...(form.capacidad ? { capacity_bultos: Number(form.capacidad) } : {}),
               ...(form.inicio && form.fin ? { window_start: form.inicio, window_end: form.fin } : {}), notes: form.notas?.trim() || null },

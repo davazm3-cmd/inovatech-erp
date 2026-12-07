@@ -25,6 +25,7 @@ fundamento. Solo lo que David decidió lleva fecha.
 | D-D5 | 2026-12-03 | La vista previa del portal de la clínica se rediseña completa: tres vistas (Inicio, Órdenes, Estado de cuenta) y el botón «Qué ve la clínica», que sustituye la pestaña «Permisos». |
 | D-D7 | 2026-12-04 | DD-1: Estadísticas vuelve a Dentistas, en «Más» (Notas internas, Estadísticas y Archivos), con textos llanos y sin «Cómo se calcula». Estado de cuenta sigue fuera (Finanzas). |
 | D-D6 | 2026-12-04 | Maquetas aprobadas («adelante»). Rigen las reglas de texto de los módulos anteriores (D-F7, D-I7, D-B5, D-B6): sin siglas ni nombres de permisos, «Quitar filtros» y «Mostrando N de M». |
+| D-D8 | 2026-12-05 | «NINGUNA nota con fórmulas» (David, 2026-12-05, regla B5 del ERP): es ley para todo el ERP, sin excepciones. Ninguna pantalla explica con notas cómo se calcula un importe, una cifra, una fecha o un estado: ni abierta, ni plegable, ni en un `title`, ni como «¿Cómo se calcula?» o «¿Cómo funciona?». Como máximo, una línea de uso en lenguaje llano. Prevalece sobre cualquier otra parte de esta SPEC. |
 
 **No cambian:** los permisos (`dentistas.leer` para ver, `dentistas.gestionar` para altas y ediciones, `dentistas.notas`
 para notas y alertas, importes con `ordenes.economia` o `finanzas.leer`), la vista previa del portal como herramienta
@@ -42,9 +43,8 @@ vencido (AUD-73, AUD-89).
 `preferencias` → `doctores` › `preferencias`; `cuenta` → `clinicas` **[I]**: llevarla a Finanzas sacaría del módulo a
 quien no puede abrirlo; dentro de Clínicas cada ficha dice dónde ver el estado de cuenta.
 
-**RD-03 · Un solo renglón.** Dentistas no tiene título, subtítulo, insignia «Gestión de clínicas y doctores / Solo
-lectura / con importes» ni panel lateral. En el renglón de la barra: a la izquierda «← Órdenes» (o «← Inicio», AUD-66);
-en el centro las vistas; a la derecha **Resumen** y **Actualizar**.
+**RD-03 · Un solo renglón.** (sin «← Órdenes»: AUD-66 anulada por David el 2026-12-05; el logo lleva al inicio) Dentistas no tiene título, subtítulo, insignia «Gestión de clínicas y doctores / Solo
+lectura / con importes» ni panel lateral. En el renglón de la barra: en el centro las vistas; a la derecha **Resumen** y **Actualizar**.
 
 **RD-04 · Permisos.** Sin cambios. Los botones de alta, edición y notas solo aparecen con su permiso; el servidor vuelve a
 autorizar cada comando.

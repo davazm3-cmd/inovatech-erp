@@ -57,10 +57,8 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
  // C1 (David, 2026-11-27): una sola lista de precios; los segmentos se borraron.
  const price=async(list,item,key)=>list?(await c.query(`SELECT price::text,revision::text,zero_declared,zero_reason FROM price_list_items
   WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key=$4 AND retired_at IS NULL`,[config.labId,list,item,key])).rows[0]??null:null;
- const works=(await c.query(`SELECT w.id,w.work_revision::text AS revision,ci.category AS tipo,v.urgent,wa.urgency_pct::text,
-  wa.urgency_set_by,wa.urgency_set_at::text FROM works w JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+ const works=(await c.query(`SELECT w.id,w.work_revision::text AS revision,ci.category AS tipo FROM works w JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
   JOIN catalog_items ci ON(ci.laboratory_id,ci.id)=(v.laboratory_id,v.catalog_item_id)
-  LEFT JOIN work_admin wa ON(wa.laboratory_id,wa.work_id)=(w.laboratory_id,w.id)
   WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL ORDER BY w.position`,[config.labId,orderId])).rows;
  const prior=(await c.query(`SELECT p.*,p.quote_revision::text FROM order_price_lines p WHERE p.laboratory_id=$1 AND p.order_id=$2 AND p.quote_revision=(SELECT max(quote_revision) FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2)`,[config.labId,orderId])).rows;
  const commercialRevision=(await c.query('SELECT revision::text FROM capture_commercial_state WHERE laboratory_id=$1 AND order_id=$2',[config.labId,orderId])).rows[0]?.revision??'0';
@@ -69,7 +67,6 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
  const entries=[],metadata=new Map();
  let adicionalCfg;
  for(const work of works){
-  if(typeof work.urgent!=='boolean')fail('CONFIGURACION_PENDIENTE',409,'Falta declarar urgencia del trabajo.');
   const lines=(await c.query(`SELECT l.*,l.quantity::text,coalesce((SELECT jsonb_agg(to_jsonb(t)-'laboratory_id'-'work_id'-'work_revision'-'line_no') FROM work_line_teeth t
    WHERE(t.laboratory_id,t.work_id,t.work_revision,t.line_no)=(l.laboratory_id,l.work_id,l.work_revision,l.line_no)),'[]'::jsonb) AS teeth
    FROM work_lines l WHERE l.laboratory_id=$1 AND l.work_id=$2 AND l.work_revision=$3 ORDER BY l.line_no`,[config.labId,work.id,work.revision])).rows;
@@ -152,8 +149,7 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
     }
    }
   }
-  entries.push({id:work.id,revision:work.revision,tipo:work.tipo,urgente:work.urgent,urgencia_pct:work.urgency_pct,
-   urgencia_actor_id:work.urgency_set_by,lineas:financial,incluidas:included,faltantes,urgency_set_at:work.urgency_set_at});
+  entries.push({id:work.id,revision:work.revision,tipo:work.tipo,lineas:financial,incluidas:included,faltantes});
  }
  return {input:{politicas:{precios:{...pricing.payload,revision:pricing.revision},},
   cliente:{id:order.customer_id},dentista:{id:order.requesting_dentist_id},trabajos:entries},
@@ -161,8 +157,6 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
 }
 export async function vistaPreviaCotizacionCaptura(c,config,orderId,{portal=false}={}){
  const built=await construirEntradaCotizacionCaptura(c,config,orderId);
- if(portal)built.portalUrgencyWitness=new Map(built.input.trabajos.map(work=>[work.id,work.urgencia_pct]));
- if(portal)for(const work of built.input.trabajos){work.urgencia_pct=null;work.urgencia_actor_id=null;work.urgency_set_at=null;}
  return{built,quote:await cotizarCaptura(c,built.input)};
 }
 export async function comprobarVigenciaCotizacionCaptura(c,config,{orderId,quoteRevision,complete=false}){
@@ -175,11 +169,9 @@ export async function leerCotizacionCaptura(c,config,{orderId,quoteRevision=null
  const q=(await c.query(`SELECT q.*,q.quote_revision::text,q.total::text FROM order_quotes q WHERE q.laboratory_id=$1 AND q.order_id=$2
   AND($3::bigint IS NULL OR q.quote_revision=$3) ORDER BY q.quote_revision DESC LIMIT 1`,[config.labId,orderId,quoteRevision])).rows[0];
  if(!q)return null;
- const works=(await c.query(`SELECT *,work_revision::text,subtotal::text,total::text,urgency_pct::text,urgency_base::text,urgency_amount::text FROM order_quote_works WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3 ORDER BY work_id`,[config.labId,orderId,q.quote_revision])).rows;
+ const works=(await c.query(`SELECT *,work_revision::text,subtotal::text,total::text FROM order_quote_works WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3 ORDER BY work_id`,[config.labId,orderId,q.quote_revision])).rows;
  const lines=(await c.query(`SELECT *,quantity::text,unit_price::text,line_amount::text,gross_amount::text FROM order_price_lines
   WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3 ORDER BY line_no`,[config.labId,orderId,q.quote_revision])).rows;
- // The lab urgency witness is internal freshness metadata, never a portal DTO.
- for(const work of works)delete work.source_urgency_pct;
  // Datos de lectura para el desglose (R-99, §10.15): tipo de cada trabajo y precio de lista congelado de cada línea.
  const tipos=(await c.query(`SELECT w.id,ci.category AS tipo FROM works w JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
   JOIN catalog_items ci ON(ci.laboratory_id,ci.id)=(v.laboratory_id,v.catalog_item_id) WHERE w.laboratory_id=$1 AND w.order_id=$2`,[config.labId,orderId])).rows;
@@ -258,11 +250,8 @@ async function guardarCotizacionCapturaInterna(c,config,{orderId,auth,key,contex
  for(const work of quote.trabajos){
   const original=built.input.trabajos.find(w=>w.id===work.id);
   await c.query(`INSERT INTO order_quote_works(laboratory_id,order_id,quote_revision,work_id,work_revision,subtotal,
-   urgency_requested,urgency_pct,urgency_base,urgency_amount,
-   urgency_set_by,urgency_set_at,total,included_annotations,source_urgency_pct) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-   [config.labId,orderId,rev,work.id,original.revision,work.subtotal,
-    work.urgente,work.urgencia_pct,work.base_recargo,work.recargo,
-    original.urgencia_actor_id??null,original.urgency_set_at??null,work.total,JSON.stringify(work.incluidas??[]),allowed.portal?(built.portalUrgencyWitness?.get(work.id)??null):null]);
+   total,included_annotations) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+   [config.labId,orderId,rev,work.id,original.revision,work.subtotal,work.total,JSON.stringify(work.incluidas??[])]);
   for(const line of work.lineas){
    const metadata=built.metadata.get(line.id);n++;
    if(metadata.line_kind==='concepto'&&!mainNumbers.has(metadata.work_line_key))mainNumbers.set(metadata.work_line_key,n);

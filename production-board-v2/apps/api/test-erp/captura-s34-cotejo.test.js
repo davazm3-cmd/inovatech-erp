@@ -22,7 +22,7 @@ const cuerpo = ({context, customer, dentist, items, patient = `S34 SINTÉTICO ${
   header: {patient_reference: patient, requesting_dentist_id: dentist, dentition: 'adulta', received_at: null, requested_due_date: null, instructions: null},
   sent_items: [], tooth_states: [],
   works: items.map((item, i) => ({client_work_key: randomUUID(), catalog_item_id: item, catalog_item_version: '1', quantity: '1', description: null,
-    instructions: null, urgent: false, requested_due_date: null,
+    instructions: null, requested_due_date: null,
     lines: [{line_no: 1, line_key: randomUUID(), catalog_item_id: item, catalog_item_version: '1', restoration_kind: 'definitiva', clinical_data: {},
       teeth: [{tooth: 11 + i, role: 'unidad'}], connectors: []}]}))
 });

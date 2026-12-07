@@ -23,6 +23,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { conFechas } from '@/lib/fechas';
 import { HOLD_KINDS, fmtQty, fmtMoney, fmtSigned, fmtDateTime, fmtVence } from './meta';
 import { StateBadge, MovementBadge, Field, SkuPhoto, toneBadge, Pill } from './shared';
 import { QueryState, MotivoDialog, CampoSelect } from './ui';
@@ -31,15 +32,15 @@ import { useInvCommand, useInvQuery, usePermisos } from './useInventario';
 const SectionTitle = ({ icon: Icon, title, action }) => (
   <div className="mt-5 mb-2 flex items-center gap-1.5">
     <Icon className="h-3.5 w-3.5 text-muted-foreground" />
-    <h4 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{title}</h4>
+    <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h4>
     <Separator className="ml-2 flex-1" />
     {action}
   </div>
 );
 
 const ALERTA = {
-  caducado: { tone: 'red', icon: CalendarClock },
-  cuarentena: { tone: 'amber', icon: ShieldAlert },
+  caducado: { tone: 'orange', icon: CalendarClock },
+  cuarentena: { tone: 'red', icon: ShieldAlert },
   bloqueado: { tone: 'slate', icon: Lock },
   danado: { tone: 'orange', icon: AlertTriangle },
   sin_cuantificar: { tone: 'orange', icon: AlertTriangle },
@@ -94,13 +95,13 @@ const LoteDetalle = ({ lotId, open, onOpenChange, onSelectSku }) => {
                 const posicionesConStock = d.positions;
                 return (
                   <>
-                    <button onClick={() => onSelectSku && onSelectSku(d.lot.sku_id)} className="mt-2 flex w-full gap-3 rounded-xl border bg-card p-3.5 text-left transition-colors hover:border-primary/40">
+                    <button onClick={() => onSelectSku && onSelectSku(d.lot.sku_id, d.lot.sku_code)} className="mt-2 flex w-full gap-3 rounded-xl border bg-card p-3.5 text-left transition-colors hover:border-primary/40">
                       <SkuPhoto photo={d.lot.photo_key} name={d.lot.sku_name} size="lg" />
                       <div className="min-w-0 flex-1">
-                        <div className="font-mono text-[11px] text-muted-foreground">{d.lot.sku_code}</div>
+                        <div className="font-mono text-xs text-muted-foreground">{d.lot.sku_code}</div>
                         <h3 className="mt-0.5 text-[13px] font-semibold leading-snug text-foreground">{d.lot.sku_name}</h3>
-                        <p className="mt-1 text-[11px] text-muted-foreground">Lote <span className="font-mono">{d.lot.code}</span> · {fmtVence(d.lot.expires_at)} · unidad {d.lot.unit}</p>
-                        <p className="mt-0.5 text-[10px] text-primary">Ver detalle de artículo →</p>
+                        <p className="mt-1 text-xs text-muted-foreground">Lote <span className="font-mono">{d.lot.code}</span> · {fmtVence(d.lot.expires_at)} · unidad {d.lot.unit}</p>
+                        <p className="mt-0.5 text-xs text-primary">Ver detalle de artículo →</p>
                       </div>
                     </button>
 
@@ -110,8 +111,8 @@ const LoteDetalle = ({ lotId, open, onOpenChange, onSelectSku }) => {
                           const meta = ALERTA[a.kind] || ALERTA.cuarentena;
                           const Icon = meta.icon;
                           return (
-                            <div key={a.kind} className={cn('flex items-center gap-2 rounded-lg border p-2.5 text-[11px]', toneBadge(meta.tone))}>
-                              <Icon className="h-3.5 w-3.5 shrink-0" /> {a.text}
+                            <div key={a.kind} className={cn('flex items-center gap-2 rounded-lg border p-2.5 text-xs', toneBadge(meta.tone))}>
+                              <Icon className="h-3.5 w-3.5 shrink-0" /> {conFechas(a.text)}
                             </div>
                           );
                         })}
@@ -120,7 +121,7 @@ const LoteDetalle = ({ lotId, open, onOpenChange, onSelectSku }) => {
 
                     <SectionTitle icon={FileText} title="Origen y recepción" />
                     <div className="space-y-2">
-                      {d.origins.length === 0 && <p className="rounded-lg border bg-muted/30 p-3 text-[11px] text-muted-foreground">Existencia inicial o entrada sin recepción registrada.</p>}
+                      {d.origins.length === 0 && <p className="rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground">Existencia inicial o entrada sin recepción registrada.</p>}
                       {d.origins.map((o) => (
                         <div key={o.reception_id} className="rounded-xl border bg-card p-3.5">
                           <dl className="grid grid-cols-2 gap-x-3 gap-y-3">
@@ -137,11 +138,11 @@ const LoteDetalle = ({ lotId, open, onOpenChange, onSelectSku }) => {
                     <SectionTitle icon={Coins} title="Saldo actual" />
                     <div className="flex items-center justify-between rounded-xl border border-primary/30 bg-primary/5 px-4 py-3">
                       <div>
-                        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Saldo del lote</p>
+                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Saldo del lote</p>
                         <p className="mt-0.5 font-mono text-lg font-bold tabular-nums text-foreground" data-testid="inv-lote-saldo">{fmtQty(d.total)} <span className="text-sm font-normal text-muted-foreground">{d.lot.unit}</span></p>
                       </div>
                       <div className="text-right">
-                        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Valor</p>
+                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Valor</p>
                         <p className={cn('mt-0.5 font-mono text-lg font-bold tabular-nums', conCostos && d.value === null && Number(d.total) > 0 ? 'text-amber-700' : 'text-primary')}
                           data-testid="inv-lote-valor">
                           {!conCostos ? '—' : d.value === null && Number(d.total) > 0 ? 'Sin costo' : fmtMoney(d.value ?? '0')}
@@ -151,12 +152,12 @@ const LoteDetalle = ({ lotId, open, onOpenChange, onSelectSku }) => {
 
                     <SectionTitle icon={Package} title="Existencias por almacén / ubicación" />
                     <div className="space-y-2">
-                      {posicionesConStock.length === 0 && <p className="rounded-lg border bg-muted/30 p-3 text-[11px] text-muted-foreground">Sin existencia en ningún almacén.</p>}
+                      {posicionesConStock.length === 0 && <p className="rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground">Sin existencia en ningún almacén.</p>}
                       {posicionesConStock.map((e) => (
                         <div key={e.warehouse.id} className="flex items-center justify-between gap-2 rounded-lg border bg-card p-3">
                           <div className="min-w-0">
                             <div className="text-[12px] font-medium text-foreground">{e.warehouse.name}</div>
-                            <div className="flex items-center gap-1 font-mono text-[10px] text-muted-foreground">
+                            <div className="flex items-center gap-1 font-mono text-xs text-muted-foreground">
                               <MapPin className="h-3 w-3" /> {e.location ? `${e.location.code} · ${e.location.label}` : 'Sin ubicación'}
                               {permisos.ubicar && (
                                 <button className="ml-1 text-primary hover:underline" onClick={() => { setUbicar(e); setUbicacion(''); }}>cambiar</button>
@@ -168,8 +169,8 @@ const LoteDetalle = ({ lotId, open, onOpenChange, onSelectSku }) => {
                             <div className="text-right">
                               <div className="font-mono text-[12px] tabular-nums text-foreground">{fmtQty(e.on_hand, d.lot.unit)}</div>
                               {conCostos && (e.value === null
-                                ? <div className="text-[10px] font-medium text-amber-700">Sin costo</div>
-                                : <div className="font-mono text-[10px] text-muted-foreground">{fmtMoney(e.value)}</div>)}
+                                ? <div className="text-xs font-medium text-amber-700">Sin costo</div>
+                                : <div className="font-mono text-xs text-muted-foreground">{fmtMoney(e.value)}</div>)}
                             </div>
                           </div>
                         </div>
@@ -179,12 +180,11 @@ const LoteDetalle = ({ lotId, open, onOpenChange, onSelectSku }) => {
                     {(d.unquantified?.length > 0 || d.in_production?.length > 0) && (
                       <>
                         <SectionTitle icon={FileText} title="Fuera de existencias, a la vista" />
-                        <div className="space-y-1.5 text-[11px]" data-testid="inv-lote-fuera">
+                        <div className="space-y-1.5 text-xs" data-testid="inv-lote-fuera">
                           {d.unquantified.map((r) => (
                             <div key={r.id} className="rounded-lg border border-orange-200 bg-orange-50/60 p-2.5" data-testid="inv-lote-sin-cuantificar">
                               <p className="font-medium text-orange-900">{r.folio} · recibida sin cuantificar{r.parent_folio ? ` (resto de ${r.parent_folio})` : ''}</p>
                               <p className="text-muted-foreground">{r.order_folio} · trabajo {r.position} · registrada {fmtQty(r.registered_quantity, r.unit)} · recepción física {fmtDateTime(r.received_at)} por {r.received_by}</p>
-                              <p className="text-muted-foreground">En Almacén, sin cantidad medida: no suma existencia ni disponible hasta cuantificarla (Material entregado).</p>
                             </div>
                           ))}
                           {d.in_production.map((k) => (
@@ -201,21 +201,21 @@ const LoteDetalle = ({ lotId, open, onOpenChange, onSelectSku }) => {
                     )}
 
                     <SectionTitle icon={ShieldCheck} title="Retenciones del lote" action={permisos.ajustar && (
-                      <Button variant="outline" size="sm" className="h-6 px-2 text-[10px]" onClick={() => setRetener(true)} data-testid="inv-lote-retener">Retener</Button>
+                      <Button variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={() => setRetener(true)} data-testid="inv-lote-retener">Retener</Button>
                     )} />
                     <div className="space-y-2">
-                      {d.holds.length === 0 && <p className="text-[11px] text-muted-foreground">Sin retenciones registradas.</p>}
+                      {d.holds.length === 0 && <p className="text-xs text-muted-foreground">Sin retenciones registradas.</p>}
                       {d.holds.map((h) => (
-                        <div key={h.id} className="rounded-lg border bg-card p-3 text-[11px]">
+                        <div key={h.id} className="rounded-lg border bg-card p-3 text-xs">
                           <div className="flex items-center justify-between gap-2">
                             <span className="flex items-center gap-2"><Pill meta={HOLD_KINDS[h.kind]} /> <span className="font-mono">{h.folio}</span> · {h.warehouse_code ?? 'todos los almacenes'}</span>
                             {!h.released_at && permisos.ajustar && !h.recall_id && (
-                              <Button variant="ghost" size="sm" className="h-6 px-2 text-[10px] text-primary" onClick={() => setLiberar(h)} data-testid="inv-lote-liberar">Liberar</Button>
+                              <Button variant="ghost" size="sm" className="h-6 px-2 text-xs text-primary" onClick={() => setLiberar(h)} data-testid="inv-lote-liberar">Liberar</Button>
                             )}
                             {h.released_at && <span className="text-emerald-700">Liberada</span>}
                           </div>
                           <p className="mt-1 text-foreground/80">{h.reason}</p>
-                          <p className="text-[10px] text-muted-foreground">{fmtDateTime(h.created_at)} · {h.created_by}{h.released_at ? ` · liberada ${fmtDateTime(h.released_at)} por ${h.released_by}: ${h.release_reason}` : ''}{h.recall_id ? ' · ligada a un retiro de lote (se libera al cerrarlo)' : ''}</p>
+                          <p className="text-xs text-muted-foreground">{fmtDateTime(h.created_at)} · {h.created_by}{h.released_at ? ` · liberada ${fmtDateTime(h.released_at)} por ${h.released_by}: ${h.release_reason}` : ''}{h.recall_id ? ' · ligada a un retiro de lote (se libera al cerrarlo)' : ''}</p>
                         </div>
                       ))}
                     </div>
@@ -223,24 +223,24 @@ const LoteDetalle = ({ lotId, open, onOpenChange, onSelectSku }) => {
                     <SectionTitle icon={TrendingDown} title="Movimientos (saldo anterior → movimiento → posterior)" />
                     <div className="overflow-hidden rounded-xl border">
                       {d.kardex.length === 0 ? (
-                        <p className="p-3 text-[11px] text-muted-foreground">Sin movimientos registrados.</p>
+                        <p className="p-3 text-xs text-muted-foreground">Sin movimientos registrados.</p>
                       ) : (
                         <ul className="divide-y" data-testid="inv-lote-kardex">
                           {d.kardex.map((m) => (
                             <li key={m.id} className="p-3">
                               <div className="flex items-center justify-between gap-2">
-                                <span className="font-mono text-[10px] text-muted-foreground">{fmtDateTime(m.at)} · {m.warehouse_code}</span>
+                                <span className="font-mono text-xs text-muted-foreground">{fmtDateTime(m.at)} · {m.warehouse_code}</span>
                                 <MovementBadge type={m.kind} />
                               </div>
-                              <div className="mt-1.5 flex items-center gap-2 font-mono text-[11px] tabular-nums">
+                              <div className="mt-1.5 flex items-center gap-2 font-mono text-xs tabular-nums">
                                 <span className="text-muted-foreground" title={`Saldo del lote en ${m.warehouse_code}`}>{fmtQty(m.saldo_anterior)}</span>
                                 <span className={cn('font-semibold', m.quantity.startsWith('-') ? 'text-red-700' : 'text-emerald-700')}>{fmtSigned(m.quantity, m.unit)}</span>
                                 <span className="text-muted-foreground">→</span>
                                 <span className="font-semibold text-foreground">{fmtQty(m.saldo_posterior, m.unit)}</span>
-                                {conCostos && m.value && <span className="ml-auto text-[10px] text-muted-foreground">{fmtMoney(m.value)}</span>}
+                                {conCostos && m.value && <span className="ml-auto text-xs text-muted-foreground">{fmtMoney(m.value)}</span>}
                               </div>
-                              <p className="mt-1 text-[11px] text-foreground/80">{origenTexto(m)}</p>
-                              <p className="text-[10px] text-muted-foreground">{m.actor}</p>
+                              <p className="mt-1 text-xs text-foreground/80">{origenTexto(m)}</p>
+                              <p className="text-xs text-muted-foreground">{m.actor}</p>
                             </li>
                           ))}
                         </ul>
@@ -250,18 +250,18 @@ const LoteDetalle = ({ lotId, open, onOpenChange, onSelectSku }) => {
                     <SectionTitle icon={Users} title="Órdenes, pacientes y clientes donde se usó" />
                     <div className="overflow-hidden rounded-xl border">
                       {d.uses.length === 0 ? (
-                        <p className="p-3 text-[11px] text-muted-foreground">Este lote no tiene surtido ni consumo ligado a órdenes.</p>
+                        <p className="p-3 text-xs text-muted-foreground">Este lote no tiene surtido ni consumo ligado a órdenes.</p>
                       ) : (
                         <ul className="divide-y">
                           {d.uses.map((u) => (
                             <li key={`${u.order_id}|${u.work_id}`} className="p-3">
                               <div className="flex items-center justify-between gap-2">
-                                <div className="font-mono text-[11px] text-foreground">{u.folio}{u.unit_code ? ` · ${u.unit_code}` : ''}</div>
-                                <div className="font-mono text-[11px] tabular-nums text-foreground" title="Salido del almacén hacia la orden">{fmtQty(u.neto, u.unit)}</div>
+                                <div className="font-mono text-xs text-foreground">{u.folio}{u.unit_code ? ` · ${u.unit_code}` : ''}</div>
+                                <div className="font-mono text-xs tabular-nums text-foreground" title="Salido del almacén hacia la orden">{fmtQty(u.neto, u.unit)}</div>
                               </div>
-                              <div className="mt-0.5 text-[10px] text-muted-foreground">consumido {fmtQty(u.consumo ?? '0')}{Number(u.en_custodia) > 0 ? ` · en custodia ${fmtQty(u.en_custodia)}` : ''}{Number(u.devuelto) > 0 ? ` · devuelto ${fmtQty(u.devuelto)}` : ''}</div>
-                              <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{d.patients_visible ? `${u.patient} — ` : ''}{u.dentist}</div>
-                              <div className="mt-0.5 flex items-center gap-1 text-[10px] text-muted-foreground">
+                              <div className="mt-0.5 text-xs text-muted-foreground">consumido {fmtQty(u.consumo ?? '0')}{Number(u.en_custodia) > 0 ? ` · en custodia ${fmtQty(u.en_custodia)}` : ''}{Number(u.devuelto) > 0 ? ` · devuelto ${fmtQty(u.devuelto)}` : ''}</div>
+                              <div className="mt-0.5 truncate text-xs text-muted-foreground">{d.patients_visible ? `${u.patient} — ` : ''}{u.dentist}</div>
+                              <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
                                 <Building2 className="h-3 w-3" /> {u.customer ?? 'Sin cliente'}{u.stations ? ` · ${u.stations}` : ''} · {fmtDateTime(u.last_at)}
                               </div>
                             </li>
@@ -269,7 +269,7 @@ const LoteDetalle = ({ lotId, open, onOpenChange, onSelectSku }) => {
                         </ul>
                       )}
                     </div>
-                    {!d.patients_visible && <p className="mt-1 text-[10px] text-muted-foreground">El paciente solo se muestra a perfiles con lectura de órdenes.</p>}
+                    {!d.patients_visible && <p className="mt-1 text-xs text-muted-foreground">El paciente solo se muestra a perfiles con lectura de órdenes.</p>}
 
                     <MotivoDialog open={retener} onOpenChange={setRetener} busy={busy} title={`Retener lote ${d.lot.code}`}
                       description="La retención no mueve existencia: impide surtir y consumir el lote (también desde el surtido de órdenes) hasta liberarlo."

@@ -31,26 +31,26 @@ Completada 2026-11-27: lectura completa y contraste con 11-27. `[x]` = construid
 - [ ] Renombrar `finanzas.facturar`, FIN-02 (D-4): lo decide David.
 - [ ] Saldos y anticipos iniciales, ARR-01/02 (D-5, D-9): los dos en blanco según el 11-27; sin cargador.
 - [ ] Compra fuera del almacén y material de depósito sin proveedor fijo, N7/COM-02 (D-6, D-13). **Decidido por David el 2026-11-30, DV-1130-09 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): se da de alta un proveedor genérico «Depósito» y en la nota de cada compra se escribe dónde se compró, sin construcción ni migración.**
-- [ ] Condiciones de pago a proveedor y permiso de quién compra, COM-01 y COM-03 (D-12, D-14); fuente aún no en dev.
+- [ ] Condiciones de pago a proveedor y permiso de quién compra, COM-01 y COM-03 (D-12, D-14);.
 - [ ] Carga de 8 clientes con crédito de 15 a 30 días, COB-02 (D-15), y tipo de cliente odontólogo o laboratorio, COB-03 (D-16): `customers.kind` no admite el segundo valor.
 - [ ] Precios con IVA de maquila y diseños digitales, ARR-04/C-8 (D-10); hoja de cobro de Diseño, DES-20 (D-19).
 - [ ] Dirección sin `finanzas.politica_pagos_manuales` (D-8): pendiente de David.
 
 ## Huecos de construcción y pruebas
 
-- [ ] Reposición de activos: Finanzas no la calcula; usa la recomendación de Equipos (`apps/api/src/modulos/finanzas-analisis.js:20-22`).
+- [ ] Reposición de activos: Finanzas no la calcula; usa la recomendación de Equipos (`apps/api/src/modulos/finanzas-analisis.js`).
 - [ ] Devolución al proveedor, D16: la corrección de una recepción recalcula el excedente pero la factura no cambia.
 - [ ] Rentabilidad por cliente o producto: solo por orden y por unidad.
-- [ ] Restos de «técnico» en Finanzas: `technician` sigue en los contextos internos (`apps/api/src/modulos/finanzas.js:32`, `:50`) y como etiqueta en `apps/web/src/components/finanzas/Pagos.jsx:20`.
+- [ ] Restos de «técnico» en Finanzas: `technician` sigue en los contextos internos (`apps/api/src/modulos/finanzas.js`) y como etiqueta en `apps/web/src/components/finanzas/Pagos.jsx`.
 - [ ] `docs/uml/07-finanzas.md` desactualizado: dice `paid_on` y no recoge anticipos ni reapertura de conciliación.
-- [ ] Función `credit_folio()` con `NC-` en `apps/api/migrations/024_cxc.sql:57-58` frente al folio `NCR-` de la 073.
-- [ ] `apps/web/src/components/finanzas/Aging.jsx:223` deja a la vista una nota de diseño («Semáforo con texto y días, no solo color.») y `Resumen.jsx:148` muestra `received_on` sin formato.
+- [ ] Función `credit_folio()` con `NC-` en `apps/api/migrations/024_cxc.sql` frente al folio `NCR-` de la 073.
+- [ ] `apps/web/src/components/finanzas/Aging.jsx` deja a la vista una nota de diseño («Semáforo con texto y días, no solo color.») y `Resumen.jsx` muestra `received_on` sin formato.
 - [ ] Comprobar si Dirección y la asistente de dirección son quienes autorizan excedentes (sin decisión).
 
 ## Dudas abiertas
 
 Ver `spec.md` §10 y §11. Ninguna pregunta se escribió en `docs/PREGUNTAS-LABORATORIO.md`; las abre quien tenga el turno de ese archivo.
-- [ ] Corregir el texto de `apps/web/src/components/finanzas/NominaProductiva.jsx:78-81` y el comentario de `tests/erp-finanzas.e2e.mjs:31-33` («de fábrica, Recepción»): `roles-propuestos.js:9`, `:38` dice que `nomina.pagar` viene en `PAGOS_Y_COSTOS`, no en `recepcion`.
+- [ ] Corregir el texto de `apps/web/src/components/finanzas/NominaProductiva.jsx` y el comentario de `tests/erp-finanzas.e2e.mjs` («de fábrica, Recepción»): `roles-propuestos.js` dice que `nomina.pagar` viene en `PAGOS_Y_COSTOS`, no en `recepcion`.
 
 ## Pendientes de construir (trazabilidad 2026-11-28)
 

@@ -9,6 +9,7 @@ import { useEquipos, useComandoEquipos, useConsultaEquipos } from './datos';
 import { BloqueoDialog, MotivoDialog, CierreSheet, OrdenDialog } from './dialogos';
 import { Badge, EmptyState, EstadoConsulta, SoloLectura, toneBadge } from './shared';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 const SEGMENTOS = [
   { id: 'vigentes', label: 'Vigentes', test: (b) => b.estado === 'activo' },
   { id: 'programados', label: 'Programados', test: (b) => b.estado === 'programado' },
@@ -53,7 +54,7 @@ const Bloqueos = ({ equipoId, onOpenFicha }) => {
             return (
               <button key={s.id} type="button" role="tab" aria-selected={on} onClick={() => setSegmento(s.id)}
                 className={cn('inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium', on ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-card text-muted-foreground hover:bg-muted/40')}>
-                {s.label}<span className="rounded-full bg-muted px-1.5 text-[11px]">{n}</span>
+                {s.label}<span className="whitespace-nowrap rounded-full bg-muted px-1.5 text-xs">{n}</span>
               </button>
             );
           })}
@@ -71,7 +72,7 @@ const Bloqueos = ({ equipoId, onOpenFicha }) => {
           <div className="min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-6">
             <div className="overflow-hidden rounded-xl border bg-card">
               <table className="w-full text-left text-[12px]">
-                <thead className="border-b bg-muted/30 text-[11px] text-muted-foreground">
+                <thead className="border-b bg-muted/30 text-xs text-muted-foreground">
                   <tr>
                     <th className="px-3 py-2 font-medium">Folio</th>
                     {!equipoId && <th className="px-3 py-2 font-medium">Equipo</th>}
@@ -93,12 +94,12 @@ const Bloqueos = ({ equipoId, onOpenFicha }) => {
                     return (
                       <Fragment key={b.id}>
                         <tr className="align-top">
-                          <td className="px-3 py-2.5 font-mono text-[11px]">{b.code}{b.work_order_code && <Badge tone="slate" className="ml-1.5">{b.work_order_code}</Badge>}</td>
+                          <td className="px-3 py-2.5 font-mono text-xs">{b.code}{b.work_order_code && <Badge tone="slate" className="ml-1.5">{b.work_order_code}</Badge>}</td>
                           {!equipoId && (
                             <td className="px-3 py-2.5">
-                              <span className="font-mono text-[11px] text-muted-foreground">{b.equipment_code}</span>
+                              <span className="font-mono text-xs text-muted-foreground">{b.equipment_code}</span>
                               <span className="ml-1.5 text-foreground">{b.equipment_name}</span>
-                              {onOpenFicha && <button type="button" className="ml-2 text-[11px] font-medium text-primary hover:underline" onClick={() => onOpenFicha(b.equipment_id, 'bloqueos')}>Ver ficha</button>}
+                              {onOpenFicha && <button type="button" className="ml-2 text-xs font-medium text-primary hover:underline" onClick={() => onOpenFicha(b.equipment_id, 'bloqueos')}>Ver ficha</button>}
                             </td>
                           )}
                           <td className="whitespace-nowrap px-3 py-2.5">{b.starts_at ? fechaCorta(b.starts_at) : '—'}</td>
@@ -107,18 +108,18 @@ const Bloqueos = ({ equipoId, onOpenFicha }) => {
                           </td>
                           <td className="px-3 py-2.5">
                             {b.reason}
-                            {b.release_note && <p className="mt-0.5 text-[11px] text-muted-foreground">Resolución: {b.release_note}</p>}
+                            {b.release_note && <p className="mt-0.5 text-xs text-muted-foreground">Resolución: {b.release_note}</p>}
                           </td>
                           <td className="px-3 py-2.5">
                             {b.station_label ?? 'Sin estación'}
-                            {b.station_id && b.station_block_stops === true && <p className="text-[11px] text-muted-foreground">Detiene la estación</p>}
+                            {b.station_id && b.station_block_stops === true && <p className="text-xs text-muted-foreground">Detiene la estación</p>}
                           </td>
                           <td className="px-3 py-2.5">
                             {enCurso && b.station_id ? (
                               <>
                                 {piezas ? `${piezas} ${piezas === 1 ? 'pieza esperando' : 'piezas esperando'}` : '—'}
                                 {piezas > 0 && q.data?.detalle_unidades && (
-                                  <button type="button" className="mt-0.5 block text-[11px] font-medium text-primary hover:underline" aria-expanded={abierta === b.id}
+                                  <button type="button" className="mt-0.5 block text-xs font-medium text-primary hover:underline" aria-expanded={abierta === b.id}
                                     onClick={() => setAbierta(abierta === b.id ? null : b.id)}>
                                     {abierta === b.id ? 'Ocultar piezas' : 'Ver piezas'}
                                   </button>
@@ -127,7 +128,7 @@ const Bloqueos = ({ equipoId, onOpenFicha }) => {
                             ) : '—'}
                           </td>
                           <td className="px-3 py-2.5">
-                            <span className={cn('inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium', toneBadge(emeta.tone))}>
+                            <span className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', toneBadge(emeta.tone))}>
                               {vigente && <Lock className="h-3 w-3" aria-hidden="true" />}
                               {vigente ? 'Vigente' : emeta.label}
                             </span>
@@ -144,7 +145,7 @@ const Bloqueos = ({ equipoId, onOpenFicha }) => {
                         {enCurso && b.station_id && b.station_block_stops == null && (
                           <tr>
                             <td colSpan={9} className="px-3 pb-2.5">
-                              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800" data-testid="bloqueo-sin-elegir">
+                              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800" data-testid="bloqueo-sin-elegir">
                                 Falta elegir si el bloqueo detiene esta estación (Configuración › Estaciones). Mientras tanto no detiene.
                               </p>
                             </td>
@@ -155,13 +156,13 @@ const Bloqueos = ({ equipoId, onOpenFicha }) => {
                             <td colSpan={9} className="px-3 pb-3">
                               <div className="divide-y rounded-md border bg-card">
                                 {b.unidades.map((u) => (
-                                  <div key={u.unit_id} className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px]">
+                                  <div key={u.unit_id} className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs">
                                     <div className="min-w-0">
                                       <span className="font-mono font-medium text-foreground">{u.code}</span>
                                       <span className="ml-2 font-mono text-muted-foreground">{u.folio}</span>
                                       <span className="ml-2 truncate text-muted-foreground">{u.work_name}</span>
                                     </div>
-                                    <span className="shrink-0 text-muted-foreground">{u.customer_name}{u.committed_due_date && ` · ${u.committed_due_date}`}</span>
+                                    <span className="shrink-0 text-muted-foreground">{u.customer_name}{u.committed_due_date && ` · ${fechaLab(u.committed_due_date)}`}</span>
                                   </div>
                                 ))}
                               </div>

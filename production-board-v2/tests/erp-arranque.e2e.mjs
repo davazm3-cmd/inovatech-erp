@@ -62,8 +62,8 @@ test('Bloque 1 en pantalla: nota del costeo, recuadros de datos del laboratorio,
   await nota.waitFor();
   const texto = await nota.innerText();
   assert.match(texto, /Elige el método antes de empezar a capturar/);
-  assert.match(texto, /Promedio ponderado: cada artículo tiene un solo costo promedio/);
-  assert.match(texto, /Identificado por lote/);
+  // B5 (David, 2026-12-05): ninguna nota explica cómo se calcula cada método; solo queda la línea de uso.
+  assert.doesNotMatch(texto, /cada artículo tiene un solo costo promedio|existencia ×|Ejemplo:/);
   for (const id of ['caducidad', 'reutilizacion', 'motivos-merma', 'almacenes']) await s.page.getByTestId(`aviso-datos-${id}`).waitFor();
   await s.page.getByRole('region', {name: 'Caducidad de lotes'}).getByText('Categorías que no caducan').waitFor();
   await categoria(s.page, 'Calidad y checklist');
@@ -107,7 +107,7 @@ test('Bloque 1 en pantalla: nota del costeo, recuadros de datos del laboratorio,
 
   // 3. Corrección (D15): se cargaron 12 g de más 2; desde Movimientos se corrigen 2 con su motivo.
   await abrirVistaInventarios(s.page, 'movimientos');
-  await s.page.getByPlaceholder('Buscar artículo, lote, orden, trabajo, responsable…').fill(`L-${sufijo}-1`);
+  await s.page.getByPlaceholder('Buscar artículo, lote u orden…').fill(`L-${sufijo}-1`);
   const fila = s.page.getByTestId('inv-mov-fila').filter({hasText: `L-${sufijo}-1`}).first();
   await fila.waitFor();
   assert.match(await fila.innerText(), /\+\s*Carga inicial[\s\S]*CI-\d{5} · carga inicial/);

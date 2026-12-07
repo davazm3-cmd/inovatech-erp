@@ -24,6 +24,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { fechaHora as fechaHoraLab, conFechas } from '@/lib/fechas';
 
 export const toneBadge = (tone) => TONE_BADGE[tone] || TONE_BADGE.slate;
 export const toneDot = (tone) => TONE_DOT[tone] || TONE_DOT.slate;
@@ -32,17 +33,10 @@ export const toneDot = (tone) => TONE_DOT[tone] || TONE_DOT.slate;
 export const money = (n) => (n === null || n === undefined || n === '' ? '—' : formatCurrency(n, { currency: 'MXN', locale: 'es-MX' }));
 
 // Instante ISO (UTC) mostrado en la zona del laboratorio que informa la sesión.
-export const fechaHora = (iso, zona) => {
-  if (!iso) return '—';
-  try {
-    return new Date(iso).toLocaleString('es-MX', { timeZone: zona || undefined, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-  } catch {
-    return iso.slice(0, 16).replace('T', ' ');
-  }
-};
+export const fechaHora = (iso) => fechaHoraLab(iso);
 
 export const Badge = ({ tone = 'slate', children, className }) => (
-  <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', toneBadge(tone), className)}>
+  <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', toneBadge(tone), className)}>
     {children}
   </span>
 );
@@ -80,8 +74,8 @@ export const EspecialidadBadge = ({ especialidad }) => {
 
 export const EstadoGeneralBadge = ({ estado }) => {
   const meta = ESTADO_GENERAL[estado];
-  if (!meta) return <span className="text-[11px] text-muted-foreground">{estado || '—'}</span>;
-  return <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-medium', meta.cls)}>{meta.label}</span>;
+  if (!meta) return <span className="text-xs text-muted-foreground">{estado || '—'}</span>;
+  return <span className={cn('whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', meta.cls)}>{meta.label}</span>;
 };
 
 export const EstadoCobroBadge = ({ estado }) => {
@@ -92,14 +86,14 @@ export const EstadoCobroBadge = ({ estado }) => {
 
 export const Field = ({ label, value }) => (
   <div className="min-w-0">
-    <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
-    <dd className="mt-0.5 truncate text-[13px] text-foreground">{value === 0 ? '0' : value || '—'}</dd>
+    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
+    <dd className="mt-0.5 break-words text-[13px] text-foreground">{value === 0 ? '0' : (typeof value === 'string' ? conFechas(value) : value) || '—'}</dd>
   </div>
 );
 
 // Importe restringido: el servidor no lo envía sin permiso de economía.
 export const Restringido = ({ className }) => (
-  <span className={cn('inline-flex items-center gap-1 text-[11px] text-muted-foreground', className)} title="Tu sesión no puede ver importes">
+  <span className={cn('inline-flex items-center gap-1 text-xs text-muted-foreground', className)} title="Tu sesión no puede ver importes">
     <Lock className="h-3 w-3" /> Restringido
   </span>
 );
@@ -114,7 +108,7 @@ export const Avatar = ({ nombre, size = 'md', tone = 'blue' }) => {
     .map((p) => p[0])
     .join('')
     .toUpperCase();
-  const dims = size === 'lg' ? 'h-14 w-14 text-base' : size === 'sm' ? 'h-8 w-8 text-[11px]' : 'h-10 w-10 text-[13px]';
+  const dims = size === 'lg' ? 'h-14 w-14 text-base' : size === 'sm' ? 'h-8 w-8 text-xs' : 'h-10 w-10 text-[13px]';
   const grad = {
     blue: 'from-blue-100 to-blue-200 text-blue-700',
     violet: 'from-violet-100 to-violet-200 text-violet-700',
@@ -270,9 +264,25 @@ export const vinculoPrincipal = (vinculos = []) => {
 // Sección plegable de las fichas (SPEC-DENTISTAS RD-20, D-D4): cerrada al abrir la ficha, con su título y un resumen de una
 // línea. El contenido se monta aunque esté cerrada (sus lecturas siguen igual) y solo se oculta. Las acciones de la sección
 // (p. ej. «Agregar contacto») quedan a la vista en el encabezado.
-export function Plegable({ titulo, icono: Icono, resumen, acciones, children, testId, abiertoInicial = false }) {
+export function Plegable({ titulo, icono: Icono, resumen, acciones, children, testId, abiertoInicial = false, plano = false }) {
   const [abierto, setAbierto] = useState(abiertoInicial);
   const id = useId();
+  // `plano`: la sección de una pestaña de la página completa; siempre abierta y con su resumen a la vista, sin cortarse.
+  if (plano) {
+    return (
+      <section className="rounded-lg border bg-card" data-testid={testId} data-abierto="si">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+            {Icono && <Icono className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
+            <h3 className="text-sm font-semibold">{titulo}</h3>
+            {resumen && <span className="text-xs text-muted-foreground">· {resumen}</span>}
+          </div>
+          {acciones && <div className="flex flex-wrap items-center justify-end gap-2">{acciones}</div>}
+        </div>
+        <div id={id} className="border-t px-3 py-3">{children}</div>
+      </section>
+    );
+  }
   return (
     <section className="rounded-lg border bg-card" data-testid={testId} data-abierto={abierto ? 'si' : 'no'}>
       <div className="flex items-center gap-2 px-3 py-2">
@@ -281,7 +291,7 @@ export function Plegable({ titulo, icono: Icono, resumen, acciones, children, te
           <ChevronRight className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform', abierto && 'rotate-90')} aria-hidden="true" />
           {Icono && <Icono className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
           <span className="shrink-0 text-sm font-semibold">{titulo}</span>
-          {resumen && <span className="min-w-0 truncate text-[11px] text-muted-foreground">· {resumen}</span>}
+          {resumen && <span className="min-w-0 truncate text-xs text-muted-foreground">· {resumen}</span>}
         </button>
         {acciones && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{acciones}</div>}
       </div>

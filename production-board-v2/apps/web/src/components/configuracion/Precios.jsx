@@ -56,12 +56,12 @@ function ListaDialog({ lista, onClose, onDone }) {
         )}
         <Campo label="Nombre" htmlFor="lista-nombre"><Input id="lista-nombre" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} maxLength={120} className="h-8 text-xs" /></Campo>
         <label className="flex items-center justify-between gap-3 text-xs">
-          <span>Lista predeterminada<span className="block text-[10px] text-muted-foreground">Marcarla desmarca la predeterminada actual. La predeterminada no se desmarca directamente: marca otra.</span></span>
+          <span>Lista predeterminada<span className="block text-xs text-muted-foreground">Marcarla desmarca la predeterminada actual. La predeterminada no se desmarca directamente: marca otra.</span></span>
           <Switch checked={form.is_default} disabled={lista?.is_default} onCheckedChange={(v) => setForm((f) => ({ ...f, is_default: v, active: v ? true : f.active }))} aria-label="Lista predeterminada" />
         </label>
         {lista && (
           <label className="flex items-center justify-between gap-3 text-xs">
-            <span>Activa<span className="block text-[10px] text-muted-foreground">No se da de baja mientras la usen clientes.</span></span>
+            <span>Activa<span className="block text-xs text-muted-foreground">No se da de baja mientras la usen clientes.</span></span>
             <Switch checked={form.active} disabled={form.is_default} onCheckedChange={(v) => setForm((f) => ({ ...f, active: v }))} aria-label="Lista activa" />
           </label>
         )}
@@ -84,8 +84,8 @@ function AgregarPrecio({ variantes, listas, onAgregar, onCancelar }) {
   const validos = capturados.every((l) => PRECIO.test(precios[l.id].trim()));
   return (
     <div className="mb-3 rounded-lg border border-dashed border-primary/40 bg-primary/5 p-3">
-      <p className="mb-2 text-[11px] font-medium text-primary">Nuevo precio manual</p>
-      {!candidatas.length ? <p className="text-[11px] text-muted-foreground">Todas las variantes del catálogo ya tienen precio en las listas activas.</p> : (
+      <p className="mb-2 text-xs font-medium text-primary">Nuevo precio manual</p>
+      {!candidatas.length ? <p className="text-xs text-muted-foreground">Todas las variantes del catálogo ya tienen precio en las listas activas.</p> : (
         <div className="space-y-2">
           <NativeSelect value={variante} onChange={(e) => { setVariante(e.target.value); setPrecios({}); }} aria-label="Variante del catálogo">
             <option value="">Selecciona la variante del catálogo…</option>
@@ -95,7 +95,7 @@ function AgregarPrecio({ variantes, listas, onAgregar, onCancelar }) {
             <div className="grid gap-2 sm:grid-cols-3">
               {faltantes.map((l) => (
                 <label key={l.id} className="space-y-1">
-                  <span className="block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{l.name} ($)</span>
+                  <span className="block text-xs font-medium uppercase tracking-wide text-muted-foreground">{l.name} ($)</span>
                   <Input value={precios[l.id] ?? ''} onChange={(e) => setPrecios((p) => ({ ...p, [l.id]: e.target.value }))} inputMode="decimal" aria-label={`Precio en ${l.name}`}
                     className={cn('h-8 font-mono text-xs', (precios[l.id] ?? '').trim() && !PRECIO.test(precios[l.id].trim()) && 'border-red-400')} />
                 </label>
@@ -105,12 +105,12 @@ function AgregarPrecio({ variantes, listas, onAgregar, onCancelar }) {
         </div>
       )}
       <div className="mt-2 flex items-center gap-2">
-        <Button size="sm" className="h-7 gap-1.5 text-[11px]" disabled={!sel || !capturados.length || !validos}
+        <Button size="sm" className="h-7 gap-1.5 text-xs" disabled={!sel || !capturados.length || !validos}
           onClick={() => onAgregar(capturados.map((l) => ({ listId: l.id, itemId: sel.catalog_item_id, price: precios[l.id].trim() })))}>
           <Plus className="h-3 w-3" /> Agregar a la lista
         </Button>
-        <Button size="sm" variant="ghost" className="h-7 text-[11px]" onClick={onCancelar}>Cancelar</Button>
-        <span className="text-[10px] text-muted-foreground">Se guarda junto con los demás cambios, con su motivo.</span>
+        <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={onCancelar}>Cancelar</Button>
+        <span className="text-xs text-muted-foreground">Se guarda junto con los demás cambios, con su motivo.</span>
       </div>
     </div>
   );
@@ -222,7 +222,7 @@ function MatrizPrecios({ onListasChanged, version }) {
         return (
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-3 pt-2">
-              <p className="text-[11px] text-muted-foreground">Precio por variante del catálogo · pesos MXN · {listas.length} listas activas</p>
+              <p className="text-xs text-muted-foreground">Precio por variante del catálogo · pesos MXN · {listas.length} listas activas</p>
               <div className="flex items-center gap-2">
                 <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" disabled title="No disponible en este entorno: la importación de archivos Excel no está implementada">
                   <FileSpreadsheet className="h-3.5 w-3.5" /> Importar Excel
@@ -243,8 +243,8 @@ function MatrizPrecios({ onListasChanged, version }) {
               rowClassName={(r) => (r.enabled ? undefined : 'opacity-60')}
               columns={[
                 { key: 'variante', label: 'Tipo de trabajo', render: (r) => (
-                  <div><p className="font-medium text-foreground">{r.display_name}</p><p className="text-[10px] text-muted-foreground">{r.category} · {r.unit}{r.enabled ? '' : ' · deshabilitada en el catálogo'}</p>
-                    {r.por_revisar && <p className="text-[10px] font-medium text-amber-700" data-por-revisar="si">Por revisar: la unidad de cobro cambió de {r.por_revisar_de} a {r.por_revisar_a}</p>}</div>
+                  <div><p className="font-medium text-foreground">{r.display_name}</p><p className="text-xs text-muted-foreground">{r.category} · {r.unit}{r.enabled ? '' : ' · deshabilitada en el catálogo'}</p>
+                    {r.por_revisar && <p className="text-xs font-medium text-amber-700" data-por-revisar="si">Por revisar: la unidad de cobro cambió de {r.por_revisar_de} a {r.por_revisar_a}</p>}</div>
                 ) },
                 ...listas.map((l) => ({
                   key: l.id, label: `${l.name}${l.is_default ? ' ★' : ''}`, render: (r) => {
@@ -284,14 +284,14 @@ function MatrizPrecios({ onListasChanged, version }) {
                 } },
               ]}
             />
-            {data.listas.some((l) => !l.active) && <p className="mt-2 px-1 text-[10px] text-muted-foreground">Las listas dadas de baja no se muestran ni admiten precios.</p>}
+            {data.listas.some((l) => !l.active) && <p className="mt-2 px-1 text-xs text-muted-foreground">Las listas dadas de baja no se muestran ni admiten precios.</p>}
             {retirando && (
               <RetirarPrecioDialog variante={retirando} listas={listas} onClose={() => setRetirando(null)}
                 onDone={async () => { setRetirando(null); await query.reload(); onListasChanged(); }} />
             )}
             {editar && pendientes > 0 && (
               <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2">
-                <span className="text-[11px] font-medium text-amber-800">{pendientes} precio(s) modificado(s){invalidos ? ' · hay importes no válidos (vacío o más de 2 decimales)' : ''}</span>
+                <span className="text-xs font-medium text-amber-800">{pendientes} precio(s) modificado(s){invalidos ? ' · hay importes no válidos (vacío o más de 2 decimales)' : ''}</span>
                 <Input value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={500} placeholder="Motivo del cambio (obligatorio)" aria-label="Motivo del cambio de precios"
                   className="h-8 min-w-[200px] flex-1 bg-card text-xs" />
                 <Button size="sm" variant="ghost" className="h-8 text-xs" disabled={ocupado} onClick={() => { setBorrador({}); setMotivo(''); }}>Descartar</Button>
@@ -320,12 +320,12 @@ export function ListasPreciosView() {
         {(data) => (
           <div className="flex flex-wrap items-center gap-2 px-1 pt-2">
             {data.items.map((l) => (
-              <span key={l.id} className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px]', l.active ? 'bg-background' : 'bg-muted/40 text-muted-foreground')}>
+              <span key={l.id} className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs', l.active ? 'bg-background' : 'bg-muted/40 text-muted-foreground')}>
                 <span className="font-medium">{l.name}</span>
-                <span className="font-mono text-[10px] text-muted-foreground">{l.code}</span>
-                {l.is_default && <span className="rounded-full bg-primary/10 px-1.5 text-[10px] font-medium text-primary">Predeterminada</span>}
+                <span className="font-mono text-xs text-muted-foreground">{l.code}</span>
+                {l.is_default && <span className="whitespace-nowrap rounded-full bg-primary/10 px-1.5 text-xs font-medium text-primary">Predeterminada</span>}
                 {!l.active && <EstadoPill estado="baja" />}
-                <span className="text-[10px] text-muted-foreground">{l.precios} precios · {l.clientes} clientes</span>
+                <span className="text-xs text-muted-foreground">{l.precios} precios · {l.clientes} clientes</span>
                 {data.puede_gestionar && (
                   <button type="button" className="rounded p-0.5 text-muted-foreground hover:text-foreground" aria-label={`Editar lista ${l.name}`} onClick={() => setDialogo({ lista: l })}>
                     <Pencil className="h-3 w-3" />
@@ -333,7 +333,7 @@ export function ListasPreciosView() {
                 )}
               </span>
             ))}
-            <Button size="sm" variant="outline" className="h-7 gap-1 text-[11px]" disabled={!data.puede_gestionar} onClick={() => setDialogo({ lista: null })}
+            <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" disabled={!data.puede_gestionar} onClick={() => setDialogo({ lista: null })}
               title={data.puede_gestionar ? undefined : 'Requiere gestionar la configuración'}>
               <Plus className="h-3 w-3" /> Nueva lista
             </Button>

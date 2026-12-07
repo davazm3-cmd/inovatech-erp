@@ -43,9 +43,9 @@ const RutasLista = ({ data, reload, puedeEditar, onEdit, onNueva }) => {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <SubHeader icon={RouteIcon} title="Rutas de producción" count={routes.length}>
-        <span className="hidden text-[11px] text-muted-foreground sm:inline">Tipo de trabajo:</span>
+        <span className="hidden text-xs text-muted-foreground sm:inline">Tipo de trabajo:</span>
         <Select value={filtroLinea} onValueChange={setFiltroLinea}>
-          <SelectTrigger className="h-7 w-[150px] text-[11px]" aria-label="Tipo de trabajo"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-7 w-[150px] text-xs" aria-label="Tipo de trabajo"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos</SelectItem>
             {data.lines.map((l) => (
@@ -53,7 +53,7 @@ const RutasLista = ({ data, reload, puedeEditar, onEdit, onNueva }) => {
             ))}
           </SelectContent>
         </Select>
-        <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <input type="checkbox" className="h-3.5 w-3.5" checked={mostrarInactivas} onChange={(e) => setMostrarInactivas(e.target.checked)} />
           Mostrar inactivas
         </label>
@@ -65,10 +65,9 @@ const RutasLista = ({ data, reload, puedeEditar, onEdit, onNueva }) => {
       </SubHeader>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
-        <p className="mb-3 text-[11px] text-muted-foreground">
-          Cada ruta define la secuencia de nodos de una variante de trabajo y termina en Calidad → Entrega. Una estación física puede aparecer en varias rutas.
-          {entorno === 'desarrollo' && ' Las rutas y versiones de la semilla son ejemplos, no rutas aprobadas por el laboratorio.'}
-        </p>
+        {entorno === 'desarrollo' && (
+          <p className="mb-3 text-xs text-muted-foreground">Las rutas y versiones de la semilla son ejemplos, no rutas aprobadas por el laboratorio.</p>
+        )}
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {filtradas.map((r) => {
             const nodos = r.current?.nodes ?? [];
@@ -76,9 +75,9 @@ const RutasLista = ({ data, reload, puedeEditar, onEdit, onNueva }) => {
               <div key={r.id} data-ruta={r.code} className={cn('flex flex-col rounded-lg border bg-card p-3.5 transition-colors hover:border-primary/40', !r.active && 'opacity-70')}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="font-mono text-[11px] text-muted-foreground">{r.code}</p>
+                    <p className="font-mono text-xs text-muted-foreground">{r.code}</p>
                     <h3 className="mt-0.5 text-sm font-semibold text-foreground">{r.name}</h3>
-                    <p className="mt-0.5 line-clamp-1 text-[11px] text-muted-foreground">{r.variant || 'Sin descripción de variante'}</p>
+                    <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{r.variant || 'Sin descripción de variante'}</p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
                     {r.published_version !== null
@@ -89,7 +88,7 @@ const RutasLista = ({ data, reload, puedeEditar, onEdit, onNueva }) => {
                   </div>
                 </div>
 
-                <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[10px]">
+                <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
                   <SpecialtyBadge category={categoriaDeLinea(r.line.code)} label={r.line.label} />
                   {r.current && (
                     <span className="rounded-full border border-border bg-muted/50 px-1.5 py-0.5 font-medium text-muted-foreground">
@@ -107,11 +106,11 @@ const RutasLista = ({ data, reload, puedeEditar, onEdit, onNueva }) => {
                       {i < Math.min(nodos.length, 5) - 1 && <ChevronRight className="h-3 w-3 text-muted-foreground" />}
                     </span>
                   ))}
-                  {nodos.length > 5 && <span className="text-[10px] text-muted-foreground">+{nodos.length - 5}</span>}
-                  {!nodos.length && <span className="text-[10px] text-muted-foreground">{r.current ? 'Sin nodos' : r.versions_count ? 'Solo versiones archivadas' : 'Sin versiones'}</span>}
+                  {nodos.length > 5 && <span className="text-xs text-muted-foreground">+{nodos.length - 5}</span>}
+                  {!nodos.length && <span className="text-xs text-muted-foreground">{r.current ? 'Sin nodos' : r.versions_count ? 'Solo versiones archivadas' : 'Sin versiones'}</span>}
                 </div>
 
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1" title="Variantes del catálogo que proponen esta ruta"><Package className="h-3 w-3" /> {r.catalog_items} variantes</span>
                   <span className="inline-flex items-center gap-1" title="Unidades de producción en curso con alguna versión de esta ruta"><Factory className="h-3 w-3" /> {r.units_in_progress} UP en curso</span>
                 </div>

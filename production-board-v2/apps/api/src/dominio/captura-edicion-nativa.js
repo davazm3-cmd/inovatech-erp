@@ -7,6 +7,7 @@ import {TEXTO_ELEMENTOS_RECIBIDOS} from '../../../../shared/captura-textos-eleme
 import {requireAny,audit} from '../comun.js';
 import {autorizarActorCaptura,customerContext} from '../customer-access.js';
 import {leerOrdenCaptura,guardarOrdenCaptura} from './captura-ordenes.js';
+import {exigirDatosBarraCaptura} from './captura-barras.js';
 import {eventoOrden} from './ordenes.js';
 import {avisarMaterialPorFaltarOrden} from './inventarios.js';
 import {comprobarDuplicadosCaptura} from './captura-duplicados.js';
@@ -17,7 +18,7 @@ const fail=(code,status=409,message)=>{throw new ApiError(status,code,message);}
 const historiaClinica=dto=>({
  header:{patient_reference:dto.header.patient_reference,requesting_dentist_id:dto.header.requesting_dentist_id,dentition:dto.header.dentition,received_at:dto.header.received_at,requested_due_date:dto.header.requested_due_date,requested_due_time:dto.header.requested_due_time,instructions:dto.header.instructions},
  sent_items:dto.sent_items,tooth_states:dto.tooth_states,
- works:dto.works.map(w=>({work_id:w.work_id,work_revision:w.work_revision,description:w.description,quantity:w.quantity,instructions:w.instructions,urgent:w.urgent,urgent_marked_by:w.urgent_marked_by,requested_due_date:w.requested_due_date,requested_due_time:w.requested_due_time,lines:w.lines}))
+ works:dto.works.map(w=>({work_id:w.work_id,work_revision:w.work_revision,description:w.description,quantity:w.quantity,instructions:w.instructions,requested_due_date:w.requested_due_date,requested_due_time:w.requested_due_time,lines:w.lines}))
 });
 // V-101 (CA-039): si la edición cambia la dentición y la solicitud aún trae dientes que la nueva no tiene, se rechaza con la
 // lista antes de validar el odontograma (que diría V-100 diente por diente) y antes del disparador diferido de la base.
@@ -63,6 +64,7 @@ export async function editarOrdenCapturaNativa(c,config,{auth,key,orderId,body,e
  const result=await guardarOrdenCaptura(c,config,{auth,key,body,orderId,edicionEnviada:true});
  const currentDto=await leerOrdenCaptura(c,config,auth,orderId,body.context_id,{lock:true});
  if(edicionSinCambios(dto,currentDto,{body,reenviar}))throw new ApiError(422,'SIN_CAMBIOS','No hay cambios que guardar.');
+ if(reenviar)exigirDatosBarraCaptura(currentDto);// BAR-11: reenviar tras la devolución vuelve a enviar.
  const rejection=await comprobarDuplicadosCaptura(c,config,auth,{orderId,contextId:body.context_id});
  if(rejection){const e=new ApiError(rejection.status,rejection.code,rejection.message);e.duplicate=rejection.details;e.duplicateRejection=rejection.rejection;throw e;}
  if(quoteNeeded&&dto.commercial_access){await cotizarEdicion(c,config,{auth,key,orderId,contextId:body.context_id,reference:quoteReference,sourceRevision:body.expected_revision,body,mapping:result.works});}

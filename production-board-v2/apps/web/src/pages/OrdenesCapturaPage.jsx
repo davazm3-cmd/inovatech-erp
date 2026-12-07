@@ -1,12 +1,16 @@
-import { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ClipboardList, LayoutDashboard, LogOut, PackageSearch, UserRound } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ClipboardList, LogOut, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import SurtidoPanel from '@/components/surtido/SurtidoPanel';
 import OrdenesAutorizadas from '@/components/ordenes/OrdenesAutorizadas';
 import { marcarCierreSesion, cerrarSesionYProveedor } from '@/lib/salidaSesion';
+import TopBar from '@/components/layout/TopBar';
+import MenuNavegacion from '@/components/layout/MenuNavegacion';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { MODULES, canSeeModule } from '@/lib/orderConfig';
 import CapturaOrdenPage from './CapturaOrdenPage';
 
 // /ordenes: la captura de órdenes es la Captura de orden (SPEC de captura). La antigua alta local (contrato 2) se retiró
@@ -23,8 +27,15 @@ export default function OrdenesCapturaPage({ seguimiento = false }) {
   const duplicar = searchParams.get('duplicar');
   const cliente = searchParams.get('cliente');
   const contextId = searchParams.get('context');
-  const { session } = useSession();
+  const { session, can } = useSession();
+  const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
+  const [menuAbierto, setMenuAbierto] = useState(false);
+  // B7 (David, 2026-12-05, «Barra del ERP solo al lab»): el personal del laboratorio ve la barra común del ERP, con Órdenes activo;
+  // el dentista conserva la cabecera sencilla («Mancilla InovvaTech · Órdenes», Mi cuenta, Cerrar sesión).
+  const delLaboratorio = Boolean(session?.lab_capabilities?.length);
+  const modules = useMemo(() => (delLaboratorio ? MODULES.filter((m) => canSeeModule(m.id, can)) : []), [delLaboratorio, can]);
+  const irAModulo = (id) => navigate(`/?modulo=${id}`);
   const [aviso, setAviso] = useState('');
 
   // Duplicar desde el tablero: la Captura duplica dentro de un contexto; se usa el del cliente de la orden o la recepción.
@@ -58,7 +69,20 @@ export default function OrdenesCapturaPage({ seguimiento = false }) {
   // David (2026-10-20): encabezado sencillo y profesional (blanco, accesos como botones discretos, sesión a la derecha).
   const acceso = 'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-teal-50 hover:text-teal-800';
   return <div className="min-h-screen bg-card text-foreground">
-    {session && <header className="border-b bg-card">
+    {session && delLaboratorio && <>
+      <TopBar modules={modules} activeModule="ordenes" onModuleChange={irAModulo} onOpenMobileNav={() => setMenuAbierto(true)}
+        onOpenCuenta={() => irAModulo('cuenta')} onInicio={() => navigate('/')} conMarca />
+      <Sheet open={menuAbierto} onOpenChange={setMenuAbierto}>
+        <SheetContent side="left" className="w-72 p-0">
+          <SheetHeader className="sr-only">
+            <SheetTitle>Menú de navegación</SheetTitle>
+            <SheetDescription>Módulos del laboratorio disponibles para tu sesión</SheetDescription>
+          </SheetHeader>
+          <MenuNavegacion modules={modules} activeModule="ordenes" onSelect={(id) => { setMenuAbierto(false); irAModulo(id); }} />
+        </SheetContent>
+      </Sheet>
+    </>}
+    {session && !delLaboratorio && <header className="border-b bg-card">
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-6 gap-y-2 px-6 py-3">
         <div className="flex items-center gap-2.5">
           <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-700 text-white"><ClipboardList className="h-4 w-4" /></span>
@@ -66,10 +90,7 @@ export default function OrdenesCapturaPage({ seguimiento = false }) {
         </div>
         {/* H-47: el dentista (sin permisos del laboratorio) no ve un enlace al tablero que lo devuelve aquí; su camino es «Mi cuenta». */}
         <nav aria-label="Accesos" className="flex flex-wrap items-center gap-1">
-          {!session.lab_capabilities?.length
-            ? <Link className={acceso} to="/?modulo=cuenta"><UserRound className="h-4 w-4" aria-hidden="true" />Mi cuenta</Link>
-            : <Link className={acceso} to="/"><LayoutDashboard className="h-4 w-4" aria-hidden="true" />Tablero del laboratorio</Link>}
-          {session.capabilities?.includes('inventario.resolver') && <Link className={acceso} to="/inventario/cuarentena"><PackageSearch className="h-4 w-4" aria-hidden="true" />Cuarentena de inventario</Link>}
+          <Link className={acceso} to="/?modulo=cuenta"><UserRound className="h-4 w-4" aria-hidden="true" />Mi cuenta</Link>
         </nav>
         <div className="ml-auto flex items-center gap-3">
           <span className="flex items-center gap-2 text-sm"><span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-full bg-teal-50 text-xs font-semibold text-teal-800">{iniciales(session.display_name)}</span>{session.display_name}</span>

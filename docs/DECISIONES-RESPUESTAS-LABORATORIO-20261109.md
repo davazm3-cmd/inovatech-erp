@@ -285,7 +285,7 @@ Las decisiones D-número son las de `production-board-v2/docs/ERP-INVENTARIOS-DE
 - **I-1 (C2):** el adeudo se revisa al cotizar y otra vez al registrar el pago anticipado.
 - **I-2 (C4):** «ingresado» quiere decir «aceptado por el laboratorio». Choca con que el cargo nace al pasar a producción:
   el cobro mensual juntaría órdenes que todavía no tienen cargo.
-- **I-3 (C5):** el 10% también sustituye el descuento manual por línea (DP6); el recargo de urgencia se queda.
+- **I-3 (C5):** el 10% también sustituye el descuento manual por línea (DP6); ~~el recargo de urgencia se queda~~ (retirado con la urgencia, David 2026-12-06).
 
 **Preguntas de David del artefacto de Captura**, ya decididas (2026-11-09; están en §1): CAP-11 espera a la ayuda
 escrita y CAP-12 deja solo la casilla «Mis dentistas ven los precios».
@@ -294,7 +294,7 @@ escrita y CAP-12 deja solo la casilla «Mis dentistas ven los precios».
 
 | # | Pregunta | Por qué |
 |---|---|---|
-| N1 | Si se quitan los segmentos, ¿la urgencia queda solo con la casilla «Urgencia por cliente»? | **Decisión (David, 2026-11-09): «Solo casilla por cliente».** La urgencia queda solo con la casilla «Urgencia por cliente» de Configuración (`urgent_allowed`). Se retiran `captura.urgencia.segmentos_permiten` y `urgenciaPorSegmento`. Los clientes que hoy son Premium no la heredan: el laboratorio la marca a mano. |
+| N1 | Si se quitan los segmentos, ¿la urgencia queda solo con la casilla «Urgencia por cliente»? | **Decisión (David, 2026-11-09): «Solo casilla por cliente».** La urgencia queda solo con la casilla «Urgencia por cliente» de Configuración (`urgent_allowed`). Se retiran `captura.urgencia.segmentos_permiten` y `urgenciaPorSegmento`. Los clientes que hoy son Premium no la heredan: el laboratorio la marca a mano. **Sustituida (David, 2026-12-06): «quita la urgencia por completo»; ya no hay casilla ni urgencia (migración 257).** |
 | N2 | ¿El 10% se descuenta en la cotización o con una nota de crédito? ¿A qué orden se aplica un anticipo? ¿Dónde se guarda el IVA? | El cargo se congela al pasar a producción, pero el anticipo y la forma de pago se conocen después, y hoy el anticipo no está ligado a ninguna orden. |
 | N3 | Para cargar existencias solo con cantidades, ¿se acepta un lote genérico por artículo, sin caducidad ni costo? | El inventario exige lote, caducidad y costo (D17, D18). |
 | N4 | ¿El mensajero tendrá cuenta en el sistema, o su registro lo captura otra persona con el folio del recibo? | El doble registro necesita dos personas distintas y hoy el mensajero no tiene usuario. |
@@ -321,7 +321,7 @@ Prevalecen sobre §3, §9 y §10 donde los contradigan. Cada cambio de código q
 |---|---|---|
 | I-1 (C2) | «Sí» | El adeudo se revisa al cotizar y otra vez al registrar el pago anticipado. |
 | I-2 (C4) | «Solo son dos dentistas a los que se les hace cobro mensual por exceder trabajo que rebasan los 45,000 mensuales. ¿Se puede manejar desde Configuración?» | Sí: el cobro mensual se maneja por cliente desde Configuración (casilla por cliente, como «Urgencia por cliente»). El laboratorio la enciende para esos clientes; los $45 000 al mes son su criterio para elegirlos y se muestran como referencia, sin valor de fábrica ni cálculo automático. Por construir con C4. |
-| I-3 (C5) | «Sí y sí» | El 10% sustituye también el descuento manual por línea (DP6). El recargo de urgencia se queda. |
+| I-3 (C5) | «Sí y sí» | El 10% sustituye también el descuento manual por línea (DP6). ~~El recargo de urgencia se queda.~~ Retirado con la urgencia (David, 2026-12-06). |
 | N2 | «Se descuenta en la cotización. El anticipo se aplica a la orden que lo paga. El IVA se debe guardar en la orden al salvarse como pago con transferencia.» | El 10% es una línea o ajuste de la cotización, no nota de crédito. El anticipo queda ligado a la orden que paga. Con pago por transferencia, el IVA se guarda en la orden. |
 | N3 | «No» | No hay lote genérico: la carga inicial de existencias (ARR-05) lleva lote, caducidad y costo por artículo, como exigen D17 y D18. |
 | N4 | «Tendrá cuenta en el sistema» | El mensajero tiene usuario propio y registra su parte del doble registro. |
@@ -345,7 +345,7 @@ Prevalecen sobre lo anterior donde lo contradigan; los detalles y su orden de tr
 - CAP-01: la fecha compromiso se recorre los días que el trabajo estuvo en prueba (cambia la SPEC y el código).
 - CAP-03: «Aceptar y pasar a producción» manda siempre la orden completa.
 - CAP-07: Dirección puede cambiar la política de nómina desde el sistema (AUD-23 deja de aplicar).
-- CAP-10: basta la casilla de urgencia (N1); la fecha no se adelanta.
+- CAP-10: basta la casilla de urgencia (N1); la fecha no se adelanta. **Sustituida (David, 2026-12-06): sin urgencia; la fecha tampoco se adelanta.**
 - PRO-01 (motor): rutas alternas (PRO-57); no se cambia el motor.
 - PRO-01 / PRO-33: se quita «Guarda acetato» del catálogo.
 - PRO-08: plazos de 5/7/10 días; se ajusta la semilla.

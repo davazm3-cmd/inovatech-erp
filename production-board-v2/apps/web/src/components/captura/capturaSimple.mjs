@@ -37,6 +37,25 @@ export function fijarImplanteCaptura(form,tooth,{sistema,conexion}={}){
  if(conexion!==undefined){s.implant_connection_catalog=conexion?'implante_conexiones':null;s.implant_connection_code=conexion||null;}
  return next;
 }
+// Pilar de cada implante (256, BAR-11): altura y diámetro en mm y código de referencia opcional. Como el sistema y la
+// conexión, es dato de la boca. Un campo vacío se guarda como null.
+export function fijarPilarCaptura(form,tooth,{altura,diametro,referencia}={}){
+ const next=structuredClone(form),s=next.tooth_states.find(x=>x.tooth===tooth&&x.state==='implante');if(!s)return form;
+ const v=x=>x===''||x==null?null:x;
+ if(altura!==undefined)s.abutment_height=v(altura);if(diametro!==undefined)s.abutment_diameter=v(diametro);if(referencia!==undefined)s.abutment_reference=v(referencia);
+ return next;
+}
+// «Copiar el primer renglón a los demás»: los implantes del trabajo toman sistema, conexión y pilar del primero.
+export function copiarPrimerImplanteCaptura(form,dientes){
+ const next=structuredClone(form),estados=dientes.map(t=>next.tooth_states.find(x=>x.tooth===t&&x.state==='implante')).filter(Boolean);
+ const [primero,...resto]=estados;if(!primero)return form;
+ for(const s of resto)for(const k of ['implant_system_catalog','implant_system_code','implant_connection_catalog','implant_connection_code','abutment_height','abutment_diameter','abutment_reference'])s[k]=primero[k]??null;
+ return next;
+}
+// Dudas del dentista sobre la barra (256, BAR-11): texto libre opcional; `null` quita el cuadro.
+export function fijarDudasCaptura(form,workId,texto){
+ const next=structuredClone(form),w=next.works.find(x=>x.id===workId);if(w)w.dentist_questions=texto;return next;
+}
 // Formato de prótesis sobre implante (David, 2026-10-30: «vuelven dentro del trabajo de implante»): los campos que el concepto
 // pide en Configuración se guardan en la línea principal; `undefined` quita el dato.
 export function fijarDatoClinicoCaptura(form,workId,campo,valor){
@@ -48,6 +67,9 @@ export const pideArcadaCaptura=modo=>['barra','removible','arcada'].includes(mod
 // (la removible lleva una sola arcada; shared/captura-odontograma.mjs, ARCADA_INVALIDA).
 export const arcadasCaptura=item=>{const d=item?.definition??item;return d?.charge_unit==='arcada'&&(item?.category??d?.category)!=='removible'?[...ARCADAS_SIMPLES,['ambas','Ambas']]:ARCADAS_SIMPLES;};
 export const TEXTO_SIN_ARCADA='Primero elige la arcada; después toca las posiciones.';
+// V-175 (R-81, David 2026-12-05): «Ambas» en Barras se cobra una vez por arcada y la pantalla lo avisa. No habla de guardas: el laboratorio no las maneja (PRO-33).
+export const AVISO_AMBAS_ARCADAS='Ambas arcadas son dos barras, una superior y una inferior. Cada una se cobra.';
+export const avisoAmbasCaptura=(item,line)=>line?.arch==='ambas'&&(item?.category??item?.definition?.category)==='barras'?AVISO_AMBAS_ARCADAS:null;
 export const enArcadaCaptura=(arch,tooth)=>arch==='ambas'||arcadaFDI(tooth)===arch;
 export const TEXTO_TOQUE_CAPTURA={
  unidad:'Toca los dientes de este trabajo.',
@@ -106,20 +128,18 @@ export function choquesBocaCaptura(works,catalog){
  return choques;
 }
 
-// Pruebas: «requiere pruebas» + número + una prueba por renglón (catálogo `pruebas` del tipo, o «Otra»).
+// Pruebas: «requiere pruebas» y, en la captura, qué pruebas en texto libre (abajo).
 const activa=p=>!p.cancel_reason&&!['cancelada','cerrada_por_cancelacion'].includes(p.state);
 export function numeroPruebasCaptura(plan){return (plan??[]).filter(activa).length;}
-export function fijarNumeroPruebasCaptura(plan,n,workId){
- const items=[...(plan??[])],guardadas=items.filter(p=>p.id&&activa(p)).length,objetivo=Math.max(n,guardadas);
- let activas=items.filter(activa);
- while(activas.length>objetivo){const ultima=activas.at(-1);items.splice(items.indexOf(ultima),1);activas=items.filter(activa);}
- for(let k=activas.length;k<objetivo;k++)items.push({client_key:`${workId}:${crypto.randomUUID()}`,kind:'catalogo',proof_code:'',name:'',state:'creada'});
+// Pruebas en texto libre (David, 2026-12-06): «Este trabajo requiere pruebas» abre un campo donde el dentista escribe qué
+// pruebas requiere; viaja como una prueba «Otro» con ese texto. Al desmarcar se quitan las que aún no se guardan.
+export function fijarRequierePruebasCaptura(plan,requiere,workId){
+ const items=[...(plan??[])];
+ if(!requiere)return items.filter(p=>p.id||!activa(p));
+ if(!items.some(activa))items.push({client_key:`${workId}:${crypto.randomUUID()}`,kind:'otro',name:'Otro',other_text:'',state:'creada'});
  return items;
 }
-export function elegirPruebaCaptura(plan,clave,valor,disponibles){
- return plan.map(p=>(p.id??p.client_key)!==clave?p:valor==='__otra'?{...p,kind:'otro',proof_code:undefined,name:'Otra',other_text:p.other_text??''}
-  :{...p,kind:'catalogo',proof_code:valor,name:disponibles.find(d=>d.code===valor)?.label??'',other_text:undefined});
-}
+export function textoPruebasCaptura(plan,clave,texto){return (plan??[]).map(p=>(p.id??p.client_key)===clave?{...p,other_text:texto}:p);}
 // Lista de pruebas del trabajo: las del catálogo `pruebas` para su tipo; si el material declara «Pruebas sugeridas» en
 // Configuración, solo esas (respuestas del laboratorio del 2026-10-30, por material).
 // «No lleva pruebas» (216) deja la lista vacía.
@@ -151,7 +171,12 @@ export function cobrarPruebasCaptura(form,workId,catalog){
  return next;
 }
 export function erroresPruebasSimplesCaptura(works){
- return works.flatMap((w,i)=>(w.planned_proofs??[]).filter(p=>activa(p)&&!p.id).flatMap((p,k)=>p.kind==='otro'?((p.other_text??'').trim()?[]:[`Trabajo ${i+1}: escribe cuál es la prueba ${k+1}.`]):p.proof_code?[]:[`Trabajo ${i+1}: elige la prueba ${k+1}.`]));
+ return [...works.flatMap((w,i)=>(w.planned_proofs??[]).filter(p=>activa(p)&&!p.id).flatMap((p,k)=>p.kind==='otro'?((p.other_text??'').trim()?[]:[`Trabajo ${i+1}: escribe qué pruebas requiere.`]):p.proof_code?[]:[`Trabajo ${i+1}: elige la prueba ${k+1}.`])),...erroresTerminacionCaptura(works)];
+}
+// «Otra» terminación (David, 2026-12-06): su descripción es obligatoria y de hasta 100 caracteres.
+export function erroresTerminacionCaptura(works){
+ return works.flatMap((w,i)=>{if(w.cervical_finish_other==null)return [];const n=[...w.cervical_finish_other.trim()].length;
+  return !n?[`Trabajo ${i+1}: describe la terminación cervical.`]:n>100?[`Trabajo ${i+1}: la terminación admite hasta 100 caracteres; lleva ${n}.`]:[];});
 }
 
 // Lo que envía el dentista/clínica se marca por trabajo. Hasta la migración 216 el servidor lo guarda por orden: se manda la unión.
@@ -177,8 +202,16 @@ export function fijarColorimetroCaptura(form,workId,{guide,tone,other}={}){
  else if(tone!==undefined&&w.shade?.guide)w.shade={guide:w.shade.guide,tone,...(w.shade.guide_revision?{guide_revision:w.shade.guide_revision}:{})};
  return next;
 }
+// TERMINACION_OTRA es el valor del menú para «Otra»: vacía el código y abre «Describe la terminación».
+export const TERMINACION_OTRA='__otra';
 export function fijarTerminacionCaptura(form,workId,code){
- const next=structuredClone(form),w=next.works.find(x=>x.id===workId);if(w)w.cervical_finish_code=code||null;return next;
+ const next=structuredClone(form),w=next.works.find(x=>x.id===workId);if(!w)return form;
+ if(code===TERMINACION_OTRA){w.cervical_finish_code=null;w.cervical_finish_other=w.cervical_finish_other??'';}
+ else{w.cervical_finish_code=code||null;w.cervical_finish_other=null;}
+ return next;
+}
+export function fijarTerminacionOtraCaptura(form,workId,texto){
+ const next=structuredClone(form),w=next.works.find(x=>x.id===workId);if(w&&w.cervical_finish_other!=null){w.cervical_finish_other=texto;w.cervical_finish_code=null;}return next;
 }
 export function fijarDisenoCaptura(form,workId,{requiere,nota}={}){
  const next=structuredClone(form),w=next.works.find(x=>x.id===workId);if(!w)return form;
@@ -196,5 +229,5 @@ export function fijarMetalCaptura(form,workId,metal){
 // Lo que viaja al guardar: un color a medias (guía sin tono, Otro vacío) no se manda y el servidor conserva lo guardado.
 export function dtoPasosTrabajoCaptura(w){
  const s=w.shade,shade=s==null?null:s.other!==undefined?(s.other.trim()?{other:s.other.trim()}:undefined):(s.guide&&s.tone?{guide:s.guide,tone:s.tone,...(s.guide_revision?{guide_revision:s.guide_revision}:{})}:undefined);
- return {...(shade!==undefined?{shade}:{}),cervical_finish_code:w.cervical_finish_code??null,requires_design:w.requires_design??null,design_note:w.requires_design===true?(w.design_note?.trim()||null):null,metal_process:w.metal_process??null};
+ return {...(shade!==undefined?{shade}:{}),cervical_finish_code:w.cervical_finish_other!=null?null:w.cervical_finish_code??null,cervical_finish_other:w.cervical_finish_other!=null?(w.cervical_finish_other.trim()||null):null,requires_design:w.requires_design??null,design_note:w.requires_design===true?(w.design_note?.trim()||null):null,metal_process:w.metal_process??null,dentist_questions:w.category==='barras'?(w.dentist_questions?.trim()||null):null};// BAR-11: las dudas solo viajan en Barras.
 }

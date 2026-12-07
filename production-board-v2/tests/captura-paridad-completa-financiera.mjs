@@ -7,7 +7,7 @@ export function entradaFinancieraFuente(c){
  const groups=new Map();
  const add=(group,type,code,clase,unidad,quantity)=>{
   const source=catalogoReferencia.catalogo.find(x=>x.codigo===code);if(!source)throw new Error('Código fuente ausente: '+code);
-  let w=groups.get(group);if(!w){w={id:`${c.id}:${group}`,revision:'1',tipo:type,urgente:c.urgente,urgencia_pct:c.urgente?String(c.recargo_urgencia_pct):null,lineas:[],incluidas:[]};groups.set(group,w);input.trabajos.push(w);}
+  let w=groups.get(group);if(!w){w={id:`${c.id}:${group}`,revision:'1',tipo:type,lineas:[],incluidas:[]};groups.set(group,w);input.trabajos.push(w);}
   if(source.precio===0){w.incluidas.push({concepto_id:code,concepto_revision:'1',unidad:'incluido',nombre:source.nombre,work_line_key:`${c.id}:${group}:${code}`});return;}
   const id=`${clase}:${code}`,previous=w.lineas.find(l=>l.id===id);if(previous){previous.cantidad=String(Number(previous.cantidad)+quantity);return;}
   w.lineas.push({id,concepto_id:code,concepto_revision:'1',clase,unidad,cantidad:String(quantity),precio_lista:money(source.precio),precio_especial:null,sin_cargo:false,referencias:{lista_id:'vertice-ejemplo',lista_revision:'1'}});

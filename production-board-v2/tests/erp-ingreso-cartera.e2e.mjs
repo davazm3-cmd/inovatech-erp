@@ -8,7 +8,7 @@
 // Inicia sesión real en Keycloak. MODIFICA datos: crea órdenes SINTÉTICAS, las aprueba, registra un pago y entrega y pierde
 // material, y las cancela con los comandos reales (app en proceso sobre la misma base); la cancelación de AUD-57 se lleva a 40
 // días atrás con SQL de dueño. Solo corre con el arnés aislado. Uso (desde production-board-v2):
-//   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
+//   env ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
 //     --web 3026 --api 3126 -- node --test --test-concurrency=1 tests/erp-ingreso-cartera.e2e.mjs
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David); con CARTERA_CAPTURAS=<carpeta> guarda una captura de cada vista.
 import {test, before, after} from 'node:test';
@@ -22,6 +22,7 @@ import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, procesarEventos,
 
 import {abrirModulo, abrirVistaFinanzas, barraFinanzas, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
 import {poolRuntime} from '../apps/api/src/conexiones.js';
+import {fecha} from '../apps/web/src/lib/fechas.js';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -263,7 +264,7 @@ test('Finanzas › Rentabilidad: la pérdida registrada un periodo después de l
   const fila = page.getByTestId(`rent-costo-cancelada-${posterior.folio}`);
   await fila.waitFor({timeout: 20000});
   const f = await texto(fila);
-  assert.ok(f.includes(`material ${dinero(posterior.material)}`) && f.includes(`cancelada antes de producción el ${posterior.p1Dia}`), f);
+  assert.ok(f.includes(`material ${dinero(posterior.material)}`) && f.includes(`cancelada antes de producción el ${fecha(posterior.p1Dia)}`), f);
   await fila.scrollIntoViewIfNeeded();
   await captura(page, '5-finanzas-costo-canceladas');
   assert.deepEqual(errores, []);

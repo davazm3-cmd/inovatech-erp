@@ -106,7 +106,7 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-100 text-sky-700"><Building2 className="h-4 w-4" /></div>
             <div>
               <SheetTitle className="text-sm">Alta de clínica · cuenta matriz</SheetTitle>
-              <SheetDescription className="text-[11px]">Registra una clínica (cliente responsable) y los dentistas que trabajan para ella.</SheetDescription>
+              <SheetDescription className="text-xs">Registra una clínica (cliente responsable) y los dentistas que trabajan para ella.</SheetDescription>
             </div>
           </div>
           <div className="no-scrollbar mt-3 flex items-center gap-1 overflow-x-auto">
@@ -116,7 +116,7 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
               const done = i < step && !errores[i];
               return (
                 <button key={s.id} type="button" onClick={() => setStep(i)} aria-current={active ? 'step' : undefined}
-                  className={cn('flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                  className={cn('flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
                     active ? 'border-primary bg-primary/5 text-primary' : errores[i] && i < step ? 'border-red-200 bg-red-50 text-red-700' : done ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-border bg-card text-muted-foreground')}>
                   <Icon className="h-3 w-3" />
                   <span className="hidden sm:inline">{s.label}</span>
@@ -149,7 +149,7 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
                 <FieldInput label="Horarios" value={form.horarios} onChange={(v) => set('horarios', v)} placeholder="Lun–Vie 09:00–19:00" maxLength={200} />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-[11px] text-muted-foreground">Canales preferidos</Label>
+                <Label className="text-xs text-muted-foreground">Canales preferidos</Label>
                 <Chips value={form.canales} onChange={(v) => set('canales', v)} options={CANAL_ORDER.map((k) => ({ value: k, label: CANALES[k].label }))} />
               </div>
             </div>
@@ -162,9 +162,9 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
                 {form.contactos.map((c, i) => (
                   <div key={i} className="rounded-lg border bg-card p-3">
                     <div className="mb-2 flex items-center justify-between">
-                      <span className="text-[11px] font-semibold text-muted-foreground">Contacto {i + 1}</span>
+                      <span className="text-xs font-semibold text-muted-foreground">Contacto {i + 1}</span>
                       {form.contactos.length > 1 && (
-                        <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px] text-red-700" onClick={() => removeContacto(i)}><Trash2 className="h-3 w-3" /> Quitar</Button>
+                        <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs text-red-700" onClick={() => removeContacto(i)}><Trash2 className="h-3 w-3" /> Quitar</Button>
                       )}
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2">
@@ -173,7 +173,7 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
                       <FieldInput label="Teléfono" value={c.telefono} onChange={(v) => updateContacto(i, 'telefono', v)} maxLength={40} />
                       <FieldInput label="Correo" value={c.email} onChange={(v) => updateContacto(i, 'email', v)} maxLength={255} />
                     </div>
-                    <label className="mt-2 flex items-center gap-2 text-[11px] text-muted-foreground"><Switch checked={c.es_principal} onCheckedChange={(v) => updateContacto(i, 'es_principal', v)} /> Contacto principal</label>
+                    <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"><Switch checked={c.es_principal} onCheckedChange={(v) => updateContacto(i, 'es_principal', v)} /> Contacto principal</label>
                   </div>
                 ))}
                 {form.contactos.length < 20 && <Button variant="outline" size="sm" className="gap-1.5" onClick={addContacto}><Plus className="h-3.5 w-3.5" /> Agregar contacto</Button>}
@@ -193,7 +193,7 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
                 <Campo label="Zona de reparto">
                   <Selector value={form.zona} onChange={(v) => set('zona', v)} ninguno="Sin zona" options={(opciones?.zonas ?? []).map((z) => ({ value: z.code, label: z.label }))} /></Campo>
               </div>
-              <p className="flex items-start gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] text-blue-700">
+              <p className="flex items-start gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-700">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 Los datos fiscales (domicilio fiscal, RFC, CFDI) no se capturan en este sistema: no hay reglas fiscales confirmadas y los gobierna Finanzas.
               </p>
@@ -203,10 +203,10 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
           {step === 3 && (
             <div className="space-y-4">
               <StepTitle icon={StepIcon} title="Dentistas asociados" desc="Doctores que trabajan para esta clínica; podrán ser solicitantes de sus órdenes." />
-              <p className="text-[11px] text-muted-foreground">Un doctor pide por una sola clínica o por su cuenta independiente (DP30): solo se listan doctores activos que aún no tienen clínica ni cuenta propia.</p>
+              <p className="text-xs text-muted-foreground">Un doctor pide por una sola clínica o por su cuenta independiente (DP30): solo se listan doctores activos que aún no tienen clínica ni cuenta propia.</p>
               <SelectorDentista multiple soloActivos sinCliente ariaLabel="Doctores asociados" values={form.dentistasAsociados}
                 onChangeMany={(ids, mapa) => { setDentistasVistos((v) => ({ ...v, ...mapa })); set('dentistasAsociados', ids); }} />
-              <p className="text-[11px] text-muted-foreground">{form.dentistasAsociados.length} dentista(s) seleccionado(s). Puedes asociar más adelante desde la ficha de la clínica.</p>
+              <p className="text-xs text-muted-foreground">{form.dentistasAsociados.length} dentista(s) seleccionado(s). Puedes asociar más adelante desde la ficha de la clínica.</p>
             </div>
           )}
 
@@ -222,12 +222,12 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
                       <div className={cn('mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border', checked ? 'border-primary bg-primary text-primary-foreground' : 'border-border')}>
                         {checked && <CheckCircle2 className="h-3 w-3" />}
                       </div>
-                      <div className="min-w-0"><p className="text-[12px] font-medium text-foreground">{o.label}</p><p className="mt-0.5 text-[11px] text-muted-foreground">{o.desc}</p></div>
+                      <div className="min-w-0"><p className="text-[12px] font-medium text-foreground">{o.label}</p><p className="mt-0.5 text-xs text-muted-foreground">{o.desc}</p></div>
                     </button>
                   );
                 })}
               </div>
-              <p className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-700">
+              <p className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
                 <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 La clínica nunca verá costos de producción, márgenes, compras, inventario, nómina, pagos internos, conciliaciones ni notas privadas del laboratorio. Los dentistas que trabajan para la clínica no ven precios ni órdenes de otros dentistas.
               </p>
@@ -245,17 +245,17 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
               </div>
               {perms.economia ? (
                 <fieldset className="space-y-3 rounded-lg border p-3">
-                  <legend className="px-1 text-[11px] font-semibold">Condiciones comerciales (economía)</legend>
+                  <legend className="px-1 text-xs font-semibold">Condiciones comerciales (economía)</legend>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Campo label="Lista de precios">
                       <Selector value={form.lista} onChange={(v) => set('lista', v)} ninguno="La general" options={(opciones?.listas_precios ?? []).map((l) => ({ value: l.id, label: l.name }))} /></Campo>
                     <FieldInput label="Días de crédito" value={form.diasCredito} onChange={(v) => set('diasCredito', v.replace(/[^0-9]/g, '').slice(0, 3))} placeholder="Por defecto de la política" />
                     <FieldInput label="Límite de crédito (MXN)" value={form.limiteCredito} onChange={(v) => set('limiteCredito', v)} placeholder="0.00" />
                   </div>
-                  <p className="text-[11px] text-muted-foreground">Referencia comercial; la ratifica Finanzas. Sin cálculo de impuestos.</p>
+                  <p className="text-xs text-muted-foreground">Referencia comercial; la ratifica Finanzas. Sin cálculo de impuestos.</p>
                 </fieldset>
               ) : (
-                <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Lock className="h-3 w-3" /> Las condiciones comerciales (lista de precios y crédito) requieren permiso de economía; se pueden registrar después desde la ficha.</p>
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Lock className="h-3 w-3" /> Las condiciones comerciales (lista de precios y crédito) requieren permiso de economía; se pueden registrar después desde la ficha.</p>
               )}
             </div>
           )}
@@ -269,7 +269,7 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
                 <Campo label="¿Quién aprueba órdenes o cargos?">
                   <Selector value={form.quienApruebaCargos} onChange={(v) => set('quienApruebaCargos', v)} options={Object.entries(QUIEN_APRUEBA).map(([value, label]) => ({ value, label }))} /></Campo>
               </div>
-              <p className="flex items-start gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] text-blue-700">
+              <p className="flex items-start gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-700">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 Hoy capturan órdenes los dentistas vinculados y Recepción; el laboratorio revisa y aprueba. Los dentistas no ven precios ni órdenes de otros dentistas.
               </p>
@@ -291,19 +291,19 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
               {perms.economia && <ReviewBlock title="Condiciones comerciales" rows={[['Lista de precios', listaNombre || 'La general'],
                 ['Días de crédito', form.diasCredito || 'Por defecto'], ['Límite de crédito', form.limiteCredito ? money(form.limiteCredito) : '—']]} />}
               <ReviewBlock title="Creación y aprobación" rows={[['Quién crea órdenes', QUIEN_CREA_ORDENES[form.quienCreaOrdenes]], ['Quién aprueba', QUIEN_APRUEBA[form.quienApruebaCargos]]]} />
-              <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[11px] text-emerald-700">
+              <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-700">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
                 <p>La clínica quedará como cliente responsable de las órdenes de sus dentistas. El laboratorio conserva el control de producción, calidad, logística, inventarios y finanzas internas.</p>
               </div>
               <ErrorEnvio error={envio.error} />
             </div>
           )}
-          {errores[step] && step !== STEPS.length - 1 && <p className="mt-4 text-[11px] text-red-700" role="alert">{errores[step]}</p>}
+          {errores[step] && step !== STEPS.length - 1 && <p className="mt-4 text-xs text-red-700" role="alert">{errores[step]}</p>}
         </div>
 
         <SheetFooter className="shrink-0 flex-row items-center justify-between border-t px-5 py-3">
           <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => setStep((s) => Math.max(s - 1, 0))} disabled={step === 0}><ChevronLeft className="h-4 w-4" /> Atrás</Button>
-          <span className="text-[11px] text-muted-foreground">Paso {step + 1} de {STEPS.length}</span>
+          <span className="text-xs text-muted-foreground">Paso {step + 1} de {STEPS.length}</span>
           {step < STEPS.length - 1 ? (
             <Button size="sm" className="gap-1.5" onClick={() => setStep((s) => Math.min(s + 1, STEPS.length - 1))} disabled={!canNext}>Siguiente <ChevronRight className="h-4 w-4" /></Button>
           ) : (
@@ -320,13 +320,13 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
 const StepTitle = ({ icon: Icon, title, desc }) => (
   <div className="flex items-start gap-2.5">
     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Icon className="h-4 w-4" /></div>
-    <div><h3 className="text-sm font-semibold">{title}</h3><p className="mt-0.5 text-[11px] text-muted-foreground">{desc}</p></div>
+    <div><h3 className="text-sm font-semibold">{title}</h3><p className="mt-0.5 text-xs text-muted-foreground">{desc}</p></div>
   </div>
 );
 
 const FieldInput = ({ label, value, onChange, placeholder, required, type = 'text', maxLength }) => (
   <div className="space-y-1.5">
-    <Label className="text-[11px] text-muted-foreground">{label}{required && <span className="text-red-700" aria-hidden="true"> *</span>}</Label>
+    <Label className="text-xs text-muted-foreground">{label}{required && <span className="text-red-700" aria-hidden="true"> *</span>}</Label>
     <Input type={type} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} maxLength={maxLength} className="h-9 text-xs" aria-label={label} />
   </div>
 );
@@ -335,11 +335,11 @@ const ReviewBlock = ({ title, rows, empty }) => (
   <section className="rounded-lg border bg-card p-3">
     <h4 className="text-[12px] font-semibold text-foreground">{title}</h4>
     {rows.length === 0 ? (
-      <p className="mt-1.5 text-[11px] text-muted-foreground">{empty}</p>
+      <p className="mt-1.5 text-xs text-muted-foreground">{empty}</p>
     ) : (
       <dl className="mt-2 grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
         {rows.map(([k, v], i) => (
-          <div key={i} className="min-w-0"><dt className="text-[10px] uppercase tracking-wide text-muted-foreground">{k}</dt><dd className="truncate text-[12px] text-foreground">{v || '—'}</dd></div>
+          <div key={i} className="min-w-0"><dt className="text-xs uppercase tracking-wide text-muted-foreground">{k}</dt><dd className="truncate text-[12px] text-foreground">{v || '—'}</dd></div>
         ))}
       </dl>
     )}

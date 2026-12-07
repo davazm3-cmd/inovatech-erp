@@ -3,15 +3,13 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {createServer} from 'vite';
-import {origenLineaCaptura,unidadCobroCaptura,cantidadPrecioCaptura,importeLineaCaptura,netoLineaCaptura,dineroCaptura,trabajoDeLineaCaptura,textoUrgenciaCaptura,textoFaltanPreciosCaptura,avisosDescuentoRetiradoCaptura,nombreLineaCaptura,dientesLineaCaptura} from '../apps/web/src/components/captura/cotizacion-ui.mjs';
-import {PARRAFO_COMUN_COMO_SE_CALCULA,TEXTO_COMO_SE_CALCULA_POR_TIPO} from '../apps/web/src/components/captura/textos-como-se-calcula.mjs';
-import {importeEnPesos,textoAjusteSinMotivo,textoRotuloVersionConcepto,textoCotizacionInicial,textoCotizacionActual,textoAvisoUrgenciaFijadaTitulo,textoAvisoUrgenciaFijadaCuerpo,textoDescuentoLineaRetirado,textoPreciosFaltantes} from '../shared/captura-textos-cotizacion.mjs';
+import {origenLineaCaptura,unidadCobroCaptura,cantidadPrecioCaptura,importeLineaCaptura,netoLineaCaptura,dineroCaptura,trabajoDeLineaCaptura,textoFaltanPreciosCaptura,avisosDescuentoRetiradoCaptura,nombreLineaCaptura,dientesLineaCaptura} from '../apps/web/src/components/captura/cotizacion-ui.mjs';
+import {importeEnPesos,textoAjusteSinMotivo,textoRotuloVersionConcepto,textoCotizacionInicial,textoCotizacionActual,textoDescuentoLineaRetirado,textoPreciosFaltantes} from '../shared/captura-textos-cotizacion.mjs';
 
-let vite,CotizacionCaptura,PanelComoSeCalcula,AvisosDescuentoRetirado;
+let vite,CotizacionCaptura,AvisosDescuentoRetirado;
 before(async()=>{
  vite=await createServer({root:'apps/web',server:{middlewareMode:true,hmr:false,ws:false},appType:'custom'});
  ({default:CotizacionCaptura,AvisosDescuentoRetirado}=await vite.ssrLoadModule('/src/components/captura/CotizacionCaptura.jsx'));
- ({default:PanelComoSeCalcula}=await vite.ssrLoadModule('/src/components/captura/PanelComoSeCalcula.jsx'));
 });
 after(async()=>vite?.close());
 
@@ -19,8 +17,8 @@ const linea=extra=>({line_no:1,work_id:'w1',work_line_key:'k1',line_kind:'concep
 const acceso={canRead:true,canEdit:false};
 const html=(current,props={})=>renderToStaticMarkup(React.createElement(CotizacionCaptura,{commercialAccess:acceso,current,...props}));
 
-test('CA-090: la línea dice concepto (incluye material), dientes, unidad, cantidad × precio, origen e importe; el pie, subtotal, urgencia y total',()=>{
- const current={quote:{total:'1170.00'},lines:[linea()],works:[{work_id:'w1',work_type:'fija',subtotal:'900.00',urgency_pct:'30.00',urgency_base:'900.00',urgency_amount:'270.00'}]};
+test('CA-090: la línea dice concepto (incluye material), dientes, unidad, cantidad × precio, origen e importe; el pie, subtotal y total',()=>{
+ const current={quote:{total:'900.00'},lines:[linea()],works:[{work_id:'w1',work_type:'fija',subtotal:'900.00'}]};
  const out=html(current);
  assert.match(out,/Provisional PMMA fresado \(incluye material\)/);
  assert.match(out,/<td>45, 37<\/td>/);
@@ -29,19 +27,17 @@ test('CA-090: la línea dice concepto (incluye material), dientes, unidad, canti
  assert.match(out,/<td>lista<\/td>/);
  assert.match(out,/<td>\$900\.00<\/td>/);
  assert.match(out,/Subtotal: \$900\.00/);
- assert.match(out,/Urgencia 30 % sobre \$900\.00 = \$270\.00/);
- assert.match(out,/Total: \$1,170\.00/);
+ assert.doesNotMatch(out,/Urgencia/);
+ assert.match(out,/Total: \$900\.00/);
  assert.doesNotMatch(out,/Descuento del dentista/);
 });
 
-test('CA-090: el panel «¿Cómo se calcula?» lleva el texto fijo del tipo y el párrafo común de la SPEC',()=>{
- const out=renderToStaticMarkup(React.createElement(PanelComoSeCalcula,{works:[{work_type:'fija'},{work_type:'fija'}]}));
- assert.match(out,/¿Cómo se calcula\?/);
- assert.ok(out.includes('Cada pieza se cobra con su mano de obra más su material.'));
- assert.ok(out.includes('Un diente ausente solo se cobra como póntico.'));
- assert.ok(out.includes(PARRAFO_COMUN_COMO_SE_CALCULA.replaceAll('"','&quot;')));
- assert.equal((out.match(/Cada pieza se cobra/g)??[]).length,1,'el texto del tipo no se repite');
- assert.equal(Object.keys(TEXTO_COMO_SE_CALCULA_POR_TIPO).length,4);
+test('CA-090 y B5 (David, 2026-12-05): la cotización no lleva el panel «¿Cómo se calcula?» ni notas con fórmulas',()=>{
+ const current={quote:{total:'900.00'},lines:[linea()],works:[{work_id:'w1',work_type:'fija',subtotal:'900.00'}]};
+ const out=html(current);
+ assert.doesNotMatch(out,/¿Cómo se calcula\?/);
+ assert.doesNotMatch(out,/<details/);
+ assert.doesNotMatch(out,/mano de obra más su material|mitad hacia arriba/);
 });
 
 test('CA-099: cada línea dice su origen literal',()=>{
@@ -97,8 +93,6 @@ test('CA-235 (C5): la pantalla muestra el aviso de que el descuento de la línea
 });
 
 test('funciones puras del desglose',()=>{
- assert.equal(textoUrgenciaCaptura({urgency_pct:'30.00',urgency_base:'900.00'}),'Urgencia 30 % sobre $900.00');
- assert.equal(textoUrgenciaCaptura({urgency_pct:null}),null);
  assert.equal(nombreLineaCaptura({display_name:'Puente provisional (incluye material)',material_mode:'incluye_material'}),'Puente provisional (incluye material)');
  assert.equal(dientesLineaCaptura({teeth:[21,11,12]}),'12, 11, 21');
  assert.equal(textoPreciosFaltantes({conceptos:['A'],economia:false}),'No se puede aceptar: falta el precio de A. Avisa a quien administra los precios.');
@@ -117,8 +111,4 @@ test('punto 21: rótulos «{concepto} · versión N», cotización inicial/actua
  assert.equal(trabajoDeLineaCaptura({work_id:'w1'},works),'Trabajo 2: Corona');
  const out=html({quote:{total:'900.00'},lines:[linea({catalog_item_version:'3'})],works:[{work_id:'w1',work_type:'fija',subtotal:'900.00'}]},{works});
  assert.match(out,/<th>Trabajo<\/th><th>Concepto<\/th>/);assert.match(out,/<td>Trabajo 2: Corona<\/td>/);assert.match(out,/ · versión 3/);
-});
-test('punto 23: aviso de urgencia «Urgencia fijada · {folio}» / «{n} % en {trabajo}»',()=>{
- assert.equal(textoAvisoUrgenciaFijadaTitulo({folio:'ORD-0042'}),'Urgencia fijada · ORD-0042');
- assert.equal(textoAvisoUrgenciaFijadaCuerpo({pct:'30.5',trabajo:'Trabajo 1'}),'30.5 % en Trabajo 1');
 });

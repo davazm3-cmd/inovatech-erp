@@ -25,8 +25,8 @@ async function addOrder(c, {submitted,customerId=customer,dentistId=dentist,labC
   await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,dentition)
     VALUES($1,$2,1,$4,$3,'adulta')`, [config.labId, order, dentistId, `Paciente P10 SINTÉTICO ${order}`]);
   await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,1)', [config.labId,work,order]);
-  await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details,urgent)
-    VALUES($1,$2,1,$3,1,1,'pieza','sin-detalles-v1','{}',false)`, [config.labId,work,item]);
+  await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details)
+    VALUES($1,$2,1,$3,1,1,'pieza','sin-detalles-v1','{}')`, [config.labId,work,item]);
   await c.query(`INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,line_key,catalog_item_id,catalog_item_version,arch)
     VALUES($1,$2,1,$3,1,1,$4,$5,1,'superior')`, [config.labId,order,work,line,item]);
   await c.query("INSERT INTO work_line_teeth(laboratory_id,work_id,work_revision,line_no,tooth,role) VALUES($1,$2,1,1,11,'unidad')", [config.labId,work]);
@@ -167,7 +167,7 @@ test('CA-015/016 P10/R233: vista previa de pedido nuevo solo revela renglón a a
   const body=context_id=>({contract_version:'2',context_id,customer_id:customer,
     header:{patient_reference:patient,requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},
     sent_items:[],tooth_states:[],works:[{client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:null,
-      instructions:null,urgent:false,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',
+      instructions:null,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',
         restoration_kind:'definitiva',clinical_data:{},teeth:[{tooth:11,role:'unidad'}],connectors:[]}]}]});
   const path=`${base}/cotizacion-previa`;
   for(const context of [contexts.staff,contexts.dentist]) {

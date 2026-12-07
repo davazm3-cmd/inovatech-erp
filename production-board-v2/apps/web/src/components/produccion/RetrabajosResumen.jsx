@@ -2,6 +2,7 @@ import { Wrench, CheckCircle2, Coins, Hourglass, Target, Repeat } from 'lucide-r
 import { FLOW_COSTS } from '@/data/flow';
 import { ORIGEN_RETRABAJO } from '@/lib/calidad';
 import { fmtMXN, fmtHours } from '@/lib/flow';
+import { mes } from '@/lib/fechas';
 import { FlowKpi, FlowNote } from '@/components/flow/shared';
 
 // Resumen de Retrabajos: abiertos, cerrados, origen predominante, costo de referencia y tiempo en retrabajo. Lee
@@ -26,14 +27,14 @@ const RetrabajosResumen = ({ resumen, repeticiones, model }) => {
           icon={Target}
           className="[&>p:nth-child(2)]:text-base"
         />
-        <FlowKpi label="Costo del retrabajo" value={fmtMXN(m.costo)} sub={m.costo == null ? 'sin permiso o sin costos configurados' : `abiertos · ${fmtMXN(m.costoTotal)} acumulado`} tone={m.costo > 0 ? 'red' : undefined} icon={Coins} />
+        <FlowKpi label="Costo del retrabajo" value={fmtMXN(m.costo)} sub={m.costo == null ? 'sin permiso o sin costos configurados' : `abiertos · ${fmtMXN(m.costoTotal)} acumulado`} tone={m.costo > 0 ? 'orange' : undefined} icon={Coins} />
         <FlowKpi label="Repeticiones" value={repeticiones?.total ?? 0} sub={repeticiones?.porMotivo?.length ? repeticiones.porMotivo.map((r) => `${r.reason_label} ${r.total}`).join(' · ') : 'órdenes de repetición; no suman a retrabajos'} icon={Repeat} />
         <FlowKpi label="Tiempo en retrabajo" value={fmtHours(m.horas)} sub="acumulado de los abiertos (real)" icon={Hourglass} />
       </div>
       {/* decisión de David, 2026-10-21 (43): repeticiones por mes y por motivo; el trato de cobro no pesa el conteo. */}
       {repeticiones?.porMes?.length > 0 && (
         <FlowNote>
-          Repeticiones por mes: {repeticiones.porMes.map((m) => `${m.mes} · ${m.total} (${m.porMotivo.map((r) => `${r.reason_label} ${r.total}`).join(', ')})`).join(' — ')}.
+          Repeticiones por mes: {repeticiones.porMes.map((m) => `${mes(m.mes)} · ${m.total} (${m.porMotivo.map((r) => `${r.reason_label} ${r.total}`).join(', ')})`).join(' — ')}.
         </FlowNote>
       )}
     </div>

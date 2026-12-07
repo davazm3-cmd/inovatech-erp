@@ -6,8 +6,9 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { describeError } from '@/lib/api';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
+import { fecha as fechaLab } from '@/lib/fechas';
 
-const fecha = (iso) => new Date(iso).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
+const fecha = (iso) => fechaLab(iso, { tabla: true });
 
 // D2 (b) (David, 2026-10-04): órdenes aprobadas con material reservado que llevan los días configurados sin avance
 // (Configuración → Inventarios). Nada se libera solo: la lista y el aviso son para que Coordinación decida si cancela.
@@ -61,16 +62,16 @@ export function OrdenesSinAvance({ open, onOpenChange, onAbrir }) {
                     <div className="flex flex-wrap items-center gap-2">
                       <button type="button" className="font-mono font-semibold text-primary hover:underline" onClick={() => onAbrir?.(o.order_id)}>{o.folio}</button>
                       <span className="truncate text-muted-foreground">{o.customer ?? o.dentist}</span>
-                      <span className="ml-auto rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">{o.dias} días sin avance</span>
+                      <span className="ml-auto rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800">{o.dias} días sin avance</span>
                     </div>
-                    <p className="mt-1 text-[11px] text-muted-foreground">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       Último avance: {fecha(o.ultimo_avance)}{o.ultimo_evento ? ` · ${o.ultimo_evento}` : ' · movimiento de material'}
-                      {o.committed_due_date ? ` · fecha compromiso ${o.committed_due_date}` : ''}
+                      {o.committed_due_date ? ` · fecha compromiso ${fechaLab(o.committed_due_date)}` : ''}
                     </p>
-                    <p className="mt-0.5 text-[11px]">
+                    <p className="mt-0.5 text-xs">
                       {o.abiertas} reserva(s) abierta(s){o.faltantes ? `, ${o.faltantes} faltante(s)` : ''}: <span className="font-mono">{o.articulos}</span>
                     </p>
-                    {o.en_produccion && <p className="mt-0.5 text-[11px] text-amber-800">En producción: no se cancela desde aquí (cerrar unidades aún no existe).</p>}
+                    {o.en_produccion && <p className="mt-0.5 text-xs text-amber-800">En producción: no se cancela desde aquí (cerrar unidades aún no existe).</p>}
                   </li>
                 ))}
               </ul>

@@ -24,6 +24,7 @@ fundamento. Solo lo que David decidió lleva fecha.
 | D-B4 | 2026-12-03 | «Áreas» sustituye las pestañas «Finanzas», «Inventario/Compras» y «Logística/Activos»: de cada área muestra solo sus cifras clave y un botón «Ir a …» a su módulo; las tablas que copiaban esos módulos se retiran. La tabla «Costo directo y margen por orden» sale de Rentabilidad (vive en Finanzas › Rentabilidad); queda el botón «Ver margen por orden en Finanzas». |
 | D-B5 | 2026-12-03 | Ninguna pantalla muestra fórmulas, definiciones, frescura, cobertura técnica, «hechos autorizados», «capa transversal derivada», nombres de ajustes o permisos, ni siglas (BI, OT, UP, NC, OC, DSO). Se retiran las insignias «Con economía / Sin economía» y «Con costos / Sin costos» (el servidor sigue omitiendo lo que no se puede ver). «Ver hechos autorizados» se llama «Ver detalle». Misma regla que D-F7 y D-I7. |
 | D-B6 | 2026-12-03 | Filtros con nombre visible, «Quitar filtros» cuando hay alguno puesto y «Mostrando N de M» en las listas. |
+| D-B7 | 2026-12-05 | «NINGUNA nota con fórmulas» (David, 2026-12-05, regla B5 del ERP): es ley para todo el ERP, sin excepciones. Ninguna pantalla explica con notas cómo se calcula un importe, una cifra, una fecha o un estado: ni abierta, ni plegable, ni en un `title`, ni como «¿Cómo se calcula?» o «¿Cómo funciona?». Como máximo, una línea de uso en lenguaje llano. Prevalece sobre cualquier otra parte de esta SPEC. |
 
 **No cambian:** los permisos de lectura (`inteligencia.leer` ve todas las vistas, ninguna se oculta por permiso) y de
 gestión (`inteligencia.gestionar` para metas, estrategias y pronóstico), el detalle con «primeros 200», las metas con
@@ -43,8 +44,8 @@ anteriores siguen funcionando (avisos, enlaces de otros módulos, direcciones gu
 `flujo`; `productividad` → `calidad` › `estacion`; `rentabilidad` → `ventas` › `rentabilidad`; `clientes` → `ventas` ›
 `clientes`; `finanzas`, `inventario`, `logistica` → `areas`; `estrategias` → `metas`; `salud` → `confianza`.
 
-**RB-03 · Un solo renglón.** Inteligencia no tiene renglón de título, subtítulo ni el aviso «BI es una capa transversal
-derivada…». En el renglón de la barra: a la izquierda «← Órdenes» (o «← Inicio», AUD-66); en el centro las vistas; a la
+**RB-03 · Un solo renglón.** (sin «← Órdenes»: AUD-66 anulada por David el 2026-12-05; el logo lleva al inicio) Inteligencia no tiene renglón de título, subtítulo ni el aviso «BI es una capa transversal
+derivada…». En el renglón de la barra: en el centro las vistas; a la
 derecha el selector **Periodo** (solo en las vistas con periodo; en Hoy, Flujo y pronóstico, Metas y Confianza no se
 muestra **[I]**: hoy se mostraba deshabilitado con «Al corte (sin periodo)», que no aporta) y **Actualizar**, que vuelve a
 leer la vista abierta.

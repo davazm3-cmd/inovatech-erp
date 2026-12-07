@@ -34,8 +34,8 @@ Cada respuesta de David se anota en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`, una
 chocaba, salida elegida, regla dictada), y, si cambia la SPEC, se actualiza en el mismo PR.
 
 Cuando el laboratorio contesta un punto pendiente, el cierre tiene cuatro partes (detalle en ese archivo, §Cierre):
-la respuesta en `docs/DECISIONES-RESPUESTAS-LABORATORIO-<fecha>.md`; la fila de `docs/PREGUNTAS-LABORATORIO.md` en
-«Ya resuelto» con su referencia; la fila nueva en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`; y la SPEC y el código
+la respuesta en `docs/DECISIONES-RESPUESTAS-LABORATORIO-<fecha>.md`; la fila de `docs/PREGUNTAS-LABORATORIO.md`
+borrada (la respuesta queda en ese archivo de decisiones); la fila nueva en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`; y la SPEC y el código
 ajustados en un PR.
 
 ## Qué ignorar

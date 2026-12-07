@@ -5,6 +5,7 @@ import { api, ApiError } from '@/lib/api';
 import { rememberResolutionIntent, recalledResolutionIntent, forgetResolutionIntent } from '@/lib/operations';
 import { authStatus } from './consultas';
 import { PreparationError, allPages, requiresCoverage, draftIssues, contractBody, classifyPostFailure, MAX_LINES } from './resolucion';
+import { fechaHora } from '@/lib/fechas';
 
 // Incremento III-B · preparar, revisar y autorizar una resolución (contrato 2); recuperar el
 // resultado de la intención propia y cerrarla explícitamente. Estados y transiciones documentados en
@@ -225,7 +226,7 @@ export default function PrepararResolucion({ session, eventId, header, onAuth })
       </div>;
     })()}
     {flow.phase === 'cerrada' && <div role="status" className="space-y-2 rounded-md border p-2" data-outcome="cerrada">
-      <p>Intención cerrada: la clave {flow.key} no puede ejecutarse posteriormente. El evento no queda resuelto.{flow.closure ? ` Cerrada el ${flow.closure.closed_at} UTC.` : ''}</p>
+      <p>Intención cerrada: la clave {flow.key} no puede ejecutarse posteriormente. El evento no queda resuelto.{flow.closure ? ` Cerrada el ${fechaHora(flow.closure.closed_at)}.` : ''}</p>
       <Button variant="outline" onClick={newIntent}>Preparar otra intención</Button>
     </div>}
   </section>;

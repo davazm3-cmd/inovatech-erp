@@ -27,10 +27,6 @@ import { QueryState, Vacio, CampoSelect, CampoNota, MotivoDialog } from './ui';
 import { useDebounced, useInvCommand, useInvQuery, usePermisos } from './useInventario';
 import Evidencias from './Evidencias';
 
-const reglas = (s) => (s
-  ? `${s.requiere_aprobacion ? `Aprobación requerida si alguna diferencia supera ${s.tolerancia_pct} % del saldo` : 'Sin aprobación: las diferencias se ajustan al enviar'}${s.aprobador_distinto ? ' · aprueba una persona distinta de quien contó' : ''}${s.conteo_ciego ? ' · conteo ciego' : ''}.`
-  : null);
-
 function NuevoConteo({ open, onOpenChange, onCreado }) {
   const catalogos = useInvQuery(open ? '/inventario/catalogos' : null);
   const cat = catalogos.data;
@@ -56,7 +52,6 @@ function NuevoConteo({ open, onOpenChange, onCreado }) {
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
         <SheetHeader>
           <SheetTitle className="text-base">Iniciar conteo cíclico</SheetTitle>
-          <SheetDescription className="text-xs">El servidor genera las líneas con las posiciones del alcance. La cantidad del sistema no se captura: se toma del saldo al contar cada línea.</SheetDescription>
         </SheetHeader>
         <div className="grid gap-3 px-4 py-4">
           <CampoSelect label="Almacén" value={warehouse} onChange={(v) => { setWarehouse(v); setPos(''); }} testId="inv-conteo-almacen"
@@ -120,8 +115,8 @@ function ConteoDetalle({ id, onOpenChange }) {
               <SheetHeader>
                 <SheetTitle className="flex flex-wrap items-center gap-2 text-base">
                   {k.folio}
-                  <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(COUNT_STATUS[k.status]?.tone))}>{COUNT_STATUS[k.status]?.label}</span>
-                  {k.blind && <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground"><EyeOff className="h-3 w-3" /> ciego</span>}
+                  <span className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium', toneBadge(COUNT_STATUS[k.status]?.tone))}>{COUNT_STATUS[k.status]?.label}</span>
+                  {k.blind && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><EyeOff className="h-3 w-3" /> ciego</span>}
                 </SheetTitle>
                 <SheetDescription className="text-xs">
                   {COUNT_SCOPES[k.scope]} · {k.warehouse_name} · creado {fmtDateTime(k.created_at)} por {k.created_by}
@@ -129,9 +124,8 @@ function ConteoDetalle({ id, onOpenChange }) {
                 </SheetDescription>
               </SheetHeader>
               <div className="grid gap-3 px-4 py-3">
-                {reglas(k.settings) && <p className="rounded-md border bg-muted/30 px-2.5 py-1.5 text-[11px] text-muted-foreground">{reglas(k.settings)}</p>}
-                {k.decision_note && <p className="text-[11px] text-foreground/80">Resolución: {k.decision_note}</p>}
-                {k.blind_hidden && <p className="text-[11px] text-amber-700">Conteo ciego: el saldo del sistema se muestra cuando el conteo se envía.</p>}
+                {k.decision_note && <p className="text-xs text-foreground/80">Resolución: {k.decision_note}</p>}
+                {k.blind_hidden && <p className="text-xs text-amber-700">Conteo ciego: el saldo del sistema se muestra cuando el conteo se envía.</p>}
                 <div className="overflow-x-auto rounded-lg border">
                   <table className="w-full text-xs">
                     <thead className="bg-muted/40 text-muted-foreground">
@@ -152,30 +146,30 @@ function ConteoDetalle({ id, onOpenChange }) {
                           <tr key={l.line} data-testid="inv-conteo-linea">
                             <td className="px-2 py-1.5 font-mono text-muted-foreground">{l.line}</td>
                             <td className="px-2 py-1.5">
-                              <div className="text-[11px] font-medium text-foreground">{l.sku_name}</div>
-                              <div className="font-mono text-[10px] text-muted-foreground">{l.sku_code} · {l.lot_code}</div>
+                              <div className="text-xs font-medium text-foreground">{l.sku_name}</div>
+                              <div className="font-mono text-xs text-muted-foreground">{l.sku_code} · {l.lot_code}</div>
                             </td>
-                            <td className="px-2 py-1.5 font-mono text-[10px] text-muted-foreground">{l.location_code ?? '—'}</td>
+                            <td className="px-2 py-1.5 font-mono text-xs text-muted-foreground">{l.location_code ?? '—'}</td>
                             <td className="px-2 py-1.5 text-right font-mono tabular-nums">
                               {k.blind_hidden ? '—' : fmtQty(l.book_qty_at_count ?? l.expected_qty)}
-                              {!k.blind_hidden && l.book_qty_at_count !== null && l.book_qty_at_count !== l.expected_qty && <div className="text-[10px] text-muted-foreground">al crear {fmtQty(l.expected_qty)}</div>}
+                              {!k.blind_hidden && l.book_qty_at_count !== null && l.book_qty_at_count !== l.expected_qty && <div className="text-xs text-muted-foreground">al crear {fmtQty(l.expected_qty)}</div>}
                             </td>
                             <td className="px-2 py-1.5 text-right">
                               {editable ? (
                                 <Input value={cap.qty ?? (l.counted_qty ? l.counted_qty.replace(/\.?0+$/, '') : '')} onChange={(e) => setCapturas((c) => ({ ...c, [l.line]: { ...c[l.line], qty: e.target.value } }))}
                                   className={cn('ml-auto h-7 w-24 text-right font-mono text-xs', cap.qty !== undefined && cap.qty !== '' && !isQty(cap.qty, { positive: false }) && 'border-red-400')} placeholder="0" inputMode="decimal" data-testid="inv-conteo-cantidad" />
                               ) : <span className="font-mono tabular-nums">{fmtQty(l.counted_qty)}</span>}
-                              <div className="text-[10px] text-muted-foreground">{l.unit}{l.counted_by ? ` · ${l.counted_by}` : ''}</div>
+                              <div className="text-xs text-muted-foreground">{l.unit}{l.counted_by ? ` · ${l.counted_by}` : ''}</div>
                             </td>
-                            <td className={cn('px-2 py-1.5 text-right font-mono tabular-nums', l.diff?.startsWith('-') ? 'text-red-700' : l.diff && Number(l.diff) > 0 ? 'text-emerald-700' : 'text-muted-foreground')}>
+                            <td className={cn('px-2 py-1.5 text-right font-mono tabular-nums', l.diff?.startsWith('-') ? 'text-orange-700' : l.diff && Number(l.diff) > 0 ? 'text-emerald-700' : 'text-muted-foreground')}>
                               {l.diff === null ? '—' : fmtSigned(l.diff)}
-                              {l.adjustment_movement_id && <div className="text-[10px] text-muted-foreground">ajustado</div>}
+                              {l.adjustment_movement_id && <div className="text-xs text-muted-foreground">ajustado</div>}
                             </td>
                             <td className="px-2 py-1.5">
                               {editable ? (
                                 <Input value={cap.note ?? l.note ?? ''} onChange={(e) => setCapturas((c) => ({ ...c, [l.line]: { qty: c[l.line]?.qty ?? (l.counted_qty ? l.counted_qty.replace(/\.?0+$/, '') : ''), ...c[l.line], note: e.target.value } }))}
                                   className="h-7 w-32 text-xs" placeholder="Opcional" />
-                              ) : <span className="text-[10px] text-muted-foreground">{l.note ?? ''}</span>}
+                              ) : <span className="text-xs text-muted-foreground">{l.note ?? ''}</span>}
                             </td>
                           </tr>
                         );
@@ -209,7 +203,7 @@ function ConteoDetalle({ id, onOpenChange }) {
                 title={dialogo === 'cancelar' ? `Cancelar ${k.folio}` : dialogo === 'aprobar' ? `Aprobar ${k.folio}` : `Rechazar ${k.folio}`}
                 label={dialogo === 'cancelar' ? 'Motivo' : 'Nota de la decisión'}
                 confirmLabel={dialogo === 'cancelar' ? 'Cancelar conteo' : dialogo === 'aprobar' ? 'Aprobar y aplicar ajustes' : 'Rechazar'}
-                description={dialogo === 'aprobar' ? 'Se registra un movimiento «ajuste» por cada línea con diferencia (conteo − saldo al contar).' : dialogo === 'rechazar' ? 'No se aplica ningún ajuste; el conteo queda rechazado.' : 'El conteo se descarta sin ajustes.'}
+                description={dialogo === 'aprobar' ? 'Se registra un movimiento «ajuste» por cada línea con diferencia.' : dialogo === 'rechazar' ? 'No se aplica ningún ajuste; el conteo queda rechazado.' : 'El conteo se descarta sin ajustes.'}
                 onConfirm={decidir} />
             </>
           )}
@@ -266,18 +260,17 @@ const Conteos = () => {
         </Button>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
-        <ClipboardList className="h-3.5 w-3.5 text-muted-foreground" />
-        <p className="text-[11px] text-muted-foreground">
-          {d && !d.configured ? 'Configuración pendiente: define aprobación, tolerancia y conteo ciego en Configuración antes de iniciar conteos.'
-            : reglas(d?.settings) ?? ''}
-        </p>
-      </div>
+      {d && !d.configured && (
+        <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
+          <ClipboardList className="h-3.5 w-3.5 text-muted-foreground" />
+          <p className="text-xs text-muted-foreground">Configuración pendiente: define aprobación, tolerancia y conteo ciego en Configuración antes de iniciar conteos.</p>
+        </div>
+      )}
 
       {!permisos.ajustar && (
         <div className="flex shrink-0 items-center gap-2 border-b bg-amber-50 px-4 py-2 sm:px-5">
           <Lock className="h-3.5 w-3.5 text-amber-700" />
-          <p className="text-[11px] text-amber-700">Perfil de solo lectura: puedes consultar los conteos. Iniciar conteos y ajustes está bloqueado.</p>
+          <p className="text-xs text-amber-700">Perfil de solo lectura: puedes consultar los conteos. Iniciar conteos y ajustes está bloqueado.</p>
         </div>
       )}
 
@@ -309,35 +302,35 @@ const Conteos = () => {
                   return (
                     <TableRow key={c.id} data-testid="inv-conteo-fila" className="cursor-pointer hover:bg-muted/40" onClick={() => setAbierto(c.id)}>
                       <TableCell>
-                        <div className="font-mono text-[11px] text-foreground">{c.folio}</div>
-                        <div className="text-[10px] text-muted-foreground">{COUNT_SCOPES[c.scope]}{c.blind ? ' · ciego' : ''}</div>
+                        <div className="font-mono text-xs text-foreground">{c.folio}</div>
+                        <div className="text-xs text-muted-foreground">{COUNT_SCOPES[c.scope]}{c.blind ? ' · ciego' : ''}</div>
                       </TableCell>
-                      <TableCell className="whitespace-nowrap text-[11px] text-foreground/80">{fmtDateTime(c.created_at)}</TableCell>
-                      <TableCell className="text-[11px] text-foreground/80">{c.warehouse_name}</TableCell>
+                      <TableCell className="whitespace-nowrap text-xs text-foreground/80">{fmtDateTime(c.created_at)}</TableCell>
+                      <TableCell className="text-xs text-foreground/80">{c.warehouse_name}</TableCell>
                       <TableCell>
                         {fl ? (
                           <>
-                            <div className="truncate font-mono text-[11px] text-foreground">{fl.sku_code}{c.lines > 1 ? ` y ${c.lines - 1} más` : ''}</div>
-                            <div className="font-mono text-[10px] text-muted-foreground">{fl.lot_code}</div>
+                            <div className="truncate font-mono text-xs text-foreground">{fl.sku_code}{c.lines > 1 ? ` y ${c.lines - 1} más` : ''}</div>
+                            <div className="font-mono text-xs text-muted-foreground">{fl.lot_code}</div>
                           </>
                         ) : '—'}
                       </TableCell>
                       <TableCell className="text-right font-mono text-[12px] tabular-nums">{c.counted}/{c.lines}</TableCell>
                       <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', c.differences ? 'text-amber-700' : 'text-muted-foreground')}>
                         {/* Conteo ciego abierto: el servidor no revela diferencias hasta enviarlo (DEF-INV-04). */}
-                        {c.differences ?? <span title="Conteo ciego: se conocen al enviarlo">—</span>}{c.adjusted ? <div className="text-[10px] text-muted-foreground">{c.adjusted} ajustada(s)</div> : null}
+                        {c.differences ?? <span title="Conteo ciego: se conocen al enviarlo">—</span>}{c.adjusted ? <div className="text-xs text-muted-foreground">{c.adjusted} ajustada(s)</div> : null}
                       </TableCell>
-                      <TableCell><span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(meta.tone))}>{meta.label}</span></TableCell>
+                      <TableCell><span className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium', toneBadge(meta.tone))}>{meta.label}</span></TableCell>
                       <TableCell className="text-center">
                         {c.evidence > 0 ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700"><Paperclip className="h-3 w-3" /> {c.evidence}</span>
+                          <span className="inline-flex items-center gap-1 text-xs text-emerald-700"><Paperclip className="h-3 w-3" /> {c.evidence}</span>
                         ) : c.differences > 0 && ['abierto', 'en_revision'].includes(c.status) ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] text-amber-700"><Paperclip className="h-3 w-3" /> Sugerida</span>
+                          <span className="inline-flex items-center gap-1 text-xs text-amber-700"><Paperclip className="h-3 w-3" /> Sugerida</span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><CheckCircle2 className="h-3 w-3" /> —</span>
+                          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><CheckCircle2 className="h-3 w-3" /> —</span>
                         )}
                       </TableCell>
-                      <TableCell className="text-[11px] text-foreground/80">{c.created_by}{c.decided_by ? <div className="text-[10px] text-muted-foreground">decidió {c.decided_by}</div> : null}</TableCell>
+                      <TableCell className="text-xs text-foreground/80">{c.created_by}{c.decided_by ? <div className="text-xs text-muted-foreground">decidió {c.decided_by}</div> : null}</TableCell>
                     </TableRow>
                   );
                 })}
@@ -348,7 +341,7 @@ const Conteos = () => {
       </div>
 
       <div className="shrink-0 border-t bg-card px-4 py-2 sm:px-5">
-        <p className="text-[11px] text-muted-foreground">{d?.items?.length ?? 0} conteo(s) · abre uno para capturar, enviar o decidir.</p>
+        <p className="text-xs text-muted-foreground">{d?.items?.length ?? 0} conteo(s) · abre uno para capturar, enviar o decidir.</p>
       </div>
 
       <NuevoConteo open={nuevo} onOpenChange={setNuevo} onCreado={setAbierto} />

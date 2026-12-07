@@ -108,8 +108,8 @@ export const PRIORITIES = {
   },
   alta: {
     label: 'Alta',
-    chip: 'border-red-200 bg-red-50 text-red-700',
-    dot: 'bg-red-500',
+    chip: 'border-orange-200 bg-orange-50 text-orange-700',
+    dot: 'bg-orange-500',
   },
 };
 
@@ -185,7 +185,7 @@ export const ESTADO_GENERAL_TABS = [
 export const ESTADOS_ADMIN = {
   pagado: { label: 'Pagado', chip: 'border-emerald-200 bg-emerald-50 text-emerald-700', dot: 'bg-emerald-500' },
   pendiente: { label: 'Por cobrar', chip: 'border-amber-200 bg-amber-50 text-amber-700', dot: 'bg-amber-500' },
-  vencido: { label: 'Vencido', chip: 'border-red-200 bg-red-50 text-red-700', dot: 'bg-red-500' },
+  vencido: { label: 'Vencido', chip: 'border-orange-200 bg-orange-50 text-orange-700', dot: 'bg-orange-500' },
   // AUD-87 (David, 2026-10-08): orden cancelada antes de producción con saldo sin decidir (sin «se cobra»). Ámbar, no rojo: no es
   // vencida ni entra en el filtro ni en el contador de vencidas; tiene su propio filtro. Tras «se cobra» vuelve a su estado normal.
   // AUD-99 (David, 2026-10-08): para distinguirlo de «Por cobrar» (que no cambia), ámbar con borde punteado de 2 px y un icono de
@@ -328,13 +328,3 @@ export function pantallaInicio(can) {
   return { module: primero?.id ?? 'cuenta', tab: null };
 }
 
-// Botón de volver de cada módulo (AUD-66, David, 2026-10-07): quien ve Órdenes vuelve a Órdenes («← Órdenes»), como siempre.
-// Quien no la ve vuelve a su pantalla de inicio («← Inicio»: la de AUD-53 o el primer módulo de su barra) y, si ya está en ella,
-// el botón no aparece. Una pantalla de inicio con pestaña (Finanzas › Nómina productiva) es esa pestaña: desde otra pestaña del
-// mismo módulo el botón lleva a ella. Devuelve `{ etiqueta, destino: { module, tab } }` o null.
-export function botonVolver(modulo, pestana, can) {
-  if (canSeeModule('ordenes', can)) return modulo === 'ordenes' ? null : { etiqueta: 'Órdenes', destino: { module: 'ordenes', tab: null } };
-  const inicio = pantallaInicio(can);
-  if (modulo === inicio.module && (!inicio.tab || pestana === inicio.tab)) return null;
-  return { etiqueta: 'Inicio', destino: inicio };
-}

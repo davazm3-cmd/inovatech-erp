@@ -1,9 +1,9 @@
 # Clúster PostgreSQL DESECHABLE para las pruebas que alteran el clúster (migrador, identidad de la base, frontera de
 # privilegios): crean bases y un rol global que dejarían inservible cualquier otro clúster. PostgreSQL y el ejecutor de
 # pruebas comparten un espacio de red propio (servicio `red`) y no publican ningún puerto en el Mac; los datos viven en
-# tmpfs y `down` no deja volúmenes. Nunca apuntar estas pruebas a labden-erp-local ni a labden-erp-dev.
+# tmpfs y `down` no deja volúmenes. Nunca apuntar estas pruebas a inovatech-erp-local ni a inovatech-erp-dev.
 # Uso (desde production-board-v2): node dev/erp/pruebas-aisladas.mjs
-name: labden-erp-aislado
+name: inovatech-erp-aislado
 
 services:
   red:

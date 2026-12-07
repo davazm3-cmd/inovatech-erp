@@ -234,8 +234,8 @@ const leer = () => readdirSync(RAIZ).filter(f => /^\d{3}_.+\.sql$/.test(f)).sort
 test('toda tabla con laboratory_id tiene ENABLE ROW LEVEL SECURITY y la política rls_laboratorio exacta al terminar las migraciones', () => {
   const {hallazgos, tablas} = analizar(leer());
   assert.deepEqual(hallazgos, [], 'Una tabla con laboratory_id sin RLS queda abierta a un filtro olvidado: encienda RLS y cree la política (migraciones 243 a 249 como modelo).');
-  // Salvaguarda del propio detector: lee las 297 tablas que la etapa 2 cubrió (si baja, el análisis dejó de ver tablas).
-  assert.ok(tablas.size >= 297, `el detector ve ${tablas.size} tablas con laboratory_id, esperadas al menos 297`);
+  // Salvaguarda del propio detector: lee las tablas que la etapa 2 cubrió, 297 menos las 2 que la 257 borró (customer_urgency_versions y capture_urgency_changes); si baja, el análisis dejó de ver tablas.
+  assert.ok(tablas.size >= 295, `el detector ve ${tablas.size} tablas con laboratory_id, esperadas al menos 295`);
 });
 
 const nueva = (cuerpo, nombre = '250_prueba.sql') => analizar([{nombre, sql: cuerpo}], 249);

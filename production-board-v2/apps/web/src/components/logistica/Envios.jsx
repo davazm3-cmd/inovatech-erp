@@ -1,5 +1,6 @@
 import { SEDES_ACTIVAS } from '@/lib/sedes';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { useDireccion } from '@/lib/useRegistro';
 import { Search, RotateCcw, Layers, Boxes, Banknote, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,14 +11,15 @@ import { useApiQuery } from '@/lib/useApi';
 import { DotBadge, Badge, VistaApi, EmptyState, FormDialog, Campo, PrioridadBadge, useLogistica, useAccion } from './shared';
 import { PREFERIDA, franjaSugerida } from '@/lib/ventanas';
 import EnvioDetalle, { ESTADO_ENVIO, estadoDe, VentanaCampos, ventanaBody } from './EnvioDetalle';
+import { fecha } from '@/lib/fechas';
 
-const textoVentana = (c) => (c.window_start ? `${c.window_date} ${c.window_start}–${c.window_end}` : 'Sin ventana');
+const textoVentana = (c) => (c.window_start ? `${fecha(c.window_date, { tabla: true })} ${c.window_start}–${c.window_end}` : 'Sin ventana');
 
 // Envíos: lista de envíos y trabajos listos para armar envío («Armar envío» vive solo aquí). Al abrir un envío
 // (`envioAbierto` del contexto) se muestra su página, EnvioDetalle.
 const Envios = () => {
   const { envioAbierto, abrirEnvio } = useLogistica();
-  if (envioAbierto) return <EnvioDetalle envioId={envioAbierto} />;
+  if (envioAbierto) return <EnvioDetalle envioCodigo={envioAbierto} />;
   return <ListaEnvios abrirEnvio={abrirEnvio} />;
 };
 
@@ -25,7 +27,11 @@ const ListaEnvios = ({ abrirEnvio }) => {
   const { opciones, permisos, today } = useLogistica();
   const query = useApiQuery('/logistica/envios');
   const { ejecutar, busy } = useAccion(query.reload);
-  const [search, setSearch] = useState('');
+  const { parametros, escribir } = useDireccion();
+  const escribirRef = useRef(escribir);
+  escribirRef.current = escribir;
+  const [search, setSearchLocal] = useState(parametros.q ?? '');
+  const setSearch = useCallback((v) => { setSearchLocal(v); escribirRef.current({ q: v.trim() || null }); }, []);
   const [estado, setEstado] = useState('all');
   const [clinica, setClinica] = useState('all');
   const [dialog, setDialog] = useState(null); // {grupo}
@@ -97,12 +103,16 @@ const ListaEnvios = ({ abrirEnvio }) => {
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+            {/* B8 (David, 2026-12-05): sin trabajos listos y sin envíos, un solo mensaje en vez de dos cajas vacías. */}
+            {d.candidatos.length === 0 && items.length === 0 ? (
+              <EmptyState icon={Boxes} title="Sin envíos" description="No hay trabajos listos para armar un envío." />
+            ) : <>
             {/* Trabajos liberados por Calidad y en Entrega, sin envío */}
             <div className="mb-4 rounded-xl border bg-card" data-testid="candidatos">
               <div className="flex items-center gap-2 border-b px-4 py-2.5">
                 <Layers className="h-4 w-4 text-primary" />
                 <h2 className="text-sm font-semibold">Trabajos listos para armar envío</h2>
-                <span className="text-[11px] text-muted-foreground">Cada clínica arma sus envíos por separado.</span>
+                <span className="text-xs text-muted-foreground">Cada clínica arma sus envíos por separado.</span>
               </div>
               {d.candidatos.length === 0 ? (
                 <p className="px-4 py-4 text-xs text-muted-foreground">No hay trabajos listos sin envío.</p>
@@ -112,7 +122,7 @@ const ListaEnvios = ({ abrirEnvio }) => {
                     <div key={g.customer_id ?? 'sin'} className="rounded-lg border p-3">
                       <div className="flex items-center justify-between gap-2">
                         <p className="truncate text-[13px] font-semibold">{g.customer_name}</p>
-                        <span className="text-[11px] text-muted-foreground">{SEDES_ACTIVAS ? `${g.site_name ?? 'Sin sede'} · ` : ''}{g.zone_code ? `zona ${g.zone_code}` : 'sin zona'}</span>
+                        <span className="text-xs text-muted-foreground">{SEDES_ACTIVAS ? `${g.site_name ?? 'Sin sede'} · ` : ''}{g.zone_code ? `zona ${g.zone_code}` : 'sin zona'}</span>
                       </div>
                       <ul className="mt-1.5 space-y-1">
                         {g.units.map((u) => (
@@ -142,7 +152,7 @@ const ListaEnvios = ({ abrirEnvio }) => {
                   const meta = ESTADO_ENVIO[estadoDe(c)];
                   const abiertos = c.packages.filter((p) => p.status === 'abierto').length;
                   return (
-                    <button key={c.id} type="button" onClick={() => abrirEnvio?.(c.id)} data-testid={`fila-envio-${c.code}`}
+                    <button key={c.id} type="button" onClick={() => abrirEnvio?.(c.code)} data-testid={`fila-envio-${c.code}`}
                       className="flex min-h-14 w-full flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border bg-card p-3.5 text-left transition-colors hover:border-primary/40">
                       <span className="font-mono text-[13px] font-semibold text-foreground">{c.code}</span>
                       <span className="min-w-[160px] flex-1 truncate text-[13px] text-foreground">{c.destination_name}</span>
@@ -159,6 +169,7 @@ const ListaEnvios = ({ abrirEnvio }) => {
                 })}
               </div>
             )}
+            </>}
           </div>
 
           <FormDialog open={Boolean(dialog)} onOpenChange={(o) => !o && cerrar()} title="Crear envío" busy={busy} submitLabel="Armar envío" onSubmit={crearEnvio}

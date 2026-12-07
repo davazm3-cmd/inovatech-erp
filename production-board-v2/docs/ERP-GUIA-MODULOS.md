@@ -205,16 +205,50 @@ revisión». El tablero no la usa.
   (`salvo` de `BASE_PESTANAS`) lo ve también quien solo puede abrir una de ellas (AUD-76): los permisos de esas pestañas
   van además en `MODULES.read`, y `tests/navegacion-aud76.test.mjs` exige esa coherencia (quien abre una pestaña ve el
   módulo, y quien ve el módulo abre al menos una).
-- Botón de volver de cada módulo (AUD-66): la página recibe `volver` y lo llama con su pestaña actual; `volver(pestaña)`
-  da `{ etiqueta, ir }` («Órdenes» a quien ve Órdenes; «Inicio» a quien no) o `null` en la pantalla de inicio, y entonces
-  el botón no se dibuja (`botonVolver` en `@/lib/orderConfig`).
+- Navegación de la barra principal (David, 2026-12-05, A4 y A5; **AUD-66 anulada**): ya no existe el botón «← Órdenes» /
+  «← Inicio» (`modulo-volver`) ni `botonVolver` en `@/lib/orderConfig`. El logo del laboratorio es un botón
+  (`aria-label="Ir al inicio"`, `data-testid="logo-inicio"`; `logo-inicio-panel` en el panel lateral) que lleva a la
+  pantalla de inicio del perfil (`pantallaInicio`). La barra de módulos tiene orden fijo: el módulo abierto no se mueve; si
+  está en «Más», ese botón toma su nombre e ícono con `aria-current="page"` y reserva su ancho real. El botón de tres rayas
+  (pantalla angosta) abre la navegación completa (`MenuNavegacion`: logo y nombre del laboratorio, todos los módulos de la
+  sesión, el activo marcado). Esto enmienda la maqueta del 2026-11-27, que ponía «← Órdenes» en el renglón de la barra.
+  `volver(pestaña)` sigue en las páginas, pero solo anota la pestaña en la dirección (H-45) y no devuelve nada.
+- Ventanas angostas (David, 2026-12-05, A3 de la auditoría de UX; se prueba a 1012, 1144 y 1444 px):
+  - Las barras de pestañas de los módulos usan `BarraPestanas` (`@/components/ui/barra-pestanas`). Igual que la barra
+    principal, mide el ancho: primero van las `PRINCIPALES` en su orden y luego las demás, y lo que no cabe pasa a «Más»
+    por el final, sin desplazamiento horizontal ni reordenar. Si la pestaña activa queda en «Más», ese botón toma su
+    nombre y lleva el único `aria-current="page"`; en el menú se marca con `data-activa`. Una barra nueva no usa
+    `overflow-x-auto`: usa este componente.
+  - Folios, fechas e insignias de estado en tablas llevan `whitespace-nowrap` (un folio como «OTM-0036» no se parte en
+    el guion). Si la tabla no cabe, el contenedor se desplaza (`overflow-x-auto`) y el texto no se corta.
+  - Un dibujo de ancho fijo (el odontograma de 660 px de Captura) se escala al ancho disponible con `useEscalaAncho`
+    (`transform: scale`, nunca mayor que 1), en lugar de cortarse con una barra de desplazamiento.
 - **El lugar en la dirección** (H-45): el módulo y la pestaña viven en `/?modulo=…&pestana=…` (`@/lib/navegacion`).
   Cambiar de módulo agrega una entrada al historial y cambiar de pestaña reemplaza la actual. La página no escribe la
-  dirección: basta con que llame a `volver(pestaña)` al dibujarse (AUD-66). Una pestaña nueva se agrega a `TABS` de su
+  dirección: basta con que llame a `volver(pestaña)` al dibujarse (solo anota la pestaña; ya no dibuja botón). Una pestaña nueva se agrega a `TABS` de su
   página y a `PESTANAS` de `navegacion.js`; `tests/navegacion-etapa6.test.mjs` exige que coincidan. La dirección se
   valida con `canSeeModule`, `puedeAbrir` y esa lista; lo que no pasa cae en la pantalla de inicio. Para pruebas de
   navegador: desde H-45, `page.reload()` conserva el módulo y la pestaña; para volver al inicio se usa
   ``page.goto(`${BASE}/`)``.
+  **Enmienda acotada de H-45** (David, 2026-12-05; H-45 es una regla de experiencia de uso, no de seguridad: la
+  dirección sigue siendo una petición que se valida con los permisos, y el servidor autoriza cada lectura). La
+  dirección lleva también el registro abierto (`registro`), la subvista (`vista`) y algunos filtros (`estado` y la búsqueda `q`; en
+  Estado de cuenta, `cliente`, `desde` y `hasta`). Solo `lib/navegacion.js` la arma (`consultaCon`) y la escribe
+  (`escribirDireccion` y `anotarPestana`). Los componentes usan `useRegistro`/`useDireccion` (`@/lib/useRegistro`) y
+  nunca tocan `history`, `useSearchParams` ni `navigate({search})`. `tests/navegacion-direccion-escritura.test.mjs`
+  lo vigila; la captura de órdenes (`/ordenes`) queda fuera. Reglas:
+  - **Qué valor va.** El código visible si es único, inmutable y no se reutiliza: folio de la orden, UP, envío y
+    artículo. Si no, el identificador interno: clínica, doctor, equipo y cliente. Nunca nombres de pacientes ni datos
+    clínicos: cada valor pasa por `VALOR_DIRECCION` (sin espacios ni texto libre).
+  - **Búsqueda (`q`)** (David, 2026-12-05, opción 2): viaja solo si es una palabra (`VALOR_BUSQUEDA`): un folio, un
+    código o un apellido entero («no importa si van apellidos enteros»). Con un espacio, como un nombre completo, no
+    viaja y se quita de la dirección; el cuadro conserva lo escrito.
+  - **Historial.** Abrir una página completa agrega una entrada: «Atrás» regresa a la lista, y «← lista» también
+    regresa con «Atrás» si la entrada la agregó el tablero. Abrir o cerrar un panel reemplaza la entrada: recargar lo
+    conserva, «Atrás» no lo cierra, y se cierra con Esc o con la X.
+  - **Al cambiar de módulo o de pestaña** se descartan el registro, la subvista y los filtros, salvo que el cambio
+    los traiga.
+  - **Registro que no existe** o que la sesión no puede leer: se quita de la dirección y se muestra la lista.
 - **Barras que no caben** (H-44, AUD-101): una barra horizontal de pestañas o indicadores se envuelve en
   `BarraDesplazable` (`@/components/ui/barra-desplazable`), sin cambiar sus pestañas. Pone flechas con «+N» y degradado
   solo cuando hay más, convierte la rueda vertical (también la de Firefox, en líneas) y trae a la vista la pestaña activa
@@ -227,9 +261,48 @@ revisión». El tablero no la usa.
   `configuracionPendiente()` (`@/lib/operacion`), con los nombres de Configuración y enlace solo para quien puede
   guardar. Un ajuste nuevo del tablero lleva en `escribir` los mismos permisos que su ámbito en `AMBITOS` del servidor;
   `tests/navegacion-etapa6.test.mjs` lo compara.
+- **Falta configurar y Requiere acceso** (auditoría de UX, David, 2026-12-05, A1/B4): un indicador que depende de un
+  ajuste que falta **no muestra el número calculado** (ni 0, ni negativos, ni porcentajes sobre un divisor de relleno, ni
+  «—» suelto). Muestra `FaltaConfigurar` (`@/components/ui/falta-configurar`): qué falta, en una línea, con el nombre del
+  ajuste como lo dice Configuración, y el botón «Configurar» que abre su categoría (solo si quien mira puede abrir
+  Configuración; si no, «pídelo a la administración»). Si lo que falta es un **permiso**, va `SinAcceso`: «Requiere
+  acceso a … · pídelo a la administración», sin botón. Las dos tienen variante `franja` (ancho de la sección) y
+  `tarjeta` (`TarjetaFaltaConfigurar`, `TarjetaSinAcceso`) en lugar de la cifra. El cálculo no cambia: la guarda va en
+  la pantalla.
 - **Formularios** (H-50 y H-51): el nombre de cada campo se conecta con su control mediante `Campo` (Inventarios,
   Logística, Equipos) o `useControlAsociado` (`@/components/ui/campo`), con `required` y `error` bajo el campo. Un botón
   apagado dice qué falta con `<Faltan lista={…} />` junto a él. Un filtro sin etiqueta visible lleva `aria-label`.
+- **Panel o página completa** (David, 2026-12-05): página completa donde la gente se queda a trabajar sobre un registro;
+  panel lateral solo para consultar o actuar rápido sin perder de vista el tablero o la lista.
+  - La página completa usa `FichaRegistro` (`@/components/ui/ficha-registro`): «← lista», encabezado con código,
+    insignias, nombre y acciones, avisos opcionales, pestañas y cuerpo con margen interno.
+  - Un panel lateral tiene solo dos anchos: `tamano="angosto"` (~480 px, consultas cortas) o `tamano="amplio"` (50 % de la
+    ventana, de 720 a 900 px), en `<Cajon>` o `<SheetContent>`; debajo de 1024 px ocupa todo el ancho. No se escribe un
+    ancho a mano (`sm:max-w-…`).
+  - El pie de botones va en `PiePanel` (`@/components/ui/pie-panel`), que pasa los botones a otra fila si no caben.
+  - «Detalle completo» es `BotonDetalleCompleto`, con el mismo texto, ícono y lugar (encabezado del panel) en todos lados.
+  - Pestañas subrayadas = secciones de un registro; pastillas = solo filtros o subvistas.
+  - Fase 6 (David, 2026-12-06): en Logística la tarjeta del Tablero abre un panel angosto cuyo pie lleva «Ver orden» (a la orden
+    relacionada: `?modulo=ordenes&registro=<folio>&vista=detalle` (`VISTA_PAGINA`), con `escribirDireccion` y entrada nueva); su registro vive en
+    la dirección (`registro=` el código del envío o, sin envío, el id de la tarjeta). En Inteligencia el detalle de un indicador es
+    un panel amplio y el pie ofrece «Ver en [módulo]» solo si el módulo de origen ya muestra exactamente ese conjunto con parámetros
+    de dirección que acepta (`lib/inteligenciaEnlaces.js`); sin filtro exacto no se pone un enlace aproximado. Con enlace:
+    «Bloqueos vigentes» → Equipos › Bloqueos (abre en «Vigentes»). Sin enlace (todos los demás con detalle): los de periodo
+    (órdenes ingresadas o entregadas, entregas, ciclo, NC, FPY, UP, costos, margen, cobrado, productividad, consumo) porque ningún
+    destino acepta `desde`/`hasta` de ese periodo; «OT en producción» (incluye UP listas y no se parece a ningún `estado` de Órdenes);
+    «Saldo por cobrar» y «Vencido» (el destino no filtra por vencimiento ni excluye lo por decidir); inventario (faltantes, caducados,
+    críticos, OC abiertas), «Bultos en tránsito», acuses, equipos fuera de operación, fallas y mantenimientos vencidos, clientes y
+    salud del dato (el destino no acepta un filtro de dirección que dé ese mismo conjunto). Un indicador entra a la lista cuando su
+    destino acepte el filtro; agregarlo es una línea en `ENLACES_ORIGEN` más su aserción en `tests/erp-paneles-f6.e2e.mjs`.
+  - Órdenes de trabajo (Fase 3): clic en una orden abre un panel angosto (`registro=<folio>`, reemplaza la entrada) y «Detalle completo» abre la página completa con `FichaRegistro` (`registro=<folio>&vista=detalle`, agrega entrada; el mismo valor que Producción, `VISTA_PAGINA` de `@/lib/useRegistro`); `OrdenDetalle` con `pagina` es esa página.
+  - Dentistas (Fase 4, 2026-12-06): clínica y doctor abren un panel angosto con lo esencial (datos generales, contacto principal y
+    saldo) en `registro=<id>`; «Detalle completo» pasa a `registro=<id>&vista=detalle` (`FichaClinica` y `FichaDoctor` con `pagina`),
+    con «Resumen» primero y las demás secciones como pestañas. Las acciones del panel están también en el encabezado de la página.
+    `tests/erp-dentistas-pagina.e2e.mjs`.
+  - Producción (David, 2026-12-05, Fase 5): la tarjeta de la UP abre un panel amplio (`UnitTimelineSheet`) y «Detalle completo»
+    abre la página de la UP (`PaginaUnidad`, con `FichaRegistro`); las secciones y las acciones son las mismas en los dos
+    (`components/flow/DetalleUnidad.jsx`). La dirección lleva `registro=<código UP>` y, en la página, `vista=detalle`
+    (`useRegistroPanelPagina`, `@/lib/useRegistro`): el panel reemplaza la entrada y la página agrega una.
 - **Diálogos y paneles** (H-52, H-107 y H-116): un panel lateral propio usa `<Cajon>` (`@/components/ui/cajon`), no un
   `div` con `role="dialog"`. Dialog, Sheet, AlertDialog y Cajon devuelven el foco al botón que los abrió
   (`useRetornoFoco`, `@/components/ui/foco`). Una acción de un clic que no se deshace pide confirmación con
@@ -240,7 +313,7 @@ revisión». El tablero no la usa.
 - **Conflictos de revisión** (H-111): un formulario de edición que recibe 409 `REVISION_CAMBIO` usa `useVersionVigente`
   y `AvisoVersionVigente`: relee el registro, adopta su revisión, conserva lo escrito y dice qué cambió. No pide «Cierra
   y vuelve a abrir».
-- **Contraste y tamaño** (H-109): el texto secundario usa `text-muted-foreground` sin opacidad, sin `text-[8px]` ni
+- **Contraste y tamaño** (H-109; el mínimo sube a 12 px con B2, abajo): el texto secundario usa `text-muted-foreground` sin opacidad, sin `text-[8px]` ni
   `text-[9px]` (mínimo 10 px) y sin los tonos 400–600 de bajo contraste; `tests/ux-resto-etapa6.test.mjs` lo impide.
 - **Teléfono** (AUD-128, H-114): por debajo de 768 px la barra ejecutiva va compacta y fija (`usePantallaTelefono`,
   `components/layout/ExecutiveBar.jsx`); por debajo de 640 px, la barra plegable no se muestra fuera de Producción y
@@ -258,6 +331,66 @@ revisión». El tablero no la usa.
   No modifiques `DashboardPage.jsx`, `lib/flow.js`, `data/flow.js`, `App.jsx` ni `components/layout/*`
   (los integra el responsable del núcleo). Si tu módulo necesita otra prop, repórtalo.
 
+### Reglas base de interfaz (B1–B6)
+Auditoría de UX, decisiones de David del 2026-12-05. Toda pantalla nueva o que se toque las cumple.
+
+- **B1. Fechas.** Un solo formato, en 24 h y en la zona del laboratorio (la sesión trae `laboratory_timezone`):
+  `fecha` «12 nov 2026», `fechaHora` «12 nov 2026, 18:33» y `hora` «18:33», de `@/lib/fechas`. En tablas, con
+  `{ tabla: true }`, se omite el año si es el año en curso. Una fecha de calendario («2026-11-12») se muestra tal cual,
+  sin pasar por la zona. «Hoy» es `hoyLaboratorio()`, nunca `toISOString().slice(0, 10)` (da el día UTC: a partir de
+  las 18:00 de México ya es mañana). No se escribe otro formateador ni se llama a `toLocaleDateString` en un módulo. Lo que se arma
+  fuera de `apps/web` (textos del servidor, `shared/`, la Captura) usa `shared/fechas-texto.js`, con el mismo formato.
+  Se quedan como excepciones (David, 2026-12-05): el eje semanal y los meses de las gráficas, y las fechas con día de la
+  semana («lunes 5 dic»). Un mes se escribe con `mes` («nov 2026»), no «2026-11». Los textos que llegan del servidor
+  pasan por `conFechas` en los puntos de salida comunes (`describeError`, `Field` de cada módulo, los `mensajeError`), y
+  `fechaDiaTexto` acepta el `Date` que entrega node-pg. `tests/fechas-b1.test.mjs` y `tests/fechas-servidor-b1.test.mjs`
+  revisan el código; `tests/erp-fechas-visibles.e2e.mjs` (en el humo del CI) abre cada pestaña de cada módulo y falla si
+  ve una fecha «2026-12-01» o un mes «2026-11» en pantalla (David, 2026-12-05).
+- **B2. Letra.** Texto normal de 14 px y secundario de 12 px como mínimo; nada por debajo de 12 px. Se aplica en una fase
+  aparte, módulo por módulo y con capturas (Producción y Órdenes primero).
+  Ya pasaron todos los módulos (Producción y Órdenes primero, el resto la misma noche; David, 2026-12-06), incluida la
+  Captura y su odontograma. `tests/letra-b2.test.mjs` revisa todo `apps/web/src` y falla con cualquier letra de menos de
+  12 px. Fuera queda solo lo impreso en papel (etiquetas de unidad y de bulto, en mm, y la hoja impresa del odontograma).
+- **B3. Colores de estado y alarmas** (`TONO_ESTADO` y `tonoDeSeveridad`, `@/components/ui/tono-estado`):
+  - **Rojo (`bloqueo`)**: solo lo que impide producir o entregar hoy: bloqueo de equipo, cuarentena, retiro de lote,
+    incidencia de entrega y entrega atrasada de Logística («ponla en rojo», David, 2026-12-05). También el reorden crítico cuando lo disponible es 0 y la no conformidad que bloquea la unidad
+    (todo rechazo en inspección la bloquea, así que su aviso siempre es crítico).
+  - **Naranja (`riesgo`)**: atención próxima: el reorden crítico con existencia, la no conformidad que no bloquea, la
+    alerta alta de mantenimiento o de uso de un equipo y la falla de equipo, aunque sea de severidad alta (su bloqueo sí
+    es rojo). También los vencidos (cobranza, cuentas por pagar, mantenimiento, lotes), los atrasos y el riesgo de
+    entrega en Producción, la capacidad excedida, las diferencias, las mermas, el crédito excedido y la prioridad «Alta».
+  - **Gris (`neutro`)**: informativo. **Verde (`bien`)**: terminado o en regla.
+  - La severidad de un aviso la pone el servidor (`critica`, `advertencia`, `info`) y la pantalla solo la traduce. La
+    campana va en rojo solo si hay un aviso crítico sin leer; si no, en naranja.
+  - Un mismo conteo dice lo mismo en todos lados: la campana cuenta los no leídos y el pie de Notificaciones dice
+    «27 avisos · 25 sin leer».
+- **B4. Falta configurar.** Un solo componente para todo el ERP: `FaltaConfigurar` (y `SinAcceso` si falta un permiso),
+  descrito arriba en «Falta configurar y Requiere acceso».
+- **B5. Sin notas con fórmulas** («NINGUNA nota con fórmulas», David, 2026-12-05; antes D-P7, 2026-11-28). Es ley para
+  todo el ERP, sin excepciones: ninguna pantalla explica con notas cómo se calcula un importe, una cifra, una fecha o un
+  estado, ni abierta, ni plegada, ni en un `title`, ni como «¿Cómo se calcula?» o «¿Cómo funciona?». Arriba de una
+  pantalla va, como máximo, una línea de uso en lenguaje llano. El desglose de lo que se cobra (líneas, subtotal,
+  urgencia y total) es un dato, no una nota. Lo que una regla del servidor impide se dice junto al control (arriba, «Si
+  una regla del servidor…»). Al confirmar una acción se puede decir en una línea qué pasa (por ejemplo, en Nómina
+  productiva «queda en pausa», «sus ajustes no se pagan», «sale de la pausa»: David, 2026-12-05, «sí, déjalas»). Cada
+  SPEC lo lleva como decisión. Comprobación: la prueba `tests/tono-estado-b3.test.mjs` solo detecta símbolos y
+  «¿Cómo se calcula?»; las fórmulas escritas con palabras se revisan pantalla por pantalla, con capturas, en la fase
+  B2 de cada módulo (David, 2026-12-05).
+- **B6. Tres niveles de navegación como máximo.** Barra principal (módulos) → pestañas subrayadas (secciones del módulo
+  o del registro) → pastillas (solo filtros o subvistas). El «Más» va en la barra de pestañas, nunca dentro de las
+  pastillas, y no hay un cuarto nivel.
+- **B7. Un solo estilo en Captura y Recepción** (David, 2026-12-05, «Barra del ERP solo al lab»). En la Captura de orden
+  (`/ordenes`), el personal del laboratorio ve la barra común del ERP (`TopBar`, con Órdenes activo); el dentista conserva
+  su cabecera sencilla («Mancilla InovvaTech · Órdenes», Mi cuenta, Cerrar sesión). Para elegir un registro de un catálogo
+  largo (por ejemplo el material en Recepción) se usa el buscador con sugerencias `SelectorBusqueda`, no una lista de
+  botones «Elegir».
+- **B8. Detalles de consistencia** (David, 2026-12-05):
+  - Una columna o filtro de algo que no se usa no se muestra: sin categorías, no hay columna ni filtro de «Categoría».
+  - El contador describe lo que se ve: «19 cargos de 4 clientes», no «Mostrando 19 cargo(s)» sobre 4 filas de clientes.
+  - La paginación va abajo de la lista, en todas las pantallas.
+  - Si una pantalla tiene dos cajas vacías seguidas, se muestra un solo mensaje.
+  - Un botón va solo en la pestaña donde actúa: «Nuevo plan» solo en Planes.
+
 ### Sedes apagadas
 Regla (INV-26, el laboratorio trabaja en un solo local): las sedes no se muestran en ningún módulo; se conservan el
 código, las tablas, los datos y las validaciones.
@@ -273,11 +406,11 @@ volver a mostrarlas si un día abren otra sede: poner `true` en los dos interrup
 ## 5. Entorno de trabajo aislado
 
 Cada módulo trabaja en su **copia** del proyecto, con su base y sus puertos:
-- Pila de desarrollo compartida (ya en ejecución): PostgreSQL `127.0.0.1:55442` (proyecto `labden-erp-dev`),
+- Pila de desarrollo compartida (ya en ejecución): PostgreSQL `127.0.0.1:55442` (proyecto `inovatech-erp-dev`),
   Keycloak `127.0.0.1:58092`. No la detengas ni la recrees.
 - Base propia: `innovatech_erp_local_test_<modulo>` (créala/migra/siembra con el script indicado en tu encargo).
 - Variables: `APP_ENV=desarrollo ERP_DB_NAME=<tu base> ERP_DB_PORT=55442 ERP_OIDC_PORT=58092
-  ERP_API_PORT=<tu api> ERP_WEB_PORT=<tu web> ERP_COMPOSE_PROJECT=labden-erp-dev`.
+  ERP_API_PORT=<tu api> ERP_WEB_PORT=<tu web> ERP_COMPOSE_PROJECT=inovatech-erp-dev`.
 - Node 22: `PATH="$HOME/.nvm/versions/node/v22.23.3/bin:$PATH"`.
 - API: `node apps/api/src/server.js` con esas variables. Web: `npm run dev --prefix apps/web` con
   `ERP_WEB_PORT/ERP_API_PORT` (Vite hace de proxy de `/api` y `/auth`). Mejor aún: el arnés `dev/erp/entorno-prueba.mjs`

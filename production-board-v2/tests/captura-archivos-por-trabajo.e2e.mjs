@@ -54,7 +54,7 @@ test('paso 9: cada trabajo sube sus archivos y el panel llega con ese trabajo el
   const session=await (await page.request.get(`${base}/api/v1/session`)).json();
   const headers={'X-CSRF-Token':session.csrf_token,'X-Order-Context':f.laboratory,Origin:base};
   const trabajo=tooth=>({client_work_key:randomUUID(),catalog_item_id:f.item,catalog_item_version:'1',quantity:'1',description:null,
-   instructions:`Trabajo ${tooth} SINTÉTICO`,urgent:false,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:f.item,
+   instructions:`Trabajo ${tooth} SINTÉTICO`,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:f.item,
    catalog_item_version:'1',restoration_kind:'definitiva',clinical_data:{},teeth:[{tooth,role:'unidad'}],connectors:[]}]});
   const draft={contract_version:'2',context_id:f.laboratory,customer_id:f.customer,header:{patient_reference:`Paciente archivos por trabajo SINTÉTICO ${run}`,
    requesting_dentist_id:f.dentist,dentition:'adulta',received_at:new Date().toISOString(),requested_due_date:null,instructions:null},
@@ -78,7 +78,7 @@ test('paso 9: cada trabajo sube sus archivos y el panel llega con ese trabajo el
   assert.equal(await pasos.nth(0).getByRole('button',{name:'Subir archivos de este trabajo',exact:true}).count(),1,'el trabajo 1 ofrece traerlo de vuelta');
   assert.equal(await elegido.inputValue(),works[1],'llega con el trabajo 2 elegido');
 
-  await panel.getByLabel('Clase de los archivos a agregar').selectOption({index:1});
+
   await panel.getByLabel('Elegir archivos').setInputFiles({name:`trabajo-2-${run}.pdf`,mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nArchivo por trabajo SINTÉTICO\n%%EOF')});
   await panel.getByRole('button',{name:'Subir archivo',exact:true}).click();
   await panel.getByText(`trabajo-2-${run}.pdf · Listo`).waitFor();

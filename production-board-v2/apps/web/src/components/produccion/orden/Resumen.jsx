@@ -27,13 +27,13 @@ const toneDot = (tone) => TONE_DOT[tone] || TONE_DOT.slate;
 
 const REVISION = {
   en_revision: { label: 'En revisión del laboratorio', tone: 'amber' },
-  requiere_correccion: { label: 'Requiere corrección', tone: 'red' },
+  requiere_correccion: { label: 'Requiere corrección', tone: 'orange' },
   revisada_conforme: { label: 'Revisada y aprobada', tone: 'emerald' },
 };
 
 const Field = ({ label, value }) => (
   <div className="min-w-0">
-    <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
+    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
     <dd className="mt-0.5 truncate text-[13px] text-foreground" title={typeof value === 'string' ? value : undefined}>{value || '—'}</dd>
   </div>
 );
@@ -58,7 +58,7 @@ const Pipeline = ({ d }) => {
       {steps.map((s, i) => (
         <div key={s.label} className="flex flex-1 items-stretch gap-2">
           <div className={cn('flex flex-1 flex-col rounded-lg border px-3 py-2', s.rejected ? 'border-red-200 bg-red-50' : s.done ? 'border-emerald-200 bg-emerald-50' : 'border-border bg-muted/40')}>
-            <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               <span className={cn('h-1.5 w-1.5 rounded-full', toneDot(s.tone))} /> {s.label}
             </span>
             <span className={cn('mt-0.5 text-xs font-medium', s.rejected ? 'text-red-700' : s.done ? 'text-emerald-700' : 'text-foreground/80')}>{s.sub}</span>
@@ -106,14 +106,14 @@ const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
         <Field label="Dentista" value={d.dentist_name} />
         <Field label="Cliente responsable" value={d.customer_name} />
         <Field label="Ingreso" value={fmtFechaHora(d.submitted_at)} />
-        <Field label="Fecha deseada" value={d.requested_due_date ? fmtFecha(`${d.requested_due_date}T12:00:00`) : 'Sin fecha'} />
-        <Field label="Fecha compromiso" value={d.committed_due_date ? fmtFecha(`${d.committed_due_date}T12:00:00`) : 'Se confirma al aprobar'} />
+        <Field label="Fecha deseada" value={d.requested_due_date ? fmtFecha(d.requested_due_date) : 'Sin fecha'} />
+        <Field label="Fecha compromiso" value={d.committed_due_date ? fmtFecha(d.committed_due_date) : 'Se confirma al aprobar'} />
         {SEDES_ACTIVAS && <Field label="Sede" value={d.site_name} />}
         <Field label="Materiales" value={{ 'sin-demanda': 'Sin demanda de material', 'por-reservar': 'Se reserva al aprobar',
           'demanda-pendiente': 'Demanda en proceso o en cuarentena (Inventarios aún no la reserva)', reservado: 'Reservado', incompleto: 'Faltante',
           surtido: 'Entregado a producción', consumido: 'Consumido' }[d.materials_status]} />
         {economia && <Field label="Importe" value={economia.amount != null ? `${formatCurrency(Number(economia.amount))}${economia.charge_folio ? ` · ${economia.charge_folio}` : ''}` : 'Se congela al aprobar'} />}
-        {economia && <Field label="Saldo" value={economia.balance != null ? `${formatCurrency(Number(economia.balance))} · vence ${economia.due_date || '—'}` : '—'} />}
+        {economia && <Field label="Saldo" value={economia.balance != null ? `${formatCurrency(Number(economia.balance))} · vence ${economia.due_date ? fmtFecha(economia.due_date) : '—'}` : '—'} />}
       </dl>
 
       {d.cancellation && (
@@ -122,7 +122,7 @@ const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
           <div>
             <p className="font-medium">Cancelada · {d.cancellation.actor ?? '—'} · {fmtFechaHora(d.cancellation.at)}</p>
             <p className="mt-0.5">{d.cancellation.reason}</p>
-            <p className="mt-0.5 text-[11px] text-slate-600">Sus reservas se liberaron y lo entregado quedó por resolver en Almacén.</p>
+            <p className="mt-0.5 text-xs text-slate-600">Sus reservas se liberaron y lo entregado quedó por resolver en Almacén.</p>
           </div>
         </div>
       )}
@@ -185,11 +185,11 @@ const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
                 <span className="font-mono font-semibold">{u.code}</span>
                 <span className="text-muted-foreground">{u.route_code} v{u.route_version}</span>
                 <span className="ml-auto">{u.status === 'entregada' ? 'Entregada' : u.status === 'cancelada' ? `Cancelada (estaba en ${stationLabel(u.station_code)})` : u.status === 'lista' ? 'Lista para entrega' : stationLabel(u.station_code)}</span>
-                <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px]', u.quality_status === 'aprobada' ? toneBadge('emerald') : u.quality_status === 'rechazada' ? toneBadge('red') : toneBadge('slate'))}>
+                <span className={cn('rounded-full border px-1.5 py-0.5 text-xs', u.quality_status === 'aprobada' ? toneBadge('emerald') : u.quality_status === 'rechazada' ? toneBadge('red') : toneBadge('slate'))}>
                   Calidad {u.quality_status}
                 </span>
                 {u.status !== 'entregada' && u.status !== 'cancelada' && (
-                  <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[11px]" aria-label={`Imprimir etiqueta de ${u.code}`} data-testid="etiqueta-up" onClick={() => imprimirEtiquetasUnidad([datosEtiqueta(u)])}>
+                  <Button variant="ghost" size="sm" className="h-6 px-1.5 text-xs" aria-label={`Imprimir etiqueta de ${u.code}`} data-testid="etiqueta-up" onClick={() => imprimirEtiquetasUnidad([datosEtiqueta(u)])}>
                     <Printer className="h-3.5 w-3.5" /> Etiqueta
                   </Button>
                 )}
@@ -215,7 +215,7 @@ const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
             <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-md border', toneBadge(it.tone))}><it.icon className="h-4 w-4" /></span>
             <span className="min-w-0">
               <span className="block text-lg font-bold leading-none tabular-nums text-foreground">{it.value}</span>
-              <span className="mt-0.5 block text-[10px] leading-tight text-muted-foreground">{it.label}</span>
+              <span className="mt-0.5 block text-xs leading-tight text-muted-foreground">{it.label}</span>
             </span>
           </button>
         ))}
@@ -230,12 +230,12 @@ const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
         </div>
       </div>
 
-      <div className="mt-4 flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-700">
+      <div className="mt-4 flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
         <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <span>Detalle clínico de la captura (dientes, colores, instrucciones): su política de lectura interna está pendiente de decisión, por eso no se muestra aquí. Hoy solo el dentista que la solicitó puede consultarla en su captura; el personal del laboratorio no tiene esa lectura.</span>
       </div>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-start gap-2 rounded-md border border-violet-200 bg-violet-50/50 px-3 py-2 text-[11px] text-violet-700">
+        <div className="flex items-start gap-2 rounded-md border border-violet-200 bg-violet-50/50 px-3 py-2 text-xs text-violet-700">
           <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>Las notas internas son privadas del laboratorio y no se exponen al dentista.</span>
         </div>

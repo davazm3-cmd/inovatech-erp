@@ -1,11 +1,10 @@
-// CA-075 (V-155, V-156) y CA-130 (V-320): avisos de la captura vistos en el navegador real, con base, API, web y OIDC del arnés aislado.
+// CA-075 (V-155, V-156): avisos de la captura vistos en el navegador real, con base, API, web y OIDC del arnés aislado.
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
 import pg from 'pg';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
-import {habilitarUrgenciaClientesSintetica} from '../apps/api/test-erp/captura-configuracion-fixture.js';
 
 const env=process.env;
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??''))throw new Error('S45 avisos exige la base y web desechables del arnés.');
@@ -18,18 +17,16 @@ before(async()=>{
  db=new pg.Pool(ownerDb(cargarConfig()));browser=await chromium.launch();
  const c=await db.connect();
  try{await c.query('BEGIN');
-  // La urgencia está apagada por cliente hasta encenderla en Configuración (Decisión de David, 2026-10-19).
-  await habilitarUrgenciaClientesSintetica(c,LAB_ID,USERS.admin);
   const ref=(await c.query('SELECT customer_id,dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND active ORDER BY customer_id,dentist_id LIMIT 1',[LAB_ID])).rows[0];assert.ok(ref);Object.assign(f,ref);
   for(const[id,user,permisos]of[[f.ctxAdmin,USERS.admin,['orders.read','orders.create','orders.economy.read']],[f.ctxRecepcion,USERS.recepcion,['orders.read','orders.create']]]){
    await c.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty)VALUES($1,$2,$3,'lab_staff',$4,'reception')",[LAB_ID,id,user,ref.customer_id]);
    for(const permission of permisos)await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[LAB_ID,id,permission]);
   }
   if(!(await c.query("SELECT 1 FROM user_grants WHERE laboratory_id=$1 AND user_id=$2 AND permission='catalogo.gestionar' AND scope='laboratorio'",[LAB_ID,USERS.admin])).rowCount)await c.query("INSERT INTO user_grants(id,laboratory_id,user_id,permission,scope)VALUES($1,$2,$3,'catalogo.gestionar','laboratorio')",[randomUUID(),LAB_ID,USERS.admin]);
-  // Concepto con precio para cotizar el trabajo urgente (V-320).
+  // Concepto con precio de lista.
   await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'fija')",[LAB_ID,f.fija]);
   await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days)
-   VALUES($1,$2,1,$3,'pieza','sin-detalles-v1',true,true,'principal','corona urgente s45 sintetica','pieza','no_aplica','definitiva',0)`,[LAB_ID,f.fija,`Corona urgente S45 SINTÉTICA ${run}`]);
+   VALUES($1,$2,1,$3,'pieza','sin-detalles-v1',true,true,'principal','corona s45 sintetica','pieza','no_aplica','definitiva',0)`,[LAB_ID,f.fija,`Corona S45 SINTÉTICA ${run}`]);
   await c.query("INSERT INTO catalog_item_version_roles VALUES($1,$2,1,'unidad',true,false,false)",[LAB_ID,f.fija]);
   const list=(await c.query('SELECT id FROM price_lists WHERE laboratory_id=$1 AND active AND is_default',[LAB_ID])).rows[0]?.id;assert.ok(list);
   await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price)VALUES($1,$2,$3,'unico',900)",[LAB_ID,list,f.fija]);
@@ -59,7 +56,7 @@ async function entrar(usuario){
   return{post:(p,d)=>send('POST',p,d),get:async p=>{const r=await page.request.get(`${base}/api/v1${p}`,{headers});return{status:r.status(),body:await r.json()};}};};
  return{page,errors,session,api};
 }
-const unTrabajo=(item,line,urgent=false)=>({client_work_key:randomUUID(),catalog_item_id:item.id,catalog_item_version:item.revision,quantity:'1',description:null,instructions:null,urgent,requested_due_date:null,lines:[line]});
+const unTrabajo=(item,line)=>({client_work_key:randomUUID(),catalog_item_id:item.id,catalog_item_version:item.revision,quantity:'1',description:null,instructions:null,requested_due_date:null,lines:[line]});
 const cuerpo=(ctx,works,states=[])=>({contract_version:'2',context_id:ctx,customer_id:f.customer_id,header:{patient_reference:`Paciente S45 SINTÉTICO ${randomUUID()}`,requesting_dentist_id:f.dentist_id,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:[],tooth_states:states,works});
 const rol=(name,normal,ausente)=>({role:name,admits_normal:normal,admits_ausente:ausente,admits_implante:false});
 
@@ -115,37 +112,6 @@ test('CA-075 / V-156: sin catalogo.gestionar el aviso no ofrece activar y dice a
   assert.equal((await aviso.getByRole('status').textContent()).trim(),'Avisa a quien administra el catálogo.');
   assert.equal(await aviso.getByRole('button',{name:'Activar esa celda'}).count(),0);
   assert.equal(await aviso.getByRole('button',{name:'Cerrar',exact:true}).count(),1);
-  assert.deepEqual(s.errors,[]);
- }finally{await s.page.close();}
-});
-
-test('CA-130 / V-320: quitar la urgencia de un trabajo con % guardado muestra el aviso antes de guardar',{timeout:180000},async()=>{
- const s=await entrar('admin-lab');
- try{
-  const api=s.api(f.ctxAdmin),item={id:f.fija,revision:'1'};
-  const linea={line_no:1,line_key:randomUUID(),catalog_item_id:item.id,catalog_item_version:item.revision,teeth:[{tooth:11,role:'unidad'}],connectors:[]};
-  const creada=await api.post('/captura/ordenes',cuerpo(f.ctxAdmin,[unTrabajo(item,linea,true)]));assert.equal(creada.status,201,JSON.stringify(creada.body));
-  const id=creada.body.order_id;
-  let dto=(await api.get(`/captura/ordenes/${id}`)).body;
-  const urg=await api.post(`/captura/ordenes/${id}/urgencia`,{context_id:f.ctxAdmin,expected_revision:'0',work_id:dto.works[0].work_id,pct:'30',reason:'Urgencia S45 SINTÉTICA'});assert.equal(urg.status,200,JSON.stringify(urg.body));
-  dto=(await api.get(`/captura/ordenes/${id}`)).body;
-  const cot=await api.post(`/captura/ordenes/${id}/cotizacion`,{context_id:f.ctxAdmin,expected_revision:dto.admin_revision,kind:'guardada',reason:null});assert.equal(cot.status,201,JSON.stringify(cot.body));
-  const cotizacionLeida=s.page.waitForResponse(r=>new URL(r.url()).pathname===`/api/v1/captura/ordenes/${id}/cotizacion`&&r.request().method()==='GET').catch(()=>null);
-  await s.page.goto(`${base}/captura/ordenes/${id}?context=${f.ctxAdmin}`);
-  const urgente=s.page.getByRole('checkbox',{name:'Urgente'});await urgente.waitFor({timeout:15000});
-  // La casilla nace sin marcar y se marca cuando llega la orden guardada.
-  for(let i=0;i<60&&!await urgente.isChecked();i++)await s.page.waitForTimeout(250);
-  assert.equal(await urgente.isChecked(),true);
-  // Esperar a que la cotización guardada llegue a la pantalla: sin quitar la marca no hay aviso.
-  const aviso=s.page.getByText('Al quitar la urgencia del trabajo 1 se quita su recargo de 30 %.',{exact:true});
-  await cotizacionLeida;
-  assert.equal(await aviso.count(),0);
-  await urgente.uncheck();
-  await aviso.waitFor({timeout:15000});
-  assert.equal(await aviso.getAttribute('role'),'status');
-  // Volver a marcarla retira el aviso.
-  await urgente.check();
-  assert.equal(await aviso.count(),0);
   assert.deepEqual(s.errors,[]);
  }finally{await s.page.close();}
 });

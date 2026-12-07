@@ -71,7 +71,7 @@ async function execute(c,config,auth,key,id,body){
   try{await c.query('SELECT public.capture_change_commitment($1,$2,$3,$4,$5,$6,$7,$8)',[auth.user_id,key,body.context_id,id,body.work_id,body.committed_due_date,body.reason_code,body.reason??null]);}
   catch(error){const code=String(error.message).split(':')[0];if(['NO_AUTORIZADO','TRANSICION_INVALIDA','TRABAJO_AJENO','SIN_CAMBIOS','MOTIVO_REQUERIDO'].includes(code))throw new ApiError(code==='NO_AUTORIZADO'?403:code==='TRABAJO_AJENO'||code==='MOTIVO_REQUERIDO'?422:409,code);throw error;}
   base.admin_revision=String(BigInt(base.admin_revision)+1n);
-  // R-127/R-234: el cambio con motivo avisa a la clínica (fecha anterior, nueva y motivo); el motivo «urgencia» usa el mismo aviso.
+  // R-127/R-234: el cambio con motivo avisa a la clínica (fecha anterior, nueva y motivo); todo motivo de la lista usa el mismo aviso.
   const etiqueta=body.reason_code?(await c.query("SELECT label FROM capture_system_reasons WHERE kind='fecha_compromiso' AND code=$1",[body.reason_code])).rows[0]?.label??null:null;
   await avisarCambioCaptura(c,config,{auth,key,orderId:id,compromiso:{n:current.n,antes:current.committed_due_date,despues:body.committed_due_date,motivo:body.reason_code?(etiqueta??body.reason_code):null,texto:body.reason?.trim()||etiqueta}});
  }else if(body.kind==='fechas'){

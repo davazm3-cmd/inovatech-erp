@@ -19,7 +19,7 @@ const numero=v=>v===''?null:Number(v);
 
 function Opciones({mapa,vacio}){return <>{vacio!==undefined&&<option value="">{vacio}</option>}{Object.entries(mapa).map(([k,l])=><option key={k} value={k}>{l}</option>)}</>;}
 function Marcas({mapa,valor,onChange,disabled,etiqueta}){
- return <fieldset className="space-y-1"><legend className="text-[11px] font-medium">{etiqueta}</legend><div className="flex flex-wrap gap-x-4 gap-y-1">
+ return <fieldset className="space-y-1"><legend className="text-xs font-medium">{etiqueta}</legend><div className="flex flex-wrap gap-x-4 gap-y-1">
   {Object.entries(mapa).map(([k,l])=><label key={k} className="flex items-center gap-1.5 text-xs"><input type="checkbox" disabled={disabled} checked={valor.includes(k)}
    onChange={e=>onChange(e.target.checked?[...valor,k]:valor.filter(v=>v!==k))}/>{l}</label>)}</div></fieldset>;
 }
@@ -84,7 +84,7 @@ export default function ConceptosCapturaConfig(){
     <Campo label="Nombre"><Input value={alta.display_name} maxLength={400} onChange={e=>setAlta(a=>({...a,display_name:e.target.value}))}/></Campo>
     <Campo label="Unidad de cobro"><NativeSelect value={alta.charge_unit} onChange={e=>setAlta(a=>({...a,charge_unit:e.target.value}))}><Opciones mapa={UNIDADES_ALTA_RAPIDA} vacio="Elige…"/></NativeSelect></Campo>
    </div>
-   <p className="text-[11px] text-muted-foreground">El cobro por tamaño (tabla de celdas) se arma en el paso 2, porque cada celda lleva su precio.</p>
+   <p className="text-xs text-muted-foreground">El cobro por tamaño (tabla de celdas) se arma en el paso 2, porque cada celda lleva su precio.</p>
    {alta.charge_unit==='incluido'?<p className="text-muted-foreground">Un concepto «Incluido» no lleva precio propio.</p>:
     !conPrecio?<Aviso tono="ambar">Tu usuario no puede escribir precios: el concepto se guarda sin precio y alguien con permiso lo escribe en Listas de precios.</Aviso>:
     listas===null?<p className="text-muted-foreground">Cargando listas de precios…</p>:
@@ -101,9 +101,9 @@ export default function ConceptosCapturaConfig(){
     {editable&&<Button size="sm" onClick={nuevo}>Nuevo concepto</Button>}
    </div>
    {!lista.length?<p className="text-muted-foreground">No hay conceptos{filtro?` de ${TIPOS[filtro]}`:''}. El catálogo no trae conceptos de fábrica: los declara el laboratorio.</p>:
-   <table className="w-full border-collapse"><thead><tr className="border-b text-left text-[11px] text-muted-foreground"><th className="py-1 pr-2">Concepto</th><th className="pr-2">Tipo</th><th className="pr-2">Estado</th><th/></tr></thead>
+   <table className="w-full border-collapse"><thead><tr className="border-b text-left text-xs text-muted-foreground"><th className="py-1 pr-2">Concepto</th><th className="pr-2">Tipo</th><th className="pr-2">Estado</th><th/></tr></thead>
     <tbody>{lista.map(i=>{const e=estadoConcepto(i);return <tr key={i.id} className="border-b align-top">
-     <td className="py-1.5 pr-2 font-medium">{i.definition.display_name}<div className="text-[10px] font-normal text-muted-foreground">versión {i.revision}</div></td>
+     <td className="py-1.5 pr-2 font-medium">{i.definition.display_name}<div className="text-xs font-normal text-muted-foreground">versión {i.revision}</div></td>
      <td className="pr-2">{TIPOS[i.category]}</td>
      <td className="pr-2"><span className={`inline-block rounded border px-1.5 py-0.5 ${TONO[e.tono]}`}>{e.texto}</span></td>
      <td className="text-right"><Button size="sm" variant="outline" onClick={()=>abrir(i)}>{editable?'Editar':'Ver'}</Button></td></tr>;})}</tbody></table>}
@@ -143,7 +143,7 @@ export default function ConceptosCapturaConfig(){
      <Campo label="¿Separa unilateral y bilateral?"><NativeSelect value={siNo(c.separates_extension)} onChange={e=>cambiarCeldas(c.cut_points,deSiNo(e.target.value))}><option value="">Sin declarar</option><option value="si">Sí</option><option value="no">No</option></NativeSelect></Campo>
     </div>
     {leerCortes(cortes).error&&<p role="alert" className="text-red-700">{leerCortes(cortes).error}</p>}
-    {c.cells.length>0&&<table className="w-full border-collapse"><thead><tr className="border-b text-left text-[11px] text-muted-foreground"><th className="py-1">Rango</th><th>Activa</th><th>Cobro</th><th>Días hábiles</th><th>Piezas incluidas</th><th>Ganchos incluidos</th></tr></thead>
+    {c.cells.length>0&&<table className="w-full border-collapse"><thead><tr className="border-b text-left text-xs text-muted-foreground"><th className="py-1">Rango</th><th>Activa</th><th>Cobro</th><th>Días hábiles</th><th>Piezas incluidas</th><th>Ganchos incluidos</th></tr></thead>
      <tbody>{c.cells.map((x,i)=><tr key={`${x.extension}-${x.from_pieces}`} className="border-b">
       <td className="py-1">{rangoCelda(x)}</td>
       <td><input type="checkbox" aria-label={`Activa ${rangoCelda(x)}`} checked={x.active} onChange={e=>celda(i,'active',e.target.checked)}/></td>
@@ -157,8 +157,8 @@ export default function ConceptosCapturaConfig(){
     <p className="text-muted-foreground">Cada celda activa necesita su precio en Configuración › Listas de precios.</p>
    </div>}
 
-   <div className="space-y-1"><p className="text-[11px] font-medium">Dónde se marca en el odontograma</p>
-    <table className="border-collapse"><thead><tr className="text-left text-[11px] text-muted-foreground"><th className="pr-4">Papel</th><th className="pr-3">Diente presente</th><th className="pr-3">Diente ausente</th><th>Implante</th></tr></thead>
+   <div className="space-y-1"><p className="text-xs font-medium">Dónde se marca en el odontograma</p>
+    <table className="border-collapse"><thead><tr className="text-left text-xs text-muted-foreground"><th className="pr-4">Papel</th><th className="pr-3">Diente presente</th><th className="pr-3">Diente ausente</th><th>Implante</th></tr></thead>
      <tbody>{Object.entries(PAPELES).map(([k,l])=>{const r=c.roles.find(x=>x.role===k);return <tr key={k}><td className="pr-4">{l}</td>
       {['admits_normal','admits_ausente','admits_implante'].map(a=><td key={a}><input type="checkbox" aria-label={`${l}: ${a}`} checked={Boolean(r?.[a])} onChange={e=>papel(k,a,e.target.checked)}/></td>)}</tr>;})}</tbody></table>
    </div>
@@ -172,7 +172,7 @@ export default function ConceptosCapturaConfig(){
    {/* 216 · Pruebas por material (David, 2026-10-30): el principal declara sus pruebas o que no lleva; un extra por cantidad puede cobrar una prueba. */}
    {c.concept_class==='principal'&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(c.no_proofs)} onChange={e=>setC(prev=>({...prev,no_proofs:e.target.checked,suggested_proof_codes:e.target.checked?[]:prev.suggested_proof_codes}))}/>No lleva pruebas</label>}
    {pruebas.length>0&&!c.no_proofs&&<Marcas etiqueta="Pruebas sugeridas" mapa={Object.fromEntries(pruebas.filter(p=>p.active!==false&&p.attributes?.tipos_trabajo?.includes(c.category)||c.suggested_proof_codes.includes(p.code)).map(p=>[p.code,p.label]))} valor={c.suggested_proof_codes} onChange={v=>set('suggested_proof_codes',v)}/>}
-   {c.concept_class==='extra'&&c.charge_unit==='cantidad'&&<Campo label="Cobra la prueba"><NativeSelect aria-label="Cobra la prueba" value={c.charged_proof_code??''} onChange={e=>set('charged_proof_code',e.target.value||null)}><option value="">No cobra pruebas</option>{pruebas.filter(p=>p.active!==false&&p.attributes?.tipos_trabajo?.includes(c.category)||p.code===c.charged_proof_code).map(p=><option key={p.code} value={p.code}>{p.label}</option>)}</NativeSelect><small className="text-muted-foreground">Cada prueba de este tipo que el doctor pide suma este concepto a la cotización; su precio se edita en Precios.</small></Campo>}
+   {c.concept_class==='extra'&&c.charge_unit==='cantidad'&&<Campo label="Cobra la prueba"><NativeSelect aria-label="Cobra la prueba" value={c.charged_proof_code??''} onChange={e=>set('charged_proof_code',e.target.value||null)}><option value="">No cobra pruebas</option>{pruebas.filter(p=>p.active!==false&&p.attributes?.tipos_trabajo?.includes(c.category)||p.code===c.charged_proof_code).map(p=><option key={p.code} value={p.code}>{p.label}</option>)}</NativeSelect><small className="text-muted-foreground">Prueba que cobra este concepto; su precio se edita en Precios.</small></Campo>}
 
    {pendientes.length>0?<Aviso tono="ambar" role="status"><p className="font-medium">Falta para guardar{c.enabled?' y dejarlo listo para capturar':''}:</p><ul className="list-disc pl-4">{pendientes.map(p=><li key={p}>{p}</li>)}</ul></Aviso>
     :<Aviso tono="verde" role="status">{c.enabled?'Listo para capturar.':'Completo; queda deshabilitado en la Captura.'}</Aviso>}

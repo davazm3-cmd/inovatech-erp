@@ -41,7 +41,8 @@ const catalogo = async code => (await http.get(S.almacen, `/api/v1/inventario/re
 test('D11: el valor inicial es promedio ponderado (aprobado); el laboratorio elige otro método en Configuración y las lecturas lo usan', async () => {
   const cur = (await http.get(S.admin, '/api/v1/configuracion/ajustes/inventario.costeo')).body;
   assert.equal(cur.payload.metodo, 'promedio_ponderado');
-  assert.ok(cur.versiones.some(v => /D11/.test(v.reason)), 'la versión inicial declara la decisión, no un ejemplo');
+  // UX F4 (2026-12-05): el motivo ya no cita «D11» porque sale en pantalla; sigue declarando el valor inicial, no un ejemplo.
+  assert.ok(cur.versiones.some(v => /^Valor inicial: promedio ponderado/.test(v.reason) && !/EJEMPLO/i.test(v.reason)), 'la versión inicial declara la decisión, no un ejemplo');
   for (const metodo of ['identificado_por_lote', 'estandar', 'promedio_ponderado']) {
     await ajuste('inventario.costeo', {metodo}, `Prueba D11: el laboratorio elige ${metodo} (sintético)`);
     const ex = (await http.get(S.admin, '/api/v1/inventario/existencias?limit=1')).body;

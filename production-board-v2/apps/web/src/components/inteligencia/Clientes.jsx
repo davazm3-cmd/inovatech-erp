@@ -27,11 +27,11 @@ const Clientes = ({ periodo, onDrilldown }) => {
 
             <Section
               title={porIngreso ? 'Top clientes por ingreso cargado' : 'Top clientes por órdenes'}
-              description={porIngreso ? 'Ingreso cargado (cargos menos notas de crédito del periodo, sin órdenes canceladas antes de producción), distinto de lo cobrado · saldo vencido al corte' : 'Tu sesión no puede ver importes: el ranking usa el número de órdenes del periodo'}
+              description={porIngreso ? 'Ingreso cargado y saldo vencido al corte' : 'Tu sesión no puede ver importes: el ranking usa el número de órdenes del periodo'}
             >
               {!data.top.length ? <AvisoSinDatos>Sin clientes con órdenes o cargos en el periodo.</AvisoSinDatos> : (
                 <div className="overflow-hidden rounded-xl border bg-card">
-                  <div className="grid grid-cols-12 gap-2 border-b bg-muted/40 px-3 py-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                  <div className="grid grid-cols-12 gap-2 border-b bg-muted/40 px-3 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                     <span className="col-span-4">Cliente</span>
                     <span className="col-span-2 text-right">{porIngreso ? 'Ingreso cargado' : 'Órdenes'}</span>
                     <span className="col-span-2 text-right">{porIngreso ? 'Órdenes' : 'Total histórico'}</span>
@@ -43,7 +43,7 @@ const Clientes = ({ periodo, onDrilldown }) => {
                       <div key={c.id} className="grid grid-cols-12 items-center gap-2 px-3 py-2.5 text-[12px]" data-cliente={c.id}>
                         <div className="col-span-4 min-w-0">
                           <p className="truncate font-medium text-foreground">{c.cliente}</p>
-                          <p className="text-[10px] text-muted-foreground">{TIPO[c.tipo_cliente]}</p>
+                          <p className="text-xs text-muted-foreground">{TIPO[c.tipo_cliente]}</p>
                           <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
                             {/* Un ingreso neto negativo no dibuja barra: un ancho negativo no es CSS válido y la barra se veía completa (R2). */}
                             <div className="h-full rounded-full bg-primary/60" style={{ width: `${(Math.max(0, porIngreso ? Number(c.ingreso_cargado) : c.ot_periodo) / max) * 100}%` }} />
@@ -53,14 +53,14 @@ const Clientes = ({ periodo, onDrilldown }) => {
                         <span className="col-span-2 text-right tabular-nums text-muted-foreground">{porIngreso ? c.ot_periodo : c.ot_total}</span>
                         <span className="col-span-2 text-right tabular-nums text-muted-foreground">{porIngreso ? money(c.saldo_vencido) : instante(c.ultima_orden_at)}</span>
                         <span className="col-span-2 flex justify-end">
-                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${ESTADO_TONE[c.estado] || ESTADO_TONE.inactivo}`}>{ESTADO[c.estado] || '—'}</span>
+                          <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${ESTADO_TONE[c.estado] || ESTADO_TONE.inactivo}`}>{ESTADO[c.estado] || '—'}</span>
                         </span>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
-              <p className="text-[10px] text-muted-foreground">El nivel de riesgo por cliente no se calcula: no hay una regla definida por el laboratorio (decisión pendiente).</p>
+              <p className="text-xs text-muted-foreground">El nivel de riesgo por cliente no se calcula: no hay una regla definida por el laboratorio (decisión pendiente).</p>
             </Section>
           </div>
         );

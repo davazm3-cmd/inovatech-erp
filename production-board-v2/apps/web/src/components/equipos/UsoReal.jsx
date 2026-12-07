@@ -13,6 +13,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { useEquipos, useConsultaEquipos } from './datos';
 import { UsoDialog } from './dialogos';
 import { fechaCorta } from './meta';
+import { fecha as fechaLab } from '@/lib/fechas';
 import {
   EmptyState,
   StatusBadge,
@@ -90,15 +91,15 @@ const UsoReal = ({ onOpenFicha }) => {
             action={hasFilters && <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Quitar filtros</Button>} />
         ) : (
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-            <p className="mb-2 text-[11px] text-muted-foreground">Mostrando {filtered.length} de {items.length}</p>
+            <p className="mb-2 text-xs text-muted-foreground">Mostrando {filtered.length} de {items.length}</p>
             <div className="overflow-hidden rounded-xl border">
               <table className="w-full text-left text-[12px]">
-                <thead className="bg-muted/40 text-[10px] uppercase tracking-wide text-muted-foreground">
+                <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
                   <tr>
                     <th className="px-3 py-2 font-medium">Equipo</th>
                     <th className="px-3 py-2 font-medium">Estado</th>
                     <th className="hidden px-3 py-2 font-medium sm:table-cell">Estación</th>
-                    <th className="px-3 py-2 text-right font-medium">Trabajos de su estación (30 días)</th>
+                    <th className="min-w-[9rem] whitespace-normal px-3 py-2 text-right font-medium">Trabajos de la estación (30 días)</th>
                     <th className="hidden px-3 py-2 text-right font-medium sm:table-cell">Ciclos</th>
                     <th className="hidden px-3 py-2 text-right font-medium md:table-cell">Horas</th>
                     <th className="hidden px-3 py-2 font-medium lg:table-cell">Operador</th>
@@ -114,21 +115,21 @@ const UsoReal = ({ onOpenFicha }) => {
                           <EquipoIcon tipo={e.type_code} size="sm" />
                           <div className="min-w-0">
                             <button type="button" className="block max-w-[200px] truncate text-left font-medium text-foreground hover:underline" onClick={() => onOpenFicha?.(e.id, 'uso')}>{e.name}</button>
-                            <p className="font-mono text-[10px] text-muted-foreground">{e.code}</p>
+                            <p className="font-mono text-xs text-muted-foreground">{e.code}</p>
                           </div>
                         </div>
                       </td>
                       <td className="px-3 py-2.5"><StatusBadge status={e.status} /></td>
                       <td className="hidden px-3 py-2.5 text-muted-foreground sm:table-cell">{e.station_label ?? '—'}</td>
                       <td className="px-3 py-2.5 text-right font-mono tabular-nums">
-                        {e.station_id ? (<>{e.salidas_30d}<span className="block text-[11px] font-normal text-muted-foreground">{e.salidas_total} en total</span></>) : '—'}
+                        {e.station_id ? (<>{e.salidas_30d}<span className="block text-xs font-normal text-muted-foreground">{e.salidas_total} en total</span></>) : '—'}
                       </td>
                       <td className="hidden px-3 py-2.5 text-right font-mono tabular-nums sm:table-cell">{e.cycles_total.toLocaleString('es')}</td>
                       <td className="hidden px-3 py-2.5 text-right font-mono tabular-nums md:table-cell">{e.hours_total}</td>
                       <td className="hidden px-3 py-2.5 text-muted-foreground lg:table-cell">{e.last_operator ?? e.ultimo_tecnico ?? '—'}</td>
-                      <td className="px-3 py-2.5 text-[11px] text-muted-foreground">
-                        {e.last_used_on ? <>Uso {e.last_used_on}</> : '—'}
-                        {e.ultima_salida_at && <span className="block text-[10px]">Último trabajo {fechaCorta(e.ultima_salida_at)}</span>}
+                      <td className="min-w-[10rem] px-3 py-2.5 text-xs text-muted-foreground">
+                        {e.last_used_on ? <>Uso {fechaLab(e.last_used_on)}</> : '—'}
+                        {e.ultima_salida_at && <span className="block text-xs">Último trabajo {fechaCorta(e.ultima_salida_at)}</span>}
                       </td>
                       <td className="px-3 py-2.5 text-right">
                         <Button variant="outline" size="sm" className="h-9 gap-1 text-xs" onClick={() => setDetalle(e)}><ListChecks className="h-3 w-3" /> Ver registros</Button>
@@ -171,10 +172,10 @@ const ListaRegistros = ({ q }) => (
         {q.data.items.map((r) => (
           <div key={r.id} className="px-3 py-2 text-[12px]">
             <div className="flex justify-between">
-              <span className="font-medium">{r.used_on}{r.kind === 'ajuste' && <span className="ml-1 text-amber-700">(ajuste)</span>}</span>
+              <span className="font-medium">{fechaLab(r.used_on)}{r.kind === 'ajuste' && <span className="ml-1 text-amber-700">(ajuste)</span>}</span>
               <span className="font-mono tabular-nums">{r.hours} h · {r.cycles} ciclos</span>
             </div>
-            <p className="text-[10px] text-muted-foreground">{r.operator ? `Operador: ${r.operator} · ` : ''}registró {r.recorded_by}{r.note ? ` · ${r.note}` : ''}</p>
+            <p className="text-xs text-muted-foreground">{r.operator ? `Operador: ${r.operator} · ` : ''}registró {r.recorded_by}{r.note ? ` · ${r.note}` : ''}</p>
           </div>
         ))}
       </div>
@@ -190,7 +191,7 @@ export const UsoEquipo = ({ equipo }) => {
   const [registrar, setRegistrar] = useState(false);
   const fila = (uso.data?.items ?? []).find((e) => e.id === equipo.id);
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 px-4 py-4 sm:px-5">
       <EstadoConsulta query={uso} loadingLabel="Cargando uso…">
         {fila && (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -216,7 +217,7 @@ export const UsoEquipo = ({ equipo }) => {
 const Totales = ({ label, value }) => (
   <div className="rounded-lg border bg-muted/20 px-3 py-2">
     <p className="text-lg font-bold tabular-nums tracking-tight">{value}</p>
-    <p className="text-[11px] text-muted-foreground">{label}</p>
+    <p className="text-xs text-muted-foreground">{label}</p>
   </div>
 );
 

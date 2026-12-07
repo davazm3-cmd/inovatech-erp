@@ -1,9 +1,9 @@
-import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico,habilitarUrgenciaClientesSintetica} from './captura-configuracion-fixture.js';
+import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
 import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,USERS,nuevaApp,cliente,sesion}from'./helpers.js';
 let app,http,admin,context,customer,dentist,route,list;
 let configuracionPrevia;
 before(async()=>{
- configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','clientes.estados','finanzas.credito','laboratorio.calendario']);await instalarCalendarioSintetico(owner,config.labId,USERS.admin);await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);
+ configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','clientes.estados','finanzas.credito','laboratorio.calendario']);await instalarCalendarioSintetico(owner,config.labId,USERS.admin);
  app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');const c=await owner.connect();try{await c.query('BEGIN');
  const source=(await c.query("SELECT customer_id,dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND active ORDER BY customer_id,dentist_id LIMIT 1",[config.labId])).rows[0];assert.ok(source);customer=source.customer_id;dentist=source.dentist_id;context=randomUUID();await c.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty)VALUES($1,$2,$3,'lab_staff',$4,'reception')",[config.labId,context,USERS.admin,customer]);for(const permission of['orders.read','orders.create','orders.economy.read'])await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,context,permission]);
  route=(await c.query("SELECT r.id,r.line_id FROM production_routes r JOIN route_versions v ON(v.laboratory_id,v.route_id)=(r.laboratory_id,r.id)JOIN route_nodes n ON(n.laboratory_id,n.route_id,n.version)=(v.laboratory_id,v.route_id,v.version)JOIN stations s ON(s.laboratory_id,s.id)=(n.laboratory_id,n.station_id)WHERE r.laboratory_id=$1 AND r.active AND v.status='publicada'AND s.active ORDER BY r.id,n.ordinal LIMIT 1",[config.labId])).rows[0];assert.ok(route,'Ruta publicada SINTÉTICA requerida');
@@ -18,46 +18,44 @@ before(async()=>{
  await restaurarConfiguracion(owner,config.labId,USERS.admin,configuracionPrevia??[]);await app?.close();await owner.end();});
 const post=(path,body,options={})=>http.post(admin,path,body,{...options,extraHeaders:{...options.extraHeaders,'x-order-context':context}});
 async function dto(id){const r=await http.raw(admin,{url:`/api/v1/captura/ordenes/${id}`,headers:{'x-order-context':context}});assert.equal(r.status,200,JSON.stringify(r.body));return r.body;}
-async function create({count=2,price='100.00',routing=true,urgents=[],deferQuote=false}={}){
+async function create({count=2,price='100.00',routing=true,deferQuote=false}={}){
  const c=await owner.connect();const items=[];try{await c.query('BEGIN');for(let i=0;i<count;i++){const item=randomUUID();await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'fija')",[config.labId,item]);await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days)VALUES($1,$2,1,'Concepto circuito SINTÉTICO','pieza','sin-detalles-v1',true,true,'principal','circuito-sintetico','pieza','no_aplica','definitiva',0)`,[config.labId,item]);await c.query("INSERT INTO catalog_item_version_roles(laboratory_id,item_id,version,role,admits_normal,admits_ausente,admits_implante)VALUES($1,$2,1,'unidad',true,false,false)",[config.labId,item]);await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price,zero_declared,zero_reason)VALUES($1,$2,$3,'unico',$4,$5,$6)",[config.labId,list,item,price,price==='0.00',price==='0.00'?'Sin cargo SINTÉTICO declarado':null]);if(routing)await c.query('INSERT INTO catalog_item_routing(laboratory_id,catalog_item_id,line_id,route_id)VALUES($1,$2,$3,$4)',[config.labId,item,route.line_id,route.id]);items.push(item);}await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
- const body={contract_version:'2',context_id:context,customer_id:customer,header:{patient_reference:'Circuito SINTÉTICO '+randomUUID(),requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:[],tooth_states:[],works:items.map((item,i)=>({client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo SINTÉTICO '+i,instructions:null,urgent:urgents[i]??false,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11+i,role:'unidad'}],connectors:[]}]}))};
+ const body={contract_version:'2',context_id:context,customer_id:customer,header:{patient_reference:'Circuito SINTÉTICO '+randomUUID(),requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:[],tooth_states:[],works:items.map((item,i)=>({client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo SINTÉTICO '+i,instructions:null,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11+i,role:'unidad'}],connectors:[]}]}))};
  const made=await post('/api/v1/captura/ordenes',body);assert.equal(made.status,201,JSON.stringify(made.body));const id=made.body.order_id;const scan=await post(`/api/v1/captura/ordenes/${id}/escaneos`,{context_id:context,url:'https://example.com/escaneo-circuito-sintetico',replaces_link_id:null});assert.equal(scan.status,201,JSON.stringify(scan.body));
  if(deferQuote)return{id,items,capture:body,works:made.body.works,scan_link_id:scan.body.link_id};
  let state=await dto(id);const quote=await post(`/api/v1/captura/ordenes/${id}/cotizacion`,{context_id:context,expected_revision:state.admin_revision,kind:'guardada',reason:null});assert.equal(quote.status,201,JSON.stringify(quote.body));const cents=BigInt(price.replace('.',''))*BigInt(count);assert.equal(quote.body.total,`${cents/100n}.${String(cents%100n).padStart(2,'0')}`);
  state=await dto(id);const sent=await post(`/api/v1/captura/ordenes/${id}/enviar`,{context_id:context,expected_revision:state.revision,attachment_ids:[],scan_link_ids:[scan.body.link_id]});assert.equal(sent.status,200,JSON.stringify(sent.body));return{id,items,capture:body,quoteRevision:quote.body.quote_revision};
 }
-async function accept(f,dates=null){const state=await dto(f.id),date=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone])).rows[0].date;const r=await post(`/api/v1/captura/ordenes/${f.id}/aceptacion`,{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,priority:'normal',site_id:null,observations:null,commitments:state.works.map((w,i)=>({work_id:w.work_id,committed_due_date:dates?.[i]??date,requested_due_date_response:null,reason_code:'otro',reason:'Fecha manual SINTÉTICA sin recepción'}))});assert.equal(r.status,200,JSON.stringify(r.body));return dto(f.id);}
+async function accept(f,dates=null,priority='normal'){const state=await dto(f.id),date=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone])).rows[0].date;const r=await post(`/api/v1/captura/ordenes/${f.id}/aceptacion`,{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,priority,site_id:null,observations:null,commitments:state.works.map((w,i)=>({work_id:w.work_id,committed_due_date:dates?.[i]??date,requested_due_date_response:null,reason_code:'otro',reason:'Fecha manual SINTÉTICA sin recepción'}))});assert.equal(r.status,200,JSON.stringify(r.body));return dto(f.id);}
 async function incorporation(f,workIds=null){const state=await dto(f.id);return{path:`/api/v1/captura/ordenes/${f.id}/incorporacion`,body:{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,work_ids:workIds}};}
 
-test('R-128/R-234: Producción prioriza la UP urgente y muestra el compromiso propio de cada trabajo',async()=>{
- const f=await create({count:2,urgents:[true,false],deferQuote:true});
- const urgentWork=f.works[0].work_id,normalWork=f.works[1].work_id;
- const commercialRevision=(await owner.query('SELECT coalesce((SELECT revision FROM capture_commercial_state WHERE laboratory_id=$1 AND order_id=$2),0)::text AS revision',[config.labId,f.id])).rows[0].revision;
- const urgency=await post(`/api/v1/captura/ordenes/${f.id}/urgencia`,{context_id:context,expected_revision:commercialRevision,work_id:urgentWork,pct:'20',reason:'Urgencia SINTÉTICA por trabajo'});
- assert.equal(urgency.status,200,JSON.stringify(urgency.body));
+test('R-128/R-234: Producción muestra el compromiso propio de cada trabajo',async()=>{
+ const f=await create({count:2,deferQuote:true});
+ const trabajoA=f.works[0].work_id,normalWork=f.works[1].work_id;
  let state=await dto(f.id);
  const quote=await post(`/api/v1/captura/ordenes/${f.id}/cotizacion`,{context_id:context,expected_revision:state.admin_revision,kind:'guardada',reason:'Cotización SINTÉTICA de dos trabajos'});
  assert.equal(quote.status,201,JSON.stringify(quote.body));assert.notEqual(quote.body.total,null);
  state=await dto(f.id);
  const sent=await post(`/api/v1/captura/ordenes/${f.id}/enviar`,{context_id:context,expected_revision:state.revision,attachment_ids:[],scan_link_ids:[f.scan_link_id]});assert.equal(sent.status,200,JSON.stringify(sent.body));
  f.quoteRevision=quote.body.quote_revision;
- const dates=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+10)::text AS urgent,((clock_timestamp()AT TIME ZONE $1)::date+20)::text AS normal",[config.laboratoryTimezone])).rows[0];
- await accept(f,[dates.urgent,dates.normal]);
+ const dates=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+10)::text AS primero,((clock_timestamp()AT TIME ZONE $1)::date+20)::text AS normal",[config.laboratoryTimezone])).rows[0];
+ // Sin urgencia (David, 2026-12-06): la prioridad de producción es la de la orden; aceptada «Alta», ambas unidades salen «alta».
+ await accept(f,[dates.primero,dates.normal],'alta');
  const request=await incorporation(f),inc=await post(request.path,request.body);assert.equal(inc.status,200,JSON.stringify(inc.body));
  const units=await http.get(admin,'/api/v1/produccion/unidades');assert.equal(units.status,200,JSON.stringify(units.body));
  const mine=units.body.items.filter(u=>u.order_id===f.id);assert.equal(mine.length,2);
- const urgent=mine.find(u=>u.work_id===urgentWork),normal=mine.find(u=>u.work_id===normalWork);
- assert.equal(urgent.priority,'alta');assert.equal(normal.priority,'normal');
- assert.equal(urgent.committed_due_date,dates.urgent);assert.equal(normal.committed_due_date,dates.normal);
+ const primera=mine.find(u=>u.work_id===trabajoA),normal=mine.find(u=>u.work_id===normalWork);
+ assert.equal(primera.priority,'alta');assert.equal(normal.priority,'alta');
+ assert.equal(primera.committed_due_date,dates.primero);assert.equal(normal.committed_due_date,dates.normal);
  const cut=await http.post(admin,'/api/v1/produccion/tablero/consultas',{});assert.equal(cut.status,201,JSON.stringify(cut.body));
  let cursor=null,all=[];do{const page=await http.get(admin,`/api/v1/produccion/tablero?consulta_id=${cut.body.consulta_id}&limit=50${cursor?'&cursor='+cursor:''}`);assert.equal(page.status,200,JSON.stringify(page.body));all.push(...page.body.items);cursor=page.body.next_cursor;}while(cursor);
- const shown=all.filter(u=>u.orderId===f.id);assert.equal(shown.length,2);assert.equal(shown[0].priority,'alta');assert.equal(shown[1].priority,'normal');
- // Simula que transcurrió el compromiso urgente; el de la orden aún es el normal, más tardío.
+ const shown=all.filter(u=>u.orderId===f.id);assert.equal(shown.length,2);assert.equal(shown[0].priority,'alta');assert.equal(shown[1].priority,'alta');
+ // Simula que transcurrió el compromiso del primer trabajo; el de la orden aún es el normal, más tardío.
  const baseline=await http.get(admin,'/api/v1/produccion/historial?dias=1');assert.equal(baseline.status,200);
- await owner.query("UPDATE work_admin SET committed_due_date=(clock_timestamp() AT TIME ZONE $3)::date-1,revision=revision+1 WHERE laboratory_id=$1 AND work_id=$2",[config.labId,urgentWork,config.laboratoryTimezone]);
+ await owner.query("UPDATE work_admin SET committed_due_date=(clock_timestamp() AT TIME ZONE $3)::date-1,revision=revision+1 WHERE laboratory_id=$1 AND work_id=$2",[config.labId,trabajoA,config.laboratoryTimezone]);
  const tech=await sesion('tecnico'),quality=await sesion('calidad'),checklists=await http.get(quality,'/api/v1/calidad/checklists');assert.equal(checklists.status,200);
  const checklist=checklists.body.items[0],results=checklist.items.map(i=>({item_id:i.id,...(i.type==='check'?{checked:true}:{value:'ok'})}));
- for(const productionUnit of [urgent,normal]){
+ for(const productionUnit of [primera,normal]){
   let current;
   for(let i=0;i<25;i++){
    current=(await owner.query(`SELECT pu.revision::text,s.kind AS station_kind FROM production_units pu JOIN stations s ON(s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)WHERE pu.laboratory_id=$1 AND pu.id=$2`,[config.labId,productionUnit.unit_id])).rows[0];

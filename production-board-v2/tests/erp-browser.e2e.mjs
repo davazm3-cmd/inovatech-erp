@@ -188,14 +188,14 @@ test('coordinación: notas internas, archivo adjunto y retirado, exportación CS
   await page.getByPlaceholder(BUSCAR_ORDENES).fill(o.folio);
   await page.locator('table tbody tr').first().click();
   await page.getByRole('button', {name: 'Detalle completo'}).click();
-  await page.getByRole('button', {name: /Notas internas/}).click();
+  await page.getByRole('tab', {name: /Notas internas/}).click();
   await page.getByRole('button', {name: 'Nueva nota'}).click();
   const texto = `Nota e2e ${Date.now()}`;
   await page.getByPlaceholder('Escribe la nota interna…').fill(texto);
   await page.getByRole('button', {name: 'Guardar nota'}).click();
   await page.waitForSelector('text=Nota registrada');
   assert.equal((await q('SELECT status FROM order_notes WHERE order_id=$1 AND body=$2', [o.order_id, texto]))[0].status, 'abierta');
-  await page.getByRole('button', {name: /^Archivos/}).click();
+  await page.getByRole('tab', {name: /^Archivos/}).click();
   // PNG de 1×1 válido (generado con sharp): la foto de una orden se reprocesa sin metadatos (procesarFotoCaptura) y una
   // imagen con datos dañados se rechaza con 422, como debe.
   const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000970485973000003e8000003e801b57b526b0000000c49444154089963f8ffff3f0005fe02fe58f26b0e0000000049454e44ae426082', 'hex');
@@ -209,7 +209,8 @@ test('coordinación: notas internas, archivo adjunto y retirado, exportación CS
   await page.waitForSelector('text=Archivo retirado');
   // Desde la Captura, el retiro de una foto de orden se anota en attachment_withdrawals (solo se agrega; ya no en attachments).
   assert.deepEqual((await q("SELECT kind, reason FROM attachment_withdrawals WHERE attachment_id=$1 ORDER BY seq DESC LIMIT 1", [archivo.id]))[0], {kind: 'retiro', reason: 'Prueba e2e'});
-  await page.reload();
+  // La página completa de la orden sobrevive a recargar (registro en la dirección): se vuelve a la lista antes de exportar.
+  await page.goto(`${BASE}/`);
   await page.waitForSelector('[data-testid="aviso-entorno"]');
   const [descarga] = await Promise.all([page.waitForEvent('download'), (async () => {
     await page.getByRole('button', {name: /Exportar/}).click();
@@ -433,7 +434,7 @@ async function ordenDeCaptura(page, contexto) {
     const {order_id: id} = await llamar('POST', '/captura/ordenes', {contract_version: '2', context_id: contexto, customer_id: cliente,
       header: {patient_reference: paciente, requesting_dentist_id: dentista, dentition: 'adulta', received_at: null, requested_due_date: null, instructions: null},
       tooth_states: [], sent_items: [], works: [{client_work_key: crypto.randomUUID(), catalog_item_id: item, catalog_item_version: '1', quantity: '1',
-        description: null, instructions: 'Instrucciones Duplicar SINTÉTICAS', urgent: false, requested_due_date: null,
+        description: null, instructions: 'Instrucciones Duplicar SINTÉTICAS', requested_due_date: null,
         lines: [{line_no: 1, line_key: crypto.randomUUID(), catalog_item_id: item, catalog_item_version: '1', restoration_kind: 'definitiva',
           clinical_data: {}, teeth: [{tooth: 11, role: 'unidad'}], connectors: []}]}]});
     await llamar('POST', `/captura/ordenes/${id}/escaneos`, {context_id: contexto, url: 'https://example.com/escaneo-duplicar-sintetico', replaces_link_id: null});

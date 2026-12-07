@@ -207,7 +207,7 @@ export function CrearRetrabajoDialog({ open, onOpenChange, preset, onDone, staff
           <div className="grid gap-1.5"><Label className="text-xs">Motivo</Label>
             <Textarea value={reason} maxLength={2000} onChange={(e) => setReason(e.target.value)} className="min-h-[72px] text-xs" placeholder="Qué se debe corregir" /></div>
           {listaSinNc && (
-            <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800" data-testid="retrabajo-lista-sin-nc">
+            <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800" data-testid="retrabajo-lista-sin-nc">
               Sin la supervisión de producción, el retrabajo se crea solo desde la no conformidad de la unidad (Producción › No conformidades › Acciones › Crear retrabajo…; si aún no la tiene, regístrala ahí).
             </p>
           )}

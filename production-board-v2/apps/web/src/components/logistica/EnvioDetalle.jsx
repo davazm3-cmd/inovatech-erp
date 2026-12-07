@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Package,
   AlertTriangle,
@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils';
 import { DotBadge, Badge, VistaApi, EmptyState, FormDialog, Campo, Field, useLogistica, useAccion } from './shared';
 import { CONTENIDO_MAX, errorContenido, errorPeso, cambiosBulto } from './datosBulto';
 import { imprimirEtiquetasBulto, marcasReparto } from './etiquetaBulto';
+import { fecha } from '@/lib/fechas';
 
 export const ESTADO_ENVIO = {
   consolidado: { label: 'Empacado', tone: 'emerald' },
@@ -72,7 +73,7 @@ export const ventanaBody = (v) => (v.start ? { window_date: v.date, window_start
 // ESC-C4: marca de color (día de entrega o zona) en la tarjeta, igual que en la etiqueta impresa.
 const Marca = ({ titulo, marca, vacia }) => (
   <span
-    className={cn('inline-flex items-center rounded px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide', !marca?.color && 'border border-dashed text-muted-foreground')}
+    className={cn('inline-flex items-center rounded px-2 py-0.5 text-xs font-bold uppercase tracking-wide', !marca?.color && 'border border-dashed text-muted-foreground')}
     style={marca?.color ? { background: marca.color.fondo, color: marca.color.texto } : undefined}
     title={titulo}
   >
@@ -85,14 +86,14 @@ const SELLADO = {
   sellado: { label: 'Sellado', tone: 'emerald' },
 };
 
-const textoVentana = (c) => (c.window_start ? `${c.window_date} ${c.window_start}–${c.window_end}` : 'Sin confirmar');
+const textoVentana = (c) => (c.window_start ? `${fecha(c.window_date)} ${c.window_start}–${c.window_end}` : 'Sin confirmar');
 
 // Página de un envío: datos, trabajos, bultos con su lista de empaque, sello, etiqueta e incidencias de armado.
 // Empaque: receta copiada de `logistica.empaque` al crear el bulto. Marcar pasos NO sella; sellar exige los pasos
 // obligatorios (y número de sello si la configuración lo exige). Reabrir un bulto sellado exige motivo.
-const EnvioDetalle = ({ envioId: envioIdProp }) => {
+const EnvioDetalle = ({ envioCodigo: codigoProp }) => {
   const { opciones, permisos, today, envioAbierto, abrirEnvio } = useLogistica();
-  const envioId = envioIdProp ?? envioAbierto;
+  const codigo = codigoProp ?? envioAbierto;
   const query = useApiQuery('/logistica/envios');
   const { ejecutar, busy } = useAccion(query.reload);
   // H-116: descartar un bulto vacío pide confirmación (no se deshace).
@@ -113,7 +114,9 @@ const EnvioDetalle = ({ envioId: envioIdProp }) => {
   const alternarUnidad = (id) => (v) => setForm((f) => ({ ...f, units: v ? [...(f.units ?? []), id] : (f.units ?? []).filter((x) => x !== id) }));
 
   const envios = useMemo(() => query.data?.items ?? [], [query.data]);
-  const c = envios.find((e) => e.id === envioId);
+  const c = envios.find((e) => e.code === codigo);
+  // Un código de la dirección que ya no existe (enlace viejo, otro laboratorio) se quita en vez de dejar la página vacía.
+  useEffect(() => { if (query.data && !c) abrirEnvio?.(null); }, [query.data, c, abrirEnvio]);
 
   return (
     <>
@@ -202,10 +205,10 @@ const EnvioDetalle = ({ envioId: envioIdProp }) => {
                         <div key={u.unit_id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/30 px-3 py-2 text-[12px]">
                           <div className="min-w-0">
                             <p className="font-mono font-medium text-foreground">{u.unit_code} · {u.folio}</p>
-                            <p className="truncate text-[11px] text-muted-foreground">{u.work_name} · {u.unit_status === 'lista' ? 'liberado' : u.unit_status === 'entregada' ? 'entregado' : `en ${u.station_label}`}</p>
+                            <p className="truncate text-xs text-muted-foreground">{u.work_name} · {u.unit_status === 'lista' ? 'liberado' : u.unit_status === 'entregada' ? 'entregado' : `en ${u.station_label}`}</p>
                           </div>
                           <div className="flex items-center gap-1.5">
-                            <span className="text-[11px] text-muted-foreground">Bulto:</span>
+                            <span className="text-xs text-muted-foreground">Bulto:</span>
                             {editable && (!pkg || pkg.status === 'abierto') && abiertos.length > 0 ? (
                               <Select value={u.package_id ?? 'ninguno'} onValueChange={(pid) => {
                                 const destino = c.packages.find((p) => p.id === pid);
@@ -218,7 +221,7 @@ const EnvioDetalle = ({ envioId: envioIdProp }) => {
                                 </SelectContent>
                               </Select>
                             ) : (
-                              <span className="font-mono text-[11px]">{pkg?.code ?? 'sin bulto'}</span>
+                              <span className="font-mono text-xs">{pkg?.code ?? 'sin bulto'}</span>
                             )}
                             {editable && (!pkg || pkg.status === 'abierto') && (
                               <Button variant="ghost" size="sm" className="h-9 px-2 text-xs text-red-700" onClick={() => abrir('retirar', { envio: c, unidad: u, form: { motivo: '' } })}>Retirar</Button>
@@ -259,9 +262,9 @@ const EnvioDetalle = ({ envioId: envioIdProp }) => {
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
                                 <span className="font-mono text-[12px] font-semibold text-foreground">{b.code}</span>
-                                {sello ? <DotBadge tone={sello.tone}>{sello.label}</DotBadge> : <span className="text-[11px] text-muted-foreground">{b.status}</span>}
+                                {sello ? <DotBadge tone={sello.tone}>{sello.label}</DotBadge> : <span className="text-xs text-muted-foreground">{b.status}</span>}
                               </div>
-                              {b.cell_code && <p className="mt-1 text-[11px] text-muted-foreground">Celda {b.cell_code}</p>}
+                              {b.cell_code && <p className="mt-1 text-xs text-muted-foreground">Celda {b.cell_code}</p>}
                             </div>
                             <Package className="h-5 w-5 shrink-0 text-muted-foreground" strokeWidth={1.7} />
                           </div>
@@ -292,7 +295,7 @@ const EnvioDetalle = ({ envioId: envioIdProp }) => {
                             <>
                               <div className="border-b px-3.5 py-2.5">
                                 <div className="flex items-center justify-between gap-2">
-                                  <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"><Tag className="h-3 w-3" /> Etiqueta</p>
+                                  <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground"><Tag className="h-3 w-3" /> Etiqueta</p>
                                   <Button variant="outline" size="sm" className="h-9 gap-1.5 bg-card px-2 text-xs" data-testid={`etiqueta-${b.code}`}
                                     onClick={() => imprimirEtiquetasBulto([{ bulto: { ...b, units: unidades }, envio: c, folios }], zonas)}>
                                     <Printer className="h-3.5 w-3.5" /> Imprimir etiqueta
@@ -307,13 +310,13 @@ const EnvioDetalle = ({ envioId: envioIdProp }) => {
                                   <Field label="Destino" value={c.destination_name} />
                                   <Field label="Ventana" value={c.window_start ? `${c.window_start}–${c.window_end}` : 'Sin confirmar'} />
                                 </dl>
-                                <p className="mt-1 text-[11px] text-muted-foreground">Trabajos: {unidades.map((u) => u.unit_code).join(', ') || 'ninguno (mueve trabajos a este bulto)'}</p>
+                                <p className="mt-1 text-xs text-muted-foreground">Trabajos: {unidades.map((u) => u.unit_code).join(', ') || 'ninguno (mueve trabajos a este bulto)'}</p>
                               </div>
 
                               <div className="px-3.5 py-3">
                                 <div className="flex items-center justify-between">
-                                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Lista de empaque</p>
-                                  <span className="font-mono text-[11px] text-muted-foreground">{hechos} de {checklist.length}</span>
+                                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Lista de empaque</p>
+                                  <span className="font-mono text-xs text-muted-foreground">{hechos} de {checklist.length}</span>
                                 </div>
                                 <div className="mt-2 space-y-1">
                                   {checklist.map((r) => (
@@ -327,7 +330,7 @@ const EnvioDetalle = ({ envioId: envioIdProp }) => {
                                     >
                                       {r.done ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" /> : <Circle className="h-4 w-4 shrink-0 text-muted-foreground" />}
                                       <span className={cn(r.done ? 'text-foreground' : 'text-foreground/80')}>{r.label}</span>
-                                      {r.required && <span className="ml-auto text-[10px] uppercase tracking-wide text-muted-foreground">obligatorio</span>}
+                                      {r.required && <span className="ml-auto text-xs uppercase tracking-wide text-muted-foreground">obligatorio</span>}
                                     </button>
                                   ))}
                                 </div>
@@ -345,7 +348,7 @@ const EnvioDetalle = ({ envioId: envioIdProp }) => {
                                         { success: (x) => `${x.package_code} sellado` })}>
                                       <Stamp className="h-3.5 w-3.5" /> Sellar bulto
                                     </Button>
-                                    {falta && <p className="w-full text-[11px] text-muted-foreground">{falta}</p>}
+                                    {falta && <p className="w-full text-xs text-muted-foreground">{falta}</p>}
                                   </>
                                 ) : (
                                   <>
@@ -406,12 +409,12 @@ const EnvioDetalle = ({ envioId: envioIdProp }) => {
                 <Campo label="Contenido" htmlFor="bulto-contenido" hint={`Opcional · hasta ${CONTENIDO_MAX} caracteres.`}>
                   <Input id="bulto-contenido" value={form.contenido ?? ''} onChange={(e) => setForm((f) => ({ ...f, contenido: e.target.value }))} className="h-9 text-xs"
                     aria-invalid={Boolean(errorContenido(form.contenido))} data-testid="bulto-contenido" />
-                  {errorContenido(form.contenido) && <p className="text-[11px] text-red-700" data-testid="bulto-contenido-error">{errorContenido(form.contenido)}</p>}
+                  {errorContenido(form.contenido) && <p className="text-xs text-red-700" data-testid="bulto-contenido-error">{errorContenido(form.contenido)}</p>}
                 </Campo>
                 <Campo label="Peso (kg)" htmlFor="bulto-peso" hint="Opcional.">
                   <Input id="bulto-peso" value={form.peso ?? ''} onChange={(e) => setForm((f) => ({ ...f, peso: e.target.value }))} className="h-9 text-xs" inputMode="decimal"
                     aria-invalid={Boolean(errorPeso(form.peso))} data-testid="bulto-peso" />
-                  {errorPeso(form.peso) && <p className="text-[11px] text-red-700" data-testid="bulto-peso-error">{errorPeso(form.peso)}</p>}
+                  {errorPeso(form.peso) && <p className="text-xs text-red-700" data-testid="bulto-peso-error">{errorPeso(form.peso)}</p>}
                 </Campo>
               </FormDialog>
 

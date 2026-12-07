@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Helmet } from 'react-helmet';
-import { ArrowLeft, Lock, ShieldCheck, RefreshCw } from 'lucide-react';
+import { Lock, ShieldCheck, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { pestanaVigente } from '@/lib/navegacion';
+import { pestanaVigente, VALOR_DIRECCION } from '@/lib/navegacion';
+import { useRegistro } from '@/lib/useRegistro';
 import { EquiposProvider, useEquipos } from './datos';
 import { EstadoConsulta } from './shared';
 import BarraEquipos from './BarraEquipos';
@@ -40,16 +41,23 @@ const EquiposPage = (props) => (
 );
 
 const EquiposContenido = ({ volver, onNavigateModule, quickNav }) => {
-  const { equipos, resumen, puedeGestionar, refresh } = useEquipos();
-  const [tab, setTab] = useState('atender');
-  // Ficha abierta dentro de la vista «Equipos»: { id, seccion }.
-  const [ficha, setFicha] = useState(null);
+  const { equipos, lista, resumen, puedeGestionar, refresh } = useEquipos();
+  // Ficha en la dirección (`registro` = id interno del equipo, porque su código es editable): recargar la conserva y «Atrás»
+  // regresa a la lista. La sección abierta (datos, mantenimiento…) no va en la dirección.
+  const { registro, abrir: abrirRegistro, cerrar: cerrarRegistro, escribir } = useRegistro({ pagina: true });
+  const [tab, setTab] = useState(registro ? 'equipos' : 'atender');
+  const [seccion, setSeccion] = useState('datos');
+  // Solo si el id no cabe en la dirección: ficha local { id, seccion }.
+  const [fichaLocal, setFichaLocal] = useState(null);
+  const ficha = registro ? { id: registro, seccion } : fichaLocal;
+  const soltarFicha = () => { setFichaLocal(null); if (registro) escribir({ registro: null }); };
 
   // Navegación desde otros módulos (Inteligencia, notificaciones).
   useEffect(() => {
     if (quickNav && quickNav.module === 'equipos') {
       const vista = vistaEquipos(quickNav.key);
-      if (vista) { setTab(vista); setFicha(null); }
+      // Una pestaña que viene de la dirección conserva su registro (recargar o «Atrás»); las demás lo sueltan.
+      if (vista) { setTab(vista); if (quickNav.desdeDireccion) setFichaLocal(null); else soltarFicha(); }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quickNav?.nonce]);
@@ -61,10 +69,16 @@ const EquiposContenido = ({ volver, onNavigateModule, quickNav }) => {
     mantenimiento: r?.ordenes_abiertas,
     bloqueos: r?.bloqueos_vigentes,
   };
-  const elegir = (id) => { setTab(id); setFicha(null); };
-  const abrirFicha = (id, seccion = 'datos') => { setFicha({ id, seccion }); setTab('equipos'); };
-  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
-  const regreso = volver?.(tab);
+  const elegir = (id) => { setTab(id); soltarFicha(); };
+  const abrirFicha = (id, seccionInicial = 'datos') => {
+    setTab('equipos');
+    setSeccion(seccionInicial);
+    if (VALOR_DIRECCION.test(String(id))) { setFichaLocal(null); abrirRegistro(id); } else setFichaLocal({ id, seccion: seccionInicial });
+  };
+  // Un id que no existe en el catálogo ya cargado se quita de la dirección y se muestra la lista.
+  const sinEquipo = !!registro && !equipos.loading && !!equipos.data && !lista.some((e) => e.id === registro);
+  useEffect(() => { if (sinEquipo) cerrarRegistro(); }, [sinEquipo, cerrarRegistro]);
+  volver?.(tab); // anota la pestaña en la dirección (H-45); ya no hay botón «← Órdenes»
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -82,12 +96,6 @@ const EquiposContenido = ({ volver, onNavigateModule, quickNav }) => {
         value={tab}
         onChange={elegir}
         counts={counts}
-        left={regreso && (
-          <Button variant="ghost" size="sm" className="h-8 gap-1 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver"
-            title={regreso.etiqueta === 'Órdenes' ? 'Volver a Órdenes de trabajo' : 'Volver a tu pantalla de inicio'} aria-label={regreso.etiqueta}>
-            <ArrowLeft className="h-4 w-4" /> <span className="hidden sm:inline">{regreso.etiqueta}</span>
-          </Button>
-        )}
         right={(
           <div className="flex shrink-0 items-center gap-1.5">
             {/* Acceso efectivo según los permisos de la sesión (el servidor vuelve a autorizar cada acción). */}
@@ -111,8 +119,8 @@ const EquiposContenido = ({ volver, onNavigateModule, quickNav }) => {
         <EstadoConsulta query={equipos} restrictedDescription="Tu perfil no tiene permiso para consultar Equipos (equipos.leer).">
           {tab === 'atender' && <PorAtender onOpenFicha={abrirFicha} />}
           {tab === 'equipos' && (ficha
-            ? <FichaEquipo equipoId={ficha.id} seccion={ficha.seccion} onSeccion={(seccion) => setFicha((f) => ({ ...f, seccion }))}
-                onVolver={() => setFicha(null)} onIrVista={elegir} />
+            ? <FichaEquipo equipoId={ficha.id} seccion={ficha.seccion} onSeccion={(nueva) => (registro ? setSeccion(nueva) : setFichaLocal((f) => ({ ...f, seccion: nueva })))}
+                onVolver={registro ? cerrarRegistro : () => setFichaLocal(null)} onIrVista={elegir} />
             : <Catalogo onOpenFicha={abrirFicha} />)}
           {tab === 'mantenimiento' && <Mantenimiento onOpenFicha={abrirFicha} />}
           {tab === 'uso' && <UsoReal onOpenFicha={abrirFicha} />}

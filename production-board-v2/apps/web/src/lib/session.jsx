@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { api, setCsrfToken, ApiError, alVencerSesion, renovarSesion } from '@/lib/api';
-import { aplicarSesion } from '@/lib/marca';
+import { aplicarSesion as aplicarMarca } from '@/lib/marca';
+import { fijarZonaLaboratorio } from '@/lib/fechas';
 import { Button } from '@/components/ui/button';
 import { marcarCierreSesion, cerrarSesionYProveedor } from '@/lib/salidaSesion';
 import {
@@ -13,6 +14,12 @@ import {
 const SessionContext = createContext(null);
 
 // `initial` (opcional) fija una sesión ya resuelta: solo para renderizado en servidor y pruebas de presentación.
+// Marca del laboratorio y zona horaria de las fechas (B1) con cada sesión que llega.
+function aplicarSesion(session) {
+  aplicarMarca(session);
+  fijarZonaLaboratorio(session?.laboratory_timezone);
+}
+
 // Inicio de sesión que regresa a la página actual (el servidor solo acepta rutas internas como destino).
 export const urlInicioSesion = () => (typeof window === 'undefined' ? '/auth/login'
   : `/auth/login?return_to=${encodeURIComponent(window.location.pathname + window.location.search)}`);
@@ -80,7 +87,7 @@ export function SessionProvider({ children, initial = null }) {
               Cuando termines, vuelve y pulsa «Ya inicié sesión»; después repite la acción.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {sinSesionAun && <p className="text-[11px] text-amber-800" role="status">Todavía no hay una sesión abierta. Inicia sesión en la otra pestaña y vuelve a intentarlo.</p>}
+          {sinSesionAun && <p className="text-xs text-amber-800" role="status">Todavía no hay una sesión abierta. Inicia sesión en la otra pestaña y vuelve a intentarlo.</p>}
           <AlertDialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setVencida(false)}>Cerrar</Button>
             <Button variant="outline" onClick={continuar} data-testid="sesion-continuar">Ya inicié sesión</Button>

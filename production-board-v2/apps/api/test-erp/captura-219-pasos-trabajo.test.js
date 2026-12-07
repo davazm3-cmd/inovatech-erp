@@ -29,7 +29,7 @@ const trabajo=(diente,extra={})=>({...trabajoSonda(item,lineaSonda(item,{teeth:[
 const cuerpo=(p1={},p2={})=>{const b=cuerpoSonda(env,[trabajo(11,p1),trabajo(21,p2)]);b.header.patient_reference='Paciente 219 '+randomUUID().slice(0,8);return b;};
 const guardar=async b=>{const r=await env.post('/api/v1/captura/ordenes',b);assert.equal(r.status,201,JSON.stringify(r.body));return r.body;};
 // Edición del borrador con el mismo cuerpo y los work_id guardados; `p` reemplaza los pasos del trabajo 1 (sin `p`, no los manda).
-const editar=(b0,made,p)=>({...b0,works:b0.works.map((w,i)=>{const x={...w,work_id:made.works[i].work_id};if(i===0){for(const k of ['shade','cervical_finish_code','requires_design','design_note'])delete x[k];Object.assign(x,p??{});}return x;})});
+const editar=(b0,made,p)=>({...b0,works:b0.works.map((w,i)=>{const x={...w,work_id:made.works[i].work_id};if(i===0){for(const k of ['shade','cervical_finish_code','cervical_finish_other','requires_design','design_note'])delete x[k];Object.assign(x,p??{});}return x;})});
 const pasos=w=>({shade:w.shade,cervical_finish_code:w.cervical_finish_code,requires_design:w.requires_design,design_note:w.design_note});
 
 test('a) color, terminación y diseño se guardan por trabajo; el que no los lleva queda sin valor',async()=>{
@@ -78,4 +78,79 @@ test('e) la base rechaza nota sin diseño, color mal formado y terminación con 
  const w=(await owner.query('SELECT v.work_id,v.work_revision FROM work_versions v JOIN works k ON(k.laboratory_id,k.id)=(v.laboratory_id,v.work_id) WHERE v.laboratory_id=$1 AND k.order_id=$2 LIMIT 1',[lab,made.order_id])).rows[0];
  for(const [col,val] of [['design_note','x'],['shade','{"guide":"g"}'],['shade','{"other":"  "}'],['cervical_finish_code','Con Espacio']])
   await assert.rejects(owner.query(`UPDATE work_versions SET ${col}=$3 WHERE laboratory_id=$1 AND work_id=$2`,[lab,w.work_id,val]),/check|immutable|inmutable/i,`${col}=${val}`);
+});
+
+// 254 (David, 2026-12-06): «Otra» terminación con su descripción, en lugar del código del catálogo.
+test('f) «Otra» terminación: se guarda recortada con su etiqueta, vacía el código y la base no admite las dos',async()=>{
+ const b0=cuerpo({cervical_finish_other:'  Chaflán invertido 254  '}),made=await guardar(b0);
+ let dto=await env.dto(made.order_id);
+ assert.deepEqual([dto.works[0].cervical_finish_code,dto.works[0].cervical_finish_other,dto.works[0].cervical_finish_label],[null,'Chaflán invertido 254','Otra: Chaflán invertido 254']);
+ assert.equal(dto.works[1].cervical_finish_other,null);
+ const vacia=await env.post('/api/v1/captura/ordenes',cuerpo({cervical_finish_other:'   '}));assert.equal(vacia.status,422,JSON.stringify(vacia.body));assert.equal(vacia.body.code,'TERMINACION_NO_VALIDA');
+ const largo=await env.post('/api/v1/captura/ordenes',cuerpo({cervical_finish_other:'x'.repeat(101)}));assert.equal(largo.status,400,JSON.stringify(largo.body));
+ const ambos=await env.post('/api/v1/captura/ordenes',cuerpo({cervical_finish_code:TERM,cervical_finish_other:'Otra 254'}));
+ assert.equal(ambos.status,422,JSON.stringify(ambos.body));assert.equal(ambos.body.code,'TERMINACION_NO_VALIDA');
+ // Elegir del catálogo al editar vacía «Otra».
+ const r=await env.post(`/api/v1/captura/ordenes/${made.order_id}`,{...editar(b0,made,{cervical_finish_code:TERM}),expected_revision:dto.revision,reason:'Cambia terminación 254'});
+ assert.equal(r.status,200,JSON.stringify(r.body));
+ dto=await env.dto(made.order_id);assert.deepEqual([dto.works[0].cervical_finish_code,dto.works[0].cervical_finish_other],[TERM,null]);
+ const w=(await owner.query('SELECT v.work_id FROM work_versions v JOIN works k ON(k.laboratory_id,k.id)=(v.laboratory_id,v.work_id) WHERE v.laboratory_id=$1 AND k.order_id=$2 AND v.cervical_finish_code IS NOT NULL LIMIT 1',[lab,made.order_id])).rows[0];
+ await assert.rejects(owner.query('UPDATE work_versions SET cervical_finish_other=$3 WHERE laboratory_id=$1 AND work_id=$2',[lab,w.work_id,'Otra']),/check|immutable|inmutable/i);
+});
+
+// Nota interna al crear (David, 2026-12-06): solo el laboratorio, solo en el alta; queda como aviso abierto de la orden.
+test('g) nota interna al crear: se guarda como aviso con su evento; al editar se rechaza sin guardar',async()=>{
+ const texto='Recepción 254: el modelo llegó fracturado '+sfx;
+ const b0=cuerpo(),made=await guardar({...b0,internal_note:'  '+texto+'  '});
+ const notas=(await owner.query('SELECT body,category,type,priority,status,created_by FROM order_notes WHERE laboratory_id=$1 AND order_id=$2',[lab,made.order_id])).rows;
+ assert.deepEqual(notas,[{body:texto,category:'operativa',type:'aviso',priority:'normal',status:'abierta',created_by:USERS.admin}]);
+ assert.equal((await owner.query("SELECT count(*)::int n FROM order_events WHERE laboratory_id=$1 AND order_id=$2 AND type='nota_creada'",[lab,made.order_id])).rows[0].n,1);
+ const sinNota=await guardar(cuerpo());
+ assert.equal((await owner.query('SELECT count(*)::int n FROM order_notes WHERE laboratory_id=$1 AND order_id=$2',[lab,sinNota.order_id])).rows[0].n,0);
+ const dto=await env.dto(made.order_id);
+ const e=await env.post(`/api/v1/captura/ordenes/${made.order_id}`,{...editar(b0,made),internal_note:'Otra nota',expected_revision:dto.revision,reason:'Editar 254'});
+ assert.ok([400,403].includes(e.status),JSON.stringify(e.body));
+ assert.equal((await owner.query('SELECT count(*)::int n FROM order_notes WHERE laboratory_id=$1 AND order_id=$2',[lab,made.order_id])).rows[0].n,1);
+ const largo=await env.post('/api/v1/captura/ordenes',{...cuerpo(),internal_note:'x'.repeat(4001)});assert.equal(largo.status,400,JSON.stringify(largo.body));
+});
+
+test('h) prioridad al crear (David, 2026-12-06): Normal o Alta; en borrador se cambia; otro valor da 400; registrada, 422',async()=>{
+ const prioridad=async id=>(await owner.query('SELECT priority FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[lab,id])).rows[0].priority;
+ // Con un elemento enviado del catálogo (SINTÉTICO), para poder registrarla al final.
+ const modelo='mod254-'+sfx;
+ await owner.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'elementos_enviados',$3,'Modelo 254 SINTÉTICO',$4)",[lab,randomUUID(),modelo,JSON.stringify({tipos_trabajo:['fija'],avisar_si_falta_en:[]})]);
+ const b0={...cuerpo(),sent_items:[{kind:'catalogo',item_code:modelo}]},made=await guardar({...b0,priority:'alta'});
+ assert.equal(await prioridad(made.order_id),'alta');assert.equal((await env.dto(made.order_id)).cycle.priority,'alta');
+ assert.equal(await prioridad((await guardar(cuerpo())).order_id),'normal');
+ const dto=await env.dto(made.order_id);
+ const e=await env.post(`/api/v1/captura/ordenes/${made.order_id}`,{...editar(b0,made),priority:'normal',expected_revision:dto.revision,reason:'Prioridad 254'});
+ assert.equal(e.status,200,JSON.stringify(e.body));assert.equal(await prioridad(made.order_id),'normal');
+ const mala=await env.post('/api/v1/captura/ordenes',{...cuerpo(),priority:'urgente'});assert.equal(mala.status,400,JSON.stringify(mala.body));
+ // Registrada, ya no se cambia desde la captura.
+ const d2=await env.dto(made.order_id),reg=await env.post(`/api/v1/captura/ordenes/${made.order_id}/enviar`,{context_id:env.context,expected_revision:d2.revision,attachment_ids:[],scan_link_ids:[]});
+ assert.ok([200,201].includes(reg.status),JSON.stringify(reg.body));{const d3=await env.dto(made.order_id);
+  const tarde=await env.post(`/api/v1/captura/ordenes/${made.order_id}`,{...editar(b0,made),priority:'alta',expected_revision:d3.revision,reason:'Prioridad tarde 254'});
+  assert.equal(tarde.status,422,JSON.stringify(tarde.body));assert.equal(tarde.body.code,'PRIORIDAD_SOLO_BORRADOR');assert.equal(await prioridad(made.order_id),'normal');}
+});
+
+test('i) pruebas en texto libre: se guardan como «Otro» con su texto sin depender de «Permitir prueba Otro»',async()=>{
+ const texto='Prueba de estructura y bizcocho '+sfx;
+ const made=await guardar(cuerpo({planned_proofs:[{kind:'otro',other_text:texto}]}));
+ const pruebas=(await owner.query('SELECT p.kind,p.other_text FROM order_proofs p WHERE p.laboratory_id=$1 AND p.order_id=$2',[lab,made.order_id])).rows;
+ assert.deepEqual(pruebas,[{kind:'otro',other_text:texto}]);
+ const largo=await env.post('/api/v1/captura/ordenes',cuerpo({planned_proofs:[{kind:'otro',other_text:'x'.repeat(101)}]}));assert.equal(largo.status,400,JSON.stringify(largo.body));
+});
+
+test('j) terminación cervical en la captura: sin ajuste, apagada; con el ajuste, encendida',async()=>{
+ const ajuste=(await owner.query("SELECT 1 FROM settings_current WHERE laboratory_id=$1 AND scope='captura.terminacion_cervical'",[lab])).rowCount;
+ const r=await http.raw(admin,{url:`/api/v1/captura/referencias?context_id=${env.context}`,headers:{'x-order-context':env.context}});
+ assert.equal(r.status,200,JSON.stringify(r.body));
+ // Sin fila del ajuste (de fábrica) el paso no aparece. Si otra prueba ya creó la fila, eso no se puede comprobar aquí.
+ if(!ajuste)assert.equal(r.body.terminacion_cervical,false);
+ const URL='/api/v1/configuracion/ajustes/captura.terminacion_cervical';
+ const fijar=async mostrar=>{const cur=(await http.get(admin,URL)).body,w=await http.post(admin,URL,{expected_revision:cur.revision??null,payload:{mostrar},reason:'Prueba 254 terminación SINTÉTICA'});assert.ok([200,201].includes(w.status),JSON.stringify(w.body));
+  return (await http.raw(admin,{url:`/api/v1/captura/referencias?context_id=${env.context}`,headers:{'x-order-context':env.context}})).body.terminacion_cervical;};
+ assert.equal(await fijar(true),true);
+ // Se deja apagado, como de fábrica.
+ assert.equal(await fijar(false),false);
 });

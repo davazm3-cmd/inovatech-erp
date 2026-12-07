@@ -4,6 +4,7 @@ import {eventoOrden} from './ordenes.js';
 import {cargarCatalogoOdontograma} from './captura-odontograma.js';
 import {proponerFechasCaptura} from './captura-fechas.js';
 import {audit} from '../comun.js';
+import {fechaDiaTexto} from '../../../../shared/fechas-texto.js';
 /**
  * DEC-CAP-53: en un pedido solo digital (sin elementos físicos enviados, con escaneo completo: enlace vigente o archivo de escaneo)
  * la recepción es el momento en que el laboratorio lo recibe; la registra el servidor y queda editable con motivo (V-062).
@@ -74,7 +75,7 @@ async function sellarRecepcion(c,config,{orderId,actor,headerRevision,origen,tit
  * V-330 (R-127): al registrar la llegada de un pedido aceptado sin recepción, una línea por trabajo con la propuesta recién calculada
  * junto a la fecha compromiso vigente. No cambia ninguna fecha. Sin calendario o sin días hábiles configurados no hay propuesta ni aviso.
  */
-export const textoLlegadaTrabajo=({n,propuesta,fecha})=>`Llegó el trabajo. La propuesta del trabajo ${n} es el ${propuesta}; su fecha compromiso es el ${fecha}. Déjala o cámbiala con su motivo.`;
+export const textoLlegadaTrabajo=({n,propuesta,fecha})=>`Llegó el trabajo. La propuesta del trabajo ${n} es el ${propuesta==null?propuesta:fechaDiaTexto(propuesta)}; su fecha compromiso es el ${fecha==null?fecha:fechaDiaTexto(fecha)}. Déjala o cámbiala con su motivo.`;
 export async function avisosLlegadaTrabajo(c,config,{dto}){
  if(!dto.header.received_at)return [];
  const clinical={dentition:dto.header.dentition,tooth_states:dto.tooth_states,works:dto.works.map(w=>({id:w.work_id,revision:w.work_revision,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,lines:w.lines}))};

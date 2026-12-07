@@ -81,7 +81,7 @@ test('Almacén ve en Reorden el material que no alcanza, con necesidad, disponib
   const seccion = page.getByTestId('inv-mpf');
   await seccion.waitFor();
   await page.getByTestId('inv-mpf-fila').first().waitFor();
-  assert.match(await page.getByTestId('inv-mpf-recuadro').innerText(), /órdenes enviadas que aún no se aprueban[\s\S]*OC en borrador, enviadas o parciales/);
+  assert.equal(await page.getByTestId('inv-mpf-recuadro').count(), 0, 'sin nota explicativa de fórmulas (B5)');
   assert.equal(await page.getByTestId('inv-mpf-fila').count(), r.items.length, 'una fila por artículo y almacén de la lectura');
   assert.equal(await page.getByTestId('inv-mpf-total').innerText(), `${r.items.length} artículo(s)`);
   assert.equal(await page.getByTestId('inv-mpf-sin-dato').count(), r.lineas_sin_dato > 0 ? 1 : 0);

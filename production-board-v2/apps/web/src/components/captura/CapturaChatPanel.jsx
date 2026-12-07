@@ -2,9 +2,10 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {api,describeError} from '@/lib/api';
 import {useCommand} from '@/lib/useApi';
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
+import { fechaHora } from '@/lib/fechas';
 export function errorTextoChatCaptura(text){const n=longitudTexto(text);if(!n)return 'Escribe el mensaje.';return n>2000?`El mensaje admite hasta 2,000 caracteres; lleva ${n}. Acórtalo para enviarlo.`:null;}
 export function combinarMensajesCaptura(previous,next){const seen=new Map(previous.map(m=>[m.id,m]));for(const m of next)seen.set(m.id,m);return [...seen.values()].sort((a,b)=>a.seq-b.seq);}
-const fecha=at=>{const d=new Date(at);return Number.isNaN(d.getTime())?'':d.toLocaleString('es-MX');};
+const fecha=at=>fechaHora(at);
 // GET nunca registra lectura: abrir el hilo dispara el comando para esta persona.
 export default function CapturaChatPanel({orderId,contextId=null,cycle={},permissions={lab:[],context:[]},initialThread=null}){
  const [thread,setThread]=useState(initialThread),[text,setText]=useState(''),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[uncertain,setUncertain]=useState(false);

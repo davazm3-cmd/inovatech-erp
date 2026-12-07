@@ -25,6 +25,7 @@ esta SPEC deduce va marcado **[I]**, con su fundamento. Solo lo que David decidi
 | D-F6 | 2026-12-03 | Nombres llanos: «pagos a proveedores» (no «CxP»), «orden de compra» (no «OC» suelto), «trabajo» (no «UP» ni «Unidad de Producción»), «Días promedio de cobro» (no «DSO»). Los folios (OC-, NCR-, CAR-, PAG-…) se conservan. |
 | D-F7 | 2026-12-03 | Ninguna pantalla muestra fórmulas, definiciones ni reglas internas («Saldo = importe − pagos…», «Cuadra: saldo inicial + movimientos…», «FIFO», «ACC-04», «FIN-09», nombres de ajustes o permisos como `finanzas.aging` o «requiere finanzas.cxp»), ni la insignia de facultades («aplica · reversa · …», «Solo lectura»), ni el subtítulo «datos del servidor · fecha del laboratorio». Se conservan los recuadros de datos que solo da el laboratorio (configuración pendiente, depreciación, estimaciones del trabajo en proceso, tolerancia de la factura). Misma regla que D-I7. |
 | D-F8 | 2026-12-03 | Filtros con nombre visible («Estado: Con saldo»), «Quitar filtros» cuando hay alguno puesto y «Mostrando N de M» en las listas. |
+| D-F9 | 2026-12-05 | «NINGUNA nota con fórmulas» (David, 2026-12-05, regla B5 del ERP): es ley para todo el ERP, sin excepciones. Ninguna pantalla explica con notas cómo se calcula un importe, una cifra, una fecha o un estado: ni abierta, ni plegable, ni en un `title`, ni como «¿Cómo se calcula?» o «¿Cómo funciona?». Como máximo, una línea de uso en lenguaje llano. Prevalece sobre cualquier otra parte de esta SPEC. |
 
 **No cambian:** DEC-5 (Nómina para quien tiene «Pagos y costos», también sin `finanzas.leer`), AUD-53 (su pantalla de
 inicio es Finanzas › Nómina), las banderas `puede.*` del servidor, la decisión de cobranza y su reversión (AUD-69, AUD-81,
@@ -45,8 +46,7 @@ Las claves anteriores siguen funcionando (Inteligencia, Equipos, Dentistas, noti
 cargo; `flow-economics` → `rentabilidad` › Por trabajo en proceso; `inventario` → Inventarios › Valor y reportes › Valor
 del inventario (D-F5). Una dirección guardada con clave anterior abre la vista nueva; los botones sí abren la subvista.
 
-**RF-03 · Un solo renglón.** Finanzas no tiene renglón de título ni subtítulo. En el renglón de la barra: a la izquierda
-«← Órdenes» (o «← Inicio», AUD-66); en el centro las vistas; a la derecha «Resumen» y «Actualizar». El aviso de efectivo
+**RF-03 · Un solo renglón.** (sin «← Órdenes»: AUD-66 anulada por David el 2026-12-05; el logo lleva al inicio) Finanzas no tiene renglón de título ni subtítulo. En el renglón de la barra: en el centro las vistas; a la derecha «Resumen» y «Actualizar». El aviso de efectivo
 por recibir (`fin-aviso-caja`) se conserva debajo, solo cuando hay efectivo por recibir.
 
 **RF-04 · Conteos de la barra** (de `GET /finanzas/contadores`, sin cambios en la API): Cuentas por cobrar: cuentas con
@@ -157,7 +157,7 @@ Se conservan los `data-testid` existentes; las vistas usan `fin-tab-<clave>` y c
 desaparezca se anota en el PR.
 
 - CA-F01: la barra muestra las cinco vistas de D-F1 y «Más» con Nómina, Activos y reposición y Configuración, según permisos.
-- CA-F02: sin panel lateral ni renglón de título; «← Órdenes», «Resumen» y «Actualizar» en el renglón de la barra.
+- CA-F02: sin panel lateral ni renglón de título ni «← Órdenes»; «Resumen» y «Actualizar» en el renglón de la barra.
 - CA-F03: el Resumen muestra las cifras de RF-10 y cada una abre su vista.
 - CA-F04: las claves anteriores (RF-02) abren la vista y subvista nuevas; `inventario` abre Inventarios › Valor del inventario.
 - CA-F05: quien solo tiene «Pagos y costos» ve Nómina en Finanzas y la valuación en Inventarios, como antes en Finanzas.

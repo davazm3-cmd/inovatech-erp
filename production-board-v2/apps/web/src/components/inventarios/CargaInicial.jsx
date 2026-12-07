@@ -67,7 +67,7 @@ function Detalle({ id }) {
           <TableHeader><TableRow><TableHead>Línea</TableHead><TableHead>Artículo</TableHead><TableHead>Lote</TableHead><TableHead>Caducidad</TableHead>
             <TableHead>Almacén</TableHead><TableHead className="text-right">Cantidad</TableHead><TableHead className="text-right">Costo</TableHead><TableHead>Documento</TableHead></TableRow></TableHeader>
           <TableBody>{d.lines.map((l) => (
-            <TableRow key={l.line} className="text-[11px]">
+            <TableRow key={l.line} className="text-xs">
               <TableCell>{l.line}</TableCell><TableCell className="font-mono">{l.sku_code}</TableCell><TableCell className="font-mono">{l.lot_code}</TableCell>
               <TableCell>{fmtCaducidad(l.expires_at)}</TableCell><TableCell>{l.warehouse_code}</TableCell>
               <TableCell className="text-right">{l.quantity} {l.unit}</TableCell>
@@ -118,8 +118,7 @@ export default function CargaInicial() {
       <div className="grid gap-4 px-4 py-4 sm:px-5">
         <AvisoDatosLaboratorio testId="aviso-datos-carga-inicial"
           mientras="los almacenes empiezan sin existencias: no hay nada que surtir ni consumir, y las órdenes quedan con faltantes.">
-          El archivo de existencias iniciales (lo que hay en cada almacén el primer día: artículo, lote, caducidad y cantidad) lo da el laboratorio.
-          El costo de cada lote lo captura quien tiene el permiso de costos o sale del costo de referencia del artículo.
+          El archivo de existencias iniciales lo da el laboratorio.
         </AvisoDatosLaboratorio>
 
         {permisos.ajustar && (
@@ -127,21 +126,18 @@ export default function CargaInicial() {
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold">Carga inicial desde CSV</h2>
-                <p className="text-[11px] text-muted-foreground">Primero se valida cada línea sin registrar nada; la carga entra completa o no entra.
-                  Una posición (artículo, almacén) que ya tiene movimientos no admite carga inicial: usa una recepción o un conteo.</p>
+                <p className="text-xs text-muted-foreground">Sube el CSV, revisa la vista previa y confirma.</p>
               </div>
               <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => descargarPlantilla(permisos.costos)} data-testid="inv-carga-plantilla">
                 <Download className="mr-1 h-3.5 w-3.5" />Plantilla CSV
               </Button>
             </div>
-            <ul className="grid gap-0.5 text-[11px] text-muted-foreground sm:grid-cols-2">
+            <ul className="grid gap-0.5 text-xs text-muted-foreground sm:grid-cols-2">
               {columnas(permisos.costos).map(([c, d]) => <li key={c}><span className="font-mono text-foreground">{c}</span>: {d}</li>)}
             </ul>
             {!permisos.costos && (
-              <p className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900" data-testid="inv-carga-sin-costos">
-                El costo de cada lote no se captura aquí: lo captura quien tiene el permiso de costos («Pagos y costos») o sale del costo de referencia
-                del artículo, que queda fijo al registrar la carga. Si el artículo no tiene costo de referencia, el lote queda con costo desconocido
-                (nunca cero). Un archivo con la columna costo_unitario llena se rechaza.
+              <p className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900" data-testid="inv-carga-sin-costos">
+                Esta carga no lleva costos: quita la columna costo_unitario del archivo.
               </p>
             )}
             <div className="grid gap-3 sm:grid-cols-2">
@@ -160,7 +156,7 @@ export default function CargaInicial() {
                   data-testid="inv-carga-archivo" />
               </div>
             </div>
-            {error && <p className="text-[11px] text-red-700" role="alert">{error}</p>}
+            {error && <p className="text-xs text-red-700" role="alert">{error}</p>}
             <div className="flex flex-wrap gap-2">
               <Button size="sm" className="h-8 text-xs" disabled={!archivo || !referencia.trim() || validando} onClick={validar} data-testid="inv-carga-validar">
                 {validando ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <FileUp className="mr-1 h-3.5 w-3.5" />}Validar
@@ -171,15 +167,15 @@ export default function CargaInicial() {
             </div>
             {validacion && (
               <div className="grid gap-2" data-testid="inv-carga-resultado">
-                {validacion.general_errors.map((e) => <p key={e} className="text-[11px] text-red-700">{e}</p>)}
+                {validacion.general_errors.map((e) => <p key={e} className="text-xs text-red-700">{e}</p>)}
                 {lista && (
                   <>
-                    <p className="text-[11px]" data-testid="inv-carga-resumen">
+                    <p className="text-xs" data-testid="inv-carga-resumen">
                       {validacion.summary.lines} líneas · <span className={cn(validacion.summary.with_errors ? 'font-semibold text-red-700' : 'text-emerald-700')}>{validacion.summary.with_errors} con errores</span>
                       {' '}· {validacion.summary.with_warnings} con avisos · {validacion.summary.cost_from_reference} con costo de referencia
                       {permisos.costos ? ` · ${validacion.summary.cost_captured} con costo capturado` : ''} · {validacion.summary.without_cost} sin costo · {validacion.summary.new_lots} lotes nuevos
                     </p>
-                    <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <input type="checkbox" checked={soloErrores} onChange={(e) => setSoloErrores(e.target.checked)} />Solo líneas con errores
                     </label>
                     <div className="max-h-[360px] overflow-y-auto rounded-md border">
@@ -187,7 +183,7 @@ export default function CargaInicial() {
                         <TableHeader><TableRow><TableHead>Línea</TableHead><TableHead>Artículo</TableHead><TableHead>Almacén</TableHead><TableHead>Lote</TableHead>
                           <TableHead>Caducidad</TableHead><TableHead className="text-right">Cantidad</TableHead><TableHead className="text-right">Costo</TableHead><TableHead>Resultado</TableHead></TableRow></TableHeader>
                         <TableBody>{lineas.map((l) => (
-                          <TableRow key={l.line} className="text-[11px]" data-testid="inv-carga-linea" data-estado={l.errors.length ? 'error' : l.warnings.length ? 'aviso' : 'ok'}>
+                          <TableRow key={l.line} className="text-xs" data-testid="inv-carga-linea" data-estado={l.errors.length ? 'error' : l.warnings.length ? 'aviso' : 'ok'}>
                             <TableCell>{l.line}</TableCell><TableCell className="font-mono">{l.articulo || '—'}</TableCell><TableCell>{l.almacen || '—'}</TableCell>
                             <TableCell className="font-mono">{l.lote || '—'}</TableCell><TableCell>{l.expires_at ? fmtCaducidad(l.expires_at) : l.caducidad || '—'}</TableCell>
                             <TableCell className="text-right">{l.cantidad}</TableCell>
@@ -211,7 +207,7 @@ export default function CargaInicial() {
               <div className="rounded-md border">
                 {d.items.map((h) => (
                   <div key={h.id} className="border-b last:border-b-0" data-testid="inv-carga-historial-fila">
-                    <button type="button" className="flex w-full items-center gap-2 px-3 py-2 text-left text-[11px] hover:bg-muted/40" onClick={() => setAbierto(abierto === h.id ? null : h.id)}>
+                    <button type="button" className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-muted/40" onClick={() => setAbierto(abierto === h.id ? null : h.id)}>
                       {abierto === h.id ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                       <span className="font-mono font-semibold">{h.folio}</span><span className="flex-1 truncate">{h.reference}{h.file_name ? ` · ${h.file_name}` : ''}</span>
                       <span>{h.line_count} líneas{h.without_cost ? ` · ${h.without_cost} sin costo` : ''}</span>

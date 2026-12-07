@@ -9,9 +9,9 @@ Keycloak 26.7.4) tienen variante arm64 nativa.
 |---|---|---|
 | Web (Vite) | http://127.0.0.1:3020 | — (hace de proxy de `/api` y `/auth`) |
 | API (Fastify + despachador de eventos) | http://127.0.0.1:3120 | — |
-| PostgreSQL 18 | 127.0.0.1:55441, base `innovatech_erp_local` | volumen Docker `labden-erp-local_erp-postgres` |
+| PostgreSQL 18 | 127.0.0.1:55441, base `innovatech_erp_local` | volumen Docker `inovatech-erp-local_erp-postgres` |
 | Keycloak 26.7.4 (OIDC de ensayo) | http://127.0.0.1:58091, realm `innovatech-local` | se reimporta del archivo generado al arrancar |
-| Keycloak de pruebas (solo el arnés) | http://127.0.0.1:58092, proyecto `labden-erp-e2e`, realm sintético | `entorno-prueba.mjs` lo genera y levanta si no responde; el de 58091 lleva la contraseña del portal |
+| Keycloak de pruebas (solo el arnés) | http://127.0.0.1:58092, proyecto `inovatech-erp-e2e`, realm sintético | `entorno-prueba.mjs` lo genera y levanta si no responde; el de 58091 lleva la contraseña del portal |
 
 Los puertos y el nombre del proyecto se cambian en `.env` (copiar de `.env.example`; no contiene secretos).
 
@@ -68,7 +68,7 @@ repositorio, así que `erp:migrate` rechaza esa base (`HISTORIAL_INCOMPATIBLE`).
 Se pierde lo que se haya capturado en ella:
 
 ```sh
-docker exec labden-erp-local-postgres-1 psql -U innovatech_owner -d postgres -c 'DROP DATABASE innovatech_erp_local WITH (FORCE)' -c 'CREATE DATABASE innovatech_erp_local OWNER innovatech_owner'
+docker exec inovatech-erp-local-postgres-1 psql -U innovatech_owner -d postgres -c 'DROP DATABASE innovatech_erp_local WITH (FORCE)' -c 'CREATE DATABASE innovatech_erp_local OWNER innovatech_owner'
 npm run erp:migrate && npm run erp:seed
 ```
 
@@ -181,8 +181,8 @@ suite `erp-lis30-listas` ejercita el atraso real y exige `--frescura-listas 30`.
 
 No toca la base de trabajo, otras bases ni procesos ajenos, y cada suite empieza siempre desde el mismo estado: el orden
 entre suites ya no importa y cualquiera se puede repetir. Con `ERP_COMPOSE_PROJECT`, `ERP_DB_PORT` y `ERP_OIDC_PORT` se
-dirige a otra pila Compose (la verificación de la fase 3 usó una pila de desarrollo propia, `labden-erp-dev`, en
-55442/58092; sin esas variables usa `labden-erp-local`).
+dirige a otra pila Compose (la verificación de la fase 3 usó una pila de desarrollo propia, `inovatech-erp-dev`, en
+55442/58092; sin esas variables usa `inovatech-erp-local`).
 
 ```sh
 # Función (zsh y bash) para no repetir la ruta del arnés:
@@ -366,7 +366,7 @@ correr fuera de una base `innovatech_erp_local_test_*`.
 ### Migrador y frontera de privilegios (clúster desechable)
 
 `apps/api/test-aislado` (identidad de la base, historial del migrador, privilegios del runtime e instalación) crea a propósito un rol
-global en el clúster, así que nunca corre contra `labden-erp-*`. Se ejecuta en el clúster desechable de
+global en el clúster, así que nunca corre contra `inovatech-erp-*`. Se ejecuta en el clúster desechable de
 `dev/compose.erp-aislado.yml` (PostgreSQL en tmpfs, sin puertos publicados en el Mac); al terminar se baja el proyecto y
 no quedan contenedores, volúmenes ni el rol:
 

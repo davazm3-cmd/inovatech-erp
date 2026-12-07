@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {owner,config,USERS,nuevaApp,cliente,sesion} from './helpers.js';
+import {fechaDiaTexto} from '../../../shared/fechas-texto.js';
 
 let app,http,orderId,workId,contexts={},sessions={};
 before(async()=>{
@@ -53,6 +54,10 @@ test('CA-236 V-061: cambiar el compromiso sin código de motivo es 422 MOTIVO_RE
 test('CA-236 V-325: código fuera de la lista es 422 MOTIVO_FUERA_DE_LISTA',async()=>{
  await rechazado({reason_code:'no-existe',reason:'x'},422,'MOTIVO_FUERA_DE_LISTA','Ese motivo no está en la lista. Elige uno de la lista o «Otro».');
 });
+test('258 (David, 2026-12-07): el motivo «Urgencia» ya no está en la lista y se rechaza como fuera de la lista',async()=>{
+ const v=await vista();assert.ok(!JSON.stringify(v).includes('"urgencia"'),'la lista de motivos ya no ofrece «Urgencia»');
+ await rechazado({reason_code:'urgencia',reason:'x'},422,'MOTIVO_FUERA_DE_LISTA','Ese motivo no está en la lista. Elige uno de la lista o «Otro».');
+});
 test('CA-236 V-326: «Otro» sin texto es 422 MOTIVO_REQUERIDO; el texto ya no se exige en el contrato',async()=>{
  const texto='Eligió «Otro»: escribe el motivo (hasta 500 caracteres).';
  await rechazado({reason_code:'otro'},422,'MOTIVO_REQUERIDO',texto);
@@ -66,21 +71,21 @@ test('CA-127 V-054/V-055: fecha pasada o anterior a la recepción se bloquea con
  const v=await vista(),antes=await snapshot();
  const rec=(await owner.query('SELECT (h.received_at AT TIME ZONE $3)::date::text AS d FROM orders o JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) WHERE o.laboratory_id=$1 AND o.id=$2',[config.labId,orderId,config.laboratoryTimezone])).rows[0].d;
  const ayer=(await owner.query('SELECT ($1::date-1)::text AS d',[v.laboratory_today])).rows[0].d;
- const r=await post('administracion',await cuerpo({committed_due_date:ayer,reason_code:'urgencia',reason:'x'}));
+ const r=await post('administracion',await cuerpo({committed_due_date:ayer,reason_code:'peticion_clinica',reason:'x'}));
  assert.equal(r.status,422,JSON.stringify(r.body));
- if(rec&&ayer<rec){assert.equal(r.body.code,'COMPROMISO_ANTES_DE_RECEPCION');assert.equal(r.body.message,`La fecha compromiso (${ayer}) es anterior a la recepción (${rec}). Revisa las dos fechas.`);}
- else{assert.equal(r.body.code,'FECHA_COMPROMISO_PASADA');assert.equal(r.body.message,`La fecha compromiso no puede ser anterior a hoy (${v.laboratory_today}).`);}
+ if(rec&&ayer<rec){assert.equal(r.body.code,'COMPROMISO_ANTES_DE_RECEPCION');assert.equal(r.body.message,`La fecha compromiso (${fechaDiaTexto(ayer)}) es anterior a la recepción (${fechaDiaTexto(rec)}). Revisa las dos fechas.`);}
+ else{assert.equal(r.body.code,'FECHA_COMPROMISO_PASADA');assert.equal(r.body.message,`La fecha compromiso no puede ser anterior a hoy (${fechaDiaTexto(v.laboratory_today)}).`);}
  if(rec){const antesRec=(await owner.query('SELECT ($1::date-1)::text AS d',[rec])).rows[0].d;
-  const r2=await post('administracion',await cuerpo({committed_due_date:antesRec,reason_code:'urgencia',reason:'x'}));
+  const r2=await post('administracion',await cuerpo({committed_due_date:antesRec,reason_code:'peticion_clinica',reason:'x'}));
   assert.equal(r2.status,422,JSON.stringify(r2.body));assert.equal(r2.body.code,'COMPROMISO_ANTES_DE_RECEPCION');
-  assert.equal(r2.body.message,`La fecha compromiso (${antesRec}) es anterior a la recepción (${rec}). Revisa las dos fechas.`);}
+  assert.equal(r2.body.message,`La fecha compromiso (${fechaDiaTexto(antesRec)}) es anterior a la recepción (${fechaDiaTexto(rec)}). Revisa las dos fechas.`);}
  assert.deepEqual(await snapshot(),antes);
 });
 test('CA-127: cambio con motivo de la lista y texto opcional guarda anterior, nueva, propuesta y autor',async()=>{
- const antes=await snapshot(),body=await cuerpo({reason_code:'urgencia',reason:'Urgencia SINTÉTICA'}),r=await post('administracion',body);
+ const antes=await snapshot(),body=await cuerpo({reason_code:'peticion_clinica',reason:'Petición SINTÉTICA'}),r=await post('administracion',body);
  assert.equal(r.status,200,JSON.stringify(r.body));
  const ev=(await owner.query('SELECT previous_date::text,new_date::text,reason_code,reason_label,reason,actor_id FROM work_commitment_changes WHERE laboratory_id=$1 AND order_id=$2 AND work_id=$3 ORDER BY at DESC LIMIT 1',[config.labId,orderId,workId])).rows[0];
- assert.equal(ev.previous_date,antes.w.committed_due_date);assert.equal(ev.new_date,body.committed_due_date);assert.equal(ev.reason_code,'urgencia');assert.equal(ev.reason,'Urgencia SINTÉTICA');assert.equal(ev.actor_id,USERS.admin);assert.ok(ev.reason_label);
+ assert.equal(ev.previous_date,antes.w.committed_due_date);assert.equal(ev.new_date,body.committed_due_date);assert.equal(ev.reason_code,'peticion_clinica');assert.equal(ev.reason,'Petición SINTÉTICA');assert.equal(ev.actor_id,USERS.admin);assert.ok(ev.reason_label);
 });
 test('CA-123 V-062: corregir la recepción después de aceptar exige motivo, deja historia y no mueve el compromiso',async()=>{
  const v=await vista(),antes=await snapshot(),recibida=new Date().toISOString();

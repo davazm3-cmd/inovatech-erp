@@ -12,6 +12,7 @@ import {chromium} from 'playwright';
 import {porDecidir} from '../apps/api/src/dominio/ingreso-neto.js';
 
 import {abrirModulo, abrirVistaFinanzas, abrirVistaInventarios, barraFinanzas, barraLogistica, esperarVistaFinanzas, tieneModulo, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
+import { fecha } from '../apps/web/src/lib/fechas.js';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) throw new Error('Exige ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');
@@ -342,6 +343,22 @@ test('configuración financiera: guardar una versión con motivo desde la interf
   await context.close();
 });
 
+test('Rentabilidad sin Pagos y costos: las tarjetas de costo dicen qué acceso falta y no muestran cifras', () => conLecturaFinanzas(async () => {
+  // Técnico con un rol de solo lectura: sin inventario.costos ni nomina.leer (auditoría de UX, A1).
+  const {context, page, errores} = await login('tecnico');
+  await irAFinanzas(page);
+  await abrirVistaFinanzas(page, 'rentabilidad', 'por-orden');
+  for (const id of ['material', 'mano', 'margen', 'cobertura']) {
+    const aviso = page.getByTestId(`rent-${id}-sin-acceso`);
+    await aviso.waitFor({timeout: 15000});
+    assert.match(await aviso.innerText(), /Requiere acceso a Pagos y costos · pídelo a la administración/);
+    assert.doesNotMatch(await page.getByTestId(`rent-${id}`).innerText(), /\$\s?\d/, `${id}: sin cifras de costo`);
+  }
+  assert.equal(await page.getByTestId('rent-material-falta-configurar').count(), 0, 'es falta de acceso, no de método de costeo');
+  assert.deepEqual(errores, []);
+  await context.close();
+}));
+
 test('solo lectura: quien lee Finanzas sin facultades de escritura ve los controles apagados; el servidor responde 403 a sus comandos', () => conLecturaFinanzas(async () => {
   const {context, page, errores} = await login('tecnico');
   await irAFinanzas(page);
@@ -463,7 +480,7 @@ test('compras y CxP: factura del proveedor contra la OC, pago con aplicación, r
   await page.waitForSelector('text=Diferencia contra lo recibido: $148.00');
   const hoy = await hoyLab();
   const [{d: vence}] = await q('SELECT ($1::date+30)::text AS d', [hoy]);
-  assert.equal(await page.getByTestId('cxp-vence').innerText(), vence);
+  assert.equal(await page.getByTestId('cxp-vence').innerText(), fecha(vence));
   await page.setInputFiles('input[aria-label="Documento de la factura"]', {name: 'factura-e2e.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% factura proveedor e2e SINTÉTICA\n')});
   await page.getByRole('button', {name: 'Registrar factura'}).last().click();
   await page.getByTestId('cxp-factura-exito').waitFor({timeout: 15000});

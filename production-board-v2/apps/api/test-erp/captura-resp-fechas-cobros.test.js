@@ -29,9 +29,3 @@ test('R5: el concepto sin días hereda los de su tipo; los del concepto mandan; 
   assert.equal(p.proposed_due_date,'2026-10-26');
   await assert.rejects(proponerFechasCaptura(owner,config,{received_at:RECIBIDO,trabajos:[trabajo('removible',null)]}),e=>e.status===409&&e.code==='CONFIGURACION_PENDIENTE');
 });
-test('R16: la urgencia no acorta la fecha propuesta',async()=>{
-  await guardarDiasPorTipo({...sinValor,fija:3});
-  const normal=await proponerFechasCaptura(owner,config,{received_at:RECIBIDO,trabajos:[trabajo('fija',null)]});
-  const urgente=await proponerFechasCaptura(owner,config,{received_at:RECIBIDO,trabajos:[{...trabajo('fija',null),urgente:true,priority:'alta'}]});
-  assert.equal(urgente[0].proposed_due_date,normal[0].proposed_due_date);
-});

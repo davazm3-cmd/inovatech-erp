@@ -14,7 +14,7 @@
 //  · AUD-101: a 1366×768, barra completa en Producción y Órdenes; compacta y plegable en los demás, con la preferencia recordada;
 //    flechas cuando hay indicadores fuera de vista.
 // Solo lectura (no cambia datos: los casos de H-49 y H-113 simulan la respuesta del servidor). Con el arnés aislado:
-//   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
+//   env ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
 //     --web 3023 --api 3123 -- node --test --test-concurrency=1 tests/erp-navegacion-etapa6.e2e.mjs
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David).
 import {test, before, after} from 'node:test';
@@ -144,14 +144,32 @@ test('H-47 · positivo: en su captura, el dentista tiene el enlace «Mi cuenta»
   await s.context.close();
 });
 
-test('H-47 · negativo: en la captura, una persona del laboratorio conserva «Tablero del laboratorio» y no ve «Mi cuenta» en su lugar', async () => {
+test('H-47 · negativo y B7: en la captura, una persona del laboratorio ve la barra común del ERP con Órdenes activo, no la cabecera del dentista', async () => {
+  // B7 (David, 2026-12-05, «Barra del ERP solo al lab»): sustituye al enlace «Tablero del laboratorio».
   const s = await login('coordinador');
   await s.page.goto(`${BASE}/ordenes`);
-  const encabezado = s.page.locator('header').filter({has: s.page.getByRole('heading', {name: 'Mancilla InovvaTech · Órdenes'})});
-  await encabezado.getByRole('button', {name: 'Cerrar sesión'}).waitFor({timeout: 30000});
-  await encabezado.getByRole('link', {name: 'Tablero del laboratorio', exact: true}).waitFor({timeout: 30000});
-  assert.equal(await encabezado.getByRole('link', {name: 'Mi cuenta', exact: true}).count(), 0);
-  await encabezado.getByRole('link', {name: 'Tablero del laboratorio', exact: true}).click();
+  const barra = s.page.getByRole('navigation', {name: 'Módulos principales'});
+  await barra.waitFor({timeout: 30000});
+  // Órdenes de trabajo queda marcado como activo (en la fila o, si no cabe, en «Más» con su nombre).
+  assert.match(await barra.locator('[aria-current="page"]').innerText(), /Órdenes de trabajo/);
+  assert.equal(await s.page.getByRole('heading', {name: 'Mancilla InovvaTech · Órdenes'}).count(), 0, 'sin la cabecera del dentista');
+  assert.equal(await s.page.getByRole('link', {name: 'Tablero del laboratorio', exact: true}).count(), 0);
+  // M-4 (revisor F4): con cambios sin guardar, cambiar de módulo desde la barra pregunta antes de salir de la captura.
+  const paciente = s.page.getByRole('textbox', {name: /^Nombre o referencia del paciente/});
+  await paciente.fill('Paciente B7 SINTÉTICO');
+  const irAProduccion = () => barra.getByRole('button', {name: 'Producción', exact: true}).click();
+  const salida = s.page.getByRole('dialog', {name: 'Salir de captura', exact: true});
+  await irAProduccion();
+  await salida.waitFor();
+  await salida.getByRole('button', {name: 'Quedarme aquí', exact: true}).click();
+  assert.equal(new URL(s.page.url()).pathname, '/ordenes', 'se queda en la captura');
+  assert.equal(await paciente.inputValue(), 'Paciente B7 SINTÉTICO', 'conserva lo capturado');
+  await irAProduccion();
+  await salida.getByRole('button', {name: 'Descartar cambios y salir', exact: true}).click();
+  await s.page.waitForURL(u => new URL(u).pathname === '/' && new URL(u).searchParams.get('modulo') === 'produccion', {timeout: 30000});
+  await s.page.goto(`${BASE}/ordenes`);
+  await barra.waitFor({timeout: 30000});
+  await s.page.getByTestId('logo-inicio').click();
   await s.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   assert.equal(new URL(s.page.url()).pathname, '/');
   assert.deepEqual(s.errores, []);

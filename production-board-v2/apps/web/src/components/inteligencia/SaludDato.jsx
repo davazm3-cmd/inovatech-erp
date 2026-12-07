@@ -23,7 +23,7 @@ const SaludDato = ({ onDrilldown }) => {
         <div className="flex flex-col gap-6 px-4 py-5 sm:px-6">
           <Section title="Confianza de los datos" action={(
             <div className="flex items-center gap-2">
-              <ActualizadoHace iso={data.calculado_en} className="text-[11px] text-muted-foreground" />
+              <ActualizadoHace iso={data.calculado_en} className="text-xs text-muted-foreground" />
               <Button variant="outline" size="sm" className="h-7 gap-1 text-xs" onClick={consulta.actualizar} data-testid="salud-actualizar">
                 <RefreshCw className={cn('h-3.5 w-3.5', consulta.loading && 'animate-spin')} /> Actualizar
               </Button>
@@ -34,7 +34,7 @@ const SaludDato = ({ onDrilldown }) => {
 
           <Section title="Fuentes autorizadas" description="De dónde salen los datos · último registro de cada módulo">
             <div className="overflow-hidden rounded-xl border bg-card">
-              <div className="grid grid-cols-12 gap-2 border-b bg-muted/40 px-3 py-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              <div className="grid grid-cols-12 gap-2 border-b bg-muted/40 px-3 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 <span className="col-span-4">Fuente</span>
                 <span className="col-span-3">Último registro</span>
                 <span className="col-span-5">Estado</span>
@@ -44,7 +44,7 @@ const SaludDato = ({ onDrilldown }) => {
                   <div key={id} className="grid grid-cols-12 items-center gap-2 px-3 py-2.5 text-[12px]" data-fuente={id}>
                     <span className="col-span-4 font-medium text-foreground">{f.label}</span>
                     <span className="col-span-3 tabular-nums text-muted-foreground">{f.conectada && !f.restringida ? (tiempoRelativo(f.ultimo_hecho) ?? 'sin registros') : '—'}</span>
-                    <span className="col-span-5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <span className="col-span-5 flex items-center gap-1.5 text-xs text-muted-foreground">
                       <span className={cn('h-2 w-2 shrink-0 rounded-full', f.conectada ? (f.restringida ? 'bg-slate-300' : 'bg-emerald-500') : 'bg-sky-400')} />
                       {f.conectada ? (f.restringida ? 'Conectada · tu sesión no puede ver importes' : 'Conectada (lectura en línea)') : `Pendiente: ${f.pendiente}`}
                     </span>
@@ -54,7 +54,7 @@ const SaludDato = ({ onDrilldown }) => {
             </div>
           </Section>
 
-          <Section title="Qué tan completos están los registros" description="Registros completos entre el total, por regla · el semáforo usa el mínimo esperado">
+          <Section title="Qué tan completos están los registros">
             <div className="overflow-hidden rounded-xl border bg-card">
               <div className="divide-y">
                 {data.coberturas.map((c) => {
@@ -63,7 +63,7 @@ const SaludDato = ({ onDrilldown }) => {
                     <div key={c.id} className="grid grid-cols-12 items-center gap-2 px-3 py-2.5 text-[12px]" data-cobertura={c.id}>
                       <div className="col-span-6 min-w-0">
                         <p className="font-medium text-foreground">{c.titulo}</p>
-                        <p className="text-[10px] text-muted-foreground">Afecta a: {c.afecta}</p>
+                        <p className="text-xs text-muted-foreground">Afecta a: {c.afecta}</p>
                       </div>
                       <span className="col-span-2 text-right tabular-nums text-muted-foreground">{c.restringida ? '—' : `${c.num}/${c.den}`}</span>
                       <div className="col-span-2 flex items-center justify-end gap-2">
@@ -72,7 +72,7 @@ const SaludDato = ({ onDrilldown }) => {
                         </div>
                         <span className="w-12 text-right tabular-nums text-foreground">{c.restringida ? '—' : pct(c.pct)}</span>
                       </div>
-                      <span className="col-span-2 flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground"><span className={cn('h-2 w-2 rounded-full', e.dot)} />{e.label}</span>
+                      <span className="col-span-2 flex items-center justify-end gap-1.5 text-xs text-muted-foreground"><span className={cn('h-2 w-2 rounded-full', e.dot)} />{e.label}</span>
                     </div>
                   );
                 })}
@@ -88,7 +88,7 @@ const SaludDato = ({ onDrilldown }) => {
                     <SevBadge severidad={c.severidad} />
                     <div className="min-w-0 flex-1">
                       <p className="text-[12px] text-foreground">{c.descripcion}</p>
-                      <p className="mt-0.5 text-[10px] font-medium text-muted-foreground">{c.fuentes}{c.ejemplos.length ? ` · ej.: ${c.ejemplos.join(', ')}` : ''}</p>
+                      <p className="mt-0.5 text-xs font-medium text-muted-foreground">{c.fuentes}{c.ejemplos.length ? ` · ej.: ${c.ejemplos.join(', ')}` : ''}</p>
                     </div>
                     <span className="font-mono text-sm font-semibold tabular-nums">{c.conteo}</span>
                   </div>
@@ -102,9 +102,9 @@ const SaludDato = ({ onDrilldown }) => {
                   <div key={b.id} className={cn('flex items-center justify-between gap-3 rounded-lg border p-3', !b.conteo && 'opacity-60')} data-brecha={b.id}>
                     <div className="min-w-0">
                       <p className="text-[12px] font-medium text-foreground">{b.modulo}</p>
-                      <p className="mt-0.5 text-[11px] text-muted-foreground">{b.detalle} · afecta: {b.afecta}{b.ejemplos.length ? ` · ej.: ${b.ejemplos.join(', ')}` : ''}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">{b.detalle} · afecta: {b.afecta}{b.ejemplos.length ? ` · ej.: ${b.ejemplos.join(', ')}` : ''}</p>
                     </div>
-                    <span className={cn('shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium', b.conteo ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700')}>
+                    <span className={cn('shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium', b.conteo ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700')}>
                       {b.conteo} registro(s)
                     </span>
                   </div>

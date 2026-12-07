@@ -25,7 +25,7 @@ function Reintento({ evento, enviar, onAuth, onHecho }) {
   const [motivo, setMotivo] = useState('');
   const [nota, setNota] = useState('');
   const [busy, setBusy] = useState(false);
-  if (!evento.retry_admitted) return <span className="text-muted-foreground">{evento.resolution_admitted ? 'Se libera con una resolución' : 'Sin acción'}</span>;
+  if (!evento.retry_admitted) return <span className="cuarentena-suave">{evento.resolution_admitted ? 'Se libera con una resolución' : 'Sin acción'}</span>;
   async function confirmar() {
     if (busy) return;
     if (!motivo.trim()) { setNota(REINTENTO_TEXTOS.MOTIVO_REQUERIDO); return; }
@@ -52,6 +52,9 @@ function Reintento({ evento, enviar, onAuth, onHecho }) {
   </div>;
 }
 
+const TIPOS_EVENTO = { orden_enviada: 'Orden enviada', orden_editada: 'Orden editada', orden_cancelada: 'Orden cancelada', orden_descancelada: 'Orden reactivada' };
+const corto = (id) => (id ? String(id).slice(0, 8) : '');
+
 // Bandeja: GET /inventario/eventos/cuarentena. Sin filtros ni búsqueda: el servidor no los admite.
 export default function Bandeja({ onAuth, selectedId }) {
   const [rev, setRev] = useState(0);
@@ -62,26 +65,23 @@ export default function Bandeja({ onAuth, selectedId }) {
   const { load } = p;
   useEffect(() => { load(); }, [load, rev]);
   const hecho = useCallback((texto) => { setAviso(texto); setRev((r) => r + 1); }, []);
-  return <div className="space-y-2">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-xl font-semibold">Eventos en cuarentena</h2>
+  return <div className="cuarentena-bloque">
+    <div className="cuarentena-bloque-cabecera">
+      <h2>Eventos en cuarentena</h2>
       <Button variant="outline" onClick={() => { setAviso(''); setRev((r) => r + 1); }}>Actualizar bandeja</Button>
     </div>
-    <p className="text-sm">Cada página se evalúa al pedirla. Un evento que entre en cuarentena después aparece al actualizar la bandeja.</p>
-    {aviso && <p role="status" className="rounded-md border border-emerald-300 bg-emerald-50 p-2 text-sm text-emerald-900">{aviso}</p>}
-    <SeccionPaginada titulo="Bandeja de cuarentena" naturaleza="Estado actual al instante de cada página" paginator={p} paginatorName="bandeja"
+    {aviso && <p role="status" className="cuarentena-aviso" data-tono="ok">{aviso}</p>}
+    <SeccionPaginada titulo="Bandeja de cuarentena" naturaleza="Eventos de inventario que el procesador no pudo aplicar" paginator={p} paginatorName="bandeja"
       consultar="Consultar bandeja" vacio="No hay eventos en cuarentena."
-      columnas={['Evento', 'Orden', 'Tipo', 'Esquema', 'En cuarentena desde', 'Intentos', 'Error', 'Versión seleccionada', 'Candidatura', 'Acción']}
-      fila={(e) => <tr key={e.event_id} data-event-id={e.event_id} aria-current={e.event_id === selectedId ? 'true' : undefined} className="border-t align-top">
-        <td><Link className="underline" to={`/inventario/cuarentena/${e.event_id}`} aria-label={`Abrir evento ${e.event_id}`}>{e.event_id}</Link></td>
-        <td>{e.order_id}</td>
-        <td><Valor value={e.type} field="type" ooc={e.out_of_contract_fields} /></td>
-        <td><Valor value={e.schema_version} field="schema_version" ooc={e.out_of_contract_fields} /></td>
+      columnas={['Evento', 'Orden', 'Tipo', 'En cuarentena desde', 'Intentos', 'Motivo', 'Resolución', 'Acción']}
+      fila={(e) => <tr key={e.event_id} data-event-id={e.event_id} aria-current={e.event_id === selectedId ? 'true' : undefined}>
+        <td><Link className="cuarentena-enlace" to={`/inventario/cuarentena/${e.event_id}`} aria-label={`Abrir evento ${e.event_id}`} title={e.event_id}>#{e.sequence ?? corto(e.event_id)}</Link></td>
+        <td title={e.order_id ?? undefined}>{e.order_id ? corto(e.order_id) : <Valor value={null} empty="Sin orden" />}</td>
+        <td><Valor value={TIPOS_EVENTO[e.type] ?? e.type} field="type" ooc={e.out_of_contract_fields} /></td>
         <td><Instante value={e.quarantined_at} /></td>
         <td>{e.attempt_count}</td>
         <td data-error-code={e.error?.code}><ErrorProyectado error={e.error} /></td>
-        <td><Valor value={e.selected_resolution_version} empty="Ninguna" /></td>
-        <td>{e.resolution_admitted ? 'Candidata (informativo)' : 'No candidata'}</td>
+        <td>{e.resolution_admitted ? 'Candidata (informativo)' : 'No candidata'}{e.selected_resolution_version != null && <span className="cuarentena-suave"> · versión {e.selected_resolution_version}</span>}</td>
         <td><Reintento key={`${e.event_id}|${e.state_token}`} evento={e} enviar={enviarComando} onAuth={onAuth} onHecho={hecho} /></td>
       </tr>} />
   </div>;

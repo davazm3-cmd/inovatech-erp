@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {fail, guarded, isoText} from '../comun.js';
 import {CUATRO_OJOS, PROTEGIDAS_AL_APAGAR, AMBITOS as AMBITOS_AJUSTES} from '../ajustes/destajo.js';
+import {fechaDiaTexto} from '../../../../shared/fechas-texto.js';
 
 // Destajo y nómina productiva: motor de cálculo y ciclo del periodo. Lo usan el módulo HTTP (modulos/destajo.js) y la
 // semilla sintética (semillas/050_destajo.js), así la historia sembrada sigue exactamente las reglas de los comandos.
@@ -125,7 +126,7 @@ export function evaluar(h, cfg) {
   const v = {};
   for (const scope of AMBITOS_CALCULO) {
     v[scope] = vigenteA(cfg.porAmbito[scope], h.work_date);
-    if (!v[scope]) return salida('incidencia', 'CONFIGURACION_PENDIENTE', `Sin ${scope} vigente al ${h.work_date}`);
+    if (!v[scope]) return salida('incidencia', 'CONFIGURACION_PENDIENTE', `Sin ${scope} vigente al ${fechaDiaTexto(h.work_date)}`);
     base.settings[CLAVE_AMBITO[scope]] = String(v[scope].revision);
   }
   const est = v['destajo.reglas_estacion'].payload;
@@ -138,7 +139,7 @@ export function evaluar(h, cfg) {
   const tarifas = v['destajo.tarifas'].payload.tarifas ?? [];
   const fila = tarifas.find(t => t.estacion === h.station_code && t.linea === h.line_code && t.nodo === h.node_code)
     ?? tarifas.find(t => t.estacion === h.station_code && t.linea === h.line_code && (t.nodo ?? null) === null);
-  if (!fila) return salida('incidencia', 'SIN_TARIFA', `Sin tarifa vigente al ${h.work_date} para ${h.station_label} · ${h.line_label} (nodo ${h.node_code})`);
+  if (!fila) return salida('incidencia', 'SIN_TARIFA', `Sin tarifa vigente al ${fechaDiaTexto(h.work_date)} para ${h.station_label} · ${h.line_label} (nodo ${h.node_code})`);
   const reglas = v['destajo.reglas_especialidad'].payload;
   const complexity = h.complexity ?? reglas.complejidad_por_defecto;
   const multiplier = reglas.por_linea?.[h.line_code]?.multiplicadores?.[complexity] ?? reglas.multiplicadores?.[complexity];
@@ -260,7 +261,7 @@ export async function abrirPeriodo(c, config, {actor, operation, desde, hasta, e
   const enCurso = (await c.query("SELECT code FROM payroll_periods WHERE laboratory_id=$1 AND status IN ('abierto','en_revision')", [config.labId])).rows[0];
   if (enCurso) fail(409, 'PERIODO_EN_CURSO', `termine el periodo ${enCurso.code} antes de abrir otro`);
   const ultimo = await ultimoHasta(c, config);
-  if (ultimo && desde <= ultimo) fail(409, 'PERIODO_TRASLAPADO', `el periodo debe empezar después del ${ultimo}`);
+  if (ultimo && desde <= ultimo) fail(409, 'PERIODO_TRASLAPADO', `el periodo debe empezar después del ${fechaDiaTexto(ultimo)}`);
   const id = randomUUID();
   const row = await guarded({payroll_periods_en_curso: [409, 'PERIODO_EN_CURSO', 'ya hay un periodo en curso']}, async () => (await c.query(
     `INSERT INTO payroll_periods(laboratory_id,id,label,starts_on,ends_on,opened_by,opened_operation) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING code`,

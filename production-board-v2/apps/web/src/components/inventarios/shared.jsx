@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { conFechas } from '@/lib/fechas';
 import {
   Boxes,
   Gem,
@@ -16,7 +17,7 @@ export const toneDot = (tone) => TONE_DOT[tone] || TONE_DOT.slate;
 
 // Insignia genérica con tono (estados de reservas, conteos, compras…).
 export const Pill = ({ meta, children, className }) => (
-  <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-medium', toneBadge(meta?.tone), className)}>
+  <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', toneBadge(meta?.tone), className)}>
     <span className={cn('h-1.5 w-1.5 rounded-full', toneDot(meta?.tone))} />
     {children ?? meta?.label}
   </span>
@@ -30,9 +31,9 @@ export const StateBadge = ({ state }) => {
 
 export const MovementBadge = ({ type }) => {
   const meta = MOVEMENT_KINDS[type];
-  if (!meta) return <span className="text-[10px] text-muted-foreground">{type}</span>;
+  if (!meta) return <span className="text-xs text-muted-foreground">{type}</span>;
   return (
-    <span className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-medium', toneBadge(meta.tone))}>
+    <span className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', toneBadge(meta.tone))}>
       <span className="font-mono font-semibold">{meta.sign}</span>
       {meta.label}
     </span>
@@ -69,7 +70,7 @@ export const SkuPhoto = ({ photo, name, size = 'md' }) => {
 
 export const Field = ({ label, value }) => (
   <div className="min-w-0">
-    <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
-    <dd className="mt-0.5 truncate text-[13px] text-foreground">{value ?? '—'}</dd>
+    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
+    <dd className="mt-0.5 truncate text-[13px] text-foreground">{typeof value === 'string' ? conFechas(value) : value ?? '—'}</dd>
   </div>
 );

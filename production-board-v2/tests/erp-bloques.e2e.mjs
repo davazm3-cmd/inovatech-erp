@@ -14,6 +14,7 @@ import {almacenPredeterminado} from '../apps/api/src/almacen.js';
 import {LAB_ID} from '../apps/api/src/config.js';
 
 import {abrirVistaProduccion, BUSCAR_ORDENES, BUSCAR_TABLERO} from './_produccion.mjs';
+import {fecha} from '../apps/web/src/lib/fechas.js';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -136,7 +137,7 @@ async function ordenDeCaptura(page, contexto) {
     const {order_id: id} = await llamar('POST', '/captura/ordenes', {contract_version: '2', context_id: contexto, customer_id: cliente,
       header: {patient_reference: paciente, requesting_dentist_id: dentista, dentition: 'adulta', received_at: null, requested_due_date: null, instructions: null},
       tooth_states: [], sent_items: [], works: [{client_work_key: crypto.randomUUID(), catalog_item_id: item, catalog_item_version: '1', quantity: '1',
-        description: null, instructions: 'Instrucciones Duplicar SINTÉTICAS', urgent: false, requested_due_date: null,
+        description: null, instructions: 'Instrucciones Duplicar SINTÉTICAS', requested_due_date: null,
         lines: [{line_no: 1, line_key: crypto.randomUUID(), catalog_item_id: item, catalog_item_version: '1', restoration_kind: 'definitiva',
           clinical_data: {}, teeth: [{tooth: 11, role: 'unidad'}], connectors: []}]}]});
     await llamar('POST', `/captura/ordenes/${id}/escaneos`, {context_id: contexto, url: 'https://example.com/escaneo-duplicar-sintetico', replaces_link_id: null});
@@ -235,9 +236,11 @@ test('B · corregir y reenviar: Recepción corrige desde el tablero la orden dev
   await rec.context.close();
 
   // Vuelve a la bandeja de revisión: Coordinación la ve con «Revisar».
+  // El panel de la orden vive en la dirección (?registro=<folio>, fase 1 de paneles, David 2026-12-05): recargar lo vuelve a abrir.
   await coord.page.reload();
   await coord.page.waitForSelector('[data-testid="aviso-entorno"]');
-  await abrirOrden(coord.page, orden.folio);
+  assert.match(coord.page.url(), new RegExp(`registro=${orden.folio}`));
+  await coord.page.getByRole('dialog').filter({hasText: orden.folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
   await coord.page.getByRole('button', {name: 'Revisar'}).waitFor();
   // D1: al aprobarla se reserva la demanda corregida (2 coronas).
   const ap = await aprobarPorApi(coord.page, orden.id);
@@ -292,7 +295,7 @@ test('C · cambiar fechas: Coordinación cambia la fecha deseada y la de recepci
     FROM order_header_changes c WHERE c.order_id=$1`, [orden.id]);
   assert.deepEqual(cambio, {classification: 'administrativa', reason: `El cliente aclaró la fecha que pidió (e2e ${tag})`, cubiertos: works.length});
   // Visible: la hoja muestra la fecha deseada nueva y la actividad registra el cambio.
-  await coord.page.getByRole('dialog').filter({hasText: orden.folio}).getByText('2099-04-15').waitFor();
+  await coord.page.getByRole('dialog').filter({hasText: orden.folio}).getByText(fecha('2099-04-15')).waitFor();
   const act = await lectura(coord.page, `/tablero/ordenes/${orden.id}/actividad`);
   assert.ok(act.body.items.some(e => e.type === 'cabecera_actualizada' && e.detail.includes(tag)));
   assert.deepEqual(coord.errores, []);
@@ -624,6 +627,7 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
     body.parametros.restricciones = null;
     for (const station of body.model.stations) station.constraintScore = null;
     body.model.sla.prediccion = {...body.model.sla.prediccion, predichas: null, total: null, probabilidad: null, umbral: null};
+    body.model.capacity = {...body.model.capacity, total: 0};
     await route.fulfill({response: r, json: body});
   });
   await coord.page.route('**/api/v1/produccion/tablero*', async (route) => {
@@ -631,6 +635,7 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
     const body = await r.json();
     for (const station of body.model.stations) station.constraintScore = null;
     body.model.sla.prediccion = {...body.model.sla.prediccion, predichas: null, total: null, probabilidad: null, umbral: null};
+    body.model.capacity = {...body.model.capacity, total: 0};
     await route.fulfill({response: r, json: body});
   });
   await recargar(coord.page);
@@ -650,6 +655,13 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
   await estacion.locator('dt', {hasText: 'Índice de cuello de botella'}).locator('xpath=following-sibling::dd[1]').filter({hasText: /^—$/}).waitFor();
   await abrirVistaProduccion(coord.page, 'riesgo-sla');
   await coord.page.getByText('falta configurar').first().waitFor();
+  // Auditoría de UX (A1): cada cifra que depende de un ajuste vacío dice qué falta, en lugar de un porcentaje inventado.
+  const comprometida = coord.page.getByTestId('sla-comprometida-falta-configurar');
+  await comprometida.waitFor();
+  await coord.page.getByTestId('sla-probabilidad-falta-configurar').waitFor();
+  assert.doesNotMatch(await comprometida.innerText(), /%/, 'sin capacidad no hay porcentaje de capacidad comprometida');
+  await abrirVistaProduccion(coord.page, 'capacidad');
+  await coord.page.getByTestId('capacidad-falta-configurar').waitFor();
   // Con la configuración real vuelven los valores calculados.
   await coord.page.unroute('**/api/v1/produccion/resumen');
   await coord.page.unroute('**/api/v1/produccion/tablero*');
@@ -667,6 +679,17 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
   const est2 = coord.page.locator('section[aria-label^="Estación"]').first();
   await est2.getByRole('button', {name: 'Ver indicadores'}).click();
   assert.match(await est2.locator('dt', {hasText: 'Índice de cuello de botella'}).locator('xpath=following-sibling::dd[1]').innerText(), /^\d+$/);
+  // Columnas plegables (David, 2026-12-05): la persona pliega una estación, sigue plegada al recargar y un clic la despliega.
+  const nombreEst = (await est2.getAttribute('aria-label')).replace(/^Estación /, '');
+  await est2.getByRole('button', {name: `Plegar estación ${nombreEst}`}).click();
+  const plegada = coord.page.locator(`section[aria-label="Estación ${nombreEst}"][data-plegada="true"]`);
+  await plegada.waitFor();
+  assert.equal(await plegada.getByRole('button', {name: 'Ver indicadores'}).count(), 0, 'plegada no muestra sus tarjetas ni indicadores');
+  await recargar(coord.page);
+  await abrirModulo(coord.page, 'Producción');
+  await plegada.waitFor();
+  await plegada.getByRole('button', {name: `Desplegar estación ${nombreEst}`}).click();
+  await coord.page.locator(`section[aria-label="Estación ${nombreEst}"]`).getByRole('button', {name: 'Ver indicadores'}).waitFor();
   assert.deepEqual(coord.errores, []);
   await coord.context.close();
 });

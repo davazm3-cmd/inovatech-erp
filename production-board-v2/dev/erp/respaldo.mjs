@@ -13,7 +13,7 @@ import {Transform} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {fileURLToPath} from 'node:url';
 
-const project = process.env.ERP_COMPOSE_PROJECT || 'labden-erp-local';
+const project = process.env.ERP_COMPOSE_PROJECT || 'inovatech-erp-local';
 const database = process.env.ERP_DB_NAME || 'innovatech_erp_local';
 if (!/^innovatech_erp_local(?:_test_[a-z0-9_]{1,40})?$/.test(database)) throw new Error('ERP_DB_NAME inválido');
 const dir = resolve(process.argv[2] || 'respaldos');

@@ -8,7 +8,7 @@
 // orden, la aprueba, registra un pago y la cancela con los comandos reales (app en proceso sobre la misma base); su cargo se lleva
 // 100 días atrás con SQL de dueño (apps/api/test-erp/vencidos-comun.js). Solo corre con el arnés aislado. Uso (desde
 // production-board-v2):
-//   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
+//   env ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
 //     --web 3024 --api 3124 -- node --test --test-concurrency=1 tests/erp-vencidos-dentistas.e2e.mjs
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David); con VENCIDOS_CAPTURAS=<carpeta> guarda una captura de cada vista.
 import {test, before, after} from 'node:test';
@@ -77,9 +77,9 @@ const texto = async (locator) => (await locator.innerText()).replace(/\s+/g, ' '
 // SPEC-DENTISTAS: las vistas de Dentistas son pestañas con data-testid `dent-tab-<clave>`; el Resumen es un emergente y las secciones de la ficha, plegables.
 const pestana = (page, clave) => page.getByTestId(`dent-tab-${clave}`).click();
 async function seccion(ficha, clave) {
-  const sec = ficha.getByTestId(`ficha-seccion-${clave}`);
-  if ((await sec.getAttribute('data-abierto')) === 'no') await sec.locator('button[aria-expanded]').first().click();
-  return sec;
+  // Paneles Fase 4: cada sección de la ficha de la clínica es una pestaña de su página completa.
+  await ficha.getByRole('tab', {name: /^Saldo/}).click();
+  return ficha.getByTestId(`ficha-seccion-${clave}`);
 }
 async function abrirTarjeta(page) {
   await pestana(page, 'clinicas');
@@ -121,7 +121,8 @@ test('Dentistas: lo por decidir sale de los vencidos y se muestra aparte; el por
 
   // Ficha: sin el aviso «Saldo vencido»; lo por decidir, aparte del vencido.
   await card.click();
-  const ficha = page.getByRole('dialog', {name: 'Ficha de clínica'});
+  await page.getByRole('dialog', {name: 'Ficha de clínica'}).getByTestId('detalle-completo').click();
+  const ficha = page.getByTestId('ficha-clinica-pagina');
   // SPEC-DENTISTAS: «Estado de cuenta (resumen)» es la sección plegable «Saldo» de la ficha.
   const saldoSec = await seccion(ficha, 'saldo');
   await saldoSec.getByText('Saldo por cobrar', {exact: true}).waitFor({timeout: 20000});

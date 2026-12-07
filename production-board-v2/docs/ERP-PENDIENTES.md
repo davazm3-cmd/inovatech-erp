@@ -578,7 +578,7 @@ clasificación actual de los datos de crédito.
 - `tests/logistica-cierre-browser.mjs`, paso 3: comprueba que, sin entrega parcial, no se puede desmarcar ningún bulto, y
   después restaura la configuración.
 
-**Verificación** (arnés aislado `labden-erp-dev`, con una base nueva por suite; evidencia en
+**Verificación** (arnés aislado `inovatech-erp-dev`, con una base nueva por suite; evidencia en
 `_analisis/verificacion-bloques-bg/`):
 - Pruebas específicas: API 3 + 1 + 1 + 1 + 2 y dentistas ampliada; navegador 9/9. Las fallas intermedias fueron de las
   propias pruebas (selectores, tiempos y avisos de ejemplo de la semilla); el código no cambió por ellas.
@@ -1266,7 +1266,7 @@ requisitos para las operaciones nuevas.
 - **Pruebas que dependían de estados inconsistentes:** una reserva de prueba (DEF-INV-10) se insertaba sobre un evento sin
   procesar y hacía fallar al despachador cuando una prueba posterior lo procesaba; ahora se procesa antes, como en las demás.
 - **Bases de prueba:**
-  - se eliminaron 35 bases antiguas `innovatech_erp_local_test_*` de la pila `labden-erp-dev`, con migraciones 024–034, sin
+  - se eliminaron 35 bases antiguas `innovatech_erp_local_test_*` de la pila `inovatech-erp-dev`, con migraciones 024–034, sin
     marca del arnés, sin conexiones y creadas por subagentes de esta sesión;
   - se conservaron `innovatech_erp_local` de esa pila y todo lo demás;
   - evidencia en `_analisis/verificacion-fase11-inventarios/limpieza/`.
@@ -6437,7 +6437,7 @@ Chromium y Firefox de las suites del cierre. d53f047 agregó tres pruebas a `cxp
   pasaron 29/29 y en la segunda corrida completa pasaron todas. Volumen completo dentro de presupuesto.
 - **Pendiente:** volver a ejecutar el job manual de volumen en CI sobre `dev`.
 - **Revisión adversarial (2026-10-09): la corrección no basta para el ejecutor de CI.**
-  - **Cómo se acercó la Mac al ejecutor de CI:** PostgreSQL de prueba (`labden-erp-dev`) limitado a 1,5 CPU con
+  - **Cómo se acercó la Mac al ejecutor de CI:** PostgreSQL de prueba (`inovatech-erp-dev`) limitado a 1,5 CPU con
     `docker update`, sobre una base de volumen de 2 036 órdenes. Con el código de 06a87f8 y la línea de material de la 054,
     la ronda de `medir.mjs` midió entre 5 558 y 5 680 ms, con entre 32 y 33 respuestas 503 «timeout exceeded when trying to
     connect». Es el mismo fallo de CI (5 741 ms y 21 respuestas 503), así que la emulación es representativa, algo más dura.
@@ -7185,7 +7185,8 @@ valor de fábrica). Respuestas del laboratorio en `docs/DECISIONES-RESPUESTAS-LA
   (SUP-23). Siguen las 10 cargadas de sus flujos (David, 2026-11-27).
 - **Plazo: BAR-16.** «Días hábiles por tipo» de Barras sigue sin valor de fábrica; los 2 + 2 + 3 días de BAR-10 se cargan
   cuando el laboratorio diga si valen para todos los tipos de barra.
-- **Datos de la orden de una barra (BAR-11, 2026-11-27): por construir, con la propuesta de David pendiente.** El
+- **Datos de la orden de una barra (BAR-11): CONSTRUIDO el 2026-12-06** (rama `feat/barras-datos-orden`, migración 256;
+  propuesta aprobada por David). Lo que sigue es el texto anterior, como antecedente. El
   laboratorio pide marca y conexión, pilar obligatorio con altura y diámetro (código de referencia «de ser posible»), color
   y tipo de barra; el nombre del paciente se queda. Hoy marca, conexión y medidas del pilar quedan como «aviso». Falta la
   validación al enviar, el código de referencia y el botón de dudas del dentista; David pidió la propuesta antes de

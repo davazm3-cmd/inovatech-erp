@@ -114,35 +114,20 @@ try {
   await page.getByRole('heading', { name: 'Laboratorio', level: 2 }).waitFor();
   ok('orden alfabético: menú (también al buscar) y chips de cada grupo en orden de localeCompare(es); el chip navega a su categoría');
 
-  // 4. «← Órdenes» arriba del menú y regresa (RC-10).
-  const volver = page.getByTestId('modulo-volver');
-  await volver.waitFor();
-  assert.equal((await volver.innerText()).trim(), 'Órdenes');
-  const posiciones = await page.evaluate(() => {
-    const v = document.querySelector('[data-testid="modulo-volver"]');
-    const buscador = document.querySelector('input[placeholder="Buscar configuración…"]');
-    const menu = document.querySelector('nav[aria-label="Categorías de configuración"]');
-    const antes = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-    return { buscador: antes(v, buscador), menu: antes(v, menu) };
-  });
-  assert.deepEqual(posiciones, { buscador: true, menu: true }, '«← Órdenes» va antes del buscador y del menú');
+  // 4. AUD-66 anulada (A5): ya no hay «← Órdenes»; el logo del panel lleva al inicio del perfil.
+  assert.equal(await page.getByTestId('modulo-volver').count(), 0, 'no existe «← Órdenes»');
   await shot(page, 'f1-panel');
-  await volver.click();
-  await page.getByTestId('modulo-volver').waitFor({ state: 'detached' });
+  await page.locator('[data-testid^="logo-inicio"]:visible').first().click();
   await page.getByRole('navigation', { name: 'Categorías de configuración' }).waitFor({ state: 'detached' });
-  ok('«← Órdenes» está arriba del menú de categorías y regresa a Órdenes');
+  ok('el logo regresa a la pantalla de inicio');
 
-  // 5. Pantalla angosta (390×844): la barra móvil ofrece «Volver a Órdenes» y regresa igual que `modulo-volver` (RC-10, R2).
+  // 5. Pantalla angosta (390×844): sin barra móvil de «Volver a Órdenes»; el logo de la barra superior lleva al inicio.
   const m = await abrir(browser, 'admin-lab', { width: 390, height: 844 });
   await abrirModulo(m.page, 'Configuración');
   await m.page.getByRole('heading', { name: 'Mi cuenta', level: 2 }).waitFor();
-  const volverMovil = m.page.getByRole('button', { name: 'Volver a Órdenes' });
-  await volverMovil.waitFor();
-  assert.equal(await volverMovil.isVisible(), true, 'el botón de la barra móvil se ve');
-  assert.equal(await m.page.getByTestId('modulo-volver').isVisible(), false, 'el «← Órdenes» del menú de escritorio no se ve en pantalla angosta');
-  await volverMovil.click();
-  await volverMovil.waitFor({ state: 'detached' });
+  assert.equal(await m.page.getByRole('button', { name: 'Volver a Órdenes' }).count(), 0, 'sin botón «Volver a Órdenes»');
+  await m.page.locator('[data-testid^="logo-inicio"]:visible').first().click();
   await m.page.getByRole('button', { name: 'Categorías', exact: true }).waitFor({ state: 'detached' });
-  ok('móvil (390 px): «Volver a Órdenes» en la barra regresa al módulo');
+  ok('móvil (390 px): el logo regresa al inicio');
   console.log('errores de página:', errores.filter((e) => !e.includes('401')).join('\n') || 'ninguno');
 } finally { await browser.close(); }

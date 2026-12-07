@@ -270,7 +270,7 @@ test('A06 lotes vigentes, vencidos y sin fecha con elegibilidad correcta; E, C y
     assert.equal(body.timezone, 'America/Mexico_City');
     const by = Object.fromEntries(body.lots.map(l => [l.lot_id, l]));
     assert.deepEqual(by[good.id], {lot_id: good.id, code: good.code, expires_at: '2099-12-31', on_hand: '25.0000', eligible: true, ineligible_reason: null});
-    assert.deepEqual(by[old.id], {lot_id: old.id, code: old.code, expires_at: '2020-01-01', on_hand: '7.0000', eligible: false, ineligible_reason: 'vencido el 2020-01-01'});
+    assert.deepEqual(by[old.id], {lot_id: old.id, code: old.code, expires_at: '2020-01-01', on_hand: '7.0000', eligible: false, ineligible_reason: 'vencido el 1 ene 2020'});
     assert.deepEqual(by[nodate.id], {lot_id: nodate.id, code: nodate.code, expires_at: null, on_hand: '3.0000', eligible: false, ineligible_reason: 'sin fecha de vencimiento'});
     assert.deepEqual(by[empty.id], {lot_id: empty.id, code: empty.code, expires_at: '2098-01-01', on_hand: '0', eligible: true, ineligible_reason: null});
     assert.equal(body.lots.length, 4);

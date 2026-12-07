@@ -4,7 +4,6 @@ export function indicadoresOrdenCaptura({works=[],proofSent=false,openChange=fal
  const result=[];
  if(delivered>0&&delivered<live.length)result.push({code:'entrega_parcial',label:`Entregada en parte, ${delivered} de ${live.length}`});
  if(proofSent===true)result.push({code:'prueba_enviada',label:'Prueba enviada al dentista'});
- if(live.some(w=>w.urgent===true))result.push({code:'urgente',label:'Urgente'});
  if(openChange===true)result.push({code:'solicitud_abierta',label:'Solicitud de cambio abierta'});
  if(archived===true)result.push({code:'archivada',label:'Archivada en mi vista'});
  return result;

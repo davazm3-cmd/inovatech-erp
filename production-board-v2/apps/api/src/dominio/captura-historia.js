@@ -5,7 +5,7 @@ import {leerOrdenCaptura} from './captura-ordenes.js';
 
 const LAB=new Set(['lab_staff','lab_admin','technician']);
 const TITLES={pedido_enviado:'Pedido enviado',orden_registrada:'Orden registrada',orden_editada:'Orden editada',orden_corregida:'Pedido corregido y reenviado',pedido_devuelto:'Pedido devuelto para corrección',revision_con_observaciones:'Pedido devuelto para corrección',pedido_aceptado:'Pedido aceptado',orden_en_produccion:'Orden en producción',orden_incorporada:'Orden incorporada a producción',orden_cancelada:'Orden cancelada',orden_descancelada:'Orden reactivada',orden_entregada:'Orden entregada',trabajo_cancelado:'Trabajo cancelado',trabajo_retirado:'Trabajo retirado',trabajo_restaurado:'Trabajo restaurado',archivo_subido:'Archivo subido',archivo_retirado:'Archivo retirado',archivo_restaurado:'Archivo restaurado',archivo_reclasificado:'Archivo reclasificado',nota_creada:'Nota interna',exportacion_exocad:'Exportación exocad',duplicado_bloqueado:'Intento de duplicado bloqueado',comercial_modificado:'Descuento o ajuste de línea',cotizacion_guardada:'Cotización guardada'};
-const LABELS={patient_reference:'Nombre o referencia del paciente',requesting_dentist_id:'Dentista solicitante',dentition:'Dentición',received_at:'Recepción',requested_due_date:'Fecha deseada',requested_due_time:'Hora deseada',instructions:'Instrucciones',description:'Descripción',quantity:'Cantidad',urgent:'Urgente',urgent_marked_by:'Urgencia marcada por',lines:'Líneas clínicas',sent_items:'Elementos enviados',tooth_states:'Estado dental'};
+const LABELS={patient_reference:'Nombre o referencia del paciente',requesting_dentist_id:'Dentista solicitante',dentition:'Dentición',received_at:'Recepción',requested_due_date:'Fecha deseada',requested_due_time:'Hora deseada',instructions:'Instrucciones',description:'Descripción',quantity:'Cantidad',lines:'Líneas clínicas',sent_items:'Elementos enviados',tooth_states:'Estado dental'};
 // Texto de la entrada de bitácora comercial: qué se hizo y con qué motivo (sin inventar reglas: solo lo registrado).
 const ACCIONES_COMERCIALES={descuento:'Descuento aplicado',retirar_descuento:'Descuento retirado',ajuste:'Ajuste aplicado',retirar_ajuste:'Ajuste retirado'};
 function detalleComercial(type,data){
@@ -27,7 +27,7 @@ export function diferenciasHistoriaCaptura(before,after){
  for(const id of new Set([...old.keys(),...now.keys()])){
   const a=old.get(id),b=now.get(id),scope=`Trabajo ${id}`;
   if(!a||!b){add(scope,'Vigencia',a??null,b??null);continue;}
-  for(const field of ['description','quantity','instructions','urgent','urgent_marked_by','requested_due_date','requested_due_time','lines'])add(scope,field,a[field],b[field]);
+  for(const field of ['description','quantity','instructions','requested_due_date','requested_due_time','lines'])add(scope,field,a[field],b[field]);
  }
  return items;
 }
@@ -96,7 +96,7 @@ export async function leerHistoriaCaptura(c,config,auth,{orderId,contextId,befor
    adjustment_amount::text AS adjustment_amount,line_amount::text AS line_amount,price_status
    FROM order_price_lines WHERE laboratory_id=$1 AND order_id=$2 ORDER BY quote_revision,line_no`,[config.labId,orderId])).rows;
   const works=(await c.query(`SELECT qw.quote_revision::text AS revision,qw.work_id,w.position,qw.subtotal::text AS subtotal,
-   qw.urgency_amount::text AS urgency_amount,qw.total::text AS total
+   qw.total::text AS total
    FROM order_quote_works qw JOIN works w ON(w.laboratory_id,w.id)=(qw.laboratory_id,qw.work_id)
    WHERE qw.laboratory_id=$1 AND qw.order_id=$2 ORDER BY qw.quote_revision,w.position`,[config.labId,orderId])).rows;
   cancelled_quotes=quotes.map(q=>({...q,lines:lines.filter(l=>l.revision===q.revision),works:works.filter(w=>w.revision===q.revision)}));

@@ -28,10 +28,10 @@ export default function HistorialDialog({ open, onOpenChange, participacionId })
                 <li key={v.revision} className="rounded-lg border bg-card p-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-semibold">Versión {v.revision} · {ORIGEN_VERSION[v.origen] ?? v.origen}</span>
-                    <span className="text-[10px] text-muted-foreground">{fechaHora(v.en)} · {v.actor}</span>
+                    <span className="text-xs text-muted-foreground">{fechaHora(v.en)} · {v.actor}</span>
                   </div>
-                  {v.motivo && <p className="mt-1 text-[11px] text-foreground/80">Motivo: {v.motivo}</p>}
-                  <p className="mt-1 text-[11px] text-muted-foreground">
+                  {v.motivo && <p className="mt-1 text-xs text-foreground/80">Motivo: {v.motivo}</p>}
+                  <p className="mt-1 text-xs text-muted-foreground">
                     Persona {v.persona.nombre}
                     {` · ${cantidad(v.unidades)} ud(s) · ${v.tiempo_min ?? '—'} min · ${COMPLETITUD_LABEL[v.completitud]?.label ?? v.completitud}`}
                     {` · evidencia ${v.evidencia ? 'sí' : 'no'}`}
@@ -45,9 +45,9 @@ export default function HistorialDialog({ open, onOpenChange, participacionId })
             <div>
               <p className="mb-1 text-xs font-semibold">Cálculos de nómina que la consideraron</p>
               {data.calculos.length === 0 ? (
-                <p className="text-[11px] text-muted-foreground">Aún no entra en ningún cálculo de nómina.</p>
+                <p className="text-xs text-muted-foreground">Aún no entra en ningún cálculo de nómina.</p>
               ) : (
-                <ul className="space-y-1 text-[11px] text-muted-foreground">
+                <ul className="space-y-1 text-xs text-muted-foreground">
                   {data.calculos.map((c, i) => (
                     <li key={i}>
                       {c.periodo} ({c.etiqueta}) · {ESTADO_PERIODO[c.estado]?.label ?? c.estado} · cálculo {c.corrida}{c.vigente ? ' (vigente)' : ''} · versión {c.version} · {c.resultado}{c.motivo ? ` (${c.motivo})` : ''}

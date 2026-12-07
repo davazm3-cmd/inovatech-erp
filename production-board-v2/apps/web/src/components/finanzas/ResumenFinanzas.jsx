@@ -9,6 +9,7 @@ import { puedeAbrir } from '@/lib/orderConfig';
 import { todayLabel } from '@/components/layout/summaries/shared';
 import { formatCurrency } from '@/lib/format';
 import { money, useAlCambiarFinanzas } from './shared';
+import { fecha as fechaLab } from '@/lib/fechas';
 
 // Resumen de Finanzas (SPEC-FINANZAS RF-10): sustituye a la pestaña «Resumen y tendencia» y al panel lateral. Se abre desde el
 // botón «Resumen» con las cifras del servidor (GET /finanzas/resumen, /finanzas/contadores, /finanzas/cxp/resumen; la nómina con
@@ -20,14 +21,14 @@ const nombreMes = (ym) => new Date(`${ym}-15T12:00:00`).toLocaleDateString('es-M
 const Cifra = ({ valor, etiqueta, nota, onClick, alerta, testId }) => (
   <button type="button" onClick={onClick} data-testid={testId}
     className="rounded-xl border p-3 text-left hover:border-primary/50 hover:bg-primary/5">
-    <span className={cn('block truncate font-mono text-lg font-semibold', alerta && 'text-red-700')}>{valor}</span>
+    <span className={cn('block truncate font-mono text-lg font-semibold', alerta && 'text-orange-700')}>{valor}</span>
     <span className="block text-xs text-muted-foreground">{etiqueta}</span>
-    {nota && <span className="block text-[10px] text-muted-foreground">{nota}</span>}
+    {nota && <span className="block text-xs text-muted-foreground">{nota}</span>}
   </button>
 );
 const Grupo = ({ titulo, children }) => (
   <section className="space-y-2">
-    <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{titulo}</h3>
+    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{titulo}</h3>
     <div className="grid grid-cols-2 gap-2" role="group" aria-label={titulo}>{children}</div>
   </section>
 );
@@ -93,12 +94,12 @@ export default function ResumenFinanzas({ onElegir }) {
                 onClick={() => elegir('cxc', 'antiguedad')} />}
               {puede('cxc') && <Cifra valor={r.cuentas_con_saldo} etiqueta="Cuentas con saldo" onClick={() => elegir('cxc')} />}
               {puede('cobranza') && <Cifra valor={m.casos_activos} etiqueta="Casos de cobranza" onClick={() => elegir('cxc', 'cobranza')} />}
-              {puede('pagos') && <Cifra valor={money(r.pagos_mes)} etiqueta="Pagos del mes" nota={`${r.pagos_mes_n} pago(s) desde ${r.mes_desde}`} onClick={() => elegir('pagos')} />}
+              {puede('pagos') && <Cifra valor={money(r.pagos_mes)} etiqueta="Pagos del mes" nota={`${r.pagos_mes_n} pago(s) desde ${fechaLab(r.mes_desde)}`} onClick={() => elegir('pagos')} />}
               {puede('pagos') && <Cifra valor={m.pagos_con_remanente} etiqueta="Pagos con remanente" onClick={() => elegir('pagos')} />}
               <div className="rounded-xl border border-dashed p-3" data-testid="fin-resumen-dias-cobro">
                 <span className="block font-mono text-lg font-semibold text-muted-foreground">Pendiente</span>
                 <span className="block text-xs text-muted-foreground">Días promedio de cobro</span>
-                <span className="block text-[10px] text-muted-foreground">Aparecerá cuando el laboratorio defina cómo medirlo</span>
+                <span className="block text-xs text-muted-foreground">Aparecerá cuando el laboratorio defina cómo medirlo</span>
               </div>
             </Grupo>
             )}
@@ -125,8 +126,8 @@ export default function ResumenFinanzas({ onElegir }) {
 
             {puede('cxc') && r.tendencia?.length > 0 && (
               <section className="space-y-2">
-                <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Tendencia por mes</h3>
-                <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tendencia por mes</h3>
+                <div className="flex items-center gap-3 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-blue-500" /> Cargos</span>
                   <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-emerald-500" /> Pagos netos</span>
                 </div>
@@ -137,12 +138,11 @@ export default function ResumenFinanzas({ onElegir }) {
                         <div className="w-3 rounded-t bg-blue-500/80" style={{ height: `${(Number(t.cargos) / maxTend) * 100}%` }} title={`Cargos: ${money(t.cargos)}`} />
                         <div className="w-3 rounded-t bg-emerald-500/80" style={{ height: `${(Math.max(0, Number(t.pagos)) / maxTend) * 100}%` }} title={`Pagos netos: ${money(t.pagos)}`} />
                       </div>
-                      <span className="text-[10px] text-muted-foreground">{nombreMes(t.mes)}</span>
-                      <span className="font-mono text-[10px] text-muted-foreground" title="Saldo al cierre del mes">{money(t.saldo_cierre)}</span>
+                      <span className="text-xs text-muted-foreground">{nombreMes(t.mes)}</span>
+                      <span className="font-mono text-xs text-muted-foreground" title="Saldo al cierre del mes">{money(t.saldo_cierre)}</span>
                     </div>
                   ))}
                 </div>
-                <p className="text-[11px] text-muted-foreground">Cargos emitidos frente a pagos recibidos menos reversos, y saldo al cierre de cada mes.</p>
               </section>
             )}
           </>

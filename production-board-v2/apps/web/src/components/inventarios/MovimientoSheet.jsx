@@ -20,9 +20,9 @@ const TIPOS = [
   { id: 'baja', label: 'Baja (caducado / dañado)', ver: (p) => p.ajustar, ayuda: 'Resta existencia no apta (vencida, dañada o en retiro de lote).' },
   { id: 'consumo', label: 'Consumo por trabajo', ver: (p) => p.consumir, ayuda: 'Abre el registro de consumo de un trabajo.' },
   { id: 'devolucion', label: 'Devolución de trabajo a almacén', ver: (p) => p.surtir,
-    ayuda: 'Regresa material entregado a un trabajo y aún no consumido. Por excedente no genera necesidad; por sustitución el trabajo conserva la suya y se reserva otra vez. Por excedente sin consumo registrado de un material con requisito técnico o que no puede medirse, la diferencia pasa a revisión técnica antes de cerrar.' },
+    ayuda: 'Regresa material entregado a un trabajo y aún no consumido.' },
   { id: 'cuarentena', label: 'Cuarentena', ver: (p) => p.ajustar,
-    ayuda: 'Retiene el lote completo donde está (no mueve existencia) hasta liberarlo. Para separar una cantidad y que Calidad la evalúe, traspásala al almacén de cuarentena.' },
+    ayuda: 'Retiene el lote completo donde está hasta liberarlo.' },
   { id: 'bloqueo', label: 'Bloqueo', ver: (p) => p.ajustar, ayuda: 'Retiene el lote (no mueve existencia) hasta liberarlo.' },
   { id: 'danado', label: 'Marcar como dañado', ver: (p) => p.ajustar, ayuda: 'Retiene el lote como dañado hasta su baja o liberación.' },
   { id: 'liberacion', label: 'Liberación de retención', ver: (p) => p.ajustar, ayuda: 'Libera una retención activa.' },
@@ -136,7 +136,7 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
         </SheetHeader>
         <div className="grid gap-3 px-4 py-4">
           <CampoSelect label="Tipo de movimiento" value={tipo} onChange={setTipo} options={tipos.map((t) => ({ value: t.id, label: t.label }))} testId="inv-mov-tipo" />
-          {meta?.ayuda && <p className="-mt-1 text-[10px] text-muted-foreground">{meta.ayuda}</p>}
+          {meta?.ayuda && <p className="-mt-1 text-xs text-muted-foreground">{meta.ayuda}</p>}
 
           {/* AUD-65: «Ir a…» solo si la sesión puede abrir esa pestaña (Recepción tiene su propio permiso). */}
           {meta?.ir && puedeAbrir('inventarios', meta.ir, can) && (
@@ -167,7 +167,7 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
               <CampoSelect label="Lote entregado sin consumir" required value={lote} onChange={setLote} disabled={!sku || !unitId} testId="inv-mov-lote"
                 options={enCustodia.map((k) => ({ value: k.lot_id, label: `${k.lot_code} · ${fmtQty(k.assigned, k.unit)} sin consumir` }))} />
               {sku && unitId && custodiaUp.data && enCustodia.length === 0 && (
-                <p className="text-[11px] text-muted-foreground" data-testid="inv-mov-sin-custodia">Este trabajo no tiene material de este artículo entregado y sin consumir: no hay nada que devolver.</p>
+                <p className="text-xs text-muted-foreground" data-testid="inv-mov-sin-custodia">Este trabajo no tiene material de este artículo entregado y sin consumir: no hay nada que devolver.</p>
               )}
             </>
           )}
@@ -184,7 +184,7 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
               <CampoSelect label="Ubicación en destino (opcional)" value={ubicacion} onChange={setUbicacion} ninguno="Sin ubicación"
                 options={(cat?.ubicaciones ?? []).filter((u) => u.warehouse_id === destino).map((u) => ({ value: u.id, label: `${u.code} · ${u.label}` }))} />
               {almacenesActivos.find((w) => w.id === destino)?.kind === 'cuarentena' && (
-                <p className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-800" data-testid="inv-mov-aviso-cuarentena">
+                <p className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs text-red-800" data-testid="inv-mov-aviso-cuarentena">
                   Almacén de cuarentena: lo trasladado queda en evaluación, con su origen, y fuera del disponible. Solo Calidad lo libera o lo declara no apto
                   {' '}(Inventarios → Material entregado → Cuarentena).
                 </p>
@@ -202,7 +202,7 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
               </div>
               <CampoSelect label="Trabajo (opcional)" value={unitId} onChange={setUnitId} ninguno="No ligado a un trabajo"
                 options={(ups.data?.items ?? []).map((u) => ({ value: u.id, label: `${u.code} · ${u.folio} · ${u.work_name}` }))} />
-              <p className="text-[10px] text-muted-foreground">La evidencia (foto o PDF) se adjunta desde Merma, una vez registrada.</p>
+              <p className="text-xs text-muted-foreground">La evidencia (foto o PDF) se adjunta desde Merma, una vez registrada.</p>
             </>
           )}
 
@@ -211,7 +211,6 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
               <CampoSelect label="Almacén que recibe" required value={destino} onChange={setDestino} testId="inv-mov-recibe" options={almacenesActivos.map((w) => ({ value: w.id, label: w.name }))} />
               <CampoSelect label="Motivo de la devolución" value={motivoDev} onChange={setMotivoDev} testId="inv-mov-devolucion-motivo"
                 options={[{ value: 'excedente', label: 'Excedente: el trabajo ya no lo necesita' }, { value: 'sustitucion', label: 'Sustitución: el trabajo lo sigue necesitando' }]} />
-              <p className="text-[10px] text-muted-foreground">Solo vuelve lo entregado y aún sin consumir, al costo de su entrega; lo consumido no se devuelve. Una devolución nunca reabre demanda por sí sola: solo la sustitución deja pendiente lo que el trabajo necesita. Material dañado no se devuelve: decláralo perdido o no apto en Material entregado.</p>
             </>
           )}
 

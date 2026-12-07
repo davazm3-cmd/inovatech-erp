@@ -42,7 +42,7 @@ const TECNICO_SQL=`(SELECT sm.display_name FROM production_unit_events e JOIN st
     WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id AND e.technician_staff_id IS NOT NULL ORDER BY e.seq DESC LIMIT 1)`;
 const UNIDADES_SQL = `SELECT pu.id AS unit_id,pu.code,pu.order_id,oa.folio,h.patient_reference,d.display_name AS dentist_name,d.id AS dentist_id,
   cu.id AS customer_id,cu.display_name AS customer_name,cu.kind AS customer_kind,
-  CASE WHEN o.capture_schema='captura-v1' THEN CASE WHEN wv.urgent IS TRUE THEN 'alta' ELSE 'normal' END ELSE oa.priority END AS priority,
+  oa.priority AS priority,
   si.code AS site_code,
   pu.work_id,wv.catalog_item_id,cv.display_name AS work_name,ci.category,wv.quantity::text AS quantity,wv.unit,
   wv.work_revision::text AS effective_work_revision,w.work_revision::text AS latest_work_revision,
@@ -265,7 +265,7 @@ export async function leerUnidades(c, config, req, auth,opciones={}) {
     const items=economia?rows:sinImportesUnidades(rows);
     // Trabajos aún sin incorporar (órdenes en revisión o aprobadas): visibles en el tablero, sin acciones de flujo.
     const pending = (await c.query(`SELECT o.id AS order_id,oa.folio,oa.review_status,
-      CASE WHEN o.capture_schema='captura-v1' THEN CASE WHEN wv.urgent IS TRUE THEN 'alta' ELSE 'normal' END ELSE oa.priority END AS priority,
+      oa.priority AS priority,
       h.patient_reference,d.display_name AS dentist_name,
       cu.display_name AS customer_name,w.id AS work_id,w.position,wv.catalog_item_id,cv.display_name AS work_name,ci.category,${isoText('o.submitted_at')} AS submitted_at,
       CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END::text AS committed_due_date
@@ -297,13 +297,12 @@ export async function leerHistorial(c, config, req, auth) {
     const t=(await c.query(`SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora,
       (transaction_timestamp() AT TIME ZONE $1)::date::text AS hoy`,[config.laboratoryTimezone])).rows[0];
     const result=await cache(c,{lab:config.labId,tz:config.laboratoryTimezone,dias:q.dias,hoy:t.hoy,ahora:t.ahora},async client=>{
-      const bounds=(await client.query(`SELECT (extract(epoch FROM least(($3::date+1)::timestamp AT TIME ZONE $4,
-          (SELECT at+make_interval(days=>$2) FROM production_unit_events WHERE laboratory_id=$1
-            AND type IN ('entrada','salida','regreso') AND at>transaction_timestamp()-make_interval(days=>$2) ORDER BY at LIMIT 1)))*1000)::text AS vence,
-        (extract(epoch FROM greatest($3::date::timestamp AT TIME ZONE $4,
-          (SELECT at+make_interval(days=>$2) FROM production_unit_events WHERE laboratory_id=$1
-            AND type IN ('entrada','salida','regreso') AND at<=transaction_timestamp()-make_interval(days=>$2) ORDER BY at DESC LIMIT 1)))*1000)::text AS desde`,
-      [config.labId,q.dias,t.hoy,config.laboratoryTimezone])).rows[0];
+      // Todas las ventanas del historial son de días completos del laboratorio (hoy y los dias-1 anteriores): el resultado
+      // solo cambia con escrituras (marcas de history_changes) o al cambiar el día. Antes el flujo y el tiempo por estación
+      // usaban el instante ahora−dias y la entrada vencía cada vez que un evento salía de la ventana (≈2 100 recálculos por
+      // hora con la copia de 26k en Railway, 2026-12-04).
+      const bounds=(await client.query(`SELECT (extract(epoch FROM ($1::date+1)::timestamp AT TIME ZONE $2)*1000)::text AS vence,
+        (extract(epoch FROM $1::date::timestamp AT TIME ZONE $2)*1000)::text AS desde`,[t.hoy,config.laboratoryTimezone])).rows[0];
       return {data:await leerHistorialCanonico(client,config,{query:q},auth),
         vence:Math.floor(Number(bounds.vence))-1,desde:Math.ceil(Number(bounds.desde))+1};
     });
@@ -338,14 +337,16 @@ async function leerHistorialCanonico(c, config, req, auth) {
     // usa el índice por fecha de los eventos; con clock_timestamp(), que es volátil, recorría todos los eventos (H-12).
     const stationFlow = (await c.query(`SELECT s.code,(e.at AT TIME ZONE $2)::date::text AS day,e.type,count(*)::int AS n FROM production_unit_events e
       JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,coalesce(e.from_station_id,e.to_station_id))
-      WHERE e.laboratory_id=$1 AND e.type IN ('entrada','salida','regreso') AND e.at>transaction_timestamp()-make_interval(days=>$3)
+      WHERE e.laboratory_id=$1 AND e.type IN ('entrada','salida','regreso')
+        AND e.at>=(((transaction_timestamp() AT TIME ZONE $2)::date-($3::int-1))::timestamp AT TIME ZONE $2)
       GROUP BY s.code,day,e.type ORDER BY day`, [config.labId, tz, q.dias])).rows;
     // Tiempo real por estación (salida − entrada del mismo paso), en horas.
     const stationTimes = (await c.query(`SELECT s.code,round(avg(extract(epoch FROM sal.at-ent.at)/3600)::numeric,2)::text AS avg_hours,count(*)::int AS samples
       FROM production_unit_events sal JOIN LATERAL (SELECT e.at FROM production_unit_events e WHERE e.laboratory_id=sal.laboratory_id AND e.unit_id=sal.unit_id
         AND e.type='entrada' AND e.seq<sal.seq ORDER BY e.seq DESC LIMIT 1) ent ON true
       JOIN stations s ON (s.laboratory_id,s.id)=(sal.laboratory_id,sal.from_station_id)
-      WHERE sal.laboratory_id=$1 AND sal.type='salida' AND sal.at>transaction_timestamp()-make_interval(days=>$2) GROUP BY s.code ORDER BY s.code`, [config.labId, q.dias])).rows;
+      WHERE sal.laboratory_id=$1 AND sal.type='salida'
+        AND sal.at>=(((transaction_timestamp() AT TIME ZONE $3)::date-($2::int-1))::timestamp AT TIME ZONE $3) GROUP BY s.code ORDER BY s.code`, [config.labId, q.dias, tz])).rows;
     // Trabajo en proceso al cierre de cada día: UP creadas hasta ese cierre y no entregadas (ni canceladas) todavía a esa hora.
     // El del primer día se cuenta una vez; cada día siguiente suma las UP creadas ese día y resta las cerradas (entregadas o
     // canceladas) ese día, en lugar de recorrer todas las UP por cada día.

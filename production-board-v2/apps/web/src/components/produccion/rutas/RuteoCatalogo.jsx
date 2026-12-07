@@ -199,10 +199,10 @@ const RuteoCatalogo = ({ onChanged }) => {
       <SubHeader icon={Package} title="Ruteo del catálogo" count={items.length}>
         <div className="relative">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar variante o ruta" className="h-7 w-[200px] pl-7 text-[11px]" aria-label="Buscar variante" />
+          <Input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar variante o ruta" className="h-7 w-[200px] pl-7 text-xs" aria-label="Buscar variante" />
         </div>
         <Select value={categoria} onValueChange={setCategoria}>
-          <SelectTrigger className="h-7 w-[140px] text-[11px]" aria-label="Categoría"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-7 w-[140px] text-xs" aria-label="Categoría"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todas las categorías</SelectItem>
             {Object.entries(CATEGORIAS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
@@ -215,14 +215,14 @@ const RuteoCatalogo = ({ onChanged }) => {
           mientras="quien revisa una orden solo puede incorporar cada trabajo por la ruta propuesta del catálogo.">
           Las rutas alternas de cada producto (otra forma válida de fabricarlo, por ejemplo con otro proceso) las declara el laboratorio.
         </AvisoDatosLaboratorio>
-        <p className="mb-3 text-[11px] text-muted-foreground">
+        <p className="mb-3 text-xs text-muted-foreground">
           Cada variante del catálogo propone su línea y su ruta al incorporar el trabajo. Solo se asignan rutas activas con versión publicada de la misma línea.
           Quien revisa la orden puede cambiar la ruta de un trabajo solo a una de sus rutas alternas, con motivo. Una alterna con condición (metal o
           prueba que indica el dentista) se usa sola cuando el trabajo la cumple.
         </p>
         <div className="overflow-x-auto rounded-lg border bg-card">
           <table className="w-full text-xs">
-            <thead className="bg-muted/50 text-[10px] uppercase tracking-wide text-muted-foreground">
+            <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
                 <th className="px-3 py-2 text-left font-medium">Variante</th>
                 <th className="px-3 py-2 text-left font-medium">Categoría</th>
@@ -246,7 +246,7 @@ const RuteoCatalogo = ({ onChanged }) => {
                     <td className="px-3 py-2">
                       {puedeEditar ? (
                         <Select value={v.line_id} onValueChange={(x) => cambiar(i, 'line_id', x)}>
-                          <SelectTrigger className="h-7 w-[140px] text-[11px]" aria-label={`Línea de ${i.display_name}`}><SelectValue placeholder="Línea" /></SelectTrigger>
+                          <SelectTrigger className="h-7 w-[140px] text-xs" aria-label={`Línea de ${i.display_name}`}><SelectValue placeholder="Línea" /></SelectTrigger>
                           <SelectContent>
                             {lines.map((l) => <SelectItem key={l.id} value={l.id} disabled={!l.active}>{l.label}{l.active ? '' : ' (inactiva)'}</SelectItem>)}
                           </SelectContent>
@@ -256,7 +256,7 @@ const RuteoCatalogo = ({ onChanged }) => {
                     <td className="px-3 py-2">
                       {puedeEditar ? (
                         <Select value={v.route_id} onValueChange={(x) => cambiar(i, 'route_id', x)} disabled={!v.line_id}>
-                          <SelectTrigger className="h-7 w-[260px] text-[11px]" aria-label={`Ruta de ${i.display_name}`}><SelectValue placeholder="Elige una ruta publicada" /></SelectTrigger>
+                          <SelectTrigger className="h-7 w-[260px] text-xs" aria-label={`Ruta de ${i.display_name}`}><SelectValue placeholder="Elige una ruta publicada" /></SelectTrigger>
                           <SelectContent>
                             {asignables(v.line_id).map((r) => <SelectItem key={r.id} value={r.id}>{r.code} · {r.name} · v{r.published_version}</SelectItem>)}
                             {a && !asignables(v.line_id).some((r) => r.id === a.route.id) && v.route_id === a.route.id && (
@@ -282,7 +282,7 @@ const RuteoCatalogo = ({ onChanged }) => {
                         ))}
                         {!i.alternates.length && !puedeEditar && <span className="text-muted-foreground">—</span>}
                         {puedeEditar && a && (
-                          <Button size="sm" variant="ghost" className="h-6 gap-1 px-1.5 text-[11px]" onClick={() => setAlta(i)}
+                          <Button size="sm" variant="ghost" className="h-6 gap-1 px-1.5 text-xs" onClick={() => setAlta(i)}
                             aria-label={`Agregar ruta alterna a ${i.display_name}`} data-testid="agregar-alterna">
                             <Plus className="h-3 w-3" /> Alterna
                           </Button>
@@ -294,7 +294,7 @@ const RuteoCatalogo = ({ onChanged }) => {
                     </td>
                     {puedeEditar && (
                       <td className="px-3 py-2 text-right">
-                        <Button size="sm" variant={pendiente ? 'default' : 'ghost'} className="h-7 gap-1.5 text-[11px]" disabled={!pendiente || !v.route_id || busy} onClick={() => guardar(i)}>
+                        <Button size="sm" variant={pendiente ? 'default' : 'ghost'} className="h-7 gap-1.5 text-xs" disabled={!pendiente || !v.route_id || busy} onClick={() => guardar(i)}>
                           <Save className="h-3.5 w-3.5" /> Guardar
                         </Button>
                       </td>

@@ -1,4 +1,5 @@
 import { SEDES_ACTIVAS } from '@/lib/sedes';
+import { FichaRegistro } from '@/components/ui/ficha-registro';
 import { useMemo, useState } from 'react';
 import {
   ArrowLeft, ShieldAlert, FileText, Wrench, CheckCircle2, XCircle, Send, AlertTriangle, Archive, Undo2,
@@ -9,7 +10,6 @@ import { Separator } from '@/components/ui/separator';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { cn } from '@/lib/utils';
 import { money } from './meta';
 import { useEquipos, useComandoEquipos, useConsultaEquipos } from './datos';
 import { EquipoFormSheet, OrdenDialog, FallaDialog, MotivoDialog, BloqueoDialog, Adjuntos } from './dialogos';
@@ -19,6 +19,7 @@ import { UsoEquipo } from './UsoReal';
 import Bloqueos from './Bloqueos';
 import Historial from './Historial';
 import { useSession } from '@/lib/session';
+import { fecha as fechaLab } from '@/lib/fechas';
 import {
   EmptyState, LoadingState, StatusBadge, TipoBadge, EquipoIcon, Field, SoloLectura,
 } from './shared';
@@ -34,15 +35,13 @@ const SECCIONES = [
 const FichaEquipo = ({ equipoId, seccion = 'datos', onSeccion, onVolver, onIrVista }) => {
   const { lista, equipos } = useEquipos();
   const equipo = lista.find((e) => e.id === equipoId) ?? null;
-  const volver = (
-    <Button variant="ghost" size="sm" className="h-9 gap-1.5 px-2 text-xs" onClick={onVolver}>
-      <ArrowLeft className="h-3.5 w-3.5" /> Equipos
-    </Button>
-  );
+  const volver = { etiqueta: 'Equipos', onClick: onVolver };
   if (!equipo) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="shrink-0 border-b bg-card px-4 py-2 sm:px-5">{volver}</div>
+        <div className="shrink-0 border-b bg-card px-4 py-2 sm:px-5">
+          <Button variant="ghost" size="sm" className="h-9 gap-1.5 px-2 text-xs" onClick={onVolver}><ArrowLeft className="h-3.5 w-3.5" /> Equipos</Button>
+        </div>
         {equipos.data ? <EmptyState icon={Cog} title="No se encontró el equipo" description="Vuelve a la lista y elige otro equipo." /> : <LoadingState />}
       </div>
     );
@@ -67,21 +66,15 @@ const FichaDetalle = ({ equipo, seccion, onSeccion, volver, onIrVista }) => {
   const retirado = equipo.status === 'retirado';
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-1 flex-col">
-      <div className="shrink-0 border-b bg-card px-4 py-3 sm:px-5">
-        {volver}
-        <div className="mt-2 flex flex-wrap items-start gap-3">
-          <EquipoIcon tipo={equipo.type_code} size="lg" />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-xs text-muted-foreground">{equipo.code}</span>
-              <TipoBadge tipo={equipo.type_code} />
-              <StatusBadge status={equipo.status} />
-            </div>
-            <h2 className="mt-1 text-base font-bold tracking-tight">{equipo.name}</h2>
-            <p className="text-[11px] text-muted-foreground">{equipo.location ?? 'Sin ubicación registrada'}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+    <>
+    <FichaRegistro
+      volver={volver}
+      icono={<EquipoIcon tipo={equipo.type_code} size="lg" />}
+      codigo={equipo.code}
+      insignias={<><TipoBadge tipo={equipo.type_code} /><StatusBadge status={equipo.status} /></>}
+      titulo={equipo.name}
+      subtitulo={equipo.location ?? 'Sin ubicación registrada'}
+      acciones={<>
             {puedeGestionar ? (
               <>
                 {!retirado && <Button size="sm" className="h-9 gap-1.5" onClick={() => setFalla(true)}><AlertTriangle className="h-3.5 w-3.5" /> Registrar falla</Button>}
@@ -109,27 +102,14 @@ const FichaDetalle = ({ equipo, seccion, onSeccion, volver, onIrVista }) => {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-          </div>
-        </div>
-        <div role="tablist" aria-label="Apartados de la ficha" className="-mb-3 mt-3 flex gap-1 overflow-x-auto">
-          {SECCIONES.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              role="tab"
-              id={`ficha-tab-${s.id}`}
-              aria-selected={seccion === s.id}
-              aria-controls="ficha-panel"
-              onClick={() => onSeccion?.(s.id)}
-              className={cn('h-9 shrink-0 border-b-2 px-3 text-xs font-medium transition-colors',
-                seccion === s.id ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground')}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
+      </>}
+      pestanas={SECCIONES}
+      pestana={seccion}
+      onPestana={onSeccion}
+      etiquetaPestanas="Apartados de la ficha"
+      idBase="ficha"
+      relleno={false}
+      avisos={<>
       {equipo.active_block && (
         <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800 sm:px-5" role="alert">
           <ShieldAlert className="h-4 w-4 shrink-0" />
@@ -146,24 +126,25 @@ const FichaDetalle = ({ equipo, seccion, onSeccion, volver, onIrVista }) => {
       )}
 
       {!equipo.active_block && equipo.status === 'fallando' && (
-        <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800 sm:px-5" role="status" data-testid="ficha-aviso-falla">
+        <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-orange-200 bg-orange-50 px-4 py-2.5 text-xs text-orange-800 sm:px-5" role="status" data-testid="ficha-aviso-falla">
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <p className="min-w-0 flex-1 font-semibold">Con falla · tiene una orden correctiva abierta</p>
           {seccion !== 'mantenimiento' && (
-            <Button variant="outline" size="sm" className="h-9 border-red-300 bg-white text-red-800 hover:bg-red-100" onClick={() => onSeccion?.('mantenimiento')}>
+            <Button variant="outline" size="sm" className="h-9 border-orange-300 bg-white text-orange-800 hover:bg-orange-100" onClick={() => onSeccion?.('mantenimiento')}>
               Ver la orden
             </Button>
           )}
         </div>
       )}
 
-      <div role="tabpanel" id="ficha-panel" aria-labelledby={`ficha-tab-${seccion}`} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      </>}>
+
         {seccion === 'datos' && <DatosEquipo equipo={equipo} onIrVista={onIrVista} puedeGestionar={puedeGestionar} verEconomia={verEconomia} />}
         {seccion === 'mantenimiento' && <MantenimientoEquipo equipo={equipo} />}
         {seccion === 'uso' && <UsoEquipo equipo={equipo} />}
         {seccion === 'bloqueos' && <Bloqueos equipoId={equipo.id} />}
         {seccion === 'historial' && <Historial equipoId={equipo.id} />}
-      </div>
+    </FichaRegistro>
 
       <EquipoFormSheet open={editar} onOpenChange={setEditar} equipo={equipo} />
       <SolicitarRepuestoDialog open={repuesto} onOpenChange={setRepuesto} equipo={equipo} />
@@ -178,7 +159,7 @@ const FichaDetalle = ({ equipo, seccion, onSeccion, volver, onIrVista }) => {
         confirmLabel={retirado ? 'Reactivar' : 'Dar de baja'} destructive={!retirado} busy={busy}
         onConfirm={(reason) => ejecutar(`/equipos/${equipo.id}/${retirado ? 'reactivacion' : 'baja'}`, { expected_revision: equipo.revision, reason },
           { success: retirado ? 'Equipo reactivado' : 'Equipo dado de baja' })} />
-    </div>
+    </>
   );
 };
 
@@ -210,7 +191,7 @@ const DatosEquipo = ({ equipo, onIrVista, puedeGestionar, verEconomia }) => {
           {SEDES_ACTIVAS && <Field label="Sede" value={equipo.site_name} />}
           <Field label="Responsable" value={equipo.responsible_name} />
         </dl>
-        {equipo.notes && <p className="mt-3 rounded-md bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground">{equipo.notes}</p>}
+        {equipo.notes && <p className="mt-3 rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground">{equipo.notes}</p>}
       </section>
 
       <Separator className="my-4" />
@@ -219,19 +200,19 @@ const DatosEquipo = ({ equipo, onIrVista, puedeGestionar, verEconomia }) => {
         <h3 className="text-sm font-semibold">Compra y garantía</h3>
         <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
           <Field label="Proveedor" value={equipo.supplier} />
-          <Field label="Fecha de compra" value={equipo.purchase_date} />
-          <Field label="Instalación" value={equipo.installation_date} />
+          <Field label="Fecha de compra" value={equipo.purchase_date ? fechaLab(equipo.purchase_date) : null} />
+          <Field label="Instalación" value={equipo.installation_date ? fechaLab(equipo.installation_date) : null} />
           {verEconomia && <Field label="Costo de adquisición" value={money(equipo.acquisition_cost)} />}
         </dl>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div className="rounded-lg border bg-card p-3">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] text-muted-foreground">Garantía</span>
+              <span className="text-xs text-muted-foreground">Garantía</span>
               {equipo.warranty_status === 'vigente' ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700"><CheckCircle2 className="h-3 w-3" /> Vigente</span>
+                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700"><CheckCircle2 className="h-3 w-3" /> Vigente</span>
               ) : equipo.warranty_status === 'vencida' ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700"><XCircle className="h-3 w-3" /> Vencida</span>
-              ) : <span className="text-[10px] text-muted-foreground">Sin dato</span>}
+                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700"><XCircle className="h-3 w-3" /> Vencida</span>
+              ) : <span className="text-xs text-muted-foreground">Sin dato</span>}
             </div>
             <p className="mt-2 text-[13px] text-foreground">Fin de garantía: <span className="font-medium">{equipo.warranty_end ?? '—'}</span></p>
           </div>
@@ -246,7 +227,7 @@ const DatosEquipo = ({ equipo, onIrVista, puedeGestionar, verEconomia }) => {
         <h3 className="text-sm font-semibold">Vida útil</h3>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3">
           <div>
-            <p className="text-[11px] text-muted-foreground">Vida útil estimada</p>
+            <p className="text-xs text-muted-foreground">Vida útil estimada</p>
             <p className="text-[13px] font-medium">{equipo.useful_life_years ? `${equipo.useful_life_years} años` : 'Sin configurar'}</p>
           </div>
           {onIrVista && (
@@ -271,15 +252,15 @@ const DatosEquipo = ({ equipo, onIrVista, puedeGestionar, verEconomia }) => {
 
       <section>
         <h3 className="text-sm font-semibold">Refacciones registradas</h3>
-        {ordenes.error ? <p className="mt-2 text-[11px] text-red-700">No se pudieron cargar las refacciones.</p>
-          : refacciones.length === 0 ? <p className="mt-2 text-[11px] text-muted-foreground">{ordenes.loading ? 'Cargando…' : 'Sin refacciones registradas.'}</p>
+        {ordenes.error ? <p className="mt-2 text-xs text-red-700">No se pudieron cargar las refacciones.</p>
+          : refacciones.length === 0 ? <p className="mt-2 text-xs text-muted-foreground">{ordenes.loading ? 'Cargando…' : 'Sin refacciones registradas.'}</p>
             : (
               <div className="mt-3 divide-y rounded-lg border">
                 {refacciones.map((r) => (
                   <div key={r.id} className="flex items-center justify-between px-3 py-2 text-[12px]">
                     <span className="min-w-0 truncate">{r.description}{r.quantity && <span className="text-muted-foreground"> × {Number(r.quantity)}</span>}</span>
-                    <span className="flex shrink-0 items-center gap-2 text-[11px] text-muted-foreground">
-                      <span className="font-mono">{r.ot}</span>{r.fecha}
+                    <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                      <span className="font-mono">{r.ot}</span>{fechaLab(r.fecha)}
                       {verEconomia && <span className="font-mono text-foreground">{r.amount === null ? 'sin costo' : money(r.amount)}</span>}
                     </span>
                   </div>

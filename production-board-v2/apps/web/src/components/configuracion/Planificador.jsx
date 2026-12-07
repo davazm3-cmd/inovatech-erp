@@ -7,6 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
 import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
+import { fecha as fechaLab } from '@/lib/fechas';
 import { Aviso, Campo, CompactTable, Consulta, fechaHora, mensajeError } from './shared';
 
 // Planificador de tareas periódicas (AUD-100, David, 2026-10-08; migración 076). Corre DENTRO de la API, sin cron ni servicios
@@ -38,7 +39,7 @@ function resumenTarea(t, etiquetas) {
   if (t.estado !== 'ok') return `${nombre}: ${ESTADO_TAREA[t.estado] ?? t.estado}${t.codigo ? ` (${MOTIVO_OMISION[t.codigo] ?? t.codigo})` : ''}`;
   const r = t.resultado ?? {};
   if (r.registrado) {
-    return r.registrado === 'si' ? `${nombre}: registrado para la semana del ${r.semana_inicio}` : `${nombre}: la semana del ${r.semana_inicio} ya tenía pronóstico`;
+    return r.registrado === 'si' ? `${nombre}: registrado para la semana del ${fechaLab(r.semana_inicio)}` : `${nombre}: la semana del ${fechaLab(r.semana_inicio)} ya tenía pronóstico`;
   }
   const evaluados = r.evaluados ?? r.evaluadas ?? '0';
   const avisos = r.notificados ?? r.notificadas ?? r.nuevas ?? '0';
@@ -98,10 +99,10 @@ export function PlanificadorView() {
               <CalendarClock className="h-4 w-4 text-primary" aria-hidden="true" />
               <span className="font-medium">Estado:</span>
               <span data-testid="planificador-estado" data-estado={data.estado}
-                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${clase}`}>{etiqueta}</span>
+                className={`inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium ${clase}`}>{etiqueta}</span>
               <span className="text-muted-foreground">{explicacion}</span>
             </div>
-            <p className="text-[11px] text-muted-foreground" data-testid="planificador-corre-como">
+            <p className="text-xs text-muted-foreground" data-testid="planificador-corre-como">
               Corre dentro del propio sistema, sin servicios externos, a nombre de «{data.corre_como}»: una cuenta sin inicio de sesión ni roles que
               no aparece en Usuarios. Los avisos y su auditoría son los mismos de «Evaluar y avisar» (la bitácora dice además quién encendió el
               planificador); un aviso del mismo día no se repite.
@@ -141,7 +142,7 @@ export function PlanificadorView() {
                 <Button size="sm" className="h-9 gap-1.5 sm:h-8" disabled={!puedeGuardar} onClick={guardar} data-testid="planificador-guardar">
                   {ocupado && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Guardar
                 </Button>
-                {!data.puede_gestionar && <span className="ml-2 text-[10px] text-muted-foreground">Solo lectura: cambiarlo requiere gestionar la configuración.</span>}
+                {!data.puede_gestionar && <span className="ml-2 text-xs text-muted-foreground">Solo lectura: cambiarlo requiere gestionar la configuración.</span>}
               </div>
             </div>
             {f.encendido && f.frecuencia === '' && data.puede_gestionar && (
