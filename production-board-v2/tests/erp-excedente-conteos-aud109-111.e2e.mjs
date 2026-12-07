@@ -128,7 +128,7 @@ async function devolverPorExcedente(t) {
   await alm.page.getByTestId('inv-mov-nuevo').click();
   const mv = alm.page.getByRole('dialog').filter({hasText: 'Registrar movimiento'});
   await elegir(alm.page, mv.getByTestId('inv-mov-tipo'), 'Devolución de trabajo a almacén');
-  await mv.getByText(/con requisito técnico o que no puede medirse, la diferencia pasa a revisión técnica/).waitFor();
+  // B5 (2026-12-05): la ayuda del tipo ya no explica la revisión técnica; el acuse sigue diciéndolo (se comprueba abajo).
   await elegir(alm.page, mv.getByTestId('inv-mov-sku'), /SKU-ZIR-DISCO/);
   await elegir(alm.page, mv.getByTestId('inv-mov-up'), new RegExp(t.up.code));
   await elegir(alm.page, mv.getByTestId('inv-mov-lote'), new RegExp(`${t.codigo} · 1 disco sin consumir`));
