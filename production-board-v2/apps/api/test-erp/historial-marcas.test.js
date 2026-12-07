@@ -403,3 +403,45 @@ test('el marcador de nueva orden se consume, se protege y exige productor autom�
     assert.equal((await owner.query('SELECT count(*)::int AS n FROM history_new_orders')).rows[0].n,0);
   }
 });
+
+// 2026-12-07: todas las ventanas del historial son de días completos del laboratorio (hoy y los dias−1 anteriores). El flujo
+// por estación cuenta un evento de las 00:01 de hoy−29 y no uno de las 23:59 de hoy−30, y sin escrituras el historial no se
+// recalcula al pasar el tiempo (antes vencía cada vez que un evento salía de la ventana por instante).
+test('historial: ventana de días completos y sin recálculo por el paso del tiempo',async()=>{
+  const tz=config.laboratoryTimezone;
+  const {hoy}=(await owner.query('SELECT (now() AT TIME ZONE $1)::date::text AS hoy',[tz])).rows[0];
+  const unit=(await owner.query("SELECT id FROM production_units WHERE laboratory_id=$1 AND status='en_flujo' ORDER BY unit_number LIMIT 1",[config.labId])).rows[0];
+  const estacion=(await owner.query('SELECT id,code FROM stations WHERE laboratory_id=$1 AND active ORDER BY ordinal,code LIMIT 1',[config.labId])).rows[0];
+  assert.ok(unit&&estacion);
+  const insertar=async(local)=>(await owner.query(`INSERT INTO production_unit_events(laboratory_id,id,unit_id,seq,type,at,actor_id,to_station_id)
+    SELECT $1,gen_random_uuid(),$2,coalesce(max(seq),0)+1,'entrada',($4::timestamp AT TIME ZONE $5),$3,$6
+    FROM production_unit_events WHERE laboratory_id=$1 AND unit_id=$2 RETURNING id`,[config.labId,unit.id,USERS.admin,local,tz,estacion.id])).rows[0].id;
+  const dentro=`${(await owner.query("SELECT ($1::date-29)::text AS d",[hoy])).rows[0].d} 00:01`;
+  const fuera=`${(await owner.query("SELECT ($1::date-30)::text AS d",[hoy])).rows[0].d} 23:59`;
+  const ids=[await insertar(dentro),await insertar(fuera)];
+  try {
+    let canonicas=0;
+    const leer=async()=>{
+      const c=await owner.connect();
+      const observado={query:(...args)=>{if(typeof args[0]==='string'&&args[0].includes('delivered_on_time'))canonicas++;return c.query(...args);}};
+      try {await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');return await leerHistorial(observado,config,{query:{dias:30}},null);}
+      finally {await c.query('ROLLBACK');c.release();}
+    };
+    const h=await leer();
+    const primerDia=(await owner.query("SELECT ($1::date-29)::text AS d",[hoy])).rows[0].d;
+    assert.ok(h.station_flow.every(r=>r.day>=primerDia),'ningún día anterior a hoy−29 en el flujo por estación');
+    assert.ok(h.station_flow.some(r=>r.day===primerDia&&r.code===estacion.code&&r.type==='entrada'),'el evento de las 00:01 de hoy−29 cuenta');
+    assert.deepEqual(h.days.map(d=>d.day)[0],primerDia,'misma ventana que la serie por día');
+    const n=canonicas;
+    await new Promise(r=>setTimeout(r,1500));
+    await leer();
+    assert.equal(canonicas,n,'sin escrituras, el paso del tiempo no recalcula el historial');
+  } finally {
+    const c=await owner.connect();
+    try {
+      await c.query('BEGIN');await c.query('SET LOCAL session_replication_role=replica');
+      await c.query('DELETE FROM production_unit_events WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',[config.labId,ids]);
+      await c.query('COMMIT');
+    } catch(e) {await c.query('ROLLBACK');throw e;} finally {c.release();}
+  }
+});

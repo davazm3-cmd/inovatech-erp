@@ -167,6 +167,9 @@ const ESPERA_RESERVA_MAX_MS=10_000;
 // `refrescar(c)`, que el refrescador de lecturas llama tras un COMMIT con marca para producir esas claves con la
 // instantánea posterior, antes de que lleguen los lectores. Solo para productores que dependen únicamente del cliente y
 // del contexto que reciben (sin la conexión de la petición). Un contexto con funciones no se recuerda.
+// `recientesMax` (por caché, 2 por omisión) amplía cuántas claves se recuerdan: el Resumen de Producción tiene una clave por
+// combinación de facetas y con 2 las de los demás perfiles vencían sin renovar y su lector calculaba en línea (458 veces en
+// una hora con la copia de 26k en Railway, 2026-12-04).
 const RECIENTES=2,VENTANA_RECIENTES_MS=10*60_000;
 // Frescura acotada (P7 frescura, decisión de David 2026-10-17): con `frescuraMs`, un lector recibe la última foto
 // comprobada de su clave (catálogo, contexto y dependencias, sin la última transacción) mientras tenga menos de ese atraso,
@@ -183,10 +186,11 @@ const ADELANTO=0.75;
 // la caché queda exacta: sin foto, cada lectura comprobada contra la base, como antes de LIS-30.
 export const frescuraDeLista=config=>{const ms=config.frescura.listasMs;return ms>0?{frescuraMs:ms,deLista:true}:{};};
 export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32,vigencia=()=>Infinity,vigenciaDesde=()=>-Infinity,
-  fuente='global',nombre='sin_nombre',refrescables=null,semillas=[],prepararRefresco=null,frescuraMs=null,deLista=false}) {
+  fuente='global',nombre='sin_nombre',refrescables=null,semillas=[],prepararRefresco=null,frescuraMs=null,deLista=false,recientesMax=RECIENTES}) {
   if(fuente!=='global'&&fuente!=='historial'&&fuente!=='unidades')throw new Error('Fuente de caché desconocida');
   if(frescuraMs!==null&&(!Number.isSafeInteger(frescuraMs)||frescuraMs<1||fuente!=='global'))throw new Error('Frescura de caché inválida');
   if(!Number.isSafeInteger(limite)||limite<1)throw new Error('Límite de caché inválido');
+  if(!Number.isSafeInteger(recientesMax)||recientesMax<1)throw new Error('Claves recientes inválidas');
   if(typeof nombre!=='string'||!/^[a-z_]{1,40}$/.test(nombre))throw new Error('Nombre de caché inválido');
   if(deLista&&frescuraMs===null)throw new Error('Una caché de lista necesita su frescura');
   if(frescuraMs!==null)frescuras.set(nombre,{frescura_ms:frescuraMs,de_lista:deLista});
@@ -238,7 +242,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
     const clave=claveReciente(ctx);if(clave===null)return;
     const {ahora:_ahora,...resto}=ctx,anterior=recientes.get(clave);
     recientes.delete(clave);recientes.set(clave,{ctx:prepararRefresco?prepararRefresco(resto):resto,calcular:calcularActual,usado:Date.now(),vence:anterior?.vence});
-    while(recientes.size>RECIENTES)recientes.delete(recientes.keys().next().value);
+    while(recientes.size>recientesMax)recientes.delete(recientes.keys().next().value);
   };
   // Fronteras de las lecturas refrescables (puerta diurna, 2026-10-15; extensión de D-A5c): cada clave reciente recuerda
   // el vencimiento de la entrada que la sirvió, para que el refrescador de lecturas la reconstruya al vencer en vez de
