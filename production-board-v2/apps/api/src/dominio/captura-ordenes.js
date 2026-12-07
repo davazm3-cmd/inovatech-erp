@@ -119,7 +119,8 @@ async function pasosTrabajoCaptura(c,config,w,old){
   throw new ApiError(422,'TERMINACION_NO_VALIDA','La terminación cervical ya no está en la lista del laboratorio. Elige otra.');
  // Metal (220): solo lo guarda un concepto que lo pide; en otro concepto queda vacío.
  const metal_process=pick('metal_process')&&w.catalog_item_id&&await pideMetalConcepto(c,config,w.catalog_item_id)?pick('metal_process'):null;
- const dentist_questions=pick('dentist_questions')?.trim()||null; // 256, BAR-11
+ // Dudas del dentista (256, BAR-11): solo en Barras, decidido en el servidor con la categoría del catálogo.
+ const dentist_questions=w.catalog_item_id&&(await c.query('SELECT category FROM catalog_items WHERE laboratory_id=$1 AND id=$2',[config.labId,w.catalog_item_id])).rows[0]?.category==='barras'?(pick('dentist_questions')?.trim()||null):null;
  return {shade,cervical_finish_code,cervical_finish_other,requires_design,design_note,metal_process,dentist_questions};
 }
 export async function guardarOrdenCaptura(c,config,{auth,key,body,orderId=null,sourceElementOrderId=null,conversionPresupuesto=false,edicionEnviada=false,edicionPrevia=false,duplicateSourceId=null,notaInterna=null,prioridad=null}){
