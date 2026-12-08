@@ -170,6 +170,7 @@ flowchart TB
 
 Aclaraciones:
 
+- Desde el 2026-12-07 (migración 259) `dominio/espera-material.js` también pone en espera y libera UP con el motivo «Falta de material», a nombre del usuario «Sistema (planificador)»: retiene al incorporar o al llegar la reserva con faltantes y libera al entrar material (por `flujo.js`: `ponerEnEspera`, `liberarEspera`).
 - `d1 flujo.js` es el único lugar que mueve una UP. Lo llaman `produccion.js` (avance, adelanto, regreso, inicio, espera), `escaneo.js` (inicio y avance por escaneo) y `calidad.js` (avance automático al liberar y retrabajo).
 - `refrescador-tablero.js` reconstruye la preparación compartida del tablero después de un COMMIT con marca; si falla, los lectores producen como siempre.
 - `planificador.js` es el planificador general de tareas; no se pudo confirmar qué tarea concreta toca Producción (ver sección 7).

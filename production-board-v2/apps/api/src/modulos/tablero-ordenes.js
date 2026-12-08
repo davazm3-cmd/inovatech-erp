@@ -29,6 +29,7 @@ import {copiarElementosCaptura} from '../dominio/captura-elementos.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {materialPorOrden} from './logistica/base.js';
 import {estadoMaterialesSql} from '../dominio/inventarios.js';
+import {retenerPorMaterial} from '../dominio/espera-material.js';
 import {reservarAlAprobar, cancelarOrdenInventario, ordenesSinAvance} from '../dominio/reservas.js';
 import {demandSnapshot} from '../inventory.js';
 import {almacenPredeterminado} from '../almacen.js';
@@ -954,6 +955,8 @@ export async function registrar({app, pool, config}) {
     }
     const created = await incorporarTrabajos(c, config, {orderId, auth, operation: key, works: lista});
     await registrarAjustesRuta(c, config, {orderId, auth, key, lista, created});
+    // David (2026-12-07): el material que falta no impide pasar a producción; las unidades esperan «Falta de material».
+    await retenerPorMaterial(c, config, {orderId});
     const restantes = pendientes.length - lista.length;
     await c.query(`UPDATE order_admin SET incorporation_status=$3,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2`,
       [config.labId, orderId, restantes ? 'parcial' : 'incorporada']);
