@@ -123,8 +123,8 @@ que ese documento marca «Decide David» (§3 de ese documento) esperan su respu
 **Decisiones de David del 2026-10-06, tras la auditoría técnica.** Cambian o precisan estas reglas. El detalle está en
 `production-board-v2/docs/ERP-DECISIONES-PENDIENTES.md` §4.13 (AUD-01 a AUD-20).
 
-- **Cancelar (AUD-13):** exige `ordenes.cancelar` y lo tienen solo Coordinación y Administración (L9); Recepción no
-  cancela. Una orden entregada responde 409 `TRANSICION_INVALIDA` (CA-186; decisión de David, 2026-10-21); una terminada,
+- **Cancelar (AUD-13):** exige `ordenes.cancelar` y lo tienen Recepción, Coordinación y Administración (L9; Recepción desde el
+  2026-12-08, David, ACC-01). Una orden entregada responde 409 `TRANSICION_INVALIDA` (CA-186; decisión de David, 2026-10-21); una terminada,
   `ORDEN_TERMINADA` (V-348).
 - **Orden terminada (AUD-04):** una orden que llegó alguna vez a Terminada no se cancela, aunque vuelva a producción por un
   regreso (R-192). Regresar una unidad lista o terminada exige supervisión de producción y motivo; rehacerla es retrabajo
@@ -569,7 +569,7 @@ Retirada el 2026-12-04: era historial.
 | L6 | Fijar el % de urgencia, poner ajustes «+» por línea o recotizar (sin descuentos por línea ni ajuste «−»: C5, 2026-11-09 y 2026-11-10; no hay precio manual por línea: DEC-CAP-86; lo que falte se resuelve en el catálogo) | `ordenes.revisar` y además `ordenes.economia` o `finanzas.leer` (decisión de David, 2026-10-05, DEC-CAP-101) | Administración | Solo antes del paso a producción | R-120 |
 | L7 | Cambiar fecha compromiso, prioridad o sede después de aceptar | `ordenes.gestionar` u `ordenes.revisar` | Administración, Coordinación, Recepción | Con motivo; el de la fecha compromiso sale de la lista del sistema, más texto (R-236) | R-127 y R-236 |
 | L8 | Cambio administrativo de la fecha de recepción o de la fecha deseada | `ordenes.gestionar` u `ordenes.revisar` | Administración, Coordinación, Recepción | Con motivo; nueva versión de la cabecera | R-127 |
-| L9 | Cancelar | `ordenes.cancelar` (Decisión de David, 2026-10-06, AUD-13); quién cancela en cada estado lo decidió David (DEC-CAP-37, tabla de R-192) | Administración y Coordinación (AUD-13; Recepción no cancela) | Motivo de catálogo y aviso a la clínica; también en producción; nunca terminada (ni un trabajo suelto de ella: V-348) ni entregada; la cancelada no cuenta para finanzas | R-192 y R-195 |
+| L9 | Cancelar | `ordenes.cancelar` (Decisión de David, 2026-10-06, AUD-13); quién cancela en cada estado lo decidió David (DEC-CAP-37, tabla de R-192) | Administración, Coordinación y Recepción (AUD-13; Recepción desde el 2026-12-08, David, ACC-01) | Motivo de catálogo y aviso a la clínica; también en producción; nunca terminada (ni un trabajo suelto de ella: V-348) ni entregada; la cancelada no cuenta para finanzas | R-192 y R-195 |
 | L10 | Descancelar, reabrir o corregir un estado | Adición `ordenes.administrar`: la tiene el administrador del laboratorio o quien él designe en roles para administrar órdenes (DEC-CAP-101) | Administración | Con motivo y solo mientras la orden no esté terminada; reabrir la revisión, solo antes de pasar a producción (DEC-CAP-71) | R-197 y R-198 |
 | L11 | Archivar en su propia vista | `ordenes.leer`; la vista es de cada usuario, igual que en la clínica (decisión de David, 2026-10-05, DEC-CAP-69) | Todos | En cualquier momento; no cambia estado ni dinero | R-201 |
 | L12 | Iniciar una repetición | `ordenes.crear` y el contexto de captura del cliente de la orden original (decisión de David, 2026-10-05, DEC-CAP-101) | Recepción | Liga la orden y el trabajo originales; motivo de catálogo | R-202 |

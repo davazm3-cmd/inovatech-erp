@@ -74,6 +74,23 @@ test('CA-186/192: entregada → Cancelada da 409 TRANSICION_INVALIDA y terminada
  const after=await dto(f.id);assert.equal(after.admin_revision,before.admin_revision);assert.equal(after.cycle.cancelled_at,null);
  assert.equal((await owner.query("SELECT count(*)::int n FROM order_state_changes WHERE laboratory_id=$1 AND order_id=$2 AND kind='cancelacion'",[config.labId,f.id])).rows[0].n,0);
 });
+test('R-193 (David, 2026-12-08, ACC-01): Recepción cancela una orden cancelable y no una terminada',async()=>{
+ await reasonFixture();
+ const recepcion=await sesion('recepcion'),ctx=randomUUID();
+ await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty)VALUES($1,$2,$3,'lab_staff',$4,'reception')",[config.labId,ctx,USERS.recepcion,customer]);
+ for(const p of['orders.read','orders.create'])await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,ctx,p]);
+ const cancelRec=async f=>{const d=await dto(f.id);return http.post(recepcion,`/api/v1/captura/ordenes/${f.id}/cancelacion`,{context_id:ctx,expected_revision:d.admin_revision,reason_code:'cancel-s37',reason_text:'Motivo SINTÉTICO de Recepción'},{extraHeaders:{'x-order-context':ctx}});};
+ const cancelaciones=async id=>(await owner.query("SELECT count(*)::int n FROM order_state_changes WHERE laboratory_id=$1 AND order_id=$2 AND kind='cancelacion'",[config.labId,id])).rows[0].n;
+ // Una orden enviada (cancelable): Recepción la cancela y el estado lo ofrece.
+ const a=await create({count:1});
+ const estado=await http.raw(recepcion,{url:`/api/v1/captura/ordenes/${a.id}/estado`,headers:{'x-order-context':ctx}});assert.equal(estado.status,200,JSON.stringify(estado.body));assert.equal(estado.body.capabilities.cancelar.allowed,true);
+ for(const accion of['descancelar','reabrir','anular_devolucion'])assert.equal(estado.body.capabilities[accion].allowed,false,accion+': Recepción cancela pero no administra');
+ let r=await cancelRec(a);assert.equal(r.status,200,JSON.stringify(r.body));assert.ok((await dto(a.id)).cycle.cancelled_at);assert.equal(await cancelaciones(a.id),1);
+ // Una terminada no se cancela, ni siquiera por Recepción (D28): mismo error que para Coordinación y sin cambios.
+ const b=await create({count:1}),inc=await incorporate(b);await makeReady(inc.units[0].unit_id);
+ const antes=await dto(b.id);r=await cancelRec(b);assert.equal(r.status,409,JSON.stringify(r.body));assert.equal(codigo(r),'ORDEN_TERMINADA');
+ const despues=await dto(b.id);assert.equal(despues.admin_revision,antes.admin_revision);assert.equal(despues.cycle.cancelled_at,null);assert.equal(await cancelaciones(b.id),0);
+});
 test('CA-186: dos transiciones no listadas más (descancelar una viva, anular devolución de una no devuelta) dan 409 TRANSICION_INVALIDA',async()=>{
  await reasonFixture();const f=await create({count:1});await accept(f);
  for(const suffix of['descancelacion','anular-devolucion']){const r=await post(`${U(f.id)}/${suffix}`,await reasonBody(f));assert.equal(r.status,409,suffix+JSON.stringify(r.body));assert.equal(codigo(r),'TRANSICION_INVALIDA',suffix);}
