@@ -112,6 +112,10 @@ Valen hasta que el laboratorio conteste PRO-29:
    envejecida».
    - Si la hora que cruza la frontera cayó en fin de semana de la copia, el mensaje lo dice y se reancla con `--al-reloj`
      (David, 2026-12-07: días y horas ficticios; nunca se espera a un día real). *(Antes: «correr de miércoles a viernes».)*
+   - Verificación manual de `--al-reloj` (no hay suite: exige una copia con volumen): en el arnés, `generar.mjs --ordenes 60
+     --abiertas 10`, `repartir.mjs --dias 90 --laborables` y `reanclar.mjs --al-reloj --horario 8-20` dos veces sobre la
+     misma copia; las dos veces `now() − reanclar.desfase_s` debe dar miércoles a viernes a las 9:00 en la zona del
+     laboratorio y ningún evento posterior a ahora (hecho el 2026-12-07).
    - `dev/erp/volumen/reanclar.mjs` desplaza la copia semanas completas, con el mismo recorrido de columnas que
      `repartir.sql`, y reconstruye las proyecciones.
      - Solo la copia desechable del arnés. No mueve la semilla anterior ni las filas que las migraciones crean al
