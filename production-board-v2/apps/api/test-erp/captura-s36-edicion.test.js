@@ -115,14 +115,17 @@ test('CA-172 en producción: /edicion rechaza PRECIO_CONGELADO sin versión nuev
 
 // CA-173 (R-173, R-233). R173/233 (vista previa, cotización final exacta, personal sin vista previa) ya está en
 // captura-edicion-portal.test.js:39 y :51.
-test('CA-173 personal de la clínica edita: la cotización deja de mostrarse y no ve precios',async()=>{
+test('CA-173 personal de la clínica edita: la cotización automática queda guardada y no ve precios',async()=>{
  const f=await pedidoClinica(ctxS),d=await dto(f.id,portal,ctxS);
  assert.equal(d.commercial_access,false);
  const r=await editar(f,{...d,cx:ctxS},cuerpoEdicion(f,{...d,cx:ctxS},{works:f.body.works.map((w,i)=>({...w,work_id:d.works[i].work_id,lines:w.lines.map(l=>({...l,teeth:[...l.teeth,{tooth:21,role:'unidad'}]}))}))}),{s:portal,cx:ctxS});
  assert.equal(r.status,200,JSON.stringify(r.body));
  const n=await dto(f.id,portal,ctxS);assert.equal(n.commercial_access,false);
  assert.doesNotMatch(JSON.stringify(n),/"(amount|total|quote_total|current_quote_revision|unit_price)"\s*:\s*"?\d/);
- const admin_row=(await owner.query('SELECT current_quote_revision,amount FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0];assert.equal(admin_row.current_quote_revision,null);assert.equal(admin_row.amount,null);
+ // R-113 (David, 2026-12-07): la edición del personal deja guardada la cotización automática, que esa clínica no ve ni recibe en el recibo.
+ const admin_row=(await owner.query('SELECT a.current_quote_revision::text AS rev,a.amount,q.kind,q.reason,q.created_by FROM order_admin a JOIN order_quotes q ON(q.laboratory_id,q.order_id,q.quote_revision)=(a.laboratory_id,a.order_id,a.current_quote_revision) WHERE a.laboratory_id=$1 AND a.order_id=$2',[config.labId,f.id])).rows[0];
+ assert.ok(admin_row.rev&&admin_row.amount!==null);assert.equal(admin_row.kind,'guardada');assert.equal(admin_row.reason,'Cotización automática');
+ assert.doesNotMatch(JSON.stringify(r.body),/"(amount|total|quote_total|unit_price)"\s*:\s*"?\d/);
  const sin=await http.post(portal,`${API}/${f.id}/edicion/vista-previa`,{edit:cuerpoEdicion(f,{...d,cx:ctxS})},{extraHeaders:{'x-order-context':ctxS}});assert.equal(sin.status,403,JSON.stringify(sin.body));
 });
 test('CA-173 administrador de la clínica recibe el recálculo y vuelve a aceptar al guardar',async()=>{

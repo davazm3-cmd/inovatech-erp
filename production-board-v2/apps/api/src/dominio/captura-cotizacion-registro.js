@@ -13,6 +13,7 @@ import {cotizarCaptura} from './captura-cotizacion.js';
 import {cantidadesCobro} from '../../../../shared/captura-cobro.mjs';
 import {longitudTexto} from '../../../../shared/captura-textos.mjs';
 const fail=(code,status=409,message=code)=>{throw new ApiError(status,code,message);};
+export const MOTIVO_COTIZACION_AUTOMATICA='Cotización automática';
 const economy=auth=>labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer');
 
 export async function autorizarCotizacionCaptura(c,config,auth,{orderId,contextId,write=false}) {
@@ -187,13 +188,19 @@ export async function leerCotizacionCaptura(c,config,{orderId,quoteRevision=null
  const repetition=link?{original_order_id:link.original_order_id,original_folio:link.original_folio??null,reason_label:link.reason_label,charge_treatment:link.charge_treatment,discount_pct:link.discount_pct}:null;
  return{quote:q,works,lines,repetition};
 }
-async function guardarCotizacionCapturaInterna(c,config,{orderId,auth,key,contextId,kind='guardada',reason=null,expectedRevision=null,compoundRepetition=false,compoundInitialAcceptance=false,portalReference=null,referenceContext=null,newPortalQuote=false,editPortalQuote=false,acceptedReferenceHash=null,preparedQuote=null}) {
+async function guardarCotizacionCapturaInterna(c,config,{orderId,auth,key,contextId,kind='guardada',reason=null,expectedRevision=null,compoundRepetition=false,compoundInitialAcceptance=false,compoundAutomatic=false,portalReference=null,referenceContext=null,newPortalQuote=false,editPortalQuote=false,acceptedReferenceHash=null,preparedQuote=null}) {
  let allowed;
  if(compoundRepetition){
   requireAny(auth,'ordenes.crear');
   const relation=(await c.query("SELECT 1 FROM order_repetitions r JOIN operations op ON(op.laboratory_id,op.actor_id,op.operation_id)=(r.laboratory_id,r.created_by,r.operation_id) WHERE r.laboratory_id=$1 AND r.order_id=$2 AND r.created_by=$3 AND r.context_id=$4 AND r.operation_id=$5 AND op.command='crearRepeticionCaptura' AND op.status IS NULL",[config.labId,orderId,auth.user_id,contextId,key])).rowCount;
   if(!relation)fail('NO_AUTORIZADO',403);
   const {leerOrdenCaptura}=await import('./captura-ordenes.js');const order=await leerOrdenCaptura(c,config,auth,orderId,contextId,{lock:true});allowed={order,portal:false};
+ }else if(compoundAutomatic){
+  // Costura cerrada de la cotización automática (David, 2026-12-07): solo el servidor la activa, nunca el cuerpo HTTP. Basta ver la
+  // orden con un contexto propio; el disparador de BD exige además la operación reservada del actor sobre esta orden.
+  const {leerOrdenCaptura}=await import('./captura-ordenes.js');
+  allowed={order:await leerOrdenCaptura(c,config,auth,orderId,contextId,{lock:true}),portal:false};
+  kind='guardada';reason=MOTIVO_COTIZACION_AUTOMATICA;
  }else if(compoundInitialAcceptance){
   requireAny(auth,'ordenes.revisar');
   const relation=(await c.query(`SELECT 1 FROM operations op JOIN order_contexts ctx
@@ -292,6 +299,30 @@ export async function guardarCotizacionCaptura(c,config,args) {
    if(code==='NO_AUTORIZADO')fail(code,403);
    if(['COTIZACION_TOTAL_INVALIDO','COTIZACION_TRABAJO_INVALIDO','MATERIAL_SIN_LINEA_PRINCIPAL'].includes(code))fail(code,422);
   }throw e;
+ }
+}
+// R-113 (David, 2026-12-07): el sistema guarda la cotización de la orden solo, sin que el actor vea ni pida importes. No toca una orden
+// congelada, cancelada, entregada ni en producción (R-117); si la cotización vigente ya corresponde a la orden (incluida la
+// `aceptada_portal` de la clínica, R-233) no escribe nada. Devuelve la revisión vigente y si creó una nueva.
+export async function cotizarAutomaticaCaptura(c,config,{orderId,auth,key,contextId,exigirConfiguracion=false}){
+ const a=(await c.query(`SELECT a.current_quote_revision::text AS current,a.frozen_at,a.cancelled_at,a.delivered_at,a.discarded_at,a.revision::text,
+  EXISTS(SELECT 1 FROM production_units u WHERE u.laboratory_id=a.laboratory_id AND u.order_id=a.order_id) AS en_produccion
+  FROM order_admin a WHERE a.laboratory_id=$1 AND a.order_id=$2 FOR UPDATE`,[config.labId,orderId])).rows[0];
+ if(!a)fail('NO_ENCONTRADO',404);
+ if(a.frozen_at||a.cancelled_at||a.delivered_at||a.discarded_at||a.en_produccion)return{quote_revision:a.current,creada:false,omitida:'ORDEN_NO_COTIZABLE'};
+ if(a.current&&(await c.query('SELECT captura_cotizacion_vigente($1,$2,$3) AS valid',[config.labId,orderId,a.current])).rows[0].valid)return{quote_revision:a.current,creada:false};
+ await c.query('SAVEPOINT cotizacion_automatica');
+ try{
+  const saved=await guardarCotizacionCaptura(c,config,{orderId,auth,key,contextId,expectedRevision:a.revision,compoundAutomatic:true});
+  await c.query('RELEASE SAVEPOINT cotizacion_automatica');
+  return{quote_revision:saved.quote_revision,creada:true,total:saved.total};
+ }catch(e){
+  // Sin las reglas de precio no se cotiza ni se supone un valor (CA-111): el envío o la edición siguen; aceptar sí lo exige.
+  if(!exigirConfiguracion&&e instanceof ApiError&&e.code==='CONFIGURACION_PENDIENTE'){
+   await c.query('ROLLBACK TO SAVEPOINT cotizacion_automatica');await c.query('RELEASE SAVEPOINT cotizacion_automatica');
+   return{quote_revision:a.current,creada:false,omitida:'CONFIGURACION_PENDIENTE'};
+  }
+  throw e;
  }
 }
 export async function guardarCotizacionRepeticionCaptura(c,config,args){return guardarCotizacionCapturaInterna(c,config,{...args,compoundRepetition:true});}

@@ -131,7 +131,8 @@ test('CA-167: personal agrega un trabajo, no ve importes y laboratorio cotiza de
  const converted=await http.post(portal,`${path}/convertir`,{context_id:staffContext,expected_revision:f.revision,quote_revision:'1',confirmed:true,edit:candidate,quote_reference:null},{extraHeaders:headers});
  return{preview,converted};});
  assert.equal(converted.status,200,JSON.stringify(converted.body));assert.equal(converted.body.initial_quote_revision,null);assert.ok(!('total'in converted.body));
- const state=(await owner.query('SELECT current_quote_revision,amount FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0];assert.deepEqual(state,{current_quote_revision:null,amount:null});
+ // R-113 (David, 2026-12-07): al convertir, el sistema deja la cotización automática; el personal no la ve (403 abajo).
+ const state=(await owner.query('SELECT current_quote_revision,amount FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0];assert.deepEqual(state,{current_quote_revision:'2',amount:'2200.00'});
  const staffRead=await http.raw(portal,{url:`/api/v1/captura/ordenes/${f.order}`,headers});assert.equal(staffRead.status,200,JSON.stringify(staffRead.body));assert.equal(staffRead.body.works.length,2);assert.equal(staffRead.body.commercial_access,false);
  const staffQuote=await http.raw(portal,{url:`/api/v1/captura/ordenes/${f.order}/cotizacion`,headers});assert.equal(staffQuote.status,403,JSON.stringify(staffQuote.body));
  const labHeaders={'x-order-context':f.context},labRead=await http.raw(admin,{url:`/api/v1/captura/ordenes/${f.order}`,headers:labHeaders});assert.equal(labRead.status,200,JSON.stringify(labRead.body));
@@ -165,6 +166,6 @@ test('R167: staff edited preview/conversion never receives prices or financial r
  const preview=await http.post(portal,`${path}/conversion-preview`,{context_id:staffContext,expected_revision:f.revision,edit:candidate},{extraHeaders:headers});assert.equal(preview.status,200,JSON.stringify(preview.body));assert.equal(preview.body.canReadAmounts,false);assert.equal(preview.body.quote_reference,null);assert.ok(!('quote'in preview.body));
  const converted=await http.post(portal,`${path}/convertir`,{context_id:staffContext,expected_revision:f.revision,quote_revision:'1',confirmed:true,edit:candidate,quote_reference:null},{extraHeaders:headers});assert.equal(converted.status,200,JSON.stringify(converted.body));assert.equal(converted.body.initial_quote_revision,null);assert.ok(!('total'in converted.body));
  return{preview,converted};});
- const state=(await owner.query('SELECT current_quote_revision,amount FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0];assert.deepEqual(state,{current_quote_revision:null,amount:null});
- assert.equal((await owner.query('SELECT count(*)::int n FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0].n,1);
+ const state=(await owner.query('SELECT current_quote_revision,amount FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0];assert.deepEqual(state,{current_quote_revision:'2',amount:'300.00'});
+ assert.equal((await owner.query('SELECT count(*)::int n FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0].n,2);
 });

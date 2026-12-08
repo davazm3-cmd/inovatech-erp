@@ -434,7 +434,7 @@ como lo pide esta SPEC.
 | **Desglose** | Las líneas con unidad, cantidad, precio, origen, descuentos, recargo y total. | `order_price_lines`, sin nombre ni origen: cambia | C3 |
 | **Origen del precio** | De dónde sale cada precio: lista o precio especial (lista propia del cliente); las cotizaciones guardadas con origen «segmento» se siguen mostrando tal cual (C1, David 2026-11-09). No hay precio manual por línea (DEC-CAP-86): lo que falte se resuelve en el catálogo. | Solo por orden (`order_admin.amount_source`, `price_list_id`, `discount_pct`): cambia | C3 |
 | **Redondeo** | Al centavo por línea, mitad hacia arriba. El recargo se redondea al mostrar la cotización. | `comercial.precios.redondeo`, sobre el total: cambia | DP1 |
-| **Recotizar** | Volver a calcular con el catálogo, los precios, los descuentos y el recargo vigentes, viendo la cotización inicial junto a la nueva. Solo el laboratorio y solo antes de producción. | — | DP22; DEC-CAP-36 |
+| **Recotizar** | Volver a calcular con el catálogo, los precios, los descuentos y el recargo vigentes, viendo la cotización inicial junto a la nueva. Lo hace el sistema solo («Cotización automática», R-113), nunca una persona con un botón, y solo antes de producción. | — | DP22; DEC-CAP-36; David, 2026-12-07 |
 | **Congelamiento** | Al pasar a producción el precio de toda la orden queda fijo para siempre, en el único paso a producción, que siempre es de la orden completa (CAP-03, David, 2026-10-30/2026-11-10); cada línea conserva su nombre y su precio. | C2; DP22; DEC-CAP-36 |
 | **Precio manual** | Importe de toda la orden que el laboratorio fijaba con motivo cuando el catálogo no lo daba. Esta SPEC lo retira: no hay total libre (R-106), y tampoco hay precio manual por línea (DEC-CAP-86): lo que falte se resuelve en el catálogo. | `amount_source='manual'`, motivo en `order_reviews`: cambia | C2 |
 
@@ -566,7 +566,7 @@ Retirada el 2026-12-04: era historial.
 | L3 | Alta rápida de un dentista desde la captura | `dentistas.gestionar` | Administración, Recepción | Dentista de directorio, sin usuario; aviso si hay uno parecido | R-32 |
 | L4 | Aceptar un pedido: fijar fecha compromiso y sede, aceptar o cambiar la fecha deseada | `ordenes.revisar`; «Registrar y aceptar» del alta, quien captura en el laboratorio y además tiene ese permiso por sus roles (R-160; DEC-CAP-100) | Administración, Coordinación | Pedido completo y sin conceptos sin precio; número de revisión esperado | R-127 y R-170 |
 | L5 | Devolver un pedido con observaciones | `ordenes.revisar` | Administración, Coordinación | Antes de aceptar | R-169 |
-| L6 | Fijar el % de urgencia, poner ajustes «+» por línea o recotizar (sin descuentos por línea ni ajuste «−»: C5, 2026-11-09 y 2026-11-10; no hay precio manual por línea: DEC-CAP-86; lo que falte se resuelve en el catálogo) | `ordenes.revisar` y además `ordenes.economia` o `finanzas.leer` (decisión de David, 2026-10-05, DEC-CAP-101) | Administración | Solo antes del paso a producción | R-120 |
+| L6 | Fijar el % de urgencia o poner ajustes «+» por línea (la cotización la guarda sola el sistema, R-113; sin descuentos por línea ni ajuste «−»: C5, 2026-11-09 y 2026-11-10; no hay precio manual por línea: DEC-CAP-86; lo que falte se resuelve en el catálogo) | `ordenes.revisar` y además `ordenes.economia` o `finanzas.leer` (decisión de David, 2026-10-05, DEC-CAP-101) | Administración | Solo antes del paso a producción | R-120 |
 | L7 | Cambiar fecha compromiso, prioridad o sede después de aceptar | `ordenes.gestionar` u `ordenes.revisar` | Administración, Coordinación, Recepción | Con motivo; el de la fecha compromiso sale de la lista del sistema, más texto (R-236) | R-127 y R-236 |
 | L8 | Cambio administrativo de la fecha de recepción o de la fecha deseada | `ordenes.gestionar` u `ordenes.revisar` | Administración, Coordinación, Recepción | Con motivo; nueva versión de la cabecera | R-127 |
 | L9 | Cancelar | `ordenes.cancelar` (Decisión de David, 2026-10-06, AUD-13); quién cancela en cada estado lo decidió David (DEC-CAP-37, tabla de R-192) | Administración y Coordinación (AUD-13; Recepción no cancela) | Motivo de catálogo y aviso a la clínica; también en producción; nunca terminada (ni un trabajo suelto de ella: V-348) ni entregada; la cancelada no cuenta para finanzas | R-192 y R-195 |
@@ -875,8 +875,8 @@ catálogo completo de eventos está en §9.8.
 |---|---|---|
 | Borrador | su autor, libremente | su autor, libremente |
 | Presupuesto | solo al convertirlo (R-167) | edita: versión nueva y cotización nueva |
-| Por aceptar, Devuelta | edita el pedido que ella envió: versión nueva; quien ve precios ve los recalculados y los vuelve a aceptar al guardar (R-173, R-233); si edita el personal o un dentista de la clínica, el precio se oculta hasta que el laboratorio guarde. Lo que registró el laboratorio, lo pide como cambio | edita: versión nueva y cotización nueva con los precios vigentes, viendo la cotización inicial (R-115); con el botón «Terminar orden para aprobar» de hasta arriba, que habilita toda la orden (R-172) |
-| Aceptada | solicita cambios (R-174) | edita; el motivo es opcional (R-172); la versión nueva queda como la aceptada y se cotiza con los precios vigentes, viendo la cotización inicial (R-115) |
+| Por aceptar, Devuelta | edita el pedido que ella envió: versión nueva; quien ve precios ve los recalculados y los vuelve a aceptar al guardar (R-173, R-233); si edita el personal o un dentista de la clínica, el sistema recotiza solo y el precio sigue oculto para ellos. Lo que registró el laboratorio, lo pide como cambio | edita: versión nueva y el sistema la cotiza solo con los precios vigentes, viendo la cotización inicial (R-115); con el botón «Terminar orden para aprobar» de hasta arriba, que habilita toda la orden (R-172) |
+| Aceptada | solicita cambios (R-174) | edita; el motivo es opcional (R-172); la versión nueva queda como la aceptada y el sistema la cotiza solo con los precios vigentes, viendo la cotización inicial (R-115) |
 | En producción, Terminada | solicita cambios | cambios controlados de fechas e instrucciones comunes (R-175); en Terminada, solo la fecha compromiso con motivo, sin cambiar instrucciones (decisión de David, 2026-10-21); aplica o rechaza con motivo las solicitudes de cambio con una versión nueva, y producción la aplica desde el siguiente paso no iniciado, con revisión del laboratorio y aviso a la estación (DEC-CAP-67; ORD-02, decidida por David el 2026-10-05) |
 | Entregada, Cancelada | nada | nada |
 
@@ -911,7 +911,7 @@ catálogo completo de eventos está en §9.8.
 
 | Paso | Registro | Lo ve |
 |---|---|---|
-| Recotizar o guardar una edición (antes de producción) | O, V (cotización nueva con el catálogo, los precios, los descuentos y el recargo vigentes, junto a la cotización inicial, línea por línea; al guardar una edición, el motivo es opcional también si cambia el total y vacío queda «Completada por el laboratorio al revisar», R-172), E `orden_recotizada`, A, N a los roles de la clínica que ven importes | laboratorio; la clínica ve el total nuevo, según su rol |
+| Guardar una edición (antes de producción) | O, V (cotización automática nueva con el catálogo, los precios, los descuentos y el recargo vigentes, junto a la cotización inicial, línea por línea; el motivo de la cotización es siempre «Cotización automática» y el de la edición es opcional, vacío queda «Completada por el laboratorio al revisar», R-172), E `orden_recotizada`, A, N a los roles de la clínica que ven importes | laboratorio; la clínica ve el total nuevo, según su rol |
 
 ---
 
@@ -1900,14 +1900,14 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
   **no** se guarda. En el portal, el dentista independiente y quien en la clínica ve precios ven la cotización de lo que
   capturan, y al guardar o enviar se guarda la que aceptaron, con quién y cuándo (R-233); el personal y los dentistas
   de la clínica **no** la ven.
-- El laboratorio guarda cotizaciones al registrar o editar la orden, con «Guardar cotización», al recotizar y al aceptar
-  (R-113); en el portal se guarda la que acepta quien ve precios (R-233). Todas las calcula el servidor con el catálogo
-  del laboratorio: la clínica no fija precios. Quien la guarda debe ver importes. Una edición del personal o de un
-  dentista de la clínica **no** guarda cotización.
-- Antes de producción, cada cotización que guarda el laboratorio cotiza la orden con el catálogo, los precios, los
-  descuentos y el recargo vigentes, en una versión nueva; al editar, el laboratorio ve la cotización inicial (la que
-  aceptó en el portal quien ve precios al enviar, R-233; si no la hay, la primera que guardó el laboratorio) junto a la
-  nueva, línea por línea. Al guardar una edición, si el total cambia el motivo es opcional y vacío queda «Completada por el laboratorio al revisar» (R-115, R-172; DEC-CAP-36).
+- El sistema guarda la cotización al registrar o enviar la orden, al guardar una edición y al aceptar cuando no hay una
+  vigente (R-113); en el portal se guarda la que acepta quien ve precios (R-233). Todas las calcula el servidor con el
+  catálogo del laboratorio: nadie fija precios ni pide la cotización. Se guarda aunque quien actúa no vea importes, sin
+  exponérselos.
+- Antes de producción, cada cotización cotiza la orden con el catálogo, los precios, los descuentos y el recargo
+  vigentes, en una versión nueva; el laboratorio ve la cotización inicial (la que aceptó en el portal quien ve precios al
+  enviar, R-233; si no la hay, la primera que guardó el sistema) junto a la vigente, línea por línea. El motivo de la
+  cotización automática es «Cotización automática»; el de la edición es opcional (R-115, R-172; DEC-CAP-36).
 
 | Columna de `order_quotes` (nueva) | Tipo | Restricción |
 |---|---|---|
@@ -1921,7 +1921,7 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
 | `pricing_settings_revision`, `dentist_discount_settings_revision`, `repetition_settings_revision` | `bigint` | Revisiones de los ámbitos usados |
 | `total` | `numeric(14,2)` | Suma de los totales de sus trabajos (R-108); vacío si alguna línea no tiene precio o algún trabajo urgente no tiene % |
 | `missing_count` | `integer` | 0 o más: líneas sin precio y trabajos urgentes sin % |
-| `reason` | `text` | 1 a 500; obligatoria con `recotizacion` y siempre que el laboratorio cambie el total respecto de la cotización anterior (R-115); no se pide con `aceptada_portal`: esa cotización es el costo que se aceptó |
+| `reason` | `text` | 1 a 500; «Cotización automática» en las que guarda el sistema (R-113); obligatoria solo en el comando manual con `recotizacion`, que ninguna pantalla usa; no se pide con `aceptada_portal`: esa cotización es el costo que se aceptó |
 | `created_by`, `context_id`, `operation_id`, `at` | | Contexto del laboratorio o, con `aceptada_portal`, el del usuario del portal; FK `operations` |
 
 | Tabla | Columna | Tipo | Restricción | Escribe | Por qué |
@@ -1982,8 +1982,8 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
   del trabajo en `order_quote_works` de su cotización congelada, o de la vigente si aún no se congela (R-02).
 
 #### El precio se congela al pasar a producción (R-117)
-- Antes de producción, solo el laboratorio cotiza: una cotización nueva con los precios vigentes, viendo la inicial, y
-  con motivo si cambia el total (R-115); al guardar una edición del laboratorio el motivo es opcional y vacío queda «Completada por el laboratorio al revisar» (R-172).
+- Antes de producción, el sistema cotiza solo: una cotización nueva con los precios vigentes, viendo la inicial, y
+  con el motivo «Cotización automática» (R-113, R-115); al guardar una edición del laboratorio el motivo de la edición es opcional y vacío queda «Completada por el laboratorio al revisar» (R-172).
 - En el primer paso a producción se congela la cotización vigente de **toda la orden**, que debe estar completa y
   actualizada: `order_admin.frozen_at` se llena y cada trabajo vigente recibe en la misma transacción su
   `work_admin.frozen_quote_revision`. No cambia más. Todos los trabajos entran a la vez: la incorporación es siempre de la orden completa (CAP-03, David,
@@ -4238,34 +4238,47 @@ Las políticas de precio **deben** vivir en configuración versionada, sin valor
   rechaza (400).
 
 
-##### R-113 · La cotización que vale es una versión guardada
+##### R-113 · La cotización que vale es una versión guardada, y la guarda el sistema
 
-La cotización que vale es una versión guardada, no un cálculo vivo. La vista previa del laboratorio al capturar no se
-guarda. En el portal, la cotización previa la ven solo el dentista independiente y quien en la clínica ve precios, y al
-guardar o enviar se guarda la que aceptaron (R-22, R-233).
+La cotización que vale es una versión guardada, no un cálculo vivo, y **la guarda el sistema solo**: la orden recién
+llegada ya viene con su cotización (decisión de David, 2026-12-07: «la orden recién llegada ya debe venir con su
+respectiva cotización… es el sistema el que debe recotizar cuando termino de llenar la orden»). La vista previa del
+laboratorio al capturar no se guarda. En el portal, la cotización previa la ven solo el dentista independiente y quien
+en la clínica ve precios, y al guardar o enviar se guarda la que aceptaron (R-22, R-233).
 
-- El laboratorio guarda cotizaciones al registrar o editar la orden, con «Guardar cotización» durante la revisión, al
-  recotizar y al aceptar. En el portal se guarda la que acepta quien ve precios (R-233), calculada por el servidor con
-  el catálogo del laboratorio: la clínica no fija precios. Quien guarda o cambia una cotización que verá la clínica debe poder ver importes. Quien acepta
-  sin poder verlos no guarda ni cambia la cotización: acepta solo si la cotización guardada está completa y actualizada
-  (R-171); si no, responde 409 `ACEPTACION_INCOMPLETA` y la orden espera a quien ve importes (decisión de David,
-  2026-10-05, DEC-CAP-76).
-- Una edición del personal o de un dentista de la clínica no guarda cotización: la cotización guardada deja de
-  mostrarse a la clínica hasta que el laboratorio guarde otra; la de quien ve precios guarda la que vuelve a aceptar
-  (R-173, R-233).
-- Antes de producción, al guardar, el laboratorio cotiza la orden con el catálogo, los precios, los descuentos y el
-  recargo vigentes, en una versión nueva, viendo la cotización inicial junto a la nueva, línea por línea; si el total
-  cambia, indica el motivo (R-115), que en la edición del laboratorio es opcional y, vacío, queda «Completada por el
-  laboratorio al revisar» (R-172). Desde producción nada se recotiza (R-117).
+- **Cotización automática.** El servidor guarda una cotización nueva, con el catálogo, la lista y las reglas vigentes,
+  en cada uno de estos momentos: al enviar o registrar una orden; al guardar cualquier edición antes de producción
+  (también la que no cambia lo que cotiza, si la orden no tiene cotización vigente); y al aceptar, cuando la orden no
+  tiene cotización vigente (por ejemplo una orden enviada antes de este cambio). Su motivo es «Cotización
+  automática». No hay campo «Cotización» para llenar, ni «Motivo de la cotización», ni botones «Guardar cotización» o
+  «Recotizar orden»: la pantalla solo muestra la cotización vigente y su desglose.
+- **No depende de quién captura.** Se calcula aunque quien envía, edita o acepta no vea importes, y no se los expone: el
+  permiso de ver importes gobierna lo que se **muestra**, no que la orden esté cotizada. Es una costura del servidor
+  verificada en el servidor (nunca un parámetro del navegador) y en la base de datos: solo dentro de enviar, editar, aceptar o
+  resolver una solicitud de cambio, con la operación reservada del propio actor y un contexto suyo activo sobre esa orden.
+- **Sin cotización nueva si no hace falta.** Si la cotización vigente ya corresponde a la orden no se escribe otra, y no
+  hay aviso. Si el total cambia entre una cotización y la siguiente, queda el evento `orden_recotizada` y su aviso
+  (R-116).
+- **La clínica que ve precios** conserva su cotización `aceptada_portal` mientras siga vigente (R-233); si la edición
+  cambia lo que cotiza, la clínica vuelve a aceptar al guardar (R-173) y el laboratorio no la sustituye por una automática.
+- **Aceptar nunca falla por falta de cotización** (`COTIZACION_REQUERIDA` ya no aparece al aceptar): cotiza antes de
+  comprobar. Tampoco por una cotización desactualizada: se recotiza sola con la orden que el revisor vio. Sigue
+  deteniendo `PRECIOS_PENDIENTES` (concepto sin precio) y la falta de reglas de precio (`CONFIGURACION_PENDIENTE`): el sistema no
+  supone un valor (CA-111).
+- No se toca una orden en producción, congelada, cancelada o entregada: desde producción nada se recotiza (R-117).
+- La cotización que se guarda es la que ve la clínica, según su rol (R-22, R-233): una edición del personal o de un
+  dentista de la clínica, que no ve importes, deja guardada la cotización automática sin que la clínica vea el precio.
+- Antes de producción, el laboratorio ve la cotización inicial junto a la vigente, línea por línea (R-115). El comando
+  manual con motivo (`POST …/cotizacion`) se conserva solo por compatibilidad; ninguna pantalla lo usa.
 - Un cambio del catálogo, de la lista o de las reglas no cambia una cotización ya guardada: llega a la orden solo
-  cuando el laboratorio guarda una cotización nueva antes de producción.
+  cuando el sistema guarda una nueva (al editar o cuando la orden deja de estar vigente) antes de producción.
 - Una cotización está desactualizada si cambió algo que cotiza: la versión de un trabajo, el cliente o el dentista
-  solicitante, o el % de urgencia (§5.8). Con ella no se acepta la orden ni pasa a producción, y la clínica deja de
+  solicitante, o el % de urgencia (§5.8). El sistema la reemplaza solo (cotización automática); mientras no se reemplace, no se acepta la orden ni pasa a producción, y la clínica deja de
   verla. Enviar, convertir el presupuesto o cambiar las fechas **no** la desactualiza, aunque suba `orders.revision`.
 - Las filas de hoy de `order_price_lines` pasan a la cotización 1 de su orden, como «legado». Son las únicas filas
   viejas: no se importan órdenes (DP31).
 
-- **Origen:** Decisión de David DP26 (la clínica ve el precio solo cuando el laboratorio guarda la orden; cambiada el 2026-10-05 en esta parte: abajo), DP1 (lo que se muestra es lo que se guarda), DP22 (antes de producción solo el laboratorio recotiza) y C2, 2026-10-04; DEC-CAP-36 (2026-10-04: al guardar, el laboratorio cotiza con los precios vigentes viendo la cotización inicial). Decisión de David (2026-10-05, segunda ronda): en el portal, quien ve precios los ve al capturar y guardar o enviar es aceptarlos; la cotización que vio se guarda como la inicial.
+- **Origen:** Decisión de David, 2026-12-07 (cotización automática: ver `docs/DECISIONES-DISCREPANCIAS-SPEC.md`). Antes, decisión de David DP26 (la clínica ve el precio solo cuando el laboratorio guarda la orden; cambiada el 2026-10-05 en esta parte: abajo), DP1 (lo que se muestra es lo que se guarda), DP22 (antes de producción solo el laboratorio recotiza) y C2, 2026-10-04; DEC-CAP-36 (2026-10-04: al guardar, el laboratorio cotiza con los precios vigentes viendo la cotización inicial). Decisión de David (2026-10-05, segunda ronda): en el portal, quien ve precios los ve al capturar y guardar o enviar es aceptarlos; la cotización que vio se guarda como la inicial.
 - **Modelo:** §5.8 (`order_quotes`).
 
 ##### R-114 · Cada línea congela lo que cotizó
@@ -4290,19 +4303,19 @@ guardar o enviar se guarda la que aceptaron (R-22, R-233).
 - **Origen:** Decisión de David C2 («la orden congela nombre y precio de cada línea»), C1, C3, C11, DP1, DP2, DP3 y DP6.
 - **Modelo:** §5.8.
 
-##### R-115 · Antes de producción el laboratorio edita y guarda con precios vigentes, viendo la cotización inicial
+##### R-115 · Antes de producción el laboratorio edita y la orden se cotiza sola con precios vigentes, viendo la cotización inicial
 
 Después del alta es común que al dentista se le olviden cosas. Antes de que la orden pase a producción:
 - El laboratorio **debe** poder editarla: agregar o cambiar conceptos del catálogo, descuentos y el recargo de urgencia.
-- Al editar, el laboratorio **debe** ver la cotización inicial de la orden junto a la nueva, línea por línea, con el
+- Al editar, el laboratorio **debe** ver la cotización inicial de la orden junto a la vigente, línea por línea, con el
   total anterior y el nuevo. La inicial es la que aceptó en el portal quien ve precios al enviar (R-233); si no la hay,
-  la primera que guardó el laboratorio.
-- Al guardar, la orden **debe** quedar cotizada con el catálogo, los precios, los descuentos y el recargo vigentes, en una
-  versión nueva de la cotización. La inicial y las anteriores se conservan (solo alta) y siguen visibles.
-- Si el total cambia, el laboratorio indica el motivo y queda en la bitácora (C16); en la edición del laboratorio el motivo es opcional y vacío queda «Completada por el laboratorio al revisar» (R-172).
-- Solo el laboratorio cotiza, con permiso de economía. La clínica **nunca** cotiza ni fija precios: acepta, si ve
-  precios, la cotización que el servidor calcula con el catálogo del laboratorio (R-233); la edición del personal o de un
-  dentista de la clínica no guarda cotización (R-113, R-173).
+  la primera que guardó el sistema.
+- Al guardar la edición, el sistema **debe** dejar la orden cotizada con el catálogo, los precios, los descuentos y el recargo vigentes, en una
+  versión nueva de la cotización (R-113), sin que el laboratorio la pida ni escriba un motivo. La inicial y las anteriores se conservan (solo alta) y siguen visibles.
+- Si el total cambia, queda en la bitácora (C16) con el motivo fijo «Cotización automática»; el motivo de la **edición** sigue siendo opcional y vacío queda «Completada por el laboratorio al revisar» (R-172).
+- La clínica **nunca** cotiza ni fija precios: acepta, si ve precios, la cotización que el servidor calcula con el
+  catálogo del laboratorio (R-233); la edición del personal o de un dentista de la clínica deja guardada la
+  cotización automática, que esa clínica no ve (R-113, R-173).
 - Desde que la orden pasa a producción, nada se recotiza (409 `PRECIO_CONGELADO`, R-117).
 - Un presupuesto que la clínica convierte en pedido conserva el precio que el laboratorio guardó (R-167), y el
   laboratorio puede actualizarlo antes de producción como cualquier otra orden.
@@ -6754,8 +6767,8 @@ Cada diferencia es una corrección intencional:
 | Comando o lectura | Quién | Qué hace | Rechazos (§8) |
 |---|---|---|---|
 | Vista previa de la cotización (lectura) | quien captura | Cotiza sin escribir; devuelve importes solo a quien puede verlos (R-20) y nunca al portal (R-22) | 409 `CONFIGURACION_PENDIENTE` |
-| Guardar alta o edición del laboratorio; «Guardar cotización» | laboratorio con permiso de economía | Guarda una cotización nueva con el catálogo, los precios, los descuentos y el recargo vigentes, mostrando la cotización inicial junto a la nueva, línea por línea; en la edición del laboratorio el motivo es opcional también cuando cambia el total; vacío queda «Completada por el laboratorio al revisar» (R-172); la edición de la clínica no guarda cotización (R-113) | 409 `PRECIO_CONGELADO` después de producción; 409 `REVISION_CAMBIO`; 422 › `DESCUENTO_MAYOR_QUE_LINEA` si un descuento o ajuste heredado deja una línea en negativo (R-104, R-105, V-083); un descuento cuya línea cambió de concepto, material o celda se quita, con aviso (R-235, V-319) |
-| Recotizar | laboratorio con `ordenes.revisar` y economía | Cotiza toda la orden con los precios vigentes, viendo la cotización inicial, con motivo; solo antes de producción | 409 `PRECIO_CONGELADO`, 409 `REVISION_CAMBIO`, 422 › `DESCUENTO_MAYOR_QUE_LINEA` (descuento heredado, R-105; sonda S-41) |
+| Guardar alta o edición; enviar; aceptar | cualquier actor autorizado a esa acción, vea o no importes (costura del servidor, R-113) | El sistema guarda una cotización nueva con el catálogo, los precios, los descuentos y el recargo vigentes, mostrando la cotización inicial junto a la vigente, línea por línea, solo si la vigente ya no corresponde a la orden; motivo «Cotización automática»; no se pide motivo ni hay botón; la edición de la clínica deja guardada la cotización que esa clínica no ve (R-113) | 409 `PRECIO_CONGELADO` después de producción (la orden en producción no se toca); 409 `REVISION_CAMBIO`; 422 › `DESCUENTO_MAYOR_QUE_LINEA` si un descuento o ajuste heredado deja una línea en negativo (R-104, R-105, V-083); un descuento cuya línea cambió de concepto, material o celda se quita, con aviso (R-235, V-319) |
+| Recotizar (comando manual) | laboratorio con `ordenes.revisar` y economía | Se conserva solo por compatibilidad: cotiza toda la orden con los precios vigentes, con motivo; ninguna pantalla lo ofrece | 409 `PRECIO_CONGELADO`, 409 `REVISION_CAMBIO`, 422 › `DESCUENTO_MAYOR_QUE_LINEA` (descuento heredado, R-105; sonda S-41) |
 | Fijar % de urgencia de un trabajo | laboratorio con `ordenes.revisar` y economía | Fija o cambia el %, de 0 a 100 con hasta 2 decimales; al quitar la marca, el % se quita (R-130) | 400 › `FORMATO_INVALIDO` (V-089), 422 › `URGENCIA_NO_MARCADA` (V-088), 409 `PRECIO_CONGELADO` |
 | Aplicar o quitar descuento de línea | laboratorio con `ordenes.revisar` y economía | % o monto, con motivo de la lista del sistema y texto (R-236) | 422 › `MOTIVO_REQUERIDO` (V-324, V-326), 422 › `MOTIVO_FUERA_DE_LISTA` (V-325), 422 › `DESCUENTO_DOBLE` (V-082), 422 › `DESCUENTO_MAYOR_QUE_LINEA` (V-083) |
 | Aplicar ajuste de línea | laboratorio con `ordenes.revisar` y economía | ± monto, con motivo | 422 › `MOTIVO_REQUERIDO` con «Escriba el motivo del ajuste.» (decisión 20 de cierre), 422 › `DESCUENTO_MAYOR_QUE_LINEA` |
@@ -7004,7 +7017,7 @@ texto dice «aparatos» y no «servicios».
 | V-087 | Trabajo urgente sin %, al aceptar | S (P lo marca) | Bloqueo | 409 · ACEPTACION_INCOMPLETA › URGENCIA_SIN_PORCENTAJE | «El trabajo {n} es urgente y no tiene % de recargo. Escriba el % de este trabajo; no hay un % por defecto.» | R-130 y R-171 |
 | V-088 | % de urgencia en un trabajo que no está marcado urgente | P, S | Bloqueo | 422 › URGENCIA_NO_MARCADA | «El trabajo {n} no está marcado como urgente; no lleva recargo.» | R-130 |
 | V-089 | % de urgencia fuera de 0 a 100 o con más de 2 decimales | P, S | Bloqueo | 400 › FORMATO_INVALIDO | «El % de recargo va de 0 a 100, con hasta 2 decimales.» | R-130 y R-222 |
-| V-090 | Volver a cotizar, fijar el % de urgencia, poner o quitar un descuento o aplicar un ajuste sin ser del laboratorio con `ordenes.revisar` y permiso de ver importes (DEC-CAP-101) | S | Bloqueo | 403 · NO_AUTORIZADO | V-003 | R-115 y R-120 |
+| V-090 | Fijar el % de urgencia, poner o quitar un descuento o aplicar un ajuste sin ser del laboratorio con `ordenes.revisar` y permiso de ver importes (DEC-CAP-101) | S | Bloqueo | 403 · NO_AUTORIZADO | V-003 | R-115 y R-120 |
 | V-091 | Volver a cotizar después de pasar a producción | S | Bloqueo | 409 · PRECIO_CONGELADO | «La orden ya pasó a producción: su precio quedó fijo y no se puede volver a cotizar.» | R-117 |
 | V-092 | Concepto que cobra por papel sin precio para algún papel | S | Bloqueo al aceptar | 409 · ACEPTACION_INCOMPLETA › PRECIOS_PENDIENTES | «{concepto} cobra un precio por papel y no tiene precio de {papel}.» | R-67 y R-102 |
 | V-318 | En el portal, guardar o enviar con una cotización distinta de la que vio quien ve precios (entre la vista y el guardado cambió el catálogo, un precio o la orden) | S | Bloqueo | 409 · COTIZACION_CAMBIO | [C] «Los precios cambiaron desde que los vio: {lista}. Revíselos; al guardar, acepta los nuevos.» | R-233 |
@@ -7261,7 +7274,7 @@ V-334 aplican DEC-CAP-91. V-232 quedó retirada (DEC-CAP-107).
 |---|---|---|---|---|---|---|
 | V-250 | Aceptar sin permiso | S | Bloqueo | 403 · NO_AUTORIZADO | V-003 | R-171 |
 | V-251 | Aceptar una orden ya aceptada | S | Bloqueo | 409 · YA_APROBADA | V-019 | R-171 |
-| V-252 | Aceptación incompleta | S (P muestra la lista antes) | Bloqueo | 409 · ACEPTACION_INCOMPLETA | «Falta resolver {n} punto(s) antes de aceptar:» y un renglón por punto con su sub-código y su mensaje: PRECIOS_PENDIENTES (V-080, V-092, V-153 y V-155, con la celda en el detalle); URGENCIA_SIN_PORCENTAJE (V-087); COMPROMISO_REQUERIDO (V-053); DATO_REQUERIDO (V-112, V-253); SOLICITUD_ABIERTA: «Hay una solicitud de cambio abierta de {quién}, del {fecha}. Respóndala antes de aceptar.»; COTIZACION_DESACTUALIZADA: «La cotización guardada ya no corresponde a la orden: cambió {qué}. Guarde la cotización otra vez.»; [L sin economía] «La cotización guardada ya no corresponde a la orden: cambió {qué}. Pida a quien ve importes que la guarde otra vez.» (R-113; DEC-CAP-76); ELEMENTO_REQUERIDO: «La orden no tiene ningún elemento enviado, enlace ni archivo de escaneo.» (V-200); DENTISTA_NO_VINCULADO: «{dentista} ya no está vinculado o activo con {cliente}. Cambie el dentista solicitante o reactive el vínculo.» (DP20); DESCUENTO_MAYOR_QUE_LINEA (V-083). El duplicado no es un sub-código: responde 409 DUPLICADO (V-220). Un aviso sin motivo tampoco: el guardado que lo crea ya se rechaza con 422 › AVISO_SIN_MOTIVO (R-219), así que una orden enviada no lo trae | R-171 |
+| V-252 | Aceptación incompleta | S (P muestra la lista antes) | Bloqueo | 409 · ACEPTACION_INCOMPLETA | «Falta resolver {n} punto(s) antes de aceptar:» y un renglón por punto con su sub-código y su mensaje: PRECIOS_PENDIENTES (V-080, V-092, V-153 y V-155, con la celda en el detalle); URGENCIA_SIN_PORCENTAJE (V-087); COMPROMISO_REQUERIDO (V-053); DATO_REQUERIDO (V-112, V-253); SOLICITUD_ABIERTA: «Hay una solicitud de cambio abierta de {quién}, del {fecha}. Respóndala antes de aceptar.»; COTIZACION_DESACTUALIZADA: ya no sale al aceptar, porque el sistema recotiza solo (R-113); COTIZACION_REQUERIDA tampoco: aceptar cotiza antes de comprobar; ELEMENTO_REQUERIDO: «La orden no tiene ningún elemento enviado, enlace ni archivo de escaneo.» (V-200); DENTISTA_NO_VINCULADO: «{dentista} ya no está vinculado o activo con {cliente}. Cambie el dentista solicitante o reactive el vínculo.» (DP20); DESCUENTO_MAYOR_QUE_LINEA (V-083). El duplicado no es un sub-código: responde 409 DUPLICADO (V-220). Un aviso sin motivo tampoco: el guardado que lo crea ya se rechaza con 422 › AVISO_SIN_MOTIVO (R-219), así que una orden enviada no lo trae | R-171 |
 | V-253 | Dato que el concepto declara obligatorio para aceptar | S | Bloqueo | 409 · ACEPTACION_INCOMPLETA › DATO_REQUERIDO | «Falta {dato} en el trabajo {n} ({concepto}).» | R-171 |
 | V-254 | Cliente bloqueado por su estado | S | Bloqueo | 409 · CLIENTE_BLOQUEADO | [L] «{cliente} está {estado}: la política del laboratorio no permite aceptar sus órdenes.» | R-171 |
 | V-255 | Cliente con cargos vencidos, si la política lo bloquea | S | Bloqueo | 409 · CLIENTE_CON_VENCIDO | [L] «{cliente} tiene cargos vencidos y la política del laboratorio bloquea nuevas aceptaciones.» | R-171 |
@@ -7627,7 +7640,7 @@ la orden del laboratorio las muestra.
 | `importe_aprobado_clinica`, `importe_rechazado_clinica` | Retirados por decisión de David (2026-10-05): no avisan | — |
 | `pedido_devuelto` | quien capturó, si capturó el laboratorio | quien capturó, si capturó la clínica |
 | `pedido_aceptado` | — | quien envió, dentista y administrador |
-| `orden_recotizada` (si cambia el total) | — | roles con importes, con las diferencias y sin pedirles aprobación (R-116); guardar la cotización no es evento y no dispara este aviso (decisión 45 de cierre) |
+| `orden_recotizada` (si cambia el total) | — | roles con importes, con las diferencias y sin pedirles aprobación (R-116); guardar una cotización cuyo total no cambia (la primera o una automática igual a la anterior) no es evento y no dispara este aviso (decisión 45 de cierre; R-113) |
 | `orden_editada` | quien revisa, si editó la clínica | quien envió y dentista, si editó el laboratorio |
 | `cambio_solicitado`, `cambio_retirado` | quien revisa | — |
 | `cambio_aplicado`, `cambio_rechazado` | — | quien solicitó |
@@ -8165,7 +8178,7 @@ En una orden entregada o cancelada el chat se lee sin caja de texto, con el mens
   (opcional para el laboratorio, R-172; obligatorio para la clínica, V-260).
 - En el laboratorio, antes de producción, quien ve importes edita conceptos del catálogo, descuentos y recargo de
   urgencia viendo la cotización inicial de la orden junto a la nueva, línea por línea, con el total anterior y el nuevo;
-  al guardar, la orden queda cotizada con los precios vigentes; si el total cambia, el motivo es opcional en esta edición y, vacío, queda «Completada por el laboratorio al revisar» (R-115, R-172).
+  al guardar, el sistema deja la orden cotizada con los precios vigentes; si el total cambia, el motivo de la edición es opcional y, vacío, queda «Completada por el laboratorio al revisar» (R-115, R-172).
 - En el portal, quien ve precios edita viendo los precios recalculados y los vuelve a aceptar al guardar (R-173,
   R-233); el personal y los dentistas de la clínica editan sin precios.
 - Si la edición cambia el concepto, el material o la celda de una línea con descuento, antes de guardar la pantalla
@@ -8190,7 +8203,7 @@ canal, urgencia y fecha.
 | Pruebas | Plan propuesto | Ajustar el plan antes de aceptar |
 | Fechas | Fecha deseada de cada trabajo (la suya o la de la orden), recepción y propuesta de cada trabajo con su cálculo (concepto más lento y sus días hábiles) | Registrar la recepción, que no se exige para aceptar (DEC-CAP-78); aceptar o no la fecha deseada de cada trabajo (una sola respuesta si la orden tiene un solo trabajo; R-170); fecha compromiso de cada trabajo, con motivo de la lista (R-236) si no es la propuesta o si aún no hay recepción |
 | Urgencia | Trabajos urgentes, que pasan antes que cualquier trabajo normal en producción (R-234) | % de cada uno, con hasta 2 decimales; si conviene, adelantar su fecha compromiso con la urgencia como motivo (R-234) |
-| Precio | Desglose (Lab-economía), con la cotización inicial (la que aceptó la clínica al enviar, si la hay; R-233) junto a la vigente, o lista de faltantes | Volver a cotizar con los precios vigentes, antes de producción (R-115) |
+| Precio | Desglose (Lab-economía), con la cotización inicial (la que aceptó la clínica al enviar, si la hay; R-233) junto a la vigente, o lista de faltantes | Ninguna: el sistema recotiza solo antes de producción (R-113, R-115) |
 | Lo que falta | Lista viva de los puntos de ACEPTACION_INCOMPLETA | — |
 
 **Acciones:**
@@ -8219,7 +8232,7 @@ Validaciones: V-250 a V-257.
 | Pasar a producción | Revisor (`ordenes.revisar`) | Todos los trabajos de la orden (CAP-03); no se eligen | «Pasar a producción {la orden {folio}}. Su precio quedará fijo para siempre y se crearán sus unidades de producción.» El precio que queda fijo es el de toda la orden (R-117). Para Lab-economía se agrega el efecto en cobranza: en el primer paso nace el cargo único de la orden con el importe congelado (R-119; DEC-CAP-36); su texto lo fija la interfaz con Finanzas. | V-252 (como en aceptar), V-091; `CONFIGURACION_PENDIENTE` sin modo de incorporación |
 | Cambiar fecha compromiso | Laboratorio (L7), después de aceptar | Trabajo, fecha nueva y motivo de la lista, con texto de hasta 500, obligatorio con «Otro» (R-236) | «La fecha compromiso de {trabajo} pasa de {antes} a {después}. La clínica recibirá el aviso.» | V-054, V-055, V-061, V-325, V-326 |
 | Cambiar la recepción | Laboratorio (L8) | Fecha y motivo (hasta 500) | «La recepción pasa de {antes} a {después}. Las propuestas de fecha se recalculan; las fechas compromiso no cambian solas.» | V-051, V-062 |
-| Guardar cotización · Recotizar | Laboratorio con economía, antes de producción; recotizar exige además `ordenes.revisar` (L6, R-120; DEC-CAP-101) | Muestra la cotización inicial junto a la nueva, línea por línea; pide motivo (hasta 500) al recotizar y siempre que cambie el total (R-115) | Recotizar: «Recotizar la orden {folio} con los precios vigentes. Total anterior {antes}; total nuevo {después}. La clínica verá el precio nuevo.» | V-083, V-090, V-091 |
+| Cotización vigente y su desglose | Laboratorio con economía | Muestra la cotización inicial junto a la vigente, línea por línea, como información: no hay «Motivo de la cotización», «Recotizar orden» ni «Guardar cotización»; el sistema cotiza solo (R-113) | — | V-083, V-091 |
 | Solicitar un cambio o la cancelación | Clínica que crea pedidos para ese cliente, después de aceptar (R-174) | Tipo (cambio o cancelación), lo que pide, motivo (hasta 500) y, si hace falta, archivos o una versión propuesta (abre el formulario de edición; R-174; DEC-CAP-67) | «Enviar la solicitud al laboratorio. El pedido no cambia hasta que el laboratorio la acepte.» En una orden terminada, el tipo «cancelación» no se ofrece (R-174) | V-034, V-270, V-348 |
 | Retirar la solicitud | Quien la hizo, mientras esté abierta | — | Sin confirmación: puede volver a solicitar | V-270 |
 | Responder una solicitud | Laboratorio (`ordenes.revisar`) | Aplicar (abre la edición con lo pedido) o rechazar con motivo (hasta 500) | Rechazar: «Rechazar la solicitud de {quién}. Recibirá su motivo.» Aplicar una cancelación: la confirmación de «Cancelar»; en una orden terminada solo se rechaza (R-192) | V-034, V-264, V-348 |
@@ -8471,9 +8484,9 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-110 | R-110 | Una línea de 55 con 7.3 % de descuento y otra de 4.35 con 50 % | Se cotiza y se lee la respuesta JSON | 4.015 → 4.02 (neto 50.98) y 2.175 → 2.18, mitad hacia arriba al calcular; el total es la suma exacta; todo importe viaja como texto con 2 decimales y se guarda `numeric(14,2)`; ningún campo de dinero es número flotante | S-10 |
 | CA-111 | R-111 | `ordenes.repeticion` vacío (`precio_por_segmento` retirado por C1, David 2026-11-09) | Se crea una repetición | 409 `CONFIGURACION_PENDIENTE`; no supone un valor | S-22; S-31 |
 | CA-112 | R-112 | CASO-021 (puente de 4 con descuento de 16.7 % en zirconia) | La pantalla pide la vista previa; la clínica envía su pedido con `importe` | La vista previa del servidor da 4,798.80 y la pantalla muestra ese texto sin calcular; el pedido de la clínica con importe se rechaza (400) | §7.2 |
-| CA-113 | R-113 | Un pedido de la clínica que el laboratorio guardó con cotización | La clínica lo edita; el catálogo sube un precio; el laboratorio guarda de nuevo; se cambia la recepción con `registrarCambioCabecera`; un presupuesto con cotización se convierte; se intenta aceptar con una cotización que no cotiza la versión vigente de un trabajo; un revisor sin economía acepta con la cotización guardada completa y actualizada | Tras la edición del personal la clínica deja de ver el precio; el cambio de catálogo no cambia la cotización guardada; al guardar, el laboratorio ve la cotización inicial junto a la nueva, la nueva toma el precio vigente (R-115) y la clínica ve la nueva; el cambio de recepción y la conversión suben `orders.revision` pero **no** desactualizan la cotización (la clínica sigue viendo el precio); con la cotización desactualizada no se acepta (`COTIZACION_DESACTUALIZADA`); el revisor sin economía acepta sin ver importes ni guardar cotización (DEC-CAP-76) | AC-FLU-12 |
+| CA-113 | R-113 | Una orden enviada por la clínica sin ver precios; una orden del laboratorio editada por quien no ve importes; una orden antigua enviada sin cotización; una orden con la cotización `aceptada_portal` de la clínica; una orden en producción | La clínica envía; el laboratorio sin economía edita; el revisor acepta la orden antigua; se edita una orden en producción; se guarda una edición que no cambia lo que cotiza | La orden llega con su cotización guardada («Cotización automática») y la clínica no ve importes; la edición del laboratorio sin economía deja cotizada la orden; aceptar la orden antigua crea la cotización y acepta, sin `COTIZACION_REQUERIDA` ni `COTIZACION_DESACTUALIZADA`; la cotización `aceptada_portal` vigente se conserva; la orden en producción no se recotiza (`PRECIO_CONGELADO`); sin cambio de total no hay cotización nueva ni aviso; el cambio de recepción y la conversión suben `orders.revision` pero **no** desactualizan la cotización; con falta de reglas de precio o de precio de un concepto aceptar sigue deteniéndose (`CONFIGURACION_PENDIENTE`, `PRECIOS_PENDIENTES`) | AC-FLU-12 |
 | CA-114 | R-114 | CASO-001 aceptado | Se lee la cotización guardada, se cambia el catálogo y se reimprime; se fuerza en la base un neto negativo | Rótulos «{concepto} · versión N», «Cotización inicial» y «Cotización actual», columnas «Trabajo» y «Repetición» (decisión 21 de cierre). Dos líneas: incrustación y su material ligado a ella, cada una con concepto y versión, unidad, cantidad, precio, origen, importe, descuentos y neto; detalle, portal e impresión leen la línea guardada; el CHECK rechaza el neto negativo | — |
-| CA-115 | R-115 | CASO-004 por aceptar, cotizado en 1,100 (cotización inicial); la corona sube a 450 | El laboratorio edita la orden y elige «Guardar cotización» sin motivo y con motivo; después agrega una línea del catálogo y guarda; la clínica intenta recotizar | La pantalla muestra la cotización inicial (1,100) junto a la nueva (1,150), línea por línea, con el total anterior y el nuevo; sin motivo: `MOTIVO_REQUERIDO`; con motivo: versión nueva de la cotización con los precios vigentes; la línea nueva también toma su precio vigente; la cotización inicial se conserva y sigue visible; la clínica recibe 403 | S-28; V-090 |
+| CA-115 | R-115 | CASO-004 por aceptar, cotizado en 1,100 (cotización inicial); la corona sube a 450 | El laboratorio edita la orden y la guarda; después agrega una línea del catálogo y guarda; la clínica intenta recotizar | El sistema guarda solo la cotización nueva con los precios vigentes, sin motivo ni botón; la pantalla muestra la cotización inicial (1,100) junto a la vigente (1,150), línea por línea, con el total anterior y el nuevo; la línea nueva también toma su precio vigente; la cotización inicial se conserva y sigue visible; la clínica recibe 403 al llamar el comando manual | S-28; V-090 |
 | CA-116 | R-116 | CASO-004 visible para el administrador de la clínica en 1,100 | El laboratorio recotiza a 1,150 | El administrador recibe un aviso con las diferencias, «1,100 → 1,150»; el personal no lo recibe; no se pide aprobación de la clínica y la orden puede pasar a producción sin ella | — |
 | CA-233 | R-233 | CASO-004 (corona 1,100) en el portal; el administrador de la clínica, el dentista independiente y el personal | El administrador captura y envía; el independiente guarda un borrador; antes de enviar, sube el precio de la corona a 1,150 y el independiente envía sin volver a ver; el personal envía otro pedido; el laboratorio edita el del administrador | Al enviar, queda la cotización `aceptada_portal` de 1,100 con quién y cuándo, y es la cotización inicial que el laboratorio ve junto a la nueva (R-115); el borrador también guarda la aceptación; con el precio cambiado, 409 `COTIZACION_CAMBIO` con la lista y nada se guarda hasta que acepte los 1,150; el pedido del personal llega sin precio a la vista y sin aceptación; ningún comando del portal lleva importes; el administrador recibe aviso con las diferencias, sin aprobarlas | V-318; AC-FLU-08 |
 | CA-117 | R-117 | CASO-004 en producción; CASO-049 y CASO-050 en una orden de dos trabajos | Se recotiza CASO-004; pasa a producción la orden completa; se intenta recotizar el removible | CASO-004: 409 `PRECIO_CONGELADO` y el precio no cambia. En la orden de dos trabajos, el paso congela la orden completa: `order_admin.frozen_at` y `order_admin.amount` quedan fijos, los dos trabajos entran a la vez y recotizar el removible se rechaza (409 `PRECIO_CONGELADO`) (CAP-03: escenario «solo la fija» retirado) | S-30; AC-FLU-11 |

@@ -10,6 +10,7 @@ import {textoPreciosFaltantes,textoPrecioCeroSinDeclarar} from '../../../../shar
 import {mensajePrecioPapelPendiente} from '../../../../shared/captura-cobro.mjs';
 import {customerContext} from '../customer-access.js';
 import {leerOrdenCaptura} from './captura-ordenes.js';
+import {cotizarAutomaticaCaptura} from './captura-cotizacion-registro.js';
 import {comprobarVigenciaCotizacionCaptura} from './captura-cotizacion-registro.js';
 import {cargarCatalogoOdontograma,validarCapturaOdontograma} from './captura-odontograma.js';
 import {proponerFechasCaptura} from './captura-fechas.js';
@@ -87,7 +88,7 @@ export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,qu
   if(e.code==='ACEPTACION_INCOMPLETA'){return preciosPendientesV080(c,config,auth,{orderId:dto.order_id,quoteRevision}).then(filas=>{
    for(const f of filas)add(f.code,f.message);
    if(!filas.length)add(e.code,e.message);return null;});}
-  if(soloFaltantes&&e.code==='COTIZACION_REQUERIDA'){add(e.code,'La orden todavía no tiene una cotización guardada.');return null;}
+  if(soloFaltantes&&e.code==='COTIZACION_REQUERIDA')return null;// R-113: aceptar la cotiza sola; sin cotización guardada no es un faltante.
   if(e.code==='COTIZACION_DESACTUALIZADA'){return queCambioDeLaCotizacion(c,config,{orderId:dto.order_id,quoteRevision}).then(que=>{add(e.code,textoCotizacionDesactualizada({que,economia:Boolean(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'))}));return null;});}
   if(e.code==='NO_ENCONTRADO'){add('PRECIOS_PENDIENTES',e.message);return null;}throw e;});
  const pointer=(await c.query('SELECT current_quote_revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,dto.order_id])).rows[0];
@@ -155,11 +156,15 @@ export async function faltantesAceptacionCaptura(c,config,auth,{dto,contextId,qu
 }
 export async function aceptarPedidoCaptura(c,config,{auth,key,orderId,body}){
  const {dto}=await contextoRevisionCaptura(c,config,auth,{orderId,contextId:body.context_id,expectedRevision:body.expected_revision,expectedOrderRevision:body.expected_order_revision});
- const {dates}=await comprobarAceptacionCaptura(c,config,auth,{dto,contextId:body.context_id,quoteRevision:body.quote_revision,commitments:body.commitments});
+ // R-113/CA-113: aceptar ya no falla por falta de cotización: el sistema cotiza antes de comprobar (con la orden que el revisor vio, ya
+ // verificada por expected_order_revision). La revisión que se acepta es la vigente.
+ const auto=await cotizarAutomaticaCaptura(c,config,{orderId,auth,key,contextId:body.context_id,exigirConfiguracion:true});
+ const quoteRevision=auto.creada||!body.quote_revision?auto.quote_revision:body.quote_revision;
+ const {dates}=await comprobarAceptacionCaptura(c,config,auth,{dto,contextId:body.context_id,quoteRevision,commitments:body.commitments});
  if(body.site_id&&!(await c.query('SELECT 1 FROM sites WHERE laboratory_id=$1 AND id=$2 AND active',[config.labId,body.site_id])).rowCount)fail('SEDE_INVALIDA',422);
  const review=randomUUID(),orderDue=fechaCompromisoOrdenCaptura(dates.map(d=>({committed_due_date:d.fecha})));
  await c.query(`INSERT INTO order_reviews(laboratory_id,id,order_id,outcome,observations,priority,committed_due_date,actor_id,operation_id,reviewed_order_revision,reviewed_header_revision,quote_revision)
-  VALUES($1,$2,$3,'conforme',$4,$5,$6,$7,$8,$9,$10,$11)`,[config.labId,review,orderId,body.observations,body.priority,orderDue,auth.user_id,key,dto.revision,dto.header_revision,body.quote_revision]);
+  VALUES($1,$2,$3,'conforme',$4,$5,$6,$7,$8,$9,$10,$11)`,[config.labId,review,orderId,body.observations,body.priority,orderDue,auth.user_id,key,dto.revision,dto.header_revision,quoteRevision]);
  for(const date of dates){
   await c.query(`INSERT INTO order_review_works(laboratory_id,review_id,order_id,work_id,work_revision,committed_due_date,requested_due_date,requested_due_date_response)
    VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[config.labId,review,orderId,date.work_id,date.work_revision,date.fecha,date.requested_due_date,date.requested_due_date_response]);
@@ -171,8 +176,8 @@ export async function aceptarPedidoCaptura(c,config,{auth,key,orderId,body}){
  const demand=await demandSnapshot(c,config,works),eventRev=(await c.query('SELECT(coalesce(max(revision),0)+1)::text AS revision FROM business_events WHERE laboratory_id=$1 AND order_id=$2',[config.labId,orderId])).rows[0].revision;
  await c.query(`INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content) VALUES($1,$2,$3,$4,$5,'orden_enviada',$6,'2',$7)`,
   [config.labId,randomUUID(),orderId,auth.user_id,key,eventRev,{work_ids:works.map(w=>w.work_id),demand,warehouse_id:await almacenPredeterminado(c,config,{requerido:true}),contract_version:'2',customer_id:dto.customer_id,context_id:body.context_id,accepted_review_id:review}]);
- await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:orderId,action:'pedido_aceptado',data:{review_id:review,quote_revision:body.quote_revision,reviewed_order_revision:dto.revision,work_revisions:dates.map(d=>({work_id:d.work_id,revision:d.work_revision}))}});
- await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'pedido_aceptado',title:'Pedido aceptado',data:{review_id:review,quote_revision:body.quote_revision}});
+ await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:orderId,action:'pedido_aceptado',data:{review_id:review,quote_revision:quoteRevision,reviewed_order_revision:dto.revision,work_revisions:dates.map(d=>({work_id:d.work_id,revision:d.work_revision}))}});
+ await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'pedido_aceptado',title:'Pedido aceptado',data:{review_id:review,quote_revision:quoteRevision}});
  await avisarCambioCaptura(c,config,{auth,key,orderId});
  return {operation_id:key,order_id:orderId,revision:updated.revision,review_id:review};
 }

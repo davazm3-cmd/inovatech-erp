@@ -10,7 +10,6 @@ export function accesoComercialCaptura(access){
  const read=access?.canRead===true,open=access?.frozen===false&&access?.closed===false;
  return {read,edit:read&&open&&access.canEdit===true,quote:read&&open&&access.canQuote===true,requote:read&&open&&access.canRequote===true};
 }
-export function puedeGuardarCotizacionCaptura(access,current){return current?access.requote:access.quote;}
 export function cuerpoAjusteCaptura({contextId,revision,target,value,reason}){
  return {context_id:contextId,expected_revision:revision,work_line_key:target.work_line_key,line_kind:target.line_kind,price_key:target.price_key,
   action:'ajuste',amount:value,sign:'+',reason:reason.trim()};

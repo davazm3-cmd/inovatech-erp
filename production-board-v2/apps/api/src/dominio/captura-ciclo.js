@@ -1,3 +1,4 @@
+import {cotizarAutomaticaCaptura}from './captura-cotizacion-registro.js';
 import {registrarRecepcionDigital,registrarRecepcionLaboratorio} from './captura-recepcion-digital.js';
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
@@ -74,6 +75,8 @@ export async function aplicarAccionCiclo(c,config,{auth,key,orderId,expected_rev
   if(!Number.isSafeInteger(days)||days<=0)throw new ApiError(409,'CONFIGURACION_PENDIENTE','Falta configurar la vigencia de los presupuestos.');
   await c.query(`UPDATE order_admin SET published_at=clock_timestamp(),published_by=$3,quote_valid_until=$4::date+$5::integer,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2`,[config.labId,orderId,auth.user_id,today,days]);
  }else if(action==='enviar'){
+  // R-113: la orden llega ya cotizada, aunque quien la envía no vea importes; se guarda antes del envío para ser la cotización inicial.
+  await cotizarAutomaticaCaptura(c,config,{orderId,auth,key,contextId:context_id});
   await c.query("UPDATE order_admin SET review_status='en_revision',revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2",[config.labId,orderId]);
   await avisarMaterialPorFaltarOrden(c,config,orderId);// S4: la receta del pedido en revisión ya cuenta en la necesidad.
  }else{

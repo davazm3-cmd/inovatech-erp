@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {trabajoDeLineaCaptura,dineroCaptura,accesoComercialCaptura,puedeGuardarCotizacionCaptura,objetivosCotizacion,cuerpoAjusteCaptura,nombreLineaCaptura,dientesLineaCaptura,unidadCobroCaptura,cantidadPrecioCaptura,origenLineaCaptura,importeLineaCaptura,netoLineaCaptura,incluidosCaptura,textoFaltanPreciosCaptura,pedidoSinCotizarCaptura,avisosDescuentoRetiradoCaptura,comparacionCotizacionCaptura,textoVersionConceptoCaptura,etiquetaRepeticionCaptura,montoRepeticionLineaCaptura,textoEstadoComparacionCaptura} from './cotizacion-ui.mjs';
+import {trabajoDeLineaCaptura,dineroCaptura,accesoComercialCaptura,objetivosCotizacion,cuerpoAjusteCaptura,nombreLineaCaptura,dientesLineaCaptura,unidadCobroCaptura,cantidadPrecioCaptura,origenLineaCaptura,importeLineaCaptura,netoLineaCaptura,incluidosCaptura,textoFaltanPreciosCaptura,pedidoSinCotizarCaptura,avisosDescuentoRetiradoCaptura,comparacionCotizacionCaptura,textoVersionConceptoCaptura,etiquetaRepeticionCaptura,montoRepeticionLineaCaptura,textoEstadoComparacionCaptura} from './cotizacion-ui.mjs';
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 
 const motivoExcedido=texto=>longitudTexto(texto)>500;
@@ -18,7 +18,7 @@ function Comparacion({initial,current}){
   <p><strong>Total inicial: {c.totalInicial}</strong></p><p><strong>Total actual: {c.totalActual}</strong></p></section>;
 }
 function Desglose({title,record,verImportes=true,works=[]}){
- if(!record)return <section data-capture-id="captura.cotizacion-captura.pantalla-01" data-capture-instance={title} data-help-id="captura.cotizacion"><h3>{title}</h3><p>Aún no hay una cotización guardada.</p></section>;
+ if(!record)return <section data-capture-id="captura.cotizacion-captura.pantalla-01" data-capture-instance={title} data-help-id="captura.cotizacion"><h3>{title}</h3><p>La cotización se guarda sola cuando se envía, se edita o se acepta la orden.</p></section>;
  const faltan=textoFaltanPreciosCaptura(record),sinCotizar=pedidoSinCotizarCaptura(record),lines=record.lines??[],etiqueta=etiquetaRepeticionCaptura(record.repetition);
  if(!verImportes)return <section data-capture-id="captura.cotizacion-captura.pantalla-05" data-capture-instance={title} data-help-id="captura.cotizacion"><h3>{title}</h3>
   {faltan&&<p data-capture-id="captura.cotizacion-captura.mensaje-08" data-capture-kind="mensaje">{faltan}</p>}</section>;
@@ -34,10 +34,9 @@ function Desglose({title,record,verImportes=true,works=[]}){
  </section>;
 }
 export default function CotizacionCaptura({verImportes=true,commercialAccess,current,initial,preview=null,adminRevision,contextId,works=[],busy=false,error='',
- onSaveQuote,onCommercial,onPublish,onConvert}){
+ onCommercial,onPublish,onConvert}){
  const access=accesoComercialCaptura(commercialAccess),targets=objetivosCotizacion(current);
  const [targetIndex,setTargetIndex]=useState(''),[operation,setOperation]=useState('ajuste'),[value,setValue]=useState(''),[reason,setReason]=useState('');
- const [quoteReason,setQuoteReason]=useState('');
  if(!access.read)return null;
  const target=targets.find((_,i)=>String(i)===targetIndex),commercialRevision=commercialAccess.commercialRevision;
  const editable=access.edit&&typeof commercialRevision==='string';
@@ -57,10 +56,6 @@ export default function CotizacionCaptura({verImportes=true,commercialAccess,cur
    {(preview.avisos??[]).filter(a=>a?.codigo!=='DESCUENTO_RETIRADO').map((a,i)=><p data-capture-id="captura.cotizacion-captura.estado-01" data-capture-instance={a.codigo??a.mensaje??String(a)} key={i} role="status">{a.mensaje??a}</p>)}
    {(preview.pendientes??[]).map((p,i)=><p data-capture-id="captura.cotizacion-captura.mensaje-05" data-capture-kind="mensaje" data-capture-instance={p.codigo??p.mensaje??String(p)} key={i}>Precio pendiente: {p.mensaje??p.codigo??'concepto sin precio'}</p>)}
   </section>}
-  {puedeGuardarCotizacionCaptura(access,current)&&typeof adminRevision==='string'&&onSaveQuote&&<form onSubmit={e=>{e.preventDefault();if(motivoExcedido(quoteReason))return;onSaveQuote({context_id:contextId,expected_revision:adminRevision,kind:current?'recotizacion':'guardada',reason:quoteReason.trim()||null});}}>
-   <label>Motivo de la cotización<textarea data-capture-id="captura.cotizacion-captura.campo-01" required={!!current} value={quoteReason} aria-invalid={motivoExcedido(quoteReason)} onChange={e=>setQuoteReason(e.target.value)}/></label><ContadorMotivo value={quoteReason} field="cotizacion"/>
-   <button disabled={busy||motivoExcedido(quoteReason)}>{current?'Recotizar orden':'Guardar cotización'}</button>
-  </form>}
   {editable&&onCommercial&&<form aria-label="Editar ajustes" onSubmit={submitCommercial}>
    <label>Línea de precio<select data-capture-id="captura.cotizacion-captura.campo-02" required value={targetIndex} onChange={e=>setTargetIndex(e.target.value)}><option value="">Selecciona una línea</option>{targets.map((t,i)=><option key={`${t.work_line_key}:${t.line_kind}:${t.price_key}`} value={String(i)}>{t.label}</option>)}</select></label>
    <label>Operación<select data-capture-id="captura.cotizacion-captura.campo-03" value={operation} onChange={e=>setOperation(e.target.value)}><option value="ajuste">Ajuste (aumentar)</option><option value="retirar_descuento">Quitar descuento</option><option value="retirar_ajuste">Quitar ajuste</option></select></label>
