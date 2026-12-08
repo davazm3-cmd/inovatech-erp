@@ -1,5 +1,13 @@
 # P7 · Camino recomendado: prueba de uso real, opción 1 y, si no basta, opción 3 — plan
 
+> **Días, horas y datos ficticios (David, 2026-12-07).** Las pruebas de carga de 26 000 órdenes parten de días, horarios y
+> datos FICTICIOS: el laboratorio todavía no arranca. Lo que importa es medir la velocidad del sistema con esa carga, no el
+> día de la semana ni la hora reales. Ninguna corrida se condiciona a un día hábil o a un horario real ni se invalida por
+> ellos: `dev/erp/volumen/reanclar.mjs --al-reloj` desplaza la copia justo antes de medir para que «ahora» sea una mañana
+> hábil de sus datos, a cualquier hora y cualquier día reales, y el arnés usa ese reloj ficticio (`reanclar.desfase_s`).
+> Donde este documento diga «de miércoles a viernes», «entre 8:00 y 20:00» o «día hábil» para cuándo medir, se refiere
+> al reloj ficticio de la copia, no al calendario real.
+
 > **Sin tope de memoria ni de CPU (David, 2026-11-18).** Se elimina cualquier tope de memoria o de CPU para la API, PostgreSQL, Keycloak y el portal. La prioridad es el rendimiento de la aplicación: usa la RAM y la CPU que necesite. Ninguna prueba, puerta, plan ni revisión reprueba o pide optimizar por memoria o CPU; se miden e informan solo para dimensionar el servidor. Las metas que deciden son los tiempos de respuesta que nota el usuario. Sustituye D-A3 (512 MiB y luego 1,25 GiB) y los 2 vCPU usados como meta en P6/P7; esas cifras de los informes son históricas. No son topes de este tipo el máximo de 70 MiB por archivo (R-145), los límites por IP (H-32) ni la cuota del Docker del Mac, que solo protege el equipo compartido: un resultado medido con esa cuota no define un límite del producto. Las metas o umbrales de memoria y CPU de este documento quedan sin efecto; las cifras son históricas.
 
 Decisión de David (2026-10-15, «camino recomendado»), sobre el análisis de fondo
@@ -102,7 +110,12 @@ Valen hasta que el laboratorio conteste PRO-29:
 4. **Guarda de antigüedad de la copia:** al empezar, cuenta los movimientos de estación de la hora que ahora cruza la
    frontera de 30 días. Si son menos de la mitad de la mediana diurna de régimen, la corrida falla como «copia
    envejecida».
-   - Si la hora que cruza la frontera cayó en fin de semana, el mensaje lo dice: correr de miércoles a viernes.
+   - Si la hora que cruza la frontera cayó en fin de semana de la copia, el mensaje lo dice y se reancla con `--al-reloj`
+     (David, 2026-12-07: días y horas ficticios; nunca se espera a un día real). *(Antes: «correr de miércoles a viernes».)*
+   - Verificación manual de `--al-reloj` (no hay suite: exige una copia con volumen): en el arnés, `generar.mjs --ordenes 60
+     --abiertas 10`, `repartir.mjs --dias 90 --laborables` y `reanclar.mjs --al-reloj --horario 8-20` dos veces sobre la
+     misma copia; las dos veces `now() − reanclar.desfase_s` debe dar miércoles a viernes a las 9:00 en la zona del
+     laboratorio y ningún evento posterior a ahora (hecho el 2026-12-07).
    - `dev/erp/volumen/reanclar.mjs` desplaza la copia semanas completas, con el mismo recorrido de columnas que
      `repartir.sql`, y reconstruye las proyecciones.
      - Solo la copia desechable del arnés. No mueve la semilla anterior ni las filas que las migraciones crean al
@@ -199,7 +212,8 @@ Esbozo, cada parte con su meta y su puerta:
 
 ## 5. Riesgos
 
-- Cada corrida dura 60 min y debe caer entre 8:00 y 16:00. Caben unas cinco por día, una a la vez.
+- Cada corrida dura 60 min y cae dentro del horario de la copia en su reloj ficticio (`reanclar.mjs --al-reloj`), a
+  cualquier hora real (David, 2026-12-07). Una a la vez.
 - Las escrituras gastan la copia, pero cada corrida parte de un clon nuevo con el mismo estado inicial.
 - Las rutas nuevas pueden mostrar un costo que hoy no se mide (el resumen de Órdenes lee 60 días cada minuto por persona).
   Eso es un hallazgo de la línea base, no un fallo del arnés.
@@ -367,7 +381,7 @@ fallidas; Salud 83 de 88 sin respuesta). No cuenta como línea base.
   resumen de Órdenes 120 errores (p95 10,6 s), Diferencias y consultas de Consumo por UP y de Órdenes p95 ≈30 s;
 - Postgres ≈2 núcleos (p50 202 %), memoria máxima 3,0 de 3 GiB (p50 2,5 GiB), sin nuevo OOM; tablero calculado 529 veces.
 
-El caso pesado en Mac queda sin corrida válida hoy: la siguiente oportunidad es otro día hábil entre 8:00 y 16:00.
+El caso pesado en Mac queda sin corrida válida hoy: la siguiente oportunidad es otro día hábil entre 8:00 y 16:00. *(Histórico: desde el 2026-12-07 se reancla con `--al-reloj` y se mide a cualquier hora y cualquier día reales.)*
 
 ### 6.3 Jornada real 8:00–20:00 (2026-10-16)
 

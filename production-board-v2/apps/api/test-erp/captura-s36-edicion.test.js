@@ -65,17 +65,36 @@ const cuenta=async(tabla,id)=>(await owner.query(`SELECT count(*)::int n FROM ${
 // CA-172 (V-257 a V-262). Cobertura previa que no se repite: REVISION_CAMBIO y PRECIO_CONGELADO del cambio productivo,
 // y el dato de fabricación (ORD-02) en captura-cambio-productivo.test.js; SIN_CAMBIOS antes de aceptar en
 // captura-edicion-noop-position.test.js:34. Aquí se cubre la orden ACEPTADA por /edicion.
-test('CA-172 aceptada: versión vieja, sin cambios, campo vaciado y sin motivo se rechazan sin escribir',async()=>{
+test('CA-172 aceptada: versión vieja, sin cambios y campo vaciado se rechazan sin escribir',async()=>{
  const f=await ordenLab(1),d=await aceptar(f),antes={h:await cuenta('order_header_versions',f.id),ev:await cuenta('capture_order_history_edits',f.id)};
  const vieja=await editar(f,d,cuerpoEdicion(f,d,{expected_revision:String(BigInt(d.revision)-1n)}));
  assert.equal(vieja.status,409,JSON.stringify(vieja.body));assert.equal(vieja.body.code,'REVISION_CAMBIO');
  const iguales=await editar(f,d,cuerpoEdicion(f,d));assert.equal(iguales.status,422,JSON.stringify(iguales.body));assert.equal(iguales.body.code,'SIN_CAMBIOS');assert.equal(iguales.body.message,'No hay cambios que guardar.');
  const vacio=await editar(f,d,cuerpoEdicion(f,d,{header:{...f.body.header,patient_reference:''}}));
  assert.equal(vacio.status,422,JSON.stringify(vacio.body));assert.equal(vacio.body.code,'CAMPO_OBLIGATORIO');
- const sinMotivo=await editar(f,d,cuerpoEdicion(f,d,{reason:'',header:{...f.body.header,instructions:'Cambio sin motivo SINTÉTICO'}}));
- assert.equal(sinMotivo.status,422,JSON.stringify(sinMotivo.body));assert.equal(sinMotivo.body.code,'MOTIVO_REQUERIDO');assert.equal(sinMotivo.body.message,'Escribe el motivo del cambio.');
  const despues=await dto(f.id);assert.equal(despues.revision,d.revision);assert.equal(despues.admin_revision,d.admin_revision);
  assert.equal(await cuenta('order_header_versions',f.id),antes.h);assert.equal(await cuenta('capture_order_history_edits',f.id),antes.ev);
+});
+// David, 2026-12-07 («Terminar orden para aprobar», motivo opcional): el laboratorio guarda sin motivo y queda el texto automático.
+test('CA-172 el laboratorio guarda sin motivo con el texto automático y avisa a la clínica; la clínica sin motivo sigue en 422',async()=>{
+ const g=await pedidoClinica(ctxA),e=await dto(g.id,admin,context),antes=await cuenta('order_header_versions',g.id);
+ const sin=await editar(g,e,cuerpoEdicion(g,e,{context_id:context,reason:'',header:{...g.body.header,instructions:'Cambio sin motivo SINTÉTICO'}}));
+ assert.equal(sin.status,200,JSON.stringify(sin.body));
+ assert.equal(await cuenta('order_header_versions',g.id),antes+1);
+ const ev=(await owner.query("SELECT data FROM order_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_editada'",[config.labId,g.id])).rows;
+ assert.equal(ev.length,1);assert.equal(ev[0].data.reason,'Completada por el laboratorio al revisar');
+ const avisos=(await owner.query("SELECT n.title FROM capture_change_notice_contexts x JOIN notifications n ON(n.laboratory_id,n.id)=(x.laboratory_id,x.notification_id) WHERE x.laboratory_id=$1 AND x.order_id=$2 AND x.user_id=$3",[config.labId,g.id,USERS.logistica])).rows;
+ assert.ok(avisos.length>=1,'la clínica debe recibir aviso aunque no haya motivo escrito');
+ // Con el motivo escrito se conserva tal cual.
+ const f=await dto(g.id,admin,context),con=await editar(g,f,cuerpoEdicion(g,f,{context_id:context,reason:'Motivo escrito SINTÉTICO',header:{...g.body.header,instructions:'Otro cambio SINTÉTICO'}}));
+ assert.equal(con.status,200,JSON.stringify(con.body));
+ const ev2=(await owner.query("SELECT data FROM order_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_editada' ORDER BY at",[config.labId,g.id])).rows;assert.equal(ev2.at(-1).data.reason,'Motivo escrito SINTÉTICO');
+});
+test('CA-172 la clínica sin motivo en su propia edición se rechaza con 422 MOTIVO_REQUERIDO',async()=>{
+ const f=await pedidoClinica(ctxS),d=await dto(f.id,portal,ctxS),antes=await cuenta('order_header_versions',f.id);
+ const r=await editar(f,{...d,cx:ctxS},cuerpoEdicion(f,{...d,cx:ctxS},{reason:'',header:{...f.body.header,instructions:'Cambio clínico sin motivo SINTÉTICO'}}),{s:portal,cx:ctxS});
+ assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'MOTIVO_REQUERIDO');assert.equal(r.body.message,'Escribe el motivo del cambio.');
+ assert.equal(await cuenta('order_header_versions',f.id),antes);
 });
 test('CA-172 aceptada: con motivo crea versión nueva, orders.revision + 1 y deja las diferencias',async()=>{
  const f=await ordenLab(1),d=await aceptar(f),versiones=await cuenta('order_header_versions',f.id);

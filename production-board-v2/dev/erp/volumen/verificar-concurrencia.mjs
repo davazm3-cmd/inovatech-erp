@@ -21,7 +21,7 @@ import {evaluarRecursosCadenciaFija} from './aceptacion-cadencia-fija.mjs';
 import {resumirOleadas} from './oleadas.mjs';
 import {evaluarSoloProduccion} from './aceptacion-solo-produccion.mjs';
 import {createDispatcher} from '../../../apps/api/src/dispatcher.js';
-import {HORARIO_COPIA,RUTAS_SONDEO,INTERVALO_SONDEO_MS,ROL_ESCRITURA,crearEscritorUsoReal,densidadFrontera,ejecutarPlanAbierto,leerHorario,planEscrituras} from './uso-real.mjs';
+import {HORARIO_COPIA,RUTAS_SONDEO,INTERVALO_SONDEO_MS,ROL_ESCRITURA,crearEscritorUsoReal,densidadFrontera,ejecutarPlanAbierto,leerDesfase,leerHorario,planEscrituras} from './uso-real.mjs';
 import {LECTURA_TRAS_ESCRIBIR,edadFoto,listaDe,resumenFrescura} from './frescura-listas.mjs';
 import {evaluarUsoReal} from './aceptacion-uso-real.mjs';
 import {validarForma,evaluarContraste,toleranciaCapturas,SQL_ORDENES_A_LA_HORA,DIAS_VENTANA_ORDENES} from './contenido-uso-real.mjs';
@@ -252,10 +252,10 @@ async function faseUsoReal(allowed,capacidades){
         if(res.page&&r.status===201)registrar(p,-1,'autor',res.page,await llamar(s,`${res.page}?consulta_id=${r.body.consulta_id}&limit=50`),
           {calculado_en:r.body?.calculado_en??null,cambioEpoch});});}:null});
   const ur=report.uso_real={plan:'docs/ERP-P7-USO-REAL-PLAN.md',supuesto:'PRO-29 sin contestar: ritmo y mezcla de los datos de ejemplo (plan §2)',
-    zona,horario,roles_escritura:ROL_ESCRITURA,rutas_sondeo:RUTAS_SONDEO,autor_lee:autorLee,
+    zona,horario,desfase_s:await leerDesfase(owner),roles_escritura:ROL_ESCRITURA,rutas_sondeo:RUTAS_SONDEO,autor_lee:autorLee,
     presupuestos:{...presupuestos,...Object.fromEntries(RUTAS_SONDEO.map(r=>[r.ruta,r.budget]))}};
   ur.preparacion=await escritor.preparar();
-  ur.guarda=await densidadFrontera(owner,{labId:config.labId,zona,horas:duration/3600,horario});
+  ur.guarda=await densidadFrontera(owner,{labId:config.labId,zona,horas:duration/3600,horario,desfaseS:ur.desfase_s});
   report.horizonte_unidades=(await owner.query('SELECT coalesce(max(transaction_id)::text,\'0\') AS xid FROM unit_changes WHERE laboratory_id=$1',[config.labId])).rows[0].xid;
   if(referenciaCaliente){ur.puerta_caliente=await puertaCaliente();if(!ur.puerta_caliente.ok){report.fallos.push(`Puerta en caliente: ${ur.puerta_caliente.motivo}`);
     report.puerta_cerrada=true;return;}}
@@ -278,7 +278,7 @@ async function faseUsoReal(allowed,capacidades){
   let start=performance.now();await snapshot(0);
   start=performance.now();const deadline=start+duracionMs;inicioSostenida=start;lag.enable();
   ur.inicio_epoch=new Date(performance.timeOrigin+start).toISOString();
-  f.plan=planEscrituras({epochInicio:performance.timeOrigin+start,duracionMs,zona,horario});
+  f.plan=planEscrituras({epochInicio:performance.timeOrigin+start,duracionMs,zona,horario,desfaseMs:ur.desfase_s*1000});
   ur.fase=f;
   // Punto 6: forma de cada respuesta 2xx (en el generador, sin base) y, para las dos marcas de órdenes, la última vista
   // para el contraste por minuto contra la base.
@@ -693,7 +693,7 @@ finally{
     const v=evaluarUsoReal({duracionMs:duration*1000,epochInicio:Date.parse(report.uso_real.inicio_epoch),zona:report.uso_real.zona,
       muestras:f.muestras,presupuestos:report.uso_real.presupuestos,plan:f.plan,resultados:f.resultados,eventosEscritura:f.eventos_escritura,
       navegacion:f.navegacion,minutosApi:f.minutos_api,lagArnes:f.lag_arnes,guarda:report.uso_real.guarda,api:report.api,linux:Boolean(imagenContenedor),horario:report.uso_real.horario,
-      contenido:f.contenido});
+      contenido:f.contenido,desfaseMs:(report.uso_real.desfase_s??0)*1000});
     Object.assign(report.uso_real,{validez:v.validez,meta:v.meta,valida:v.validez.length===0,cumple_meta:v.validez.length===0&&v.meta.length===0,resumen:v.resumen});
     report.fallos.push(...v.validez,...v.meta);}
   if(usoReal&&!report.uso_real?.fase){report.uso_real={...report.uso_real,valida:false,cumple_meta:false,validez:['Uso real: la fase sostenida no llegó a correr']};

@@ -59,7 +59,7 @@ export default function BandejaPorAceptarPage(){
   {!loading&&!error&&items.length===0&&<p role="status" className="captura-tarjeta captura-bandeja-vacia">No hay pedidos por aceptar.</p>}
   {items.length>0&&<div className="captura-tarjeta captura-bandeja-tabla"><table><thead><tr><th>Folio</th><th>Enviado</th><th>Canal</th><th>Enviado por</th><th>Cliente</th><th>Dentista</th><th>Paciente</th><th>Trabajos</th><th>Fecha deseada</th><th>Estado</th></tr></thead>
    <tbody>{items.map(f=><tr key={f.order_id}>
-    <td><Link className="captura-bandeja-folio" to={`/ordenes/${f.order_id}`}>{f.folio??'Abrir'}</Link></td>
+    <td><Link className="captura-bandeja-folio" to={`/ordenes/${f.order_id}?context=${encodeURIComponent(contextId)}`}>{f.folio??'Abrir'}</Link></td>
     <td>{fecha(f.sent_at)}</td><td>{etiquetaCanal(f.origin_channel)}</td><td>{f.submitted_by_name??''}</td>
     <td>{f.customer_name}</td><td>{f.dentist_name??''}</td><td>{f.patient_name??''}</td><td>{textoTrabajos(f.work_types)}</td>
     <td>{f.desired_date?fechaLargaCaptura(f.desired_date):''}</td><td><EstadoFaltantes fila={f}/></td></tr>)}</tbody></table></div>}

@@ -810,7 +810,7 @@ la demanda de material al aceptar (R-178), el barrido de estado derivado y la tr
   §10.21), 165 (V-312 como configuración), 169 (tope de 500 y reenvío), 171 (urgente sin % y removible sin celda), 176
   (sin modo de incorporación), 177 (los cuatro tipos juntos), 180 (los 70 casos).
 - Producto: V-311 y V-312 en presupuestos; `RUTA_NO_PUBLICADA`/`RUTA_NO_ASIGNADA` nombran el concepto; edición nativa
-  responde 422 `CAMPO_OBLIGATORIO`/`MOTIVO_REQUERIDO` (V-259, V-260); lista de faltantes en la revisión (incluye
+  responde 422 `CAMPO_OBLIGATORIO` (V-259) y 422 `MOTIVO_REQUERIDO` solo a la clínica (V-260); el motivo del laboratorio es opcional y vacío queda «Completada por el laboratorio al revisar» (David, 2026-12-07); lista de faltantes en la revisión (incluye
   `SOLICITUD_ABIERTA`, `COTIZACION_REQUERIDA` y la configuración pendiente sin fallar la vista) y bandeja «Por aceptar».
   Sin migración (siguiente libre: 176).
 - Grupos aislados nuevos: `api_s36_presupuestos`, `api_s36_disparadores`, `api_s36_bandeja`, `api_s36_alta`.
