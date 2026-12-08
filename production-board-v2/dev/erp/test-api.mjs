@@ -166,6 +166,10 @@ const aislados = [
   // Frescura de listas: compara la foto del tablero con la lectura exacta entre dos instantes; en la base compartida, otra prueba
   // de la partición puede crear una unidad (UP-97) entre las dos lecturas y la foto difiere por filas ajenas (CI 47052216946).
   ['api_frescura_listas', 'frescura-listas.test.js'],
+  // La entrada de material pasa sola a «reservada» las faltantes (2026-12-07): las demás pruebas de compras reciben tornillos, y
+  // este recorrido de la semilla exige que sus faltantes sigan sin cubrir. La de espera crea operaciones del sistema (cuenta única).
+  ['api_semilla_recorridos', 'semilla-recorridos.test.js'],
+  ['api_material_espera', 'material-espera.test.js'],
 ];
 const todos = readdirSync(new URL('../../apps/api/test-erp/', import.meta.url))
   .filter(nombre => nombre.endsWith('.test.js')).sort();
