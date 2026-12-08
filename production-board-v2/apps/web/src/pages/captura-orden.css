@@ -687,7 +687,6 @@ html:has(#captura-maqueta .captura-terminar-orden){scroll-padding-top:9rem}
 #captura-maqueta :is(input,textarea,select,button,[tabindex]){scroll-margin-top:9rem}
 /* David, 2026-12-08: ningún elemento que aparece por una acción empuja lo de abajo. «Cliente:», «+ Nuevo dentista» y la sucursal salen dentro de este
    espacio, ya reservado, así que el odontograma no se mueve al elegir doctor. */
-#captura-maqueta .captura-dentista-reserva{min-height:5.25rem}
 /* David, 2026-12-08: mientras se recalculan los montos las cifras anteriores se atenúan (no se dan por vigentes) y el aviso tiene su alto reservado. */
 #captura-maqueta .captura-monto-atenuado{opacity:.4;transition:opacity .15s}
 /* David, 2026-12-08: los botones viven solo en el panel; en pantallas angostas el panel baja debajo del formulario, así que su fila de acciones queda fija al fondo. */
@@ -703,3 +702,13 @@ html:has(#captura-maqueta .captura-terminar-orden){scroll-padding-top:9rem}
 #captura-maqueta .captura-simple-paso>.captura-simple-material-campos{flex:0 0 auto}
 /* David, 2026-12-08: «Calculando…» ocupa el lugar de «Vista previa» (ancho fijo); no deja línea vacía bajo TOTAL ni mueve nada. */
 #captura-maqueta .captura-barra-insignia{display:inline-block;min-width:112px;text-align:center}
+/* David, 2026-12-08: «Cliente» y «+ Nuevo dentista» van en una línea y la sucursal debajo, en un espacio ya reservado (la tarjeta no crece al
+   elegir doctor). «Prioridad de la orden» va bajo el paciente, en la columna derecha; en una columna queda después del paciente. */
+#captura-maqueta .captura-dentista-reserva{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 12px;min-height:4.4rem;align-content:flex-start}
+#captura-maqueta .captura-dentista-reserva>p{margin:0}
+#captura-maqueta .captura-dentista-reserva>[data-testid="captura-alta-rapida-dentista"]{margin:0;padding:0;flex:0 1 auto}
+#captura-maqueta .captura-dentista-reserva>[data-testid="captura-alta-rapida-dentista"]:has(>div){flex:1 1 100%}
+#captura-maqueta .captura-dentista-reserva>p[data-capture-id$="mensaje-07"]{flex:1 1 100%}
+#captura-maqueta .captura-datos-paciente{display:flex;flex-direction:column;gap:20px;min-width:0}
+.captura-orden-page .captura-datos>div.captura-datos-paciente{grid-column:auto}
+

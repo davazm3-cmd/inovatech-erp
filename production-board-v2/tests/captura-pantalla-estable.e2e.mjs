@@ -17,7 +17,7 @@ test('Pantalla de nueva orden estable (David, 2026-12-08): nada se mueve al eleg
  const db=new pg.Pool(ownerDb(cargarConfig()));let browser;
  try{
   await instalarCalendarioSintetico(db,LAB_ID,ADMIN);
-  const c=await db.connect();let customer,dentist,context,items=[],list;
+  const c=await db.connect();let customer,dentist,context,items=[],list;const sucursal=randomUUID();
   try{await c.query('BEGIN');
    ({customer_id:customer,dentist_id:dentist}=(await c.query("SELECT cd.customer_id,cd.dentist_id FROM customer_dentists cd JOIN customer_profiles cp USING(laboratory_id,customer_id) WHERE cd.laboratory_id=$1 AND cd.active AND cp.code='CLN-001' ORDER BY cd.dentist_id LIMIT 1",[LAB_ID])).rows[0]);
    context=randomUUID();const previo=(await c.query("SELECT id FROM order_contexts WHERE laboratory_id=$1 AND user_id=$2 AND kind='lab_staff' AND customer_id IS NULL AND capture_duty='reception'",[LAB_ID,ADMIN])).rows[0];
@@ -66,6 +66,23 @@ test('Pantalla de nueva orden estable (David, 2026-12-08): nada se mueve al eleg
   await elegirDentista(page,opcion.nombre,{cliente:opcion.cliente});
   await page.getByText(/^Cliente:/).first().waitFor();
   await quieto(r0,'al elegir el doctor');
+  // La tarjeta de datos no crece al elegir doctor ni al aparecer la sucursal, y «Prioridad» queda bajo el paciente (columna derecha).
+  const tarjeta=page.locator('.captura-simple-datos');
+  const alto=async()=>Math.round((await tarjeta.boundingBox()).height);
+  const altoDoctor=await alto();
+  if(S)await tarjeta.screenshot({path:`${S}/tarjeta-1-doctor.png`});
+  const pos=async nombre=>(await page.getByRole('combobox',{name:nombre}).boundingBox()??await page.getByRole('textbox',{name:nombre}).boundingBox());
+  const prioridad=await page.getByRole('combobox',{name:'Prioridad de la orden'}).boundingBox(),paciente=await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).first().boundingBox();
+  assert.ok(prioridad.y>paciente.y+paciente.height&&Math.abs(prioridad.x-paciente.x)<2,'Prioridad va debajo del paciente, en su misma columna');
+  await db.query("INSERT INTO customer_branches(laboratory_id,id,customer_id,name,address,phone,email,active,revision)VALUES($1,$2,$3,'Sucursal ESTABLE SINTÉTICA',NULL,NULL,NULL,true,1)",[LAB_ID,sucursal,customer]);
+  await db.query('UPDATE customer_dentists SET customer_branch_id=$3 WHERE laboratory_id=$1 AND dentist_id=$2',[LAB_ID,opcion.id,sucursal]);
+  await page.goto(`${base}/captura/ordenes?context=${context}`);await boca.waitFor();
+  await quieto(r0,'al recargar la pantalla');
+  await elegirDentista(page,opcion.nombre,{cliente:opcion.cliente});
+  await page.getByText(/^Sucursal del dentista: Sucursal ESTABLE/).waitFor();
+  await quieto(r0,'al aparecer la sucursal');
+  assert.equal(await alto(),altoDoctor,'la tarjeta no crece al aparecer la sucursal');
+  if(S)await tarjeta.screenshot({path:`${S}/tarjeta-2-sucursal.png`});
   await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).first().fill('Paciente SINTÉTICO '+randomUUID().slice(0,6));
   await trabajo.getByRole('radio',{name:'Fija',exact:true}).check();
   await page.waitForFunction(i=>[...document.querySelectorAll('select')].some(s=>[...s.options].some(o=>o.value===i)),items[0]);
