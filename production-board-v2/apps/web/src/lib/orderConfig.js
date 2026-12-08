@@ -170,6 +170,8 @@ export const ESTADO_GENERAL_ORDER = ['en-revision', 'aprobada', 'en-proceso', 't
 
 export const ESTADO_GENERAL_TABS = [
   { id: 'all', label: 'Todas' },
+  // Pedidos enviados que esperan aceptación (David, 2026-12-08): los lista la bandeja de Captura; solo con `ordenes.revisar` (PorAceptarLista).
+  { id: 'por-aceptar', label: 'Por aceptar' },
   // Borradores propios (R-163): no son estado general del tablero; los lista /captura/borradores (BorradoresLista).
   { id: 'borradores', label: 'Borradores' },
   { id: 'en-revision', label: 'En revisión' },

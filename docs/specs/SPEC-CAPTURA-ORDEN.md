@@ -5435,6 +5435,11 @@ fecha (§10.21) (decisión 33 de cierre, David 2026-10-21). Un borrador nunca
 entra. La pantalla de aceptación junta en una vista lo que hay que decidir y una lista viva de lo que falta para aceptar;
 el botón «Aceptar orden» se activa solo cuando esa lista está vacía, y su confirmación explica qué pasará (§10.21).
 
+La lista de Órdenes de trabajo muestra esa misma bandeja como la pestaña «Por aceptar», después de «Todas» y antes de «Borradores»: la
+vé quien tiene `ordenes.revisar` en el contexto del laboratorio, su lista y su conteo salen del mismo servicio (sin otro filtro) y el
+folio abre la revisión de la orden (David, 2026-12-08). «En revisión» no cambia: sigue incluyendo las devueltas a la clínica. El
+enlace «Por aceptar» de las pestañas de Captura se conserva.
+
 
 #### 6.9.2 Presupuesto
 
