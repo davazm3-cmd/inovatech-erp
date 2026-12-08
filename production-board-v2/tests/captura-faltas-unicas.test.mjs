@@ -11,3 +11,14 @@ test('la misma falta de otro trabajo sí se conserva y un texto repetido se une'
  assert.deepEqual(unirFaltasCaptura(['Marca al menos un diente en el trabajo 1.'], ['Marca al menos un diente en el trabajo 2.', 'Marca al menos un diente en el trabajo 2.', 'A', 'A']),
   ['Marca al menos un diente en el trabajo 1.', 'Marca al menos un diente en el trabajo 2.', 'A']);
 });
+import {faltaTonoDeGuiaCaptura} from '../apps/web/src/components/captura/faltas-captura.mjs';
+// David, 2026-12-08: guía elegida exige tono; sin guía no se exige color (R-58).
+test('una guía sin tono es falta; sin guía, con tono u «Otro» no lo es', () => {
+ const guias = [{id: 'g1', label: 'Vita'}];
+ assert.equal(faltaTonoDeGuiaCaptura({shade: {guide: 'g1', tone: ''}}, guias), 'Elige un tono de la guía Vita o quita la guía.');
+ assert.equal(faltaTonoDeGuiaCaptura({shade: {guide: 'g1'}}, []), 'Elige un tono de la guía de color o quita la guía.');
+ assert.equal(faltaTonoDeGuiaCaptura({shade: null}, guias), null);
+ assert.equal(faltaTonoDeGuiaCaptura({}, guias), null);
+ assert.equal(faltaTonoDeGuiaCaptura({shade: {guide: 'g1', tone: 'a2'}}, guias), null);
+ assert.equal(faltaTonoDeGuiaCaptura({shade: {other: 'BL1'}}, guias), null);
+});

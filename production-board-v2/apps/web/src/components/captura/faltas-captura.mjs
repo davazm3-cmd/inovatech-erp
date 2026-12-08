@@ -13,3 +13,10 @@ export function unirFaltasCaptura(...listas){
  for(const texto of listas.flat()){const clave=claveFaltaCaptura(texto);if(vistas.has(clave))continue;vistas.add(clave);unidas.push(texto);}
  return unidas;
 }
+// Guía de color elegida sin tono (David, 2026-12-08): bloquea; sin guía no se exige color (R-58). Barras tiene su propia regla de color completo.
+export function faltaTonoDeGuiaCaptura(work,guias=[]){
+ const shade=work?.shade;
+ if(!shade||shade.other!==undefined||!shade.guide||String(shade.tone??'').trim())return null;
+ const nombre=guias.find(g=>g.id===shade.guide)?.label;
+ return `Elige un tono de la guía ${nombre??'de color'} o quita la guía.`;
+}

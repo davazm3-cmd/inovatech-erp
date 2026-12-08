@@ -1,4 +1,4 @@
-import {unirFaltasCaptura} from '@/components/captura/faltas-captura.mjs';
+import {unirFaltasCaptura,faltaTonoDeGuiaCaptura} from '@/components/captura/faltas-captura.mjs';
 import AcuseEnvioCaptura from '../components/captura/AcuseEnvioCaptura';
 import SalidaCapturaDialog from '../components/captura/SalidaCapturaDialog';
 import{bloquearEnterCampoCaptura,puedeNavegarCaptura}from '../components/captura/navegacionCaptura.mjs';
@@ -102,7 +102,7 @@ export function cantidadesSinCambioCaptura(form,saved){
 }
 // V-078: con el catálogo ya cargado, un tipo elegido sin ningún concepto activo no se puede capturar.
 export const tipoSinConceptosCaptura=(catalog,category)=>Boolean(category&&Array.isArray(catalog)&&catalog.length&&!catalog.some(i=>i.category===category));
-export function erroresFormularioCaptura(form,catalog,{contextId,customerId,today,maximoPorLinea=null,cantidadesSinCambio=new Set(),esLaboratorio=true}={}){
+export function erroresFormularioCaptura(form,catalog,{contextId,customerId,today,maximoPorLinea=null,cantidadesSinCambio=new Set(),esLaboratorio=true,guias=[]}={}){
  const errors=erroresTextosCaptura({patient:form.header.patient_reference,instructions:form.header.instructions,works:form.works});
  if(!contextId)errors.push('Selecciona el contexto de captura.');if(!customerId)errors.push('Selecciona el cliente responsable.');
  if(!form.header.patient_reference.trim())errors.push('Escribe el nombre o referencia del paciente.');
@@ -113,6 +113,7 @@ export function erroresFormularioCaptura(form,catalog,{contextId,customerId,toda
   if(!w.catalog_item_id&&tipoSinConceptosCaptura(catalog,w.category))errors.push(mensajeTipoSinConceptos(w.category,esLaboratorio)); // V-078: no deja guardar
   else if(!w.catalog_item_id)errors.push(`Selecciona el concepto principal del trabajo ${i+1}.`);
   const qty=errorCantidadTrabajo(w.quantity);if(qty)errors.push(`Trabajo ${i+1}: ${qty}`);
+  const sinTono=faltaTonoDeGuiaCaptura(w,guias);if(sinTono)errors.push(form.works.length>1?`Trabajo ${i+1}: ${sinTono[0].toLowerCase()}${sinTono.slice(1)}`:sinTono);
   if(longitudTexto(w.dentist_questions??'')>LIMITE_DUDAS_BARRA)errors.push(`Trabajo ${i+1}: las dudas admiten hasta ${LIMITE_DUDAS_BARRA} caracteres; acórtalas para guardar.`);
   if(w.requested_due_date&&today&&w.requested_due_date<today)errors.push(`La fecha deseada del trabajo ${i+1} (${fechaLab(w.requested_due_date)}) ya pasó. Elige hoy o una fecha posterior.`);
  }
@@ -280,7 +281,7 @@ export default function CapturaOrdenPage(){
  const cantidadesSinCambio=cantidadesSinCambioCaptura(form,saved);
  const portalMoney=contextoMonetarioPortal(selected),portalDraft=Boolean(saved?.order_id&&!cycle.published_at&&cycle.review_status==='borrador');
  const portalRequest=solicitudVistaPortal({mode:saved?.order_id?'envio':'nuevo',body:payloadCaptura(form,contextId,chosenCustomer),order:saved,contextId});
- const validatePortal=()=>erroresFormularioCaptura(form,catalogClinical,{contextId,customerId:chosenCustomer,today:refs?.laboratory_today,maximoPorLinea:refs?.tope_por_linea,cantidadesSinCambio,esLaboratorio:['lab_staff','lab_admin','technician'].includes(selected?.kind)}).concat(erroresElementosCaptura(form.sent_items??[]),...form.works.map(w=>erroresPlanCaptura(w.planned_proofs??[],refs?.proof_policy,{textoLibre:true})),erroresPruebasSimplesCaptura(form.works),choquesBocaCaptura(form.works,catalog));
+ const validatePortal=()=>erroresFormularioCaptura(form,catalogClinical,{contextId,customerId:chosenCustomer,today:refs?.laboratory_today,maximoPorLinea:refs?.tope_por_linea,cantidadesSinCambio,esLaboratorio:['lab_staff','lab_admin','technician'].includes(selected?.kind),guias}).concat(erroresElementosCaptura(form.sent_items??[]),...form.works.map(w=>erroresPlanCaptura(w.planned_proofs??[],refs?.proof_policy,{textoLibre:true})),erroresPruebasSimplesCaptura(form.works),choquesBocaCaptura(form.works,catalog));
  const portalQuote=useCotizacionPortal({request:portalRequest,enviarComando,money:true,enabled:portalMoney&&(!saved||portalDraft)&&!readOnly&&!busy&&!uncertain&&!recoveryRequired&&!reviewIncomplete&&!budgetIncomplete&&!stateIncomplete&&!repetitionIncomplete&&!(printIncomplete||exocadIncomplete)&&!changeRequestsIncomplete&&!workValidityIncomplete&&(!saved||!dirty)&&!filesIncomplete&&!proofPending,validate:validatePortal});
  // David, 2026-12-07: el laboratorio con acceso económico ve el monto de cada rubro mientras captura (orden nueva o guardada).
  const montosPermitidos=Boolean(labContext&&labEconomy&&permission&&!readOnly&&(!saved||!dirty));
@@ -351,7 +352,7 @@ export default function CapturaOrdenPage(){
   }catch(e){if(confirmed){setRecoveryRequired(true);setError('La acción quedó registrada. Recupera los datos actuales antes de continuar; no crees otra intención.');}else{setUncertain(Boolean(e.incierto));setError(describeError(e));setDuplicate(e.body?.duplicate??null);if(e.code==='ARCHIVOS_DESACTUALIZADOS')setMediaFieldErrors(e.body?.field_errors??[]);if(e.code==='COTIZACION_CAMBIO'){setQuoteChanges(e.body?.quote_changes??null);portalQuote.clear();}if(!e.incierto)attempt.current=null;}return false;}
   finally{setBusy(false);inFlight.current=false;}
  };
- const save=async e=>{e.preventDefault();avisarAlGuardar.current=true;if(locked||conversionEditing||changeProposalEditing||quickDentistPending)return;if(!saved&&hasStaged){setError('Descarta los archivos y enlaces preparados antes de guardar un borrador.');return;}const found=erroresFormularioCaptura(form,catalogClinical,{contextId,customerId:chosenCustomer,today:refs?.laboratory_today,maximoPorLinea:refs?.tope_por_linea,cantidadesSinCambio,esLaboratorio:['lab_staff','lab_admin','technician'].includes(selected?.kind)});found.push(...erroresElementosCaptura(form.sent_items??[]),...form.works.flatMap(w=>erroresPlanCaptura(w.planned_proofs??[],refs?.proof_policy,{textoLibre:true})),...erroresPruebasSimplesCaptura(form.works),...choquesBocaCaptura(form.works,catalog));setErrors(found);if(found.length)return;
+ const save=async e=>{e.preventDefault();avisarAlGuardar.current=true;if(locked||conversionEditing||changeProposalEditing||quickDentistPending)return;if(!saved&&hasStaged){setError('Descarta los archivos y enlaces preparados antes de guardar un borrador.');return;}const found=erroresFormularioCaptura(form,catalogClinical,{contextId,customerId:chosenCustomer,today:refs?.laboratory_today,maximoPorLinea:refs?.tope_por_linea,cantidadesSinCambio,esLaboratorio:['lab_staff','lab_admin','technician'].includes(selected?.kind),guias});found.push(...erroresElementosCaptura(form.sent_items??[]),...form.works.flatMap(w=>erroresPlanCaptura(w.planned_proofs??[],refs?.proof_policy,{textoLibre:true})),...erroresPruebasSimplesCaptura(form.works),...choquesBocaCaptura(form.works,catalog));setErrors(found);if(found.length)return;
   const existing=saved?.order_id??saved?.id;
   if(existing&&(!reason.trim()||longitudTexto(reason)>500)){setErrors(['Escribe el motivo del cambio (1 a 500 caracteres).']);return;}
   if(!existing&&portalMoney&&!portalQuote.valid){setError('Consulta y acepta el costo actual antes de guardar.');return;}
@@ -371,7 +372,7 @@ export default function CapturaOrdenPage(){
   attempt.current={action:'submit',path:`/captura/ordenes/${encodeURIComponent(orderId)}/enviar`,body:{context_id:contextId,expected_revision:String(saved.revision),attachment_ids,scan_link_ids,...(portalMoney?{quote_reference:portalQuote.view.result.quote_reference}:{})},headers:options.headers};submitPreparing.current=false;await sendAttempt();
  };
  // Lo que falta para registrar, publicar o enviar: la misma lista que usa «Registrar orden» al pulsarlo y que decide si el botón se habilita (una sola fuente).
- const faltantesAlta=action=>{const found=erroresFormularioCaptura(form,catalogClinical,{contextId,customerId:chosenCustomer,today:refs?.laboratory_today,maximoPorLinea:refs?.tope_por_linea,cantidadesSinCambio,esLaboratorio:['lab_staff','lab_admin','technician'].includes(selected?.kind)});found.push(...erroresElementosCaptura(form.sent_items??[]),...form.works.flatMap(w=>erroresPlanCaptura(w.planned_proofs??[],refs?.proof_policy,{textoLibre:true})),...erroresPruebasSimplesCaptura(form.works),...choquesBocaCaptura(form.works,catalog),...(action!=='publicar'?faltantesBarraCaptura(form).map(f=>f.mensaje):[])); return found;};
+ const faltantesAlta=action=>{const found=erroresFormularioCaptura(form,catalogClinical,{contextId,customerId:chosenCustomer,today:refs?.laboratory_today,maximoPorLinea:refs?.tope_por_linea,cantidadesSinCambio,esLaboratorio:['lab_staff','lab_admin','technician'].includes(selected?.kind),guias});found.push(...erroresElementosCaptura(form.sent_items??[]),...form.works.flatMap(w=>erroresPlanCaptura(w.planned_proofs??[],refs?.proof_policy,{textoLibre:true})),...erroresPruebasSimplesCaptura(form.works),...choquesBocaCaptura(form.works,catalog),...(action!=='publicar'?faltantesBarraCaptura(form).map(f=>f.mensaje):[])); return found;};
  const direct=async action=>{
   if(saved||locked||quickDentistPending||submitPreparing.current||!permission||!chosenCustomer)return;
   avisarAlGuardar.current=true;

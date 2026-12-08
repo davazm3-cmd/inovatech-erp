@@ -3383,6 +3383,10 @@ diente puede tener el suyo. Las guías y sus tonos salen de una lista que config
 1 a 100 caracteres). Ningún color se exige por defecto: lo exige el concepto que lo pida, y nadie tiene que inventar un
 color para poder guardar.
 
+Regla de guía y tono (David, 2026-12-08): una guía elegida exige su tono; sin guía no se exige color. Con la guía elegida y sin
+tono, guardar, publicar, registrar y enviar quedan apagados y «Revisa antes de guardar» dice «Elige un tono de la guía {guía}
+o quita la guía.». «Otro» (texto) no lleva tono. En Barras el color completo sigue siendo obligatorio.
+
 - **Origen:** Decisión de David. exocad lleva `ToothColor` por orden y `Color` por diente. DP25 («Otro», 100).
 
 ### 6.4 Tipos de trabajo
@@ -7174,6 +7178,7 @@ tabla completa de combinaciones están en .
 | V-130 | Conector entre dientes de las dos arcadas | P, S | Bloqueo | 422 › CONECTOR_INVALIDO | «Un conector une dos dientes de la misma arcada.» | R-57 |
 | V-131 | Conector entre dientes que no son vecinos | P, S | Aviso | — | «El conector une el {a} y el {b}, que no son vecinos. Revise el diseño.» | R-57 |
 | V-132 | Color por diente con un tono que no es de su guía | P, S | Bloqueo | 422 › COLOR_INVALIDO | «Elija un tono de la guía {guía}.» | R-58 |
+| V-132b | Color del trabajo con guía elegida y sin tono | P | Bloqueo | — (la pantalla no deja enviarlo) | «Elige un tono de la guía {guía} o quita la guía.» | R-58 |
 
 Notas: V-131 es, coherente con «dientes no seguidos: aviso» de DP24 D. V-132 conserva la regla vigente de Inovatech
 ( — «Seleccione una guía y tono compatibles para ${use}.») sobre las
