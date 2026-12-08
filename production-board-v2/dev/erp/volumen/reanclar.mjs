@@ -5,7 +5,10 @@
 // de su última actividad: así hace 30 días es lunes a miércoles con actividad de régimen y la medición cae en su horario.
 // El desplazamiento (días + segundos) queda en la base como reanclar.desfase_s; el arnés lo lee para su reloj ficticio.
 // Los timestamptz se desplazan exacto; las columnas date, solo los días enteros (una fila cuya hora cruce la medianoche al
-// desplazarse queda con su fecha un día corrida: no cambia la carga que se mide).
+// desplazarse queda con su fecha un día corrida: no cambia la carga que se mide; ninguna restricción CHECK compara una
+// fecha con un instante). El desfase vive en la base (ALTER DATABASE … SET): clonar-evidencia no lo copia, así que una
+// copia reanclada con --al-reloj no se conserva como origen; cada medición clona el origen y reancla. Reanclar dos veces
+// la misma copia es correcto: T se busca en el reloj de los datos (guardado − desfase anterior).
 //
 // Reancla la copia anual (plan P7 de uso real §3, sprint 0, tarea 4): desplaza semanas completas hacia hoy el volumen que
 // generar.mjs creó y repartir.mjs repartió, para que las fronteras de 30 días que cruza la prueba de uso real vuelvan a caer
@@ -87,19 +90,26 @@ try{
         SELECT t0.d+make_interval(secs=>CASE WHEN t0.s<28800 THEN t0.s WHEN t0.s<57600 THEN 28800+(t0.s-28800)*${horario.fin-8}/8.0
           ELSE ${horario.fin*3600}+(t0.s-57600)*${24-horario.fin}/8.0 END)
         FROM (SELECT date_trunc('day',t::timestamp) AS d,extract(epoch FROM t::timestamp-date_trunc('day',t::timestamp))::float8 AS s) t0 $f$`);
-      // Reloj ficticio: T = primera <hora>:00 de un miércoles a viernes de los datos, al menos una hora después de su última
-      // actividad (ya estirada). «Ahora» pasa a ser T: días enteros (conservan la hora local) más segundos.
+      // Reloj ficticio: T = primera <hora>:00 de un miércoles a viernes EN EL RELOJ DE LOS DATOS (guardado menos el desfase
+      // que ya traiga la copia), al menos una hora después de su última actividad (ya estirada). «Ahora» pasa a ser T:
+      // días enteros (conservan la hora local; redondeados para que los segundos queden dentro de ±12 h y las columnas
+      // date, que solo se mueven días enteros, se aparten lo menos posible) más segundos.
       let dias=Math.max(0,semanas)*7,segundos=0;
       if(alReloj){
-        reloj=(await c.query(`WITH u AS (SELECT pg_temp.estirar($1::timestamptz)+interval '1 hour' AS u),
+        reloj=(await c.query(`WITH u AS (SELECT pg_temp.estirar($1::timestamptz)+interval '1 hour'-make_interval(secs=>$3::float8) AS u),
             t AS (SELECT (g::date+make_interval(hours=>$2::int))::timestamp::timestamptz AS t FROM u,
               generate_series(date_trunc('day',u.u::timestamp),date_trunc('day',u.u::timestamp)+interval '14 days',interval '1 day') g
-              WHERE extract(isodow FROM g) BETWEEN 3 AND 5 AND (g::date+make_interval(hours=>$2::int))::timestamp::timestamptz>=u.u ORDER BY 1 LIMIT 1)
-          SELECT t.t::text AS t,(now()::date-t.t::date)::int AS dias FROM t`,[ultima,horaObjetivo])).rows[0];
+              WHERE extract(isodow FROM g) BETWEEN 3 AND 5 AND (g::date+make_interval(hours=>$2::int))::timestamp::timestamptz>=u.u ORDER BY 1 LIMIT 1),
+            r AS (SELECT t.t AS t_datos,t.t+make_interval(secs=>$3::float8) AS t_guardado FROM t)
+          SELECT r.t_datos::text AS t,r.t_guardado::text AS t_guardado,
+            round(extract(epoch FROM now()-r.t_guardado)/86400)::int AS dias FROM r`,[ultima,horaObjetivo,desfaseAntes])).rows[0];
+        if(!reloj)throw Error('--al-reloj: no se encontró un miércoles a viernes en las dos semanas siguientes a la última actividad');
         dias=reloj.dias;
         // Segundos: lo que falta, tras los días enteros, para que T llegue exactamente a ahora (negativo si la hora real es
         // anterior a <hora>:00).
-        segundos=Number((await c.query(`SELECT extract(epoch FROM now()-($1::timestamptz+make_interval(days=>$2::int)))::float8 AS s`,[reloj.t,dias])).rows[0].s);
+        segundos=Number((await c.query(`SELECT extract(epoch FROM now()-($1::timestamptz+make_interval(days=>$2::int)))::float8 AS s`,[reloj.t_guardado,dias])).rows[0].s);
+        // Desfase exacto (sin suponer días de 86 400 s): ahora − T guardado, en segundos.
+        reloj.avance_s=Number((await c.query('SELECT extract(epoch FROM now()-$1::timestamptz)::float8 AS s',[reloj.t_guardado])).rows[0].s);
         Object.assign(reloj,{hora:horaObjetivo,segundos});
       }
       await c.query("SELECT set_config('reanclar.t0',$1,true),set_config('reanclar.dias',$2,true),set_config('reanclar.ultima',$3,true),set_config('reanclar.segundos',$4,true)",
@@ -151,7 +161,7 @@ END $$`);
     await c.query('SET statement_timeout = 0');
     await c.query('VACUUM ANALYZE');
     // Reloj ficticio de la copia: real − desfase. Las semanas enteras no lo cambian (misma hora y mismo día de la semana).
-    const desfase=alReloj?desfaseAntes+reloj.dias*86400+reloj.segundos:desfaseAntes;
+    const desfase=alReloj?desfaseAntes+reloj.avance_s:desfaseAntes;
     if(alReloj){const db=(await c.query('SELECT current_database() AS d')).rows[0].d;
       await c.query(`ALTER DATABASE ${c.escapeIdentifier(db)} SET reanclar.desfase_s = '${desfase.toFixed(3)}'`);}
     console.log(JSON.stringify({reanclar:{semanas:alReloj?null:Math.max(0,semanas),al_reloj:reloj,desfase_s:desfase,horario,t0,ultima_antes:ultima,

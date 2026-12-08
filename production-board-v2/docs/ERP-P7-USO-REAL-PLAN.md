@@ -377,7 +377,7 @@ fallidas; Salud 83 de 88 sin respuesta). No cuenta como línea base.
   resumen de Órdenes 120 errores (p95 10,6 s), Diferencias y consultas de Consumo por UP y de Órdenes p95 ≈30 s;
 - Postgres ≈2 núcleos (p50 202 %), memoria máxima 3,0 de 3 GiB (p50 2,5 GiB), sin nuevo OOM; tablero calculado 529 veces.
 
-El caso pesado en Mac queda sin corrida válida hoy: la siguiente oportunidad es otro día hábil entre 8:00 y 16:00.
+El caso pesado en Mac queda sin corrida válida hoy: la siguiente oportunidad es otro día hábil entre 8:00 y 16:00. *(Histórico: desde el 2026-12-07 se reancla con `--al-reloj` y se mide a cualquier hora y cualquier día reales.)*
 
 ### 6.3 Jornada real 8:00–20:00 (2026-10-16)
 
