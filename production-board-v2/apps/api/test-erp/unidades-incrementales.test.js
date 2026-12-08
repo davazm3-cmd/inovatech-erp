@@ -60,10 +60,11 @@ test('una UP entregada sale de la ventana por el paso del tiempo sin marca y la 
   const cfg={...config},app=await nuevaApp(),http=cliente(app),recepcion=await sesion('recepcion'),unidad=randomUUID();
   try{
     const orden=await capturarOrden(http,recepcion,{patient:'UP sale de la ventana · SINTÉTICO'});
-    // Entregada hace 30 días menos 3 s: dentro de la ventana al tomar la base, fuera tres segundos después.
-    await insertarUnidad(unidad,orden.orderId,orden.workIds[0],{entregadaHace:'30 days -3 seconds'});
+    // Entregada hace 30 días menos 10 s: dentro de la ventana al tomar la base, fuera diez segundos después (margen holgado con el
+    // equipo cargado).
+    await insertarUnidad(unidad,orden.orderId,orden.workIds[0],{entregadaHace:'30 days -10 seconds'});
     const base=await leer(cfg);assert.ok(base.some(r=>r.unit_id===unidad),'dentro de la ventana al tomar la base');
-    await new Promise(r=>setTimeout(r,3500));
+    await new Promise(r=>setTimeout(r,10_500));
     const e0=estadisticasUnidadesIncrementales();
     const despues=await leer(cfg);
     assert.ok(!despues.some(r=>r.unit_id===unidad),'salió de la ventana');
@@ -74,6 +75,7 @@ test('una UP entregada sale de la ventana por el paso del tiempo sin marca y la 
 test('commit tardío: una transacción en curso al tomar la base que confirma después se aplica en la siguiente producción',async()=>{
   const cfg={...config},a=await owner.connect();
   const {order_id:ordenId}=(await owner.query(`SELECT order_id FROM production_units WHERE laboratory_id=$1 AND status='en_flujo' LIMIT 1`,[lab])).rows[0];
+  const antes=(await owner.query('SELECT committed_due_date FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[lab,ordenId])).rows[0].committed_due_date;
   try{
     await a.query('BEGIN');
     await a.query('UPDATE order_admin SET committed_due_date=current_date+33,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2',[lab,ordenId]);
@@ -82,9 +84,47 @@ test('commit tardío: una transacción en curso al tomar la base que confirma de
     const e0=estadisticasUnidadesIncrementales();
     const filas=await leer(cfg);
     const esperado=(await owner.query('SELECT (current_date+33)::text AS d')).rows[0].d;
-    assert.ok(filas.filter(r=>r.order_id===ordenId).every(r=>r.committed_due_date===esperado));
+    const deLaOrden=filas.filter(r=>r.order_id===ordenId);
+    assert.ok(deLaOrden.length);assert.ok(deLaOrden.every(r=>r.committed_due_date===esperado));
     assert.deepEqual(delta(e0,estadisticasUnidadesIncrementales()),{completas:0,incrementales:1,motivos:{}});
-  }finally{await a.query('ROLLBACK').catch(()=>{});a.release();}
+  }finally{
+    await a.query('ROLLBACK').catch(()=>{});a.release();
+    await owner.query('UPDATE order_admin SET committed_due_date=$3,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2',[lab,ordenId,antes]);
+  }
+});
+
+test('una transacción con escrituras propias no usa ni deja base; a lo sumo cuatro bases por configuración',async()=>{
+  const cfg={...config};
+  await leer(cfg);
+  // Una marca de orden obliga a producir (si no, la caché acierta y el productor no corre).
+  const marcar=()=>owner.query(`UPDATE order_admin SET revision=revision+1 WHERE laboratory_id=$1
+    AND order_id=(SELECT order_id FROM production_units WHERE laboratory_id=$1 AND status='en_flujo' LIMIT 1)`,[lab]);
+  await marcar();
+  const c=await runtime.connect(),e0=estadisticasUnidadesIncrementales();
+  try{
+    await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+    await c.query('SELECT pg_current_xact_id()');
+    await listaUnidades(c,cfg,30);
+  }finally{await c.query('ROLLBACK');c.release();}
+  assert.deepEqual(delta(e0,estadisticasUnidadesIncrementales()).motivos,{transaccion_con_escrituras:1});
+  // Cinco ventanas distintas: la primera base se expulsa; la quinta y la cuarta siguen.
+  for(const dias of [31,32,33,34,35]){
+    const c2=await runtime.connect();
+    try{await c2.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');await listaUnidades(c2,cfg,dias);}finally{await c2.query('ROLLBACK');c2.release();}
+  }
+  const releer=async dias=>{const c3=await runtime.connect();
+    try{await c3.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');await listaUnidades(c3,cfg,dias,{detalleEntregadas:false});}finally{await c3.query('ROLLBACK');c3.release();}};
+  // Una clave nueva (sin detalle) expulsa otra; marcar y releer la 35 sigue incremental.
+  await releer(36);
+  await marcar();
+  const e1=estadisticasUnidadesIncrementales();
+  const c4=await runtime.connect();
+  try{await c4.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');await listaUnidades(c4,cfg,35);}finally{await c4.query('ROLLBACK');c4.release();}
+  assert.equal(delta(e1,estadisticasUnidadesIncrementales()).incrementales,1,'la base reciente sigue');
+  const e2=estadisticasUnidadesIncrementales();
+  const c5=await runtime.connect();
+  try{await c5.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');await listaUnidades(c5,cfg,31);}finally{await c5.query('ROLLBACK');c5.release();}
+  assert.deepEqual(delta(e2,estadisticasUnidadesIncrementales()).motivos,{sin_base:1},'la base más antigua se expulsó');
 });
 
 test('una marca de trabajo relee sus UP; un cambio de catálogo vuelve a la lectura completa',async()=>{

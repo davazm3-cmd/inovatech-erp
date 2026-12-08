@@ -277,7 +277,7 @@ export async function listaUnidades(c,config,dias,{detalleEntregadas=true}={}) {
       if(!anterior&&bases.size>=BASES_MAXIMAS)bases.delete(bases.keys().next().value);
       // La base solo avanza: un productor lento con una instantánea anterior no la reemplaza.
       if(!anterior||anterior.instancia!==base.instancia||(await incluyeInstantaneaTexto(client,base.instantanea,anterior.instantanea)))
-        bases.set(claveBase,{...base,ahora:ahoraTexto,catalogo});
+        {bases.delete(claveBase);bases.set(claveBase,{...base,ahora:ahoraTexto,catalogo});}
     }
     return congelarLectura({rows,
       vence_ms:bounds.vence===null?Infinity:Math.floor(Number(bounds.vence))-1,desde_ms:bounds.desde===null?-Infinity:Math.ceil(Number(bounds.desde))+1});
