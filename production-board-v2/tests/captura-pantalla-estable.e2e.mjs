@@ -42,7 +42,12 @@ test('Pantalla de nueva orden estable (David, 2026-12-08): nada se mueve al eleg
     if(i===0)await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price)VALUES($1,$2,$3,'unico',1400)",[LAB_ID,list,item]);
     await c.query('INSERT INTO catalog_item_routing(laboratory_id,catalog_item_id,line_id,route_id)VALUES($1,$2,$3,$4)',[LAB_ID,item,route.line_id,route.id]);
    }
-   await c.query("UPDATE operations SET status='confirmed',http_status=200,result='{}' WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3",[LAB_ID,ADMIN,op]);await c.query('COMMIT');
+   // Guía de color Vita con tonos: reproduce el paso 4 con «Guía de color» y «Tono» (David, 2026-12-08).
+   const guia=randomUUID(),opGuia=randomUUID();await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash)VALUES($1,$2,$3,'guardarGuiaColorCaptura','PANTALLA-ESTABLE-GUIA-SINTETICA')",[LAB_ID,ADMIN,opGuia]);
+   await c.query("INSERT INTO capture_color_guide_versions(laboratory_id,guide_id,revision,label,active,actor_id,operation_id,reason)VALUES($1,$2,1,'Vita SINTÉTICA',true,$3,$4,'Guía de ejemplo de la prueba')",[LAB_ID,guia,ADMIN,opGuia]);
+   for(const [i,t] of [['a1','A1'],['a2','A2'],['b1','B1']].entries())await c.query('INSERT INTO capture_color_tones(laboratory_id,guide_id,guide_revision,code,label,ordinal)VALUES($1,$2,1,$3,$4,$5)',[LAB_ID,guia,t[0],t[1],i]);
+   await c.query('INSERT INTO capture_color_guides(laboratory_id,id,current_revision)VALUES($1,$2,1)',[LAB_ID,guia]);
+   await c.query("UPDATE operations SET status='confirmed',http_status=200,result='{}' WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=ANY($3)",[LAB_ID,ADMIN,[op,opGuia]]);await c.query('COMMIT');
   }catch(error){await c.query('ROLLBACK');throw error;}finally{c.release();}
   browser=await chromium.launch();const page=await browser.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto(`${base}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));await page.locator('#username').fill('admin-lab');await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();await page.waitForURL(url=>url.toString().startsWith(base));
@@ -66,6 +71,7 @@ test('Pantalla de nueva orden estable (David, 2026-12-08): nada se mueve al eleg
   await page.waitForFunction(i=>[...document.querySelectorAll('select')].some(s=>[...s.options].some(o=>o.value===i)),items[0]);
   await trabajo.getByRole('combobox',{name:'Material del trabajo 1'}).selectOption(items[0]);
   const r1=await rect();
+  if(S)await page.screenshot({path:`${S}/alta-1-antes-11y21.png`,fullPage:true});
   const total=page.getByTestId('captura-monto-total');
   // 2) Marcar 11: el odontograma no se mueve y el total llega a $1,400.00.
   await boca.getByRole('button',{name:'11',exact:true}).click();
@@ -92,13 +98,21 @@ test('Pantalla de nueva orden estable (David, 2026-12-08): nada se mueve al eleg
   await page.waitForTimeout(2200);
   assert.equal(peticiones.length,antes,'color, instrucciones y paciente no recalculan los montos');
   assert.equal(await page.locator('.captura-barra').getByText(/Calculando/).count(),0);
+  // Colorímetro con guía y tono: sin hueco entre su último campo y el paso siguiente.
+  await trabajo.getByRole('combobox',{name:'Guía de color del trabajo 1'}).selectOption({label:'Vita SINTÉTICA'});
+  await trabajo.getByRole('combobox',{name:'Tono del trabajo 1'}).waitFor();
+  const medidas=await page.evaluate(()=>{const sec=document.querySelector('section[aria-label="Colorímetro del trabajo 1"]'),sig=sec.nextElementSibling,r=sec.getBoundingClientRect(),n=sig.getBoundingClientRect();
+   const hijos=[...sec.querySelectorAll('select,input,p,h4')].filter(e=>e.getBoundingClientRect().height>0),ultimo=Math.max(...hijos.map(e=>e.getBoundingClientRect().bottom));
+   return {seccion:r.height,hueco:Math.round(n.top-ultimo),sig:sig.getAttribute('aria-label')};});
+  assert.ok(medidas.hueco<=30,`entre el último campo del Colorímetro y el paso siguiente solo cabe su separación (${medidas.hueco}px)`);
+  if(S)await trabajo.locator('section[aria-label="Colorímetro del trabajo 1"]').screenshot({path:`${S}/colorimetro.png`});
   // Congruencia: lo que el servidor no exige es recomendación y no apaga el botón; «Revisa antes de guardar» no lo lista como falta.
   const registrar=page.getByTestId('captura-alta-directa-registrar');
   assert.equal(await registrar.isEnabled(),true,'con la orden completa «Registrar orden» está habilitado');
   const faltas=page.getByRole('region',{name:'Revisa antes de guardar'});
   assert.match(await faltas.innerText(),/Nada pendiente/);
   assert.match(await faltas.locator('.captura-lista-recomendaciones').innerText(),/^Opcional:/);
-  if(S)await page.screenshot({path:`${S}/alta-1-11y21.png`,fullPage:true});
+  if(S)await page.screenshot({path:`${S}/alta-2-despues-11y21.png`,fullPage:true});
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await db.end();}
 });

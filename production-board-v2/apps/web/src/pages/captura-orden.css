@@ -690,7 +690,6 @@ html:has(#captura-maqueta .captura-terminar-orden){scroll-padding-top:9rem}
 #captura-maqueta .captura-dentista-reserva{min-height:5.25rem}
 /* David, 2026-12-08: mientras se recalculan los montos las cifras anteriores se atenúan (no se dan por vigentes) y el aviso tiene su alto reservado. */
 #captura-maqueta .captura-monto-atenuado{opacity:.4;transition:opacity .15s}
-#captura-maqueta .captura-barra-estado{min-height:2.4em}
 /* David, 2026-12-08: los botones viven solo en el panel; en pantallas angostas el panel baja debajo del formulario, así que su fila de acciones queda fija al fondo. */
 @media (max-width:1100px){
  #captura-maqueta .captura-barra-acciones{position:sticky;bottom:0;z-index:15;background:#fff;padding:10px 0;border-top:1px solid var(--m-linea)}
@@ -700,4 +699,7 @@ html:has(#captura-maqueta .captura-terminar-orden){scroll-padding-top:9rem}
 #captura-maqueta .captura-barra-recomendaciones{margin:14px 0 8px;font-size:15px;font-weight:700;color:var(--m-texto)}
 #captura-maqueta .captura-barra-pendientes .captura-lista-recomendaciones li::before{background:#8A97AB}
 #captura-maqueta .captura-barra-acciones button[data-testid="captura-alta-directa-publicar"]{background:#fff;border-color:#2C64C9;color:#2C64C9;font-size:16px}
-
+/* David, 2026-12-08: en un paso (columna) el «flex:1 1 240px» de los campos se leía como alto y dejaba un hueco bajo Colorímetro. */
+#captura-maqueta .captura-simple-paso>.captura-simple-material-campos{flex:0 0 auto}
+/* David, 2026-12-08: «Calculando…» ocupa el lugar de «Vista previa» (ancho fijo); no deja línea vacía bajo TOTAL ni mueve nada. */
+#captura-maqueta .captura-barra-insignia{display:inline-block;min-width:112px;text-align:center}
