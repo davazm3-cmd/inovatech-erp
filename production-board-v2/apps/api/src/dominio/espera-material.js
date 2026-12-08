@@ -50,7 +50,10 @@ export async function retenerPorMaterial(c, config, {orderId}) {
   // David (2026-12-08): «SI vuelve a faltar material el sistema lo vuelve a detener». La liberación manual exime a la unidad solo del
   // faltante en curso: se vuelve a retener si, después de esa liberación, aparece un faltante nuevo de su trabajo (una reserva creada
   // «faltante» o una que se degradó a «faltante»).
-  const HUMANA = `SELECT max(e.at) FROM production_unit_events e JOIN users u ON (u.laboratory_id,u.id)=(e.laboratory_id,e.actor_id)
+  // Instante comparable: la reserva guarda `created_at` con now() (inicio de su transacción) y el evento de la liberación, clock_timestamp();
+  // se compara con el `created_at` de la operación de la liberación, que también es now() de su transacción.
+  const HUMANA = `SELECT max(o.created_at) FROM production_unit_events e JOIN users u ON (u.laboratory_id,u.id)=(e.laboratory_id,e.actor_id)
+    JOIN operations o ON (o.laboratory_id,o.actor_id,o.operation_id)=(e.laboratory_id,e.actor_id,e.operation_id)
     WHERE e.laboratory_id=$1 AND e.unit_id=production_units.id AND e.type='espera_liberada' AND e.cause=$3 AND u.system_kind IS NULL`;
   const {rows: unidades, omitidas} = await unidadesAbiertas(c, config, orderId, `AND on_hold_at IS NULL
     AND work_id IN (SELECT work_id FROM stock_reservations r WHERE r.laboratory_id=$1 AND r.order_id=$2 AND r.status='faltante')
