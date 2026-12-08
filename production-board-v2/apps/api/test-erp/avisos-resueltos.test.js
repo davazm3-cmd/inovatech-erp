@@ -20,7 +20,7 @@ const S = {};
 const lab = config.labId;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 const POR_APROBAR = 'inventario.compra', SOLICITADA = 'nomina.cancelacion_solicitada';
-const CON_PAGOS = ['finanzas', 'coordinador'];
+const CON_PAGOS = ['recepcion', 'finanzas', 'coordinador'];
 let politicaOriginal = null;
 const entidades = new Set();
 

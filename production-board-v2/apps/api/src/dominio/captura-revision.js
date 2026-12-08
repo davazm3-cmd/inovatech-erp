@@ -1,14 +1,16 @@
 import {exigirSolicitudesCompatiblesActualizacion} from './captura-aceptacion-gate.js';
 import {exigirElementoCaptura} from './captura-elementos.js';
+import {problemasBarraCaptura} from './captura-barras.js';
 import {TEXTO_ELEMENTO_REQUERIDO_ACEPTACION} from '../../../../shared/captura-textos-elementos.mjs';
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
 import {requireAny,labToday,audit,labScope} from '../comun.js';
 import {requireSettingsCaptura} from './captura-configuracion.js';
-import {textoPreciosFaltantes,textoPrecioCeroSinDeclarar,textoUrgenciaSinPorcentaje} from '../../../../shared/captura-textos-cotizacion.mjs';
+import {textoPreciosFaltantes,textoPrecioCeroSinDeclarar} from '../../../../shared/captura-textos-cotizacion.mjs';
 import {mensajePrecioPapelPendiente} from '../../../../shared/captura-cobro.mjs';
 import {customerContext} from '../customer-access.js';
 import {leerOrdenCaptura} from './captura-ordenes.js';
+import {cotizarAutomaticaCaptura,construirEntradaCotizacionCaptura} from './captura-cotizacion-registro.js';
 import {comprobarVigenciaCotizacionCaptura} from './captura-cotizacion-registro.js';
 import {cargarCatalogoOdontograma,validarCapturaOdontograma} from './captura-odontograma.js';
 import {proponerFechasCaptura} from './captura-fechas.js';
@@ -19,6 +21,7 @@ import {almacenPredeterminado} from '../almacen.js';
 import {porDecidir} from './ingreso-neto.js';
 import {eventoOrden} from './ordenes.js';
 import {avisarCambioCaptura} from './captura-avisos-cambio.js';
+import {fechaDiaTexto} from '../../../../shared/fechas-texto.js';
 const fail=(code,status=409,message=code)=>{throw new ApiError(status,code,message);};
 const PREFIJO_CELDA={unilateral:'U',bilateral:'B',sin_separar:'S'};
 // R-75 / V-155: la celda se nombra como el laboratorio la configura, por extensión y rango de piezas («U 4–7», «B 1–3», «B 8 o más»).
@@ -36,17 +39,13 @@ export async function contextoRevisionCaptura(c,config,auth,{orderId,contextId,e
  return {dto,resolved};
 }
 // V-252 · COTIZACION_DESACTUALIZADA (R-113, DEC-CAP-76): nombra lo que cambió con las palabras de R-113 (la versión de un
-// trabajo, el cliente, el dentista solicitante, el % de urgencia). Una causa que R-113 no nombra queda como «lo que cotiza».
+// trabajo, el cliente, el dentista solicitante). Una causa que R-113 no nombra queda como «lo que cotiza».
 async function queCambioDeLaCotizacion(c,config,{orderId,quoteRevision}){
  const row=(await c.query(`SELECT q.priced_customer_id IS DISTINCT FROM o.customer_id AS cliente,q.priced_dentist_id IS DISTINCT FROM h.requesting_dentist_id AS dentista,
   EXISTS(SELECT 1 FROM works w LEFT JOIN order_quote_works qw ON(qw.laboratory_id,qw.order_id,qw.work_id,qw.quote_revision)=(w.laboratory_id,w.order_id,w.id,q.quote_revision)
    WHERE w.laboratory_id=q.laboratory_id AND w.order_id=q.order_id AND w.retired_at IS NULL AND(qw.work_id IS NULL OR qw.work_revision IS DISTINCT FROM w.work_revision))
   OR EXISTS(SELECT 1 FROM order_quote_works qw LEFT JOIN works w ON(w.laboratory_id,w.order_id,w.id)=(qw.laboratory_id,qw.order_id,qw.work_id)
-   WHERE qw.laboratory_id=q.laboratory_id AND qw.order_id=q.order_id AND qw.quote_revision=q.quote_revision AND(w.id IS NULL OR w.retired_at IS NOT NULL)) AS trabajo,
-  EXISTS(SELECT 1 FROM works w JOIN order_quote_works qw ON(qw.laboratory_id,qw.order_id,qw.work_id,qw.quote_revision)=(w.laboratory_id,w.order_id,w.id,q.quote_revision)
-   JOIN work_admin wa ON(wa.laboratory_id,wa.work_id)=(w.laboratory_id,w.id) JOIN work_versions wv ON(wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
-   WHERE w.laboratory_id=q.laboratory_id AND w.order_id=q.order_id AND w.retired_at IS NULL
-    AND((CASE WHEN q.kind='aceptada_portal' THEN qw.source_urgency_pct ELSE qw.urgency_pct END) IS DISTINCT FROM wa.urgency_pct OR qw.urgency_requested IS DISTINCT FROM wv.urgent)) AS urgencia
+   WHERE qw.laboratory_id=q.laboratory_id AND qw.order_id=q.order_id AND qw.quote_revision=q.quote_revision AND(w.id IS NULL OR w.retired_at IS NOT NULL)) AS trabajo
   FROM order_quotes q JOIN orders o ON(o.laboratory_id,o.id)=(q.laboratory_id,q.order_id)
   JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
   WHERE q.laboratory_id=$1 AND q.order_id=$2 AND q.quote_revision=$3`,[config.labId,orderId,quoteRevision])).rows[0];
@@ -54,7 +53,6 @@ async function queCambioDeLaCotizacion(c,config,{orderId,quoteRevision}){
  if(row?.trabajo)que.push('la versión de un trabajo');
  if(row?.cliente)que.push('el cliente');
  if(row?.dentista)que.push('el dentista solicitante');
- if(row?.urgencia)que.push('el % de urgencia');
  return que.length?que.join(', '):'lo que cotiza';
 }
 export const textoCotizacionDesactualizada=({que,economia})=>`La cotización guardada ya no corresponde a la orden: cambió ${que}. ${economia?'Guarda la cotización otra vez.':'Pide a quien ve importes que la guarde otra vez.'}`;
@@ -79,24 +77,23 @@ async function preciosPendientesV080(c,config,auth,{orderId,quoteRevision}){
 async function solicitudAbiertaFaltante(c,config,orderId){
  const row=(await c.query(`SELECT u.display_name,((r.requested_at AT TIME ZONE $3)::date)::text AS fecha FROM order_change_requests r LEFT JOIN users u ON(u.laboratory_id,u.id)=(r.laboratory_id,r.requested_by)
   WHERE r.laboratory_id=$1 AND r.order_id=$2 AND r.status='abierta' ORDER BY r.requested_at,r.id LIMIT 1`,[config.labId,orderId,config.laboratoryTimezone])).rows[0];
- return row?`Hay una solicitud de cambio abierta de ${row.display_name??'la clínica'}, del ${row.fecha}. Respóndela antes de aceptar.`:null;
+ return row?`Hay una solicitud de cambio abierta de ${row.display_name??'la clínica'}, del ${fechaDiaTexto(row.fecha)}. Respóndela antes de aceptar.`:null;
 }
 // soloFaltantes: no lanza ACEPTACION_INCOMPLETA ni DUPLICADO; devuelve la lista completa (la misma que usa aceptar) para la vista de revisión (R-168, §10.21).
 export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,quoteRevision,commitments,reconciliationKey=null,soloFaltantes=false}){
  if(reconciliationKey!==null)await exigirSolicitudesCompatiblesActualizacion(c,config,auth,{orderId:dto.order_id,contextId,revision:dto.revision,key:reconciliationKey});
  const missing=[],add=(code,message)=>missing.push({code,message}),today=await labToday(c,config);
  if(reconciliationKey===null){const abierta=await solicitudAbiertaFaltante(c,config,dto.order_id);if(abierta)add('SOLICITUD_ABIERTA',abierta);}
- const conPct=new Set((await c.query('SELECT work_id FROM work_admin WHERE laboratory_id=$1 AND work_id=ANY($2::uuid[]) AND urgency_pct IS NOT NULL',[config.labId,dto.works.map(w=>w.work_id)])).rows.map(r=>r.work_id));
- const urgentes=dto.works.filter(w=>w.urgent&&!conPct.has(w.work_id)).map(w=>w.work_id);
  const quote=await comprobarVigenciaCotizacionCaptura(c,config,{orderId:dto.order_id,quoteRevision,complete:true}).catch(e=>{
   if(e.code==='ACEPTACION_INCOMPLETA'){return preciosPendientesV080(c,config,auth,{orderId:dto.order_id,quoteRevision}).then(filas=>{
-   // R-130 (V-087): los % de urgencia faltantes se nombran aparte; el texto genérico solo sale si hay otra causa.
    for(const f of filas)add(f.code,f.message);
-   if(!filas.length&&!urgentes.length)add(e.code,e.message);return null;});}
-  if(soloFaltantes&&e.code==='COTIZACION_REQUERIDA'){add(e.code,'La orden todavía no tiene una cotización guardada.');return null;}
+   if(!filas.length)add(e.code,e.message);return null;});}
+  if(soloFaltantes&&e.code==='COTIZACION_REQUERIDA'){// R-113: aceptar la cotiza sola; sin cotización guardada no es un faltante, salvo que falten las reglas de precio.
+   return construirEntradaCotizacionCaptura(c,config,dto.order_id).then(()=>null,err=>{
+    if(err.code==='CONFIGURACION_PENDIENTE'){add(err.code,err.message===err.code?'Faltan las reglas de precio del laboratorio: no se puede cotizar la orden.':err.message);return null;}
+    throw err;});}
   if(e.code==='COTIZACION_DESACTUALIZADA'){return queCambioDeLaCotizacion(c,config,{orderId:dto.order_id,quoteRevision}).then(que=>{add(e.code,textoCotizacionDesactualizada({que,economia:Boolean(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'))}));return null;});}
   if(e.code==='NO_ENCONTRADO'){add('PRECIOS_PENDIENTES',e.message);return null;}throw e;});
- for(const [i,w] of dto.works.entries())if(urgentes.includes(w.work_id))add('URGENCIA_SIN_PORCENTAJE',textoUrgenciaSinPorcentaje({n:i+1}));
  const pointer=(await c.query('SELECT current_quote_revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,dto.order_id])).rows[0];
  if(pointer.current_quote_revision!==quoteRevision)add('COTIZACION_DESACTUALIZADA','La cotización revisada no es la cotización actual.');
  if(!(await c.query('SELECT 1 FROM customer_dentists cd JOIN dentists d ON(d.laboratory_id,d.id)=(cd.laboratory_id,cd.dentist_id) WHERE cd.laboratory_id=$1 AND cd.customer_id=$2 AND cd.dentist_id=$3 AND cd.active AND d.active',[config.labId,dto.customer_id,dto.header.requesting_dentist_id])).rowCount)add('DENTISTA_NO_ACTIVO','El dentista debe seguir vinculado y activo.');
@@ -109,6 +106,7 @@ export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,qu
    WHERE a.laboratory_id=$1 AND a.entity='orden' AND a.entity_id=$2 AND a.category='escaneo' AND NOT coalesce(last.kind='retiro',a.withdrawn_at IS NOT NULL)) AS valid`,
   [config.labId,dto.order_id,dto.header_revision,dto.works.map(w=>w.category)])).rows[0].valid;
  if(!sent)try{await exigirElementoCaptura(c,config,{orderId:dto.order_id,auth,contextId});}catch(e){if(e.code==='ELEMENTO_REQUERIDO')add(e.code,TEXTO_ELEMENTO_REQUERIDO_ACEPTACION);else throw e;}
+ for(const f of problemasBarraCaptura(dto))add(f.codigo,f.mensaje); // BAR-11
  const supplied=new Map(commitments.map(x=>[x.work_id,x]));
  if(supplied.size!==commitments.length||supplied.size!==dto.works.length||dto.works.some(w=>!supplied.has(w.work_id)))add('COMPROMISOS_INCOMPLETOS','Fija la fecha compromiso de cada trabajo vigente.');
  const clinical={dentition:dto.header.dentition,tooth_states:dto.tooth_states,works:dto.works.map(w=>({id:w.work_id,revision:w.work_revision,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,lines:w.lines}))};
@@ -149,7 +147,7 @@ export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,qu
  if(soloFaltantes)return {missing};// los duplicados bloquean con su propia decisión (§10.9), no son un faltante; su comprobación toma cerrojos y la vista es de solo lectura.
  const duplicate=await comprobarDuplicadosCaptura(c,config,auth,{orderId:dto.order_id,contextId});
  if(duplicate){const error=new ApiError(duplicate.status,duplicate.code);error.duplicate=duplicate.details;error.duplicateRejection=duplicate.rejection;throw error;}
- if(missing.length){const error=new ApiError(409,'ACEPTACION_INCOMPLETA','Falta completar los requisitos de aceptación.');error.acceptance_errors=missing;if(missing.some(m=>m.code==='URGENCIA_SIN_PORCENTAJE'))error.subcode='URGENCIA_SIN_PORCENTAJE';throw error;}
+ if(missing.length){const error=new ApiError(409,'ACEPTACION_INCOMPLETA','Falta completar los requisitos de aceptación.');error.acceptance_errors=missing;throw error;}
  return {quote,dates};
 }
 // Lista de faltantes de la orden vigente para la revisión. Las fechas compromiso son entrada del revisor: aquí no se evalúan.
@@ -159,13 +157,30 @@ export async function faltantesAceptacionCaptura(c,config,auth,{dto,contextId,qu
   .catch(e=>{if(e.code==='CONFIGURACION_PENDIENTE')return {missing:[{code:e.code,message:e.message}]};throw e;});
  return missing.filter(m=>m.code!=='COMPROMISOS_INCOMPLETOS');
 }
-export async function aceptarPedidoCaptura(c,config,{auth,key,orderId,body}){
+// Devuelve además la revisión de cotización ya validada y aceptada, para que aceptar-y-producir congele esa y no una releída (R-117).
+export async function aceptarPedidoCapturaConRevision(c,config,{auth,key,orderId,body}){
  const {dto}=await contextoRevisionCaptura(c,config,auth,{orderId,contextId:body.context_id,expectedRevision:body.expected_revision,expectedOrderRevision:body.expected_order_revision});
- const {dates}=await comprobarAceptacionCaptura(c,config,auth,{dto,contextId:body.context_id,quoteRevision:body.quote_revision,commitments:body.commitments});
+ // R-113/CA-113: aceptar ya no falla por falta de cotización: el sistema cotiza antes de comprobar (con la orden que el revisor vio, ya
+ // verificada por expected_order_revision). Por defecto, sujeto a confirmación de David (2026-12-07): quien ve importes no congela a ciegas un
+ // precio que no vio; quien no los ve acepta la vigente.
+ const verImportes=Boolean(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'));
+ const auto=await cotizarAutomaticaCaptura(c,config,{orderId,auth,key,contextId:body.context_id,exigirConfiguracion:true});
+ const quoteRevisionVista=body.quote_revision??null,totalVisto=body.quote_total_visto??null;
+ // Quien ve importes no congela a ciegas un precio nuevo (R-113): o manda la revisión que vio, o el total que vio en el 409 anterior.
+ let totalVigente=auto.total??null;
+ if(verImportes&&totalVigente===null)totalVigente=(await c.query('SELECT total::text AS total FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3',[config.labId,orderId,auto.quote_revision])).rows[0]?.total??null;
+ const cambio=()=>{
+  const error=new ApiError(409,'COTIZACION_CAMBIO',`El precio de la orden cambió desde que la viste: el total vigente es ${totalVigente==null?'sin cotizar':'$'+Number(totalVigente).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}. Revísalo y vuelve a aceptar.`);
+  error.quote_changes={previous_quote_revision:quoteRevisionVista??auto.quote_revision,current_quote_revision:auto.quote_revision,current_total:totalVigente};throw error;
+ };
+ if(verImportes&&totalVisto!==null){if(Number(totalVigente)!==Number(totalVisto))cambio();}
+ else if(verImportes&&quoteRevisionVista&&auto.creada&&auto.quote_revision!==quoteRevisionVista)cambio();
+ const quoteRevision=verImportes&&quoteRevisionVista&&totalVisto===null?quoteRevisionVista:auto.quote_revision;
+ const {dates}=await comprobarAceptacionCaptura(c,config,auth,{dto,contextId:body.context_id,quoteRevision,commitments:body.commitments});
  if(body.site_id&&!(await c.query('SELECT 1 FROM sites WHERE laboratory_id=$1 AND id=$2 AND active',[config.labId,body.site_id])).rowCount)fail('SEDE_INVALIDA',422);
  const review=randomUUID(),orderDue=fechaCompromisoOrdenCaptura(dates.map(d=>({committed_due_date:d.fecha})));
  await c.query(`INSERT INTO order_reviews(laboratory_id,id,order_id,outcome,observations,priority,committed_due_date,actor_id,operation_id,reviewed_order_revision,reviewed_header_revision,quote_revision)
-  VALUES($1,$2,$3,'conforme',$4,$5,$6,$7,$8,$9,$10,$11)`,[config.labId,review,orderId,body.observations,body.priority,orderDue,auth.user_id,key,dto.revision,dto.header_revision,body.quote_revision]);
+  VALUES($1,$2,$3,'conforme',$4,$5,$6,$7,$8,$9,$10,$11)`,[config.labId,review,orderId,body.observations,body.priority,orderDue,auth.user_id,key,dto.revision,dto.header_revision,quoteRevision]);
  for(const date of dates){
   await c.query(`INSERT INTO order_review_works(laboratory_id,review_id,order_id,work_id,work_revision,committed_due_date,requested_due_date,requested_due_date_response)
    VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[config.labId,review,orderId,date.work_id,date.work_revision,date.fecha,date.requested_due_date,date.requested_due_date_response]);
@@ -177,11 +192,12 @@ export async function aceptarPedidoCaptura(c,config,{auth,key,orderId,body}){
  const demand=await demandSnapshot(c,config,works),eventRev=(await c.query('SELECT(coalesce(max(revision),0)+1)::text AS revision FROM business_events WHERE laboratory_id=$1 AND order_id=$2',[config.labId,orderId])).rows[0].revision;
  await c.query(`INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content) VALUES($1,$2,$3,$4,$5,'orden_enviada',$6,'2',$7)`,
   [config.labId,randomUUID(),orderId,auth.user_id,key,eventRev,{work_ids:works.map(w=>w.work_id),demand,warehouse_id:await almacenPredeterminado(c,config,{requerido:true}),contract_version:'2',customer_id:dto.customer_id,context_id:body.context_id,accepted_review_id:review}]);
- await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:orderId,action:'pedido_aceptado',data:{review_id:review,quote_revision:body.quote_revision,reviewed_order_revision:dto.revision,work_revisions:dates.map(d=>({work_id:d.work_id,revision:d.work_revision}))}});
- await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'pedido_aceptado',title:'Pedido aceptado',data:{review_id:review,quote_revision:body.quote_revision}});
+ await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:orderId,action:'pedido_aceptado',data:{review_id:review,quote_revision:quoteRevision,quote_revision_vista:quoteRevisionVista,reviewed_order_revision:dto.revision,work_revisions:dates.map(d=>({work_id:d.work_id,revision:d.work_revision}))}});
+ await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'pedido_aceptado',title:'Pedido aceptado',data:{review_id:review,quote_revision:quoteRevision,quote_revision_vista:quoteRevisionVista}});
  await avisarCambioCaptura(c,config,{auth,key,orderId});
- return {operation_id:key,order_id:orderId,revision:updated.revision,review_id:review};
+ return {result:{operation_id:key,order_id:orderId,revision:updated.revision,review_id:review},quote_revision:quoteRevision};
 }
+export async function aceptarPedidoCaptura(c,config,args){return (await aceptarPedidoCapturaConRevision(c,config,args)).result;}
 export async function devolverPedidoCaptura(c,config,{auth,key,orderId,body}){
  const {dto}=await contextoRevisionCaptura(c,config,auth,{orderId,contextId:body.context_id,expectedRevision:body.expected_revision,expectedOrderRevision:body.expected_order_revision});
  if(!body.observations.trim())fail('CAMPO_OBLIGATORIO',422,'Escribe qué debe corregir la clínica.');

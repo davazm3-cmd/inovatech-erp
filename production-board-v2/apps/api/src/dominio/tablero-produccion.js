@@ -145,13 +145,62 @@ export async function calcularTablero(c, config, auth,{detalleEntregadas=false}=
   return construirTablero(await leerDatosTablero(c,config,auth,{detalleEntregadas}),config);
 }
 
-async function leerDatosTablero(c,config,auth,{detalleEntregadas=false}={},trace=null) {
-  // listaUnidades cambia plan_cache_mode solo para su sentencia preparada;
-  // terminarla antes de las otras lecturas conserva ese alcance.
-  const unidades=await medirAsync(trace,'leer_unidades',()=>
-    leerUnidades(c,config,{query:{dias_entregadas:30}},auth,{detalleEntregadas}));
-  const estructura=await medirAsync(trace,'leer_estructura',()=>leerEstructura(c,config,{query:{}},auth));
-  const historial=await medirAsync(trace,'leer_historial',()=>leerHistorial(c,config,{query:{dias:30}},auth));
+// Etapa C de LIS-30 (2026-12-07): con una conexión auxiliar libre, el historial de 30 días se lee en ella, con la MISMA
+// instantánea (pg_export_snapshot), mientras la conexión principal lee las unidades. Es la misma lectura exacta, solo que
+// en paralelo: en Railway con 26k, unidades ≈ 0,9 s e historial ≈ 0,4 s se sumaban en cada preparación del tablero, y
+// quien acaba de escribir espera esa preparación (la que arma el refrescador tras su COMMIT). Solo en el refrescador, que
+// lee en su propia transacción REPEATABLE READ sin subtransacciones: dentro de un comando (SAVEPOINT business) PostgreSQL
+// no exporta la instantánea y el intento abortaría la transacción. Sin auxiliar libre, se lee como antes, en serie.
+// Contador de diagnóstico: preparaciones con el historial en paralelo y en serie (pruebas y trazas de Railway).
+const historialLecturas={paralelo:0,serie:0};
+export const estadisticasHistorialParalelo=()=>({...historialLecturas});
+async function historialEnParalelo(c,config,auth,auxiliar,trace){
+  if(!auxiliar||(auxiliar.totalCount>0&&auxiliar.idleCount===0))return null;
+  // Guarda explícita, no solo por convención: los comandos (SAVEPOINT business) registran alConfirmar en su estado de
+  // transacción; ahí pg_export_snapshot fallaría y dejaría la transacción abortada.
+  if((c.cliente??c).transaccion?.alConfirmar)return null;
+  let segunda=null,descartar=false;
+  try {
+    const {snapshot}=(await c.query('SELECT pg_export_snapshot() AS snapshot')).rows[0];
+    // SET TRANSACTION SNAPSHOT exige un literal: solo el identificador que devolvió PostgreSQL.
+    if(!/^[0-9a-f]+-[0-9a-f]+-[0-9]+$/i.test(snapshot))return null;
+    segunda=await auxiliar.connect();
+    await segunda.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    await segunda.query(`SET TRANSACTION SNAPSHOT '${snapshot}'`);
+    // El historial toma «hoy» de transaction_timestamp(), que en la auxiliar es el de su propio BEGIN: si las dos
+    // transacciones quedaron en días distintos del laboratorio (medianoche en medio), se lee en serie.
+    const dia=`SELECT (transaction_timestamp() AT TIME ZONE $1)::date::text AS d`;
+    const [d1,d2]=(await Promise.all([c,segunda].map(x=>x.query(dia,[config.laboratoryTimezone])))).map(r=>r.rows[0].d);
+    if(d1!==d2)throw Error('día distinto');
+    // Misma instantánea: comparte el estado por transacción de las cachés (huella de catálogo) en vez de recalcularlo.
+    const estado=(c.cliente??c).transaccion;
+    if(estado)segunda.transaccion=estado;
+  } catch {
+    if(segunda){try{await segunda.query('ROLLBACK');}catch{descartar=true;}segunda.release(descartar);}
+    return null;
+  }
+  const lectura=medirAsync(trace,'leer_historial',()=>leerHistorial(segunda,config,{query:{dias:30}},auth));
+  return {lectura,cerrar:async()=>{delete segunda.transaccion;try{await segunda.query('ROLLBACK');}catch{descartar=true;}segunda.release(descartar);}};
+}
+
+async function leerDatosTablero(c,config,auth,{detalleEntregadas=false}={},trace=null,auxiliar=null) {
+  const paralelo=await historialEnParalelo(c,config,auth,auxiliar,trace);
+  let unidades,estructura,historial;
+  try {
+    // listaUnidades cambia plan_cache_mode solo para su sentencia preparada;
+    // terminarla antes de las otras lecturas conserva ese alcance.
+    const principal=(async()=>{
+      unidades=await medirAsync(trace,'leer_unidades',()=>
+        leerUnidades(c,config,{query:{dias_entregadas:30}},auth,{detalleEntregadas}));
+      estructura=await medirAsync(trace,'leer_estructura',()=>leerEstructura(c,config,{query:{}},auth));
+    })();
+    // allSettled: la conexión auxiliar se cierra solo después de que terminen las dos lecturas.
+    const [p,h]=await Promise.allSettled([principal,paralelo?.lectura]);
+    if(p.status==='rejected')throw p.reason;
+    if(h.status==='rejected')throw h.reason;
+    historial=paralelo?h.value:await medirAsync(trace,'leer_historial',()=>leerHistorial(c,config,{query:{dias:30}},auth));
+    historialLecturas[paralelo?'paralelo':'serie']++;
+  } finally { await paralelo?.cerrar(); }
   const lecturas=crearColaConsultas(c);
   const precision=async()=>{
     if(!labScope(auth,'inteligencia.leer'))return {estado:'sin_permiso'};
@@ -168,8 +217,9 @@ async function leerDatosTablero(c,config,auth,{detalleEntregadas=false}={},trace
 }
 
 // Reutiliza fuentes SQL, nunca el motor ni el reloj de la presentación. La
-// vigencia termina al salir el primer hecho de las ventanas móviles de 30 días
-// o al cambiar la fecha civil. No se usa una edad arbitraria como garantía.
+// vigencia termina al salir de la ventana de 30 días la primera entregada, en la
+// hora en punto o al cambiar la fecha civil (el historial que lleva dentro es de
+// días completos). No se usa una edad arbitraria como garantía.
 // Una lectura del tablero por configuración: la caché de la preparación única (sin facetas en la clave) y la memo del
 // resumen por generación, facetas y segundo de reloj.
 const lecturasTablero=new WeakMap();
@@ -182,7 +232,8 @@ export function crearLecturaTablero(config) {
     // LIS-30 (David, 2026-11-20): el corte de la lista acepta una foto de hasta 30 s (`foto`); el resumen, el refrescador y
     // los demás lectores de la preparación siguen exactos.
     compartido={cache:crearCacheLectura({nombre:'tablero',limite:4,vigencia:raw=>raw.vence_ms,vigenciaDesde:raw=>raw.desde_ms,
-      ...frescuraDeLista(config)}),resumenes:new WeakMap(),modelos:new WeakMap(),vigencias:new Set(),ultimoCorte:-Infinity,ultimaPrecalculada:-Infinity};
+      ...frescuraDeLista(config)}),resumenes:new WeakMap(),modelos:new WeakMap(),vigencias:new Set(),ultimoCorte:-Infinity,ultimaPrecalculada:-Infinity,
+      auxiliar:null};
     lecturasTablero.set(config,compartido);
   }
   const {cache,resumenes}=compartido;
@@ -200,20 +251,19 @@ export function crearLecturaTablero(config) {
     // pague un lector. El aviso sale del productor, no del registro: la entrada se registra antes de calcularse.
     const avisarVigencia=v=>{for(const f of compartido.vigencias)try{f(v);}catch{/* el aviso nunca afecta al productor */}};
     const raw=await medirAsync(trace,'espera_cache',()=>cache(c,ctx,async client=>{
+        // Vigencia: medianoche, hora en punto y la ventana de 30 días de las entregadas. El historial que lleva dentro ya es de
+        // días completos (leerHistorial), así que la salida de un evento de hace 30 días ya no la vence (2026-12-07).
         const bounds=await medirAsync(trace,'limites_vigencia',async()=>(await client.query(`SELECT (extract(epoch FROM least(
           (($2::date+1)::timestamp AT TIME ZONE $3),
           ((date_trunc('hour',transaction_timestamp() AT TIME ZONE $3)+interval '1 hour') AT TIME ZONE $3),
           (SELECT min(delivered_at)+interval '30 days' FROM production_units WHERE laboratory_id=$1 AND status='entregada'
-            AND delivered_at>transaction_timestamp()-interval '30 days'),
-          (SELECT min(at)+interval '30 days' FROM production_unit_events WHERE laboratory_id=$1 AND type IN ('entrada','salida','regreso')
-            AND at>transaction_timestamp()-interval '30 days')))*1000)::text AS vence,
+            AND delivered_at>transaction_timestamp()-interval '30 days')))*1000)::text AS vence,
           (extract(epoch FROM greatest(($2::date::timestamp AT TIME ZONE $3),
             (date_trunc('hour',transaction_timestamp() AT TIME ZONE $3) AT TIME ZONE $3),
             (SELECT max(delivered_at)+interval '30 days' FROM production_units WHERE laboratory_id=$1 AND status='entregada'
-              AND delivered_at<=transaction_timestamp()-interval '30 days'),
-            (SELECT max(at)+interval '30 days' FROM production_unit_events WHERE laboratory_id=$1 AND type IN ('entrada','salida','regreso')
-              AND at<=transaction_timestamp()-interval '30 days')))*1000)::text AS desde`,[config.labId,t.hoy,config.laboratoryTimezone])).rows[0]);
-        const source=await medirAsync(trace,'leer_datos_tablero',()=>leerDatosTablero(client,config,autorizacionProductorTablero(),{detalleEntregadas:true},trace));
+              AND delivered_at<=transaction_timestamp()-interval '30 days')))*1000)::text AS desde`,[config.labId,t.hoy,config.laboratoryTimezone])).rows[0]);
+        const source=await medirAsync(trace,'leer_datos_tablero',()=>leerDatosTablero(client,config,autorizacionProductorTablero(),{detalleEntregadas:true},trace,
+          opciones.paralelo===true?compartido.auxiliar:null));
         const preparation=medirSync(trace,'preparar_tablero',()=>prepararTablero(source,config));
         const vigencia={vence_ms:Math.floor(Number(bounds.vence))-1,desde_ms:Math.ceil(Number(bounds.desde))+1};
         avisarVigencia(vigencia);
@@ -245,7 +295,7 @@ export function crearLecturaTablero(config) {
   const calcular=async(c,auth,options={})=>{
     const trace=crearTrazaDominioProduccion();
     try {
-      const {t,raw}=await leer(c,trace,{foto:options.foto===true,meta:options.meta??null});
+      const {t,raw}=await leer(c,trace,{foto:options.foto===true,esperarReserva:options.esperarReserva!==false,meta:options.meta??null});
       const {stations,preparado}=raw.preparacion;
       // transaction_timestamp es constante durante esta lectura, incluso
       // si el cálculo termina después de una frontera de su ventana.
@@ -294,7 +344,7 @@ export function crearLecturaTablero(config) {
   // llama al registrar la entrada en la caché). Devuelve si la entrada producida ya está fuera de su vigencia (frontera
   // temporal cruzada durante el refresco) para que el refrescador programe otro.
   calcular.preparar=async(c,{alRegistrar=null}={})=>{
-    const {t,raw}=await leer(c,null,{esperarReserva:false,alRegistrar});
+    const {t,raw}=await leer(c,null,{esperarReserva:false,alRegistrar,paralelo:true});
     const instante=Number(t.instante);
     return {vigente:!(instante<raw.desde_ms||instante>=raw.vence_ms),vence_ms:raw.vence_ms,desde_ms:raw.desde_ms};
   };
@@ -315,6 +365,8 @@ export function crearLecturaTablero(config) {
     if(v?.payload)await v.payload;
     return Boolean(v);
   };
+  // Conexión auxiliar (pool max=1) del módulo de Producción para el historial en paralelo; la cierra quien la creó.
+  calcular.usarAuxiliar=pool=>{compartido.auxiliar=pool;return ()=>{if(compartido.auxiliar===pool)compartido.auxiliar=null;};};
   calcular.reservar=()=>cache.reservar();
   calcular.liberarReserva=n=>cache.liberarReserva(n);
   // Suscripción a las vigencias de las versiones producidas ({vence_ms,desde_ms}); devuelve la baja.

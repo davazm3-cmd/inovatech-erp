@@ -4,7 +4,10 @@ import * as T from '../../../../shared/captura-textos-pruebas.mjs';
 import{comprobarOperacionPlanPublico}from'./captura-plan-edicion-autoridad.js';
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
-import {labScope,audit,currentSettings,notify} from '../comun.js';
+import {labScope,audit,currentSettings,notify,labToday} from '../comun.js';
+import {proponerFechaCaptura,diasHabilesAtrasoCaptura} from '../../../../shared/captura-fechas.mjs';
+import {leerCalendarioPlazos} from './captura-fechas.js';
+import {autorizarChat} from './captura-mensajes.js';
 import {autorizarArchivosCaptura} from './captura-archivos.js';
 import {eventoOrden} from './ordenes.js';
 export async function listarPruebasCaptura(c,config,auth,{orderId,contextId}){
@@ -18,7 +21,7 @@ export async function listarPruebasCaptura(c,config,auth,{orderId,contextId}){
  const context=access.resolved?.context;
  return {items:proofs,accepted:Boolean(access.order.approved_at),closed:Boolean(access.order.cancelled_at||access.order.delivered_at),channels,actor:{side:access.side,canManageOrders:!access.portal&&labScope(auth,'ordenes.gestionar'),canCreateOrders:context?.permissions.includes('orders.create')===true,canApproveProof:context?.permissions.includes('proofs.approve')===true,canRequestAdjustments:context?.permissions.includes('proofs.request_adjustments')===true,contextKind:context?.kind??null,dentistId:context?.dentist_id??null,requestingDentistId:access.order.header.requesting_dentist_id,requestingDentistHasActivePortal:activePortal}};
 }
-export async function agregarPruebaCaptura(c,config,auth,{orderId,contextId,key,body,budgetConversion=false,publicEdit=false,draftProof=false}){
+export async function agregarPruebaCaptura(c,config,auth,{orderId,contextId,key,body,budgetConversion=false,publicEdit=false,draftProof=false,textoLibre=false}){
  if(publicEdit)await comprobarOperacionPlanPublico(c,config,auth,{orderId,contextId,key});
  const privateLabDraft=draftProof&&(await c.query(`SELECT 1 FROM operations op
   JOIN orders o ON(o.laboratory_id,o.id)=(op.laboratory_id,$4)
@@ -45,8 +48,10 @@ export async function agregarPruebaCaptura(c,config,auth,{orderId,contextId,key,
  if(body.kind==='catalogo'&&work.suggested_proof_codes?.length&&!work.suggested_proof_codes.includes(body.proof_code))throw new ApiError(422,'PRUEBA_NO_SUGERIDA',T.textoPruebaNoSugerida({n:work.position,material:work.display_name}));
  const policy=(await currentSettings(c,config,'ordenes.pruebas'))?.payload;
  if(body.kind==='otro'&&!body.other_text?.trim())throw new ApiError(422,'CAMPO_OBLIGATORIO',T.textoOtroSinTexto());
- if(body.kind==='otro'&&(!policy||typeof policy.admite_otro!=='boolean'))throw new ApiError(409,'CONFIGURACION_PENDIENTE',T.textoOtroSinConfigurar());
- if(body.kind==='otro'&&!policy.admite_otro)throw new ApiError(422,'OTRO_NO_ADMITIDO',T.textoOtroNoAdmitido());
+ // Pruebas en texto libre (David, 2026-12-06): en el formulario de captura el dentista escribe qué pruebas requiere; ese texto
+ // no depende de «Permitir prueba «Otro»», que sigue valiendo para las pruebas que se agregan aparte.
+ if(body.kind==='otro'&&!textoLibre&&(!policy||typeof policy.admite_otro!=='boolean'))throw new ApiError(409,'CONFIGURACION_PENDIENTE',T.textoOtroSinConfigurar());
+ if(body.kind==='otro'&&!textoLibre&&!policy.admite_otro)throw new ApiError(422,'OTRO_NO_ADMITIDO',T.textoOtroNoAdmitido());
  const proofs=(await c.query(`SELECT p.plan_order,coalesce(e.kind,'creada')AS state FROM order_proofs p LEFT JOIN LATERAL(SELECT kind FROM order_proof_events WHERE laboratory_id=p.laboratory_id AND proof_id=p.id ORDER BY seq DESC LIMIT 1)e ON true WHERE p.laboratory_id=$1 AND p.work_id=$2`,[config.labId,body.work_id])).rows;
  if(policy?.maximo_por_trabajo!=null&&proofs.filter(p=>!['cancelada','cerrada_por_cancelacion'].includes(p.state)).length>=policy.maximo_por_trabajo)throw new ApiError(422,'LIMITE_PRUEBAS',T.textoLimitePruebas({n:work.position,maximo:policy.maximo_por_trabajo}));
  let name='Otro';
@@ -85,8 +90,60 @@ export async function registrarEventoPruebaCaptura(c,config,auth,{orderId,contex
   const users=(await c.query("SELECT DISTINCT c.user_id FROM order_contexts c JOIN users u ON(u.laboratory_id,u.id)=(c.laboratory_id,c.user_id)WHERE c.laboratory_id=$1 AND c.customer_id=$2 AND c.dentist_id=$3 AND c.active AND u.active AND c.kind IN('clinic_dentist','independent_dentist')AND EXISTS(SELECT 1 FROM order_context_grants g WHERE g.laboratory_id=c.laboratory_id AND g.context_id=c.id AND g.permission='orders.read')",[config.labId,access.order.customer_id,dentist])).rows;
   for(const user of users)await notify(c,config,{kind:'captura.prueba_enviada',module:'orden',title:'Prueba enviada al dentista',body:`${proof.name} · intento ${attempt}`,entity:'orden',entityId:orderId,audienceUserId:user.user_id});
  }else if(['aprobada','requiere_ajuste'].includes(body.kind))await notify(c,config,{kind:'captura.prueba_respuesta',module:'orden',title:body.kind==='aprobada'?'Prueba aprobada':'Prueba requiere ajuste',body:body.note??proof.name,entity:'orden',entityId:orderId,audience:'ordenes.gestionar'});
+ await recorrerCompromisoPorPrueba(c,config,auth,{orderId,key,proof,kind:body.kind,attempt,seq});
  await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:orderId,action:`prueba_${body.kind}`,data:{proof_id:proofId,attempt}});
  return {status:200,result:{operation_id:key,order_id:orderId,proof_id:proofId,revision:seq,state:body.kind,attempt},reference:orderId};
+}
+
+// CAP-01 (David, 2026-11-10; SPEC R-142): al volver la prueba («de_regreso») o al responderla el dentista («aprobada»,
+// «requiere_ajuste»), la fecha compromiso del trabajo se recorre los días que el trabajo estuvo en prueba: días hábiles del
+// calendario laboral (R-124) entre el día de envío y el de regreso, sin contar el de envío. Cada día cuenta una vez por trabajo:
+// si otra prueba del mismo trabajo ya volvió y recorrió días que se traslapan, esos no se vuelven a sumar. Sin calendario laboral
+// vigente no se recorre (R-125; David, 2026-12-04): se avisa a quien administra la configuración que falta. Queda en el historial con el motivo del sistema «Prueba con
+// el dentista» (función 252) y se avisa a la clínica. Si no hay días nuevos, no se mueve nada.
+const REGRESOS_PRUEBA=new Set(['aprobada','requiere_ajuste','de_regreso']);
+const diaSiguiente=fecha=>{const d=new Date(`${fecha}T00:00:00.000Z`);d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10);};
+const diaAnterior=fecha=>{const d=new Date(`${fecha}T00:00:00.000Z`);d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10);};
+function diasDelTramo({salida,regreso},abierto){const dias=[];for(let d=diaSiguiente(salida);d<=regreso;d=diaSiguiente(d))if(abierto(d))dias.push(d);return dias;}
+export async function recorrerCompromisoPorPrueba(c,config,auth,{orderId,key,proof,kind,attempt,seq}){
+ if(!REGRESOS_PRUEBA.has(kind)||!proof.work_id)return null;
+ // Tramos con el dentista de todas las pruebas del trabajo: cada «enviada» hasta el evento que la devuelve.
+ const eventos=(await c.query(`SELECT e.proof_id,e.seq::text,e.kind,(e.at AT TIME ZONE $3)::date::text AS dia FROM order_proof_events e
+  JOIN order_proofs p ON(p.laboratory_id,p.id)=(e.laboratory_id,e.proof_id) WHERE e.laboratory_id=$1 AND p.work_id=$2 ORDER BY e.proof_id,e.seq`,
+  [config.labId,proof.work_id,config.laboratoryTimezone])).rows;
+ const tramos=[];let abiertoDesde=null,prueba=null;
+ for(const e of eventos){if(e.proof_id!==prueba){prueba=e.proof_id;abiertoDesde=null;}
+  if(e.kind==='enviada')abiertoDesde=e.dia;
+  else if(abiertoDesde){if(REGRESOS_PRUEBA.has(e.kind))tramos.push({salida:abiertoDesde,regreso:e.dia,actual:e.proof_id===proof.id&&e.seq===String(seq)});abiertoDesde=null;}}
+ const actual=tramos.find(t=>t.actual);if(!actual)return null;
+ const hoy=await labToday(c,config),calendar=await leerCalendarioPlazos(c,config,hoy);
+ if(!calendar){
+  await notify(c,config,{kind:'captura.compromiso_sin_calendario',module:'orden',title:T.TITULO_COMPROMISO_SIN_CALENDARIO,body:T.textoCompromisoSinCalendario({prueba:proof.name}),entity:'orden',entityId:orderId,audience:'configuracion.gestionar'});
+  return null;
+ }
+ // Un día cuenta si es hábil y no lo cubre otro tramo del mismo trabajo que ya volvió.
+ const habil=d=>diasHabilesAtrasoCaptura({vencimiento:diaAnterior(d),hoy:d,calendar})===1;
+ const cubiertos=new Set(tramos.filter(t=>!t.actual).flatMap(t=>diasDelTramo(t,()=>true)));
+ const dias=diasDelTramo(actual,habil).filter(d=>!cubiertos.has(d)).length;
+ if(dias<=0)return null;
+ const trabajo=(await c.query(`SELECT wa.committed_due_date::text AS fecha,(SELECT count(*)::int FROM works o WHERE o.laboratory_id=w.laboratory_id AND o.order_id=w.order_id AND o.retired_at IS NULL AND o.position<=w.position) AS n
+  FROM work_admin wa JOIN works w ON(w.laboratory_id,w.id)=(wa.laboratory_id,wa.work_id) WHERE wa.laboratory_id=$1 AND wa.order_id=$2 AND wa.work_id=$3 AND w.retired_at IS NULL`,[config.labId,orderId,proof.work_id])).rows[0];
+ if(!trabajo?.fecha)return null;
+ const nueva=proponerFechaCaptura({received_date:trabajo.fecha,business_days:dias,calendar});
+ const motivo=T.textoMotivoRecorridoPrueba({prueba:proof.name,intento:attempt,dias});
+ try{await c.query('SELECT public.capture_shift_commitment_for_proof($1,$2,$3,$4,$5,$6)',[auth.user_id,key,orderId,proof.id,nueva,motivo]);}
+ catch(error){const code=String(error.message).split(':')[0];if(['NO_AUTORIZADO','TRANSICION_INVALIDA','TRABAJO_AJENO','SIN_CAMBIOS','MOTIVO_REQUERIDO','DATOS_INVALIDOS'].includes(code))throw new ApiError(code==='NO_AUTORIZADO'?403:code==='TRANSICION_INVALIDA'||code==='SIN_CAMBIOS'?409:422,code);throw error;}
+ const order=(await c.query('SELECT customer_id FROM orders WHERE laboratory_id=$1 AND id=$2',[config.labId,orderId])).rows[0];
+ const candidatos=(await c.query(`SELECT ctx.id,ctx.user_id FROM order_contexts ctx JOIN users u ON(u.laboratory_id,u.id)=(ctx.laboratory_id,ctx.user_id) WHERE ctx.laboratory_id=$1 AND ctx.customer_id=$2 AND ctx.active AND u.active AND ctx.kind IN('clinic_admin','clinic_staff','clinic_dentist','independent_dentist')ORDER BY ctx.user_id,ctx.id`,[config.labId,order.customer_id])).rows;
+ const enviados=new Set();
+ for(const p of candidatos){
+  if(enviados.has(p.user_id)||p.user_id===auth.user_id)continue;
+  // Sin acceso vigente para esa persona, no se le avisa; el aviso de otra persona nunca tumba la respuesta a la prueba.
+  try{await autorizarChat(c,config,{laboratory_id:config.labId,user_id:p.user_id},{orderId,contextId:p.id,lock:true});}catch(e){if(e instanceof ApiError)continue;throw e;}
+  await notify(c,config,{kind:'captura.compromiso_recorrido',module:'orden',title:T.TITULO_COMPROMISO_RECORRIDO,body:T.textoCompromisoRecorrido({n:trabajo.n,antes:trabajo.fecha,despues:nueva,motivo}),entity:'orden',entityId:orderId,audienceUserId:p.user_id});
+  enviados.add(p.user_id);
+ }
+ return {antes:trabajo.fecha,despues:nueva,dias};
 }
 
 // Integración con cancelación: llamar después de registrar cancelled_at, en su misma TRX/operación.

@@ -6,28 +6,26 @@ import {chromium} from 'playwright';
 const root=process.cwd();
 const props={commercialAccess:{canRead:true,canEdit:true,canQuote:true,canRequote:true,frozen:false,closed:false,commercialRevision:'1'},
  current:{quote:{total:'1.00'},lines:[{work_line_key:'line-1',line_kind:'concepto',price_key:'principal',display_name:'Corona'}]},
- adminRevision:'1',contextId:'contexto-sintetico',works:[{id:'work-1',urgent:true,admin_revision:'1'}],
+ adminRevision:'1',contextId:'contexto-sintetico',works:[{id:'work-1',admin_revision:'1'}],
  reasonCodes:[{code:'otro',label:'Otro'}]};
 
 test('CA-220: pegar 501 caracteres en motivos comerciales conserva el texto, muestra contador y bloquea callbacks',async()=>{
- const bundle=await build({stdin:{contents:`import React from 'react';import{createRoot}from'react-dom/client';import CotizacionCaptura from './apps/web/src/components/captura/CotizacionCaptura.jsx';window.calls=[];createRoot(document.getElementById('app')).render(React.createElement(CotizacionCaptura,{...${JSON.stringify(props)},onSaveQuote:v=>window.calls.push(['quote',v]),onCommercial:v=>window.calls.push(['commercial',v]),onUrgency:v=>window.calls.push(['urgency',v])}));`,resolveDir:root,loader:'jsx'},bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
+ const bundle=await build({stdin:{contents:`import React from 'react';import{createRoot}from'react-dom/client';import CotizacionCaptura from './apps/web/src/components/captura/CotizacionCaptura.jsx';window.calls=[];createRoot(document.getElementById('app')).render(React.createElement(CotizacionCaptura,{...${JSON.stringify(props)},onCommercial:v=>window.calls.push(['commercial',v])}));`,resolveDir:root,loader:'jsx'},bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
  const browser=await chromium.launch({headless:true});
  try{
   const page=await browser.newPage(),pageErrors=[];page.on('pageerror',e=>pageErrors.push(e.message));await page.setContent('<div id="app"></div>');await page.addScriptTag({content:bundle.outputFiles[0].text});
-  const quote=page.getByRole('textbox',{name:'Motivo de la cotización'}),quoteButton=page.getByRole('button',{name:'Recotizar orden'});
-  await quote.waitFor({timeout:5000}).catch(async()=>assert.fail(`No se montó cotización. Errores: ${pageErrors.join(' | ')}. HTML: ${(await page.content()).slice(0,1200)}`));
-  await quote.fill('Q'.repeat(501));assert.equal((await quote.inputValue()).length,501);assert.equal(await quote.getAttribute('aria-invalid'),'true');assert.match(await page.locator('form').filter({has:quote}).textContent(),/501 \/ 500 caracteres/);assert.equal(await quoteButton.isDisabled(),true);assert.deepEqual(await page.evaluate(()=>window.calls),[]);
-  await quote.fill('😀'.repeat(251));assert.match(await page.locator('form').filter({has:quote}).textContent(),/251 \/ 500 caracteres/);assert.equal(await quoteButton.isDisabled(),false);
-  await quote.fill('😀'.repeat(501));assert.match(await page.locator('form').filter({has:quote}).textContent(),/501 \/ 500 caracteres/);assert.equal(await quoteButton.isDisabled(),true);
-  await quote.fill('Q'.repeat(500));await quoteButton.click();assert.equal((await page.evaluate(()=>window.calls)).length,1);
-  const commercial=page.getByRole('form',{name:'Editar ajustes'});await commercial.getByRole('combobox',{name:'Línea de precio'}).selectOption('0');await commercial.getByRole('combobox',{name:'Operación'}).selectOption('ajuste');await commercial.getByRole('textbox',{name:'Monto'}).fill('1.00');
-  const commercialReason=commercial.getByRole('textbox',{name:'Detalle del motivo'}),commercialButton=commercial.getByRole('button',{name:'Guardar cambio comercial'});
-  await commercialReason.fill('A'.repeat(501));assert.equal((await commercialReason.inputValue()).length,501);assert.match(await commercial.textContent(),/501 \/ 500 caracteres/);assert.equal(await commercialButton.isDisabled(),true);assert.equal((await page.evaluate(()=>window.calls)).length,1);
-  await commercialReason.fill('A'.repeat(500));await commercialButton.click();assert.equal((await page.evaluate(()=>window.calls)).length,2);
-  const urgency=page.getByRole('form',{name:'Porcentaje de urgencia'});await urgency.getByRole('combobox',{name:'Trabajo urgente'}).selectOption('work-1');await urgency.getByRole('textbox',{name:'Porcentaje'}).fill('10');
-  const urgencyReason=urgency.getByRole('textbox',{name:'Motivo'}),urgencyButton=urgency.getByRole('button',{name:'Guardar porcentaje de urgencia'});
-  await urgencyReason.fill('U'.repeat(501));assert.equal((await urgencyReason.inputValue()).length,501);assert.match(await urgency.textContent(),/501 \/ 500 caracteres/);assert.equal(await urgencyButton.isDisabled(),true);assert.equal((await page.evaluate(()=>window.calls)).length,2);
-  await urgencyReason.fill('U'.repeat(500));await urgencyButton.click();assert.deepEqual((await page.evaluate(()=>window.calls)).map(x=>x[0]),['quote','commercial','urgency']);
+  // R-113: la cotización es automática; el formulario «Motivo de la cotización» ya no existe.
+  // David, 2026-12-07: el bloque comercial es solo «Cargo manual» (monto y motivo; sin línea de precio ni operación).
+  await page.getByRole('form',{name:'Cargo manual'}).waitFor({timeout:5000}).catch(async()=>assert.fail(`No se montó cotización. Errores: ${pageErrors.join(' | ')}. HTML: ${(await page.content()).slice(0,1200)}`));
+  assert.equal(await page.getByRole('textbox',{name:'Motivo de la cotización'}).count(),0);assert.equal(await page.getByRole('button',{name:'Recotizar orden'}).count(),0);
+  assert.equal(await page.getByRole('form',{name:'Editar ajustes'}).count(),0);assert.equal(await page.getByRole('combobox',{name:'Línea de precio'}).count(),0);assert.equal(await page.getByRole('combobox',{name:'Operación'}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'Quitar descuento'}).count(),0);
+  const commercial=page.getByRole('form',{name:'Cargo manual'});await commercial.getByRole('textbox',{name:'Monto del cargo manual'}).fill('1.00');
+  const commercialReason=commercial.getByRole('textbox',{name:'Motivo del cargo'}),commercialButton=commercial.getByRole('button',{name:'Agregar cargo manual'});
+  await commercialReason.fill('A'.repeat(501));assert.equal((await commercialReason.inputValue()).length,501);assert.match(await commercial.textContent(),/501 \/ 500 caracteres/);assert.equal(await commercialButton.isDisabled(),true);assert.equal((await page.evaluate(()=>window.calls)).length,0);
+  await commercialReason.fill('A'.repeat(500));await commercialButton.click();assert.equal((await page.evaluate(()=>window.calls)).length,1);
+  const [,cuerpo]=(await page.evaluate(()=>window.calls))[0];assert.deepEqual(Object.keys(cuerpo).sort(),['action','amount','context_id','expected_revision','reason']);assert.equal(cuerpo.action,'agregar');assert.equal(cuerpo.amount,'1.00');
+  assert.deepEqual((await page.evaluate(()=>window.calls)).map(x=>x[0]),['commercial']);assert.equal(await page.getByRole('form',{name:'Porcentaje de urgencia'}).count(),0);
  }finally{await browser.close();}
 });
 

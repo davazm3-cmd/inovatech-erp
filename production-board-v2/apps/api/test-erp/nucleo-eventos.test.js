@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config, USERS, ALMACEN_PRINCIPAL} from './helpers.js';
+import {pagosYCostos, owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config, USERS, ALMACEN_PRINCIPAL} from './helpers.js';
 import {createDispatcher, defaultConsumers} from '../src/dispatcher.js';
 import {stateTokenSql, MAX_RESPONSE_BYTES} from '../src/event-queries.js';
 import {poolRuntime} from '../src/conexiones.js';
@@ -109,6 +109,8 @@ before(async () => {
   http = cliente(app);
   appSurtido = await nuevaApp({eventStates: {consumers: {...defaultConsumers, material_surtido: [{name: 'iq_m', handle: async () => ({})}]}}});
   for (const u of ['admin', 'recepcion', 'coordinador']) S[u] = await sesion(u);
+  // Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+  await pagosYCostos(http, S.admin, ['recepcion']);
   // Logística no tiene permisos de Inventarios: con el rol de la prueba solo resuelve. El Técnico ya lee Inventarios: con el rol
   // de la prueba también recibe, y no resuelve.
   resolver = await conRol('logistica', 'Resolver cuarentena (prueba)', ['inventario.resolver']);
@@ -126,6 +128,7 @@ before(async () => {
   assert.equal((await dispatch([fx.many.id])).summary.published, 1);
 });
 after(async () => {
+  await pagosYCostos(http, S.admin, ['recepcion'], false);
   try {
     for (const a of asignados) {
       const r = await http.post(S.admin, `/api/v1/configuracion/usuarios/${a.user}/roles`, {role_id: a.role, miembro: false});

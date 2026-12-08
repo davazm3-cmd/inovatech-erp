@@ -90,7 +90,7 @@ export default function ResumenOrdenes({ summary, calculadoEn, estadoActivo, onE
                       <span className={cn('h-2 w-2 shrink-0 rounded-full', ESTADOS_GENERALES[k].dot)} />
                       <span className="flex-1 truncate">{ESTADOS_GENERALES[k].label}</span>
                       <span className="font-mono font-semibold">{c}</span>
-                      <span className="w-9 text-right font-mono text-[11px] text-muted-foreground">{pct}%</span>
+                      <span className="w-9 text-right font-mono text-xs text-muted-foreground">{pct}%</span>
                     </button>
                   </li>
                 );
@@ -101,7 +101,7 @@ export default function ResumenOrdenes({ summary, calculadoEn, estadoActivo, onE
             <div className="flex flex-col gap-1 rounded-xl border bg-muted/30 p-4">
               <p className="text-[13px] font-semibold text-muted-foreground">Saldo por cobrar (órdenes listadas)</p>
               <p className="font-mono text-2xl font-semibold text-amber-700">{formatCurrency(summary?.saldo)}</p>
-              <p className={cn('text-[13px]', vencido > 0 ? 'font-medium text-red-700' : 'text-muted-foreground')} data-testid="ordenes-summary-vencidas">
+              <p className={cn('text-[13px]', vencido > 0 ? 'font-medium text-orange-700' : 'text-muted-foreground')} data-testid="ordenes-summary-vencidas">
                 {vencido > 0 ? `${vencido} ${vencido === 1 ? 'orden vencida' : 'órdenes vencidas'}` : 'Sin saldos vencidos'}
               </p>
               <p className="text-xs text-muted-foreground">Cuentas por cobrar · no es conciliación contable</p>

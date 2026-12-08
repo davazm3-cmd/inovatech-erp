@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
 import pg from 'pg';
-import {elegirDentista,opcionesDentista} from './_selector-dentista.mjs';
+import {elegirDentista,opcionesDentista,abrirAltaDentista} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 
 const env=process.env;
@@ -26,7 +26,7 @@ async function signIn(browser,username){
 }
 
 test('CA-032 · sucursal obligatoria y personal con alcance restringido',{timeout:120000},async()=>{
- const db=new pg.Pool(ownerDb(cargarConfig()));let browser;
+ const db=new pg.Pool(ownerDb(cargarConfig()));let browser,restaurar=null; // se deshace lo que la prueba cambia en CLN-001 (semilla compartida)
  try{
   const selected=(await db.query(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc
    JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id AND cp.code='CLN-001'
@@ -35,6 +35,10 @@ test('CA-032 · sucursal obligatoria y personal con alcance restringido',{timeou
   const dentist=(await db.query(`SELECT cd.dentist_id FROM customer_dentists cd WHERE cd.laboratory_id=$1 AND cd.customer_id=$2 AND cd.active ORDER BY cd.dentist_id LIMIT 1`,[LAB_ID,selected.customer_id])).rows[0];
   assert.ok(dentist,'Dentista SINTÉTICO de CLN-001');
   const branchId=randomUUID(),restrictedContext=randomUUID(),newName=`Dentista CA032 alcance SINTÉTICO ${randomUUID().slice(0,8)}`;
+  const previo={perfil:(await db.query('SELECT branch_required FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2',[LAB_ID,selected.customer_id])).rows[0],
+   portal:(await db.query('SELECT who_creates_orders,clinic_approves_orders,budget_visibility,capture_confirmed_at,visibility FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[LAB_ID,selected.customer_id])).rows[0],
+   rama:(await db.query('SELECT customer_branch_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND dentist_id=$3',[LAB_ID,selected.customer_id,dentist.dentist_id])).rows[0]};
+  restaurar={customer:selected.customer_id,dentist:dentist.dentist_id,branchId,previo};
   await db.query(`INSERT INTO customer_branches(laboratory_id,id,customer_id,name,address,phone,email,active,revision)
    VALUES($1,$2,$3,'Sucursal alcance CA032 SINTÉTICA',NULL,NULL,NULL,true,1)`,[LAB_ID,branchId,selected.customer_id]);
   await db.query('UPDATE customer_profiles SET branch_required=true,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2',[LAB_ID,selected.customer_id]);
@@ -54,7 +58,7 @@ test('CA-032 · sucursal obligatoria y personal con alcance restringido',{timeou
   const dentistRow=(await db.query(`SELECT d.display_name AS nombre,cu.display_name AS cliente FROM dentists d JOIN customers cu ON cu.laboratory_id=d.laboratory_id AND cu.id=$3
    WHERE d.laboratory_id=$1 AND d.id=$2`,[LAB_ID,dentist.dentist_id,selected.customer_id])).rows[0];
   await elegirDentista(receptionPage,dentistRow.nombre,{cliente:dentistRow.cliente});
-  await receptionPage.getByRole('button',{name:'+ Nuevo dentista'}).click();
+  await abrirAltaDentista(receptionPage);
   await receptionPage.getByRole('textbox',{name:'Nombre del nuevo dentista'}).fill(newName);
   const branch=receptionPage.getByRole('combobox',{name:'Sucursal del nuevo dentista'});
   await branch.waitFor();assert.equal(await branch.inputValue(),'');
@@ -79,6 +83,8 @@ test('CA-032 · sucursal obligatoria y personal con alcance restringido',{timeou
   await restrictedPage.goto(`${base}/captura/ordenes?context=${restrictedContext}`);
   await restrictedPage.getByRole('combobox',{name:/Dentista solicitante/}).waitFor();
   assert.equal(await restrictedPage.getByRole('button',{name:'+ Nuevo dentista'}).count(),0);
+  await restrictedPage.getByRole('combobox',{name:/Dentista solicitante/}).click();
+  assert.equal(await restrictedPage.getByRole('option',{name:'+ Nuevo dentista'}).count(),0,'sin permiso de gestionar dentistas la lista no ofrece «+ Nuevo dentista»');
   // ARR-06: el listado llega del servidor al abrir el selector; se lee sin texto y se busca también el alta reciente.
   const options=await opcionesDentista(restrictedPage);
   assert.deepEqual(options,[dentistRow.nombre],'El personal ve solo su dentista autorizado (sin la opción vacía)');
@@ -86,5 +92,15 @@ test('CA-032 · sucursal obligatoria y personal con alcance restringido',{timeou
   await restrictedPage.getByRole('combobox',{name:/Dentista solicitante/}).fill(newName);
   await restrictedPage.waitForTimeout(800);await restrictedPage.waitForLoadState('networkidle');
   assert.deepEqual((await restrictedPage.getByRole('listbox',{name:/Dentista solicitante/}).getByRole('option').allTextContents()).filter(t=>t.trim()!=='Selecciona el doctor'),[],'Buscar el alta no la revela al personal restringido');
- }finally{await browser?.close();await db.end();}
+ }finally{
+  if(restaurar){const {customer,dentist,branchId,previo}=restaurar;
+   await db.query('UPDATE customer_profiles SET branch_required=$3,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2',[LAB_ID,customer,previo.perfil.branch_required]);
+   await db.query('UPDATE customer_portal_settings SET who_creates_orders=$3,clinic_approves_orders=$4,budget_visibility=$5,capture_confirmed_at=$6,visibility=$7,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2',
+    [LAB_ID,customer,previo.portal.who_creates_orders,previo.portal.clinic_approves_orders,previo.portal.budget_visibility,previo.portal.capture_confirmed_at,previo.portal.visibility]);
+   await db.query('UPDATE customer_dentists SET customer_branch_id=$3 WHERE laboratory_id=$1 AND customer_id=$2 AND dentist_id=$4',[LAB_ID,customer,previo.rama?.customer_branch_id??null,dentist]);
+   await db.query('UPDATE customer_dentists SET customer_branch_id=NULL WHERE laboratory_id=$1 AND customer_branch_id=$2',[LAB_ID,branchId]);
+   await db.query('UPDATE customer_branches SET active=false,revision=revision+1 WHERE laboratory_id=$1 AND id=$2',[LAB_ID,branchId]);
+  }
+  await browser?.close();await db.end();
+ }
 });

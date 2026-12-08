@@ -16,7 +16,7 @@ const pre101 = flags.includes('--pre101');
 if (pre101 && flags.includes('--instalar')) throw new Error('--pre101 y --instalar son incompatibles');
 if (flags.some(flag => !['--recrear', '--instalar', '--pre101'].includes(flag))) throw new Error('opción desconocida');
 const db = `innovatech_erp_local_test_${caso}`;
-const project = process.env.ERP_COMPOSE_PROJECT || 'labden-erp-local';
+const project = process.env.ERP_COMPOSE_PROJECT || 'inovatech-erp-local';
 if (!/^[a-z0-9][a-z0-9_-]{2,60}$/.test(project)) throw new Error('ERP_COMPOSE_PROJECT inválido');
 const container = `${project}-postgres-1`;
 const psql = sql => {

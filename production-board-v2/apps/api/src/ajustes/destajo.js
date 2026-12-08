@@ -93,7 +93,7 @@ export const AMBITOS = {
     })},
   // Política de la nómina productiva: separación de funciones y métodos con que se registra un pago (sin banco).
   // DEC-5 (§11.23.1) y REQ-10 (H-25): de fábrica la edita Administración o Dirección (configuracion.gestionar); Finanzas
-  // (finanzas.configurar) solo si además tiene «Pagos y costos» (nomina.leer). En la semilla de desarrollo, Recepción la consulta.
+  // (finanzas.configurar) solo si además tiene «Pagos y costos» (nomina.leer). En la semilla de desarrollo nadie tiene «Pagos y costos» (David, 2026-12-08): las pruebas se lo asignan a un usuario.
   // AUD-09 (David, 2026-10-06), cuatro ojos: nadie se ajusta a sí mismo, quien aprueba un periodo con ajustes no los registró,
   // quien paga no aprobó y el reverso de un pago lo autoriza otra persona (AUD-08). Vienen encendidas: una clave ausente se
   // guarda encendida. Si el laboratorio no tiene dos personas se apagan con el motivo del cambio (bitácora) y cada operación

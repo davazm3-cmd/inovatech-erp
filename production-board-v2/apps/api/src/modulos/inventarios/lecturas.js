@@ -6,6 +6,7 @@ import {cursorFor, page, cursorParam, limitParam, isoText, atText, AT, ID, KEY, 
 import {LEER, COSTOS, verCostos, verPacientes, folio, fechaLaboratorio, metodoCosteo, POSICIONES_SQL, POSICION_COLS, PARTES_SQL, posicion,
   TIPO_MOVIMIENTO_JOINS, TIPO_MOVIMIENTO_SQL, ORIGEN_MOVIMIENTO_SQL, ESTADOS, ocultosPorConteo, exigirVisible} from '../../dominio/inventarios.js';
 import {reordenSql} from './abastecimiento-sql.js';
+import {fechaDiaTexto} from '../../../../../shared/fechas-texto.js';
 
 // Lecturas del módulo. Laboratorio y actor salen de la sesión; los costos y valores solo se proyectan a quien tiene
 // inventario.costos y existe un método de costeo vigente (si no, se informa como pendiente). Cantidades y dinero en texto.
@@ -250,7 +251,7 @@ export function registrarLecturas({read, config}) {
     if (sinCuantificar.length) {
       alertas.push({kind: 'sin_cuantificar', text: `${sinCuantificar.length} devolución(es) recibida(s) sin cuantificar: en Almacén, fuera de existencias hasta medirlas.`});
     }
-    if (lot.days_to_expiry !== null && lot.days_to_expiry < 0 && Number(total) > 0) alertas.push({kind: 'caducado', text: `Lote vencido el ${lot.expires_at} con existencia: dar de baja.`});
+    if (lot.days_to_expiry !== null && lot.days_to_expiry < 0 && Number(total) > 0) alertas.push({kind: 'caducado', text: `Lote vencido el ${fechaDiaTexto(lot.expires_at)} con existencia: dar de baja.`});
     if (retenciones.some(h => !h.released_at && h.kind === 'cuarentena')) alertas.push({kind: 'cuarentena', text: 'Lote en cuarentena: pendiente de liberación.'});
     if (retenciones.some(h => !h.released_at && h.kind === 'bloqueo')) alertas.push({kind: 'bloqueado', text: 'Lote bloqueado: no disponible para surtido ni consumo.'});
     if (retenciones.some(h => !h.released_at && h.kind === 'danado')) alertas.push({kind: 'danado', text: 'Lote marcado como dañado: pendiente de baja o liberación.'});

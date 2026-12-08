@@ -1,7 +1,6 @@
 import ColoresCapturaView from './ColoresCapturaView';
 import ConectoresMayoresView from './ConectoresMayoresView';
 import PoliticasCaptura from './PoliticasCaptura';
-import UrgenciaClientes from './UrgenciaClientes';
 import ImportarClientes from './ImportarClientes';
 import ImportarDentistas from './ImportarDentistas';
 import ExocadConfiguracion from './ExocadConfiguracion';
@@ -12,9 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { toast } from 'sonner';
 import {
-  ArrowLeft,
   Lock,
-  ShieldCheck,
   Search,
   RotateCcw,
   X,
@@ -26,7 +23,6 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { PRODUCT } from '@/lib/product';
 import { useSession } from '@/lib/session';
 import { salirConGuarda } from '@/lib/guardaSalida';
 import ManualPaymentGrants from './ManualPaymentGrants';
@@ -73,7 +69,6 @@ const VISTAS = {
   'captura-colores':ColoresCapturaView,
   'captura-conectores-mayores':ConectoresMayoresView,
   'captura-politicas':PoliticasCaptura,
-  'captura-urgencia':UrgenciaClientes,
   'importar-clientes':ImportarClientes,
   'importar-dentistas':ImportarDentistas,
   'removible-clinico':RemovibleConceptosConfig,
@@ -106,7 +101,7 @@ function Seccion({ section, onNavigateModule }) {
       return <ConfigSection section={section}><CatalogoView clave={section.catalogKey} /></ConfigSection>;
     case 'pendiente':
       return (
-        <ConfigSection section={section} meta={<span className="hidden rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 sm:inline">No disponible</span>}>
+        <ConfigSection section={section} meta={<span className="hidden whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs font-medium text-slate-600 sm:inline">No disponible</span>}>
           <Aviso tono="ambar" icon={Clock3} className="mt-3">
             {section.modulo
               ? `Sin configuración en el servidor todavía: la definirá el módulo ${section.modulo}. Estos ajustes del prototipo no se pueden guardar en esta versión.`
@@ -115,11 +110,11 @@ function Seccion({ section, onNavigateModule }) {
           <ul className="my-2 space-y-1">
             {section.items.map((t) => (
               <li key={t} className="flex items-center justify-between gap-2 rounded-md border bg-muted/20 px-3 py-2 text-[12px] text-muted-foreground">
-                <span>{t}</span><span className="text-[10px]">pendiente</span>
+                <span>{t}</span><span className="text-xs">pendiente</span>
               </li>
             ))}
           </ul>
-          {section.nota && <p className="pb-2 text-[11px] leading-relaxed text-muted-foreground">{section.nota}</p>}
+          {section.nota && <p className="pb-2 text-xs leading-relaxed text-muted-foreground">{section.nota}</p>}
         </ConfigSection>
       );
     default:
@@ -180,8 +175,7 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
   }, [quickNav?.nonce]);
 
   const categoria = useMemo(() => categorias.find((c) => c.id === activeId) || categorias[0], [categorias, activeId]);
-  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
-  const regreso = volver?.(categoria.id);
+  volver?.(categoria.id); // anota la pestaña en la dirección (H-45); ya no hay botón «← Órdenes»
 
   const guardarTodo = async (motivo) => {
     const secciones = [...sucios].map((scope) => registro.current.get(scope)).filter(Boolean);
@@ -203,12 +197,13 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
   };
 
   // Buscador: categorías por etiqueta, descripción o título de sus secciones.
+  // SPEC-CONFIGURACION RC-11 (D-C3): las categorías del menú van en orden alfabético, también al buscar.
   const filteredCategorias = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return categorias;
-    return categorias.filter((c) =>
+    const lista = q ? categorias.filter((c) =>
       [c.label, c.description, ...c.sections.map((s) => s.title ?? '')].join(' ').toLowerCase().includes(q),
-    );
+    ) : categorias;
+    return [...lista].sort((a, b) => a.label.localeCompare(b.label, 'es', { sensitivity: 'base' }));
   }, [search, categorias]);
   const hasResults = filteredCategorias.length > 0;
 
@@ -216,14 +211,8 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
   const sidebarNav = (
     <div className="flex h-full flex-col">
       <div className="shrink-0 border-b px-3 py-3">
-        <div className="flex items-center gap-2">
-          <Settings2 className="h-4 w-4 text-primary" />
-          <p className="text-[13px] font-bold tracking-tight">Configuración</p>
-        </div>
-        <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
-          Parámetros, reglas y catálogos del sistema
-        </p>
-        <div className="relative mt-3">
+        {/* SPEC-CONFIGURACION RC-10: sin encabezado del módulo; el menú de categorías va primero (AUD-66 anulada: ya no hay «← Órdenes»). */}
+        <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}
@@ -236,7 +225,7 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
               type="button"
               onClick={() => setSearch('')}
               className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
-              aria-label="Limpiar búsqueda"
+              aria-label="Borrar búsqueda"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -276,7 +265,7 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
               );
             })}
             {!vis.listo && (
-              <li className="flex items-center gap-2 px-2.5 py-2 text-[11px] text-muted-foreground">
+              <li className="flex items-center gap-2 px-2.5 py-2 text-xs text-muted-foreground">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" /> Cargando las secciones de tu perfil…
               </li>
             )}
@@ -284,60 +273,30 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
         ) : (
           <div className="px-3 py-8 text-center">
             <Search className="mx-auto h-5 w-5 text-muted-foreground" />
-            <p className="mt-2 text-[11px] text-muted-foreground">
+            <p className="mt-2 text-xs text-muted-foreground">
               Ninguna configuración coincide con «{search}».
             </p>
-            <Button variant="ghost" size="sm" className="mt-3 h-7 gap-1.5 text-[11px]" onClick={() => setSearch('')}>
-              <RotateCcw className="h-3 w-3" /> Limpiar
+            <Button variant="ghost" size="sm" className="mt-3 h-7 gap-1.5 text-xs" onClick={() => setSearch('')}>
+              <RotateCcw className="h-3 w-3" /> Borrar búsqueda
             </Button>
           </div>
         )}
       </nav>
-
-      <div className="shrink-0 border-t px-3 py-2.5">
-        <p className="text-[10px] text-muted-foreground">{PRODUCT.name}</p>
-      </div>
     </div>
   );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Helmet>
-        <title>Configuración · LAB INOVATECH</title>
+        <title>Configuración · Mancilla InovvaTech</title>
         <meta
           name="description"
-          content="Centro de control de LAB INOVATECH: parámetros, reglas, catálogos, permisos y preferencias que preparan y gobiernan el funcionamiento de todos los módulos del laboratorio dental."
+          content="Centro de control de Mancilla InovvaTech: parámetros, reglas, catálogos, permisos y preferencias que preparan y gobiernan el funcionamiento de todos los módulos del laboratorio dental."
         />
       </Helmet>
 
-      {/* Encabezado del módulo */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-3 sm:px-6">
-        <div className="flex items-center gap-3">
-          {regreso && (
-            <>
-              <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver">
-                <ArrowLeft className="h-4 w-4" /> {regreso.etiqueta}
-              </Button>
-              <div className="hidden h-5 w-px bg-border sm:block" />
-            </>
-          )}
-          <div>
-            <h1 className="text-base font-bold tracking-tight">Configuración</h1>
-            <p className="text-[11px] text-muted-foreground">
-              Cambios guardados en el servidor, versionados y auditados
-            </p>
-          </div>
-        </div>
-
-        {/* Permiso real de la sesión (solo presentación: el servidor autoriza cada cambio). */}
-        <span className={cn(
-          'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[11px] font-medium',
-          modifica ? 'border-primary/30 bg-primary/5 text-primary' : 'border-amber-200 bg-amber-50 text-amber-700',
-        )}>
-          {modifica ? <ShieldCheck className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
-          {gestionaTodo ? 'Puedes modificar la configuración' : modifica ? 'Puedes modificar lo de tu área' : 'Solo lectura'}
-        </span>
-      </div>
+      {/* SPEC-CONFIGURACION RC-10 (D-C4): sin encabezado del módulo; el nombre queda para lectores de pantalla. */}
+      <h1 className="sr-only">Configuración</h1>
 
       <RegistradosContext.Provider value={registrados}>
       <BorradoresContext.Provider value={borradores}>
@@ -361,7 +320,7 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
           {/* Contenido principal */}
           <div className="flex min-w-0 flex-1 flex-col">
             {/* Botón para abrir sidebar en móvil */}
-            <div className="flex shrink-0 items-center justify-between border-b bg-card px-4 py-2 md:hidden">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b bg-card px-4 py-2 md:hidden">
               <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => setMobileNavOpen(true)}>
                 <Settings2 className="h-3.5 w-3.5" /> Categorías
               </Button>
@@ -372,7 +331,6 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
               {/* Cabecera de categoría */}
               <div className="mb-4 max-w-3xl">
                 <h2 className="text-[15px] font-bold tracking-tight text-foreground">{categoria.label}</h2>
-                <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">{categoria.description}</p>
               </div>
 
               {/* Secciones */}
@@ -382,10 +340,6 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
                   <Seccion key={section.id} section={section} onNavigateModule={onNavigateModule} />
                 ))}
               </div>
-
-              <p className="mt-5 max-w-3xl text-[10px] text-muted-foreground">
-                {PRODUCT.name}. Cada cambio se valida y autoriza en el servidor, crea una versión o una revisión nueva y queda en la auditoría.
-              </p>
             </div>
 
             <SaveBar dirtyCount={sucios.size} saving={guardando} onSave={guardarTodo} onDiscard={descartarTodo} />
@@ -395,13 +349,13 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
       </RegistradosContext.Provider>
 
       {!modifica && (
-        <div className="flex shrink-0 items-center gap-1.5 border-t bg-amber-50/60 px-4 py-2 text-[11px] text-amber-700 sm:px-6">
-          <Lock className="h-3 w-3" /> Solo lectura: tu perfil puede consultar la configuración, pero no modificarla. Mi cuenta sigue disponible.
+        <div className="flex shrink-0 items-center gap-1.5 border-t bg-amber-50/60 px-4 py-2 text-xs text-amber-700 sm:px-6">
+          <Lock className="h-3 w-3" /> Solo lectura: puedes consultar la configuración, pero no modificarla.
         </div>
       )}
       {modifica && !gestionaTodo && (
-        <div className="flex shrink-0 items-center gap-1.5 border-t bg-slate-50 px-4 py-2 text-[11px] text-slate-600 sm:px-6">
-          <Info className="h-3 w-3" /> Ves las secciones que tu perfil puede consultar; las que no puedes modificar se muestran con candado.
+        <div className="flex shrink-0 items-center gap-1.5 border-t bg-slate-50 px-4 py-2 text-xs text-slate-600 sm:px-6">
+          <Info className="h-3 w-3" /> Las secciones que no puedes modificar llevan candado.
         </div>
       )}
 

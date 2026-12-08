@@ -8,6 +8,7 @@ import {MODULO, LEER, COSTOS, verCostos, folio, fechaLaboratorio, bloquearClaves
   ajustesOpcionales, existeActivo, codigoCatalogo, ocultosPorConteo} from '../../dominio/inventarios.js';
 import {reordenSql, materialPorFaltarSql} from './abastecimiento-sql.js';
 import {NO_CADUCA, skusSinCaducidad, caducidadNueva, vencidoEn} from '../../dominio/caducidad.js';
+import {fechaDiaTexto} from '../../../../../shared/fechas-texto.js';
 
 // Abastecimiento: puntos de reorden, proveedores y compras (solicitud → cotizaciones → selección/aprobación → OC → envío →
 // recepción contra OC). La recepción contra OC usa la cabecera y los movimientos heredados de la recepción general
@@ -853,7 +854,7 @@ export function registrarAbastecimiento({read, command, config}) {
           if (ins) creados.add(lot.id);
           nuevos.set(clave, lot);
         }
-        if (lot.expires_at !== expires) fail(409, 'LOTE_INCOMPATIBLE', `el lote ${l.new_lot.code} ya existe con vencimiento ${lot.expires_at === NO_CADUCA ? '«no caduca»' : lot.expires_at ?? 'sin fecha'}, no ${expires === NO_CADUCA ? '«no caduca»' : expires}`);
+        if (lot.expires_at !== expires) fail(409, 'LOTE_INCOMPATIBLE', `el lote ${l.new_lot.code} ya existe con vencimiento ${lot.expires_at === NO_CADUCA ? '«no caduca»' : lot.expires_at ? fechaDiaTexto(lot.expires_at) : 'sin fecha'}, no ${expires === NO_CADUCA ? '«no caduca»' : fechaDiaTexto(expires)}`);
       }
       const lotes = [];
       for (const l of body.lines) {
@@ -872,7 +873,7 @@ export function registrarAbastecimiento({read, command, config}) {
       await bloquearClaves(c, config, lotes.map(x => ({sku_id: x.pl.sku_id, warehouse_id: w.id})));
       const fecha = await fechaLaboratorio(c, config);
       for (const x of lotes) {
-        if (!x.lot.expires_at || vencidoEn(x.lot.expires_at, fecha)) fail(409, 'LOTE_NO_ELEGIBLE', `lote ${x.lot.code} ${x.lot.expires_at ? `vencido el ${x.lot.expires_at}` : 'sin fecha de vencimiento'} (fecha del laboratorio ${fecha})`);
+        if (!x.lot.expires_at || vencidoEn(x.lot.expires_at, fecha)) fail(409, 'LOTE_NO_ELEGIBLE', `lote ${x.lot.code} ${x.lot.expires_at ? `vencido el ${fechaDiaTexto(x.lot.expires_at)}` : 'sin fecha de vencimiento'} (fecha del laboratorio ${fechaDiaTexto(fecha)})`);
       }
       // 4. Cantidad contra lo pedido (tolerancia configurada) y capacidad del saldo.
       let ajustes = null;

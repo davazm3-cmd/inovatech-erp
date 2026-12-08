@@ -37,8 +37,10 @@ Canal: mensaje del laboratorio a David, 2026-11-27. Texto literal:
 
 Estado:
 - **Hecho:** el campo del pilar se llama «Diámetro» (PR #253). Ya no se pide como «ancho».
-- **Por construir:** la validación de estos datos al enviar la orden, el código de referencia del pilar y el botón de
-  dudas. David pidió primero la propuesta, sin construir (2026-11-27).
+- **Hecho (2026-12-06, rama `feat/barras-datos-orden`, migración 256):** David aprobó la propuesta («de acuerdo, aplica tu
+  propuesta a Barras»). Pilar del implante por implante (altura y diámetro obligatorios, código de referencia opcional),
+  color obligatorio, validación al enviar, registrar y aceptar, y botón de dudas que no bloquea. Ver
+  `docs/DECISIONES-DISCREPANCIAS-SPEC.md`, fila del 2026-12-06.
 
 ## 2. Dudas nuevas
 

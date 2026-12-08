@@ -16,6 +16,7 @@ import { useApiQuery, useCommand } from '@/lib/useApi';
 import { money, Badge, ApiEstado, EstadoPagoBadge, EmptyState, ConflictState, METODO_PAGO, ESTADO_PAGO, useAlCambiarFinanzas, avisarCambioFinanzas, mensajeServidor } from './shared';
 import { aCentavos, deCentavos, esMonto, distribuirFifo } from './dinero';
 import { useComando } from './useComando';
+import { fechaHora, fecha as fechaLab } from '@/lib/fechas';
 
 const ETIQUETA_CONTEXTO = { lab_admin: 'Administración del laboratorio', lab_staff: 'Personal del laboratorio', technician: 'Técnico' };
 const etiquetaContexto = (c) => `${ETIQUETA_CONTEXTO[c.kind] || c.kind}${c.customer_name ? ` · solo ${c.customer_name}` : ''}`;
@@ -53,51 +54,51 @@ function TablaAplicacion({ cargos, a, montoTexto, loading, vacioTexto }) {
   return (
     <div className="mt-1 rounded-lg border">
       <div className="flex flex-wrap items-center justify-between gap-1 border-b bg-muted/30 px-3 py-2">
-        <span className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground"><FileText className="h-3.5 w-3.5 text-primary" /> Vista previa de aplicación</span>
-        <Button variant="ghost" size="sm" className="h-6 gap-1 px-2 text-[11px] text-primary" onClick={a.fifo} disabled={!esMonto(montoTexto) || !cargos?.length}
+        <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground"><FileText className="h-3.5 w-3.5 text-primary" /> Vista previa de aplicación</span>
+        <Button variant="ghost" size="sm" className="h-6 gap-1 px-2 text-xs text-primary" onClick={a.fifo} disabled={!esMonto(montoTexto) || !cargos?.length}
           title="Propuesta: aplica primero al cargo con el vencimiento más antiguo, sin los cargos por decidir; puedes ajustar cada importe">
           Distribuir automáticamente
         </Button>
       </div>
       {hayPorDecidir && (
-        <p className="border-b bg-amber-50/60 px-3 py-1.5 text-[10px] text-amber-900" data-testid="fin-aplicacion-aviso-por-decidir">
+        <p className="border-b bg-amber-50/60 px-3 py-1.5 text-xs text-amber-900" data-testid="fin-aplicacion-aviso-por-decidir">
           «Distribuir automáticamente» no propone importes para los cargos por decidir (órdenes canceladas antes de producción que cobranza aún no decide); puedes
           aplicarles a mano.
         </p>
       )}
       {loading ? (
-        <p className="px-3 py-3 text-[11px] text-muted-foreground">Consultando cargos abiertos…</p>
+        <p className="px-3 py-3 text-xs text-muted-foreground">Consultando cargos abiertos…</p>
       ) : !cargos?.length ? (
-        <p className="px-3 py-3 text-[11px] text-muted-foreground">{vacioTexto}</p>
+        <p className="px-3 py-3 text-xs text-muted-foreground">{vacioTexto}</p>
       ) : (
         <div className="max-h-56 divide-y overflow-y-auto">
           {cargos.map((o) => (
             <div key={o.id} className="flex items-center gap-2 px-3 py-2" data-testid={`fin-aplicacion-${o.folio}`}>
               <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] font-medium text-foreground">{o.folio}{o.order_folio ? ` · ${o.order_folio}` : ''}
+                <p className="flex flex-wrap items-center gap-1.5 font-mono text-xs font-medium text-foreground">{o.folio}{o.order_folio ? ` · ${o.order_folio}` : ''}
                   {o.por_decidir === true && <Badge tone="amber">por decidir</Badge>}</p>
-                <p className="truncate text-[10px] text-muted-foreground">
-                  {o.patient_reference ? `${o.patient_reference} · ` : ''}vence {o.due_date}{o.dias_vencido > 0 ? ` (${o.dias_vencido} d vencido)` : ''} · saldo {money(o.balance)}
+                <p className="truncate text-xs text-muted-foreground">
+                  {o.patient_reference ? `${o.patient_reference} · ` : ''}vence {fechaLab(o.due_date)}{o.dias_vencido > 0 ? ` (${o.dias_vencido} d vencido)` : ''} · saldo {money(o.balance)}
                 </p>
-                {a.errores[o.id] && <p className="text-[10px] text-red-700">{a.errores[o.id]}</p>}
+                {a.errores[o.id] && <p className="text-xs text-red-700">{a.errores[o.id]}</p>}
               </div>
               <Input value={a.apl[o.id] ?? ''} onChange={(e) => a.setApl((p) => ({ ...p, [o.id]: e.target.value }))} placeholder="0.00" inputMode="decimal"
-                className="h-7 w-28 text-right text-[11px]" aria-label={`Aplicar a ${o.folio}`} />
+                className="h-7 w-28 text-right text-xs" aria-label={`Aplicar a ${o.folio}`} />
             </div>
           ))}
         </div>
       )}
       <div className="grid grid-cols-3 divide-x border-t text-center">
         <div className="px-2 py-2">
-          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Monto</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Monto</p>
           <p className="font-mono text-[12px] font-semibold tabular-nums">{money(esMonto(montoTexto) ? montoTexto : 0)}</p>
         </div>
         <div className="px-2 py-2">
-          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Aplicado</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Aplicado</p>
           <p className={cn('font-mono text-[12px] font-semibold tabular-nums', a.excedido ? 'text-red-700' : 'text-blue-600')} data-testid="fin-aplicado">{money(deCentavos(a.aplicado))}</p>
         </div>
         <div className="px-2 py-2">
-          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Remanente</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Remanente</p>
           <p className={cn('font-mono text-[12px] font-semibold tabular-nums', a.remanente > 0 ? 'text-amber-700' : 'text-emerald-700')} data-testid="fin-remanente">{money(deCentavos(Math.max(0, a.remanente)))}</p>
         </div>
       </div>
@@ -176,7 +177,7 @@ function RegistrarPagoSheet({ open, onClose, contextosPago, puede, hoy, clienteI
               {Number(resultado.unapplied) > 0 ? `; queda un anticipo de ${money(resultado.unapplied)} que se aplicará al siguiente cargo de orden o desde «Aplicar».` : '.'}
             </p>
             {subida && (
-              <p className={cn('mt-2 text-[11px]', subida.estado === 'error' ? 'text-red-700' : 'text-muted-foreground')}>
+              <p className={cn('mt-2 text-xs', subida.estado === 'error' ? 'text-red-700' : 'text-muted-foreground')}>
                 {subida.estado === 'subiendo' ? 'Subiendo comprobante…' : subida.estado === 'ok' ? 'Comprobante adjunto al pago.' : `El pago quedó registrado, pero el comprobante no se subió: ${subida.mensaje}. Puedes adjuntarlo desde el detalle del pago.`}
               </p>
             )}
@@ -220,9 +221,9 @@ function RegistrarPagoSheet({ open, onClose, contextosPago, puede, hoy, clienteI
                   <SelectContent>{opcionesCliente.map((x) => <SelectItem key={x.customer_id} value={x.customer_id}>{x.name}{x.code ? ` · ${x.code}` : ''}</SelectItem>)}</SelectContent>
                 </Select>
                 {cuenta.data && (
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Saldo por cobrar: <span className="font-mono font-medium text-foreground">{money(cuenta.data.saldo)}</span>
-                    {Number(cuenta.data.vencido) > 0 && <> · vencido <span className="font-mono text-red-700">{money(cuenta.data.vencido)}</span></>}
+                    {Number(cuenta.data.vencido) > 0 && <> · vencido <span className="font-mono text-orange-700">{money(cuenta.data.vencido)}</span></>}
                     {Number(cuenta.data.anticipos) > 0 && <> · anticipos sin aplicar {money(cuenta.data.anticipos)}</>}
                   </p>
                 )}
@@ -231,12 +232,12 @@ function RegistrarPagoSheet({ open, onClose, contextosPago, puede, hoy, clienteI
                 <div className="grid gap-1.5">
                   <Label className="text-xs" htmlFor="pago-monto">Monto del pago</Label>
                   <Input id="pago-monto" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="0.00" inputMode="decimal" className="h-9 text-xs" />
-                  {monto && !esMonto(monto) && <p className="text-[11px] text-red-700">Importe positivo con hasta 2 decimales.</p>}
+                  {monto && !esMonto(monto) && <p className="text-xs text-red-700">Importe positivo con hasta 2 decimales.</p>}
                 </div>
                 <div className="grid gap-1.5">
                   <Label className="text-xs" htmlFor="pago-fecha">Fecha de recepción</Label>
                   <Input id="pago-fecha" value={fecha} onChange={(e) => setFecha(e.target.value)} type="date" max={hoy || undefined} className="h-9 text-xs" />
-                  {fechaFutura && <p className="text-[11px] text-red-700">No puede ser posterior a hoy ({hoy}).</p>}
+                  {fechaFutura && <p className="text-xs text-red-700">No puede ser posterior a hoy ({fechaLab(hoy)}).</p>}
                 </div>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -255,11 +256,11 @@ function RegistrarPagoSheet({ open, onClose, contextosPago, puede, hoy, clienteI
                   <Input id="pago-ref" value={referencia} onChange={(e) => setReferencia(e.target.value)} maxLength={120} placeholder={metodo === 'transferencia' ? 'Clave de rastreo / folio' : 'Folio de recibo'} className="h-9 text-xs" />
                 </div>
               </div>
-              <p className="text-[10px] text-muted-foreground">Solo efectivo o transferencia (ACC-04). Tarjeta, cheque y depósito no están autorizados; no hay pasarela ni conciliación bancaria en este entorno.</p>
+              <p className="text-xs text-muted-foreground">Solo efectivo o transferencia. Tarjeta, cheque y depósito no están autorizados; no hay pasarela ni conciliación bancaria en este entorno.</p>
               {puede?.comprobantes && (
                 <div className="grid gap-1.5">
                   <Label className="text-xs">Comprobante (opcional)</Label>
-                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed bg-muted/30 px-3 py-2.5 text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground">
+                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed bg-muted/30 px-3 py-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground">
                     <Paperclip className="h-4 w-4" />
                     {archivo ? <span className="text-foreground">{archivo.name}</span> : 'Adjuntar comprobante (PDF o imagen); se sube al confirmar'}
                     <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" className="hidden" onChange={(e) => setArchivo(e.target.files?.[0] || null)} aria-label="Comprobante del pago" />
@@ -268,11 +269,11 @@ function RegistrarPagoSheet({ open, onClose, contextosPago, puede, hoy, clienteI
               )}
               <TablaAplicacion cargos={cuenta.data?.cargos_abiertos} a={a} montoTexto={monto} loading={cuenta.loading}
                 vacioTexto={customerId ? 'Este cliente no tiene cargos con saldo: el pago quedará completo como anticipo.' : 'Selecciona el cliente para ver sus cargos abiertos.'} />
-              {a.excedido && <p className="flex items-center gap-1.5 text-[11px] text-red-700"><GitBranch className="h-3.5 w-3.5" /> La suma aplicada excede el monto del pago.</p>}
+              {a.excedido && <p className="flex items-center gap-1.5 text-xs text-red-700"><GitBranch className="h-3.5 w-3.5" /> La suma aplicada excede el monto del pago.</p>}
               {!a.excedido && esMonto(monto) && a.remanente > 0 && (
-                <p className="flex items-center gap-1.5 text-[11px] text-amber-700"><ArrowRight className="h-3.5 w-3.5" /> Quedará un anticipo de {money(deCentavos(a.remanente))} sin aplicar.</p>
+                <p className="flex items-center gap-1.5 text-xs text-amber-700"><ArrowRight className="h-3.5 w-3.5" /> Quedará un anticipo de {money(deCentavos(a.remanente))} sin aplicar.</p>
               )}
-              {faltaReferencia && <p className="text-[11px] text-amber-700">La transferencia requiere su referencia.</p>}
+              {faltaReferencia && <p className="text-xs text-amber-700">La transferencia requiere su referencia.</p>}
             </div>
             <SheetFooter className="px-4 pb-6">
               {/* H-51: con el botón apagado se dice qué falta. */}
@@ -311,9 +312,9 @@ function AplicarPagoSheet({ pago, onClose }) {
           <SheetDescription className="text-xs">{pago?.customer_name} · remanente disponible {money(actual?.unapplied ?? pago?.unapplied)}</SheetDescription>
         </SheetHeader>
         <div className="grid min-w-0 grid-cols-1 gap-3 px-4 py-4">
-          {cuenta.data && !actual && <p className="text-[11px] text-amber-700">Este pago ya no tiene remanente disponible.</p>}
+          {cuenta.data && !actual && <p className="text-xs text-amber-700">Este pago ya no tiene remanente disponible.</p>}
           <TablaAplicacion cargos={cuenta.data?.cargos_abiertos} a={a} montoTexto={actual?.unapplied || '0'} loading={cuenta.loading} vacioTexto="El cliente no tiene cargos con saldo." />
-          {a.excedido && <p className="text-[11px] text-red-700">La suma aplicada excede el remanente del pago.</p>}
+          {a.excedido && <p className="text-xs text-red-700">La suma aplicada excede el remanente del pago.</p>}
         </div>
         <SheetFooter className="px-4 pb-6">
           <Button onClick={confirmar} disabled={!actual || !a.lista.length || a.excedido || a.hayErrores || busy}>Confirmar aplicación</Button>
@@ -348,7 +349,7 @@ function ReversarPagoDialog({ pago, onClose }) {
           </DialogDescription>
         </DialogHeader>
         {pago?.efectivo_conciliado && (
-          <p className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-900" role="alert" data-testid="rev-efectivo-conciliado">
+          <p className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs text-amber-900" role="alert" data-testid="rev-efectivo-conciliado">
             Este pago concilia el efectivo {pago.efectivo_conciliado} de Caja. Primero reabre esa conciliación en Logística › Caja («Reabrir conciliación», con motivo) y después reversa el pago.
           </p>
         )}
@@ -398,22 +399,22 @@ function DetallePagoSheet({ pago, onClose, puede }) {
             {(p) => (
               <>
                 <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
-                  <div><dt className="text-[10px] uppercase text-muted-foreground">Recibido</dt><dd>{p.received_on}</dd></div>
-                  <div><dt className="text-[10px] uppercase text-muted-foreground">Método</dt><dd>{METODO_PAGO[p.method] || p.method}{p.reference ? ` · ${p.reference}` : ''}</dd></div>
-                  <div><dt className="text-[10px] uppercase text-muted-foreground">Monto</dt><dd className="font-mono">{money(p.amount)}</dd></div>
-                  <div><dt className="text-[10px] uppercase text-muted-foreground">Estado</dt><dd><EstadoPagoBadge estado={p.status} /></dd></div>
-                  <div><dt className="text-[10px] uppercase text-muted-foreground">Aplicado neto</dt><dd className="font-mono">{money(p.applied)}</dd></div>
-                  <div><dt className="text-[10px] uppercase text-muted-foreground">Remanente</dt><dd className="font-mono">{money(p.unapplied)}</dd></div>
-                  <div className="col-span-2"><dt className="text-[10px] uppercase text-muted-foreground">Registró</dt><dd>{p.recorded_by} · {new Date(p.created_at).toLocaleString('es-MX')}</dd></div>
+                  <div><dt className="text-xs uppercase text-muted-foreground">Recibido</dt><dd>{fechaLab(p.received_on)}</dd></div>
+                  <div><dt className="text-xs uppercase text-muted-foreground">Método</dt><dd>{METODO_PAGO[p.method] || p.method}{p.reference ? ` · ${p.reference}` : ''}</dd></div>
+                  <div><dt className="text-xs uppercase text-muted-foreground">Monto</dt><dd className="font-mono">{money(p.amount)}</dd></div>
+                  <div><dt className="text-xs uppercase text-muted-foreground">Estado</dt><dd><EstadoPagoBadge estado={p.status} /></dd></div>
+                  <div><dt className="text-xs uppercase text-muted-foreground">Aplicado neto</dt><dd className="font-mono">{money(p.applied)}</dd></div>
+                  <div><dt className="text-xs uppercase text-muted-foreground">Remanente</dt><dd className="font-mono">{money(p.unapplied)}</dd></div>
+                  <div className="col-span-2"><dt className="text-xs uppercase text-muted-foreground">Registró</dt><dd>{p.recorded_by} · {fechaHora(p.created_at)}</dd></div>
                   {p.efectivo_conciliado && <div className="col-span-2 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-emerald-900">Concilia el efectivo {p.efectivo_conciliado} de Caja: para reversarlo, primero se reabre la conciliación en Logística › Caja.</div>}
-                  {p.reversed_at && <div className="col-span-2 rounded-md border border-red-200 bg-red-50 px-2 py-1.5 text-red-800">Reversado por {p.reversed_by} el {new Date(p.reversed_at).toLocaleString('es-MX')}: {p.reversal_reason}</div>}
+                  {p.reversed_at && <div className="col-span-2 rounded-md border border-orange-200 bg-orange-50 px-2 py-1.5 text-orange-800">Reversado por {p.reversed_by} el {fechaHora(p.reversed_at)}: {p.reversal_reason}</div>}
                 </dl>
                 <div>
-                  <p className="mb-1 text-[11px] font-semibold">Aplicaciones (con signo; un reverso agrega negativas)</p>
-                  {p.aplicaciones.length === 0 ? <p className="text-[11px] text-muted-foreground">Sin aplicaciones: anticipo.</p> : (
+                  <p className="mb-1 text-xs font-semibold">Aplicaciones (con signo; un reverso agrega negativas)</p>
+                  {p.aplicaciones.length === 0 ? <p className="text-xs text-muted-foreground">Sin aplicaciones: anticipo.</p> : (
                     <div className="divide-y rounded-md border">
                       {p.aplicaciones.map((x) => (
-                        <div key={x.id} className="flex items-center gap-2 px-2.5 py-1.5 text-[11px]">
+                        <div key={x.id} className="flex items-center gap-2 px-2.5 py-1.5 text-xs">
                           <span className="font-mono">{x.charge_folio}</span>
                           <span className="min-w-0 flex-1 truncate text-muted-foreground">{x.concept} · {x.applied_by}</span>
                           <span className={cn('font-mono tabular-nums', Number(x.amount) < 0 ? 'text-red-700' : 'text-foreground')}>{money(x.amount)}</span>
@@ -426,11 +427,11 @@ function DetallePagoSheet({ pago, onClose, puede }) {
             )}
           </ApiEstado>
           <div>
-            <p className="mb-1 text-[11px] font-semibold">Comprobantes</p>
-            {(files.data?.items || []).length === 0 ? <p className="text-[11px] text-muted-foreground">{files.error ? describeError(files.error) : 'Sin comprobante adjunto.'}</p> : (
+            <p className="mb-1 text-xs font-semibold">Comprobantes</p>
+            {(files.data?.items || []).length === 0 ? <p className="text-xs text-muted-foreground">{files.error ? describeError(files.error) : 'Sin comprobante adjunto.'}</p> : (
               <ul className="space-y-1">
                 {files.data.items.map((f) => (
-                  <li key={f.id} className="flex items-center gap-2 text-[11px]">
+                  <li key={f.id} className="flex items-center gap-2 text-xs">
                     <Paperclip className="h-3 w-3" />
                     <a className="text-primary hover:underline" href={`/api/v1/archivos/${f.id}/contenido?ver=1`} target="_blank" rel="noreferrer">{f.file_name}</a>
                     <span className="text-muted-foreground">· {f.uploaded_by}</span>
@@ -440,7 +441,7 @@ function DetallePagoSheet({ pago, onClose, puede }) {
               </ul>
             )}
             {puede?.comprobantes && det.data && !det.data.reversed_at && (
-              <label className="mt-2 flex cursor-pointer items-center gap-2 rounded-lg border border-dashed bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground hover:border-primary/40">
+              <label className="mt-2 flex cursor-pointer items-center gap-2 rounded-lg border border-dashed bg-muted/30 px-3 py-2 text-xs text-muted-foreground hover:border-primary/40">
                 {subiendo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />} Adjuntar comprobante (PDF o imagen)
                 <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" className="hidden" disabled={subiendo} onChange={(e) => subir(e.target.files?.[0])} aria-label="Adjuntar comprobante" />
               </label>
@@ -502,6 +503,7 @@ const Pagos = ({ puede, contextosPago = [], hoy, foco }) => {
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar folio, cliente, referencia o método…" className="h-8 pl-8 text-xs" aria-label="Buscar pagos" />
         </div>
+        <span className="text-xs text-muted-foreground">Estado:</span>
         <Select value={estado} onValueChange={setEstado}>
           <SelectTrigger className="h-8 w-[190px] text-xs" aria-label="Estado del pago"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -510,12 +512,12 @@ const Pagos = ({ puede, contextosPago = [], hoy, foco }) => {
           </SelectContent>
         </Select>
         {cliente && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-accent px-2 py-0.5 text-[11px] text-primary">
+          <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-primary/30 bg-accent px-2 py-0.5 text-xs text-primary">
             {nombreCliente}
             <button type="button" onClick={() => setCliente(null)} aria-label="Quitar filtro de cliente"><X className="h-3 w-3" /></button>
           </span>
         )}
-        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Limpiar</Button>}
+        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>}
         <Button size="sm" className="h-8 gap-1.5" onClick={() => setRegistrar(true)} disabled={!puedeRegistrar}
           title={puedeRegistrar ? 'Registrar un pago en efectivo o transferencia' : 'Requiere la concesión «registrar pagos manuales» (la concede Administración en Configuración)'}>
           <Plus className="h-3.5 w-3.5" /> Registrar pago
@@ -524,9 +526,9 @@ const Pagos = ({ puede, contextosPago = [], hoy, foco }) => {
 
       <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
         <Lock className="h-3.5 w-3.5 text-muted-foreground" />
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {puedeRegistrar
-            ? 'Registro manual (efectivo o transferencia) con tu concesión de pago manual; el servidor la vuelve a validar. Los pagos no se editan ni se borran: se reversan con motivo.'
+            ? 'Registro manual de pagos en efectivo o transferencia. Un pago no se edita ni se borra: se reversa con motivo.'
             : 'Tu sesión no tiene la concesión de pago manual: puedes consultar pagos, pero no registrarlos.'}
           {pagos.data?.totales && ` · ${pagos.data.totales.con_remanente} pago(s) con remanente (${money(pagos.data.totales.remanente)})`}
         </p>
@@ -537,7 +539,7 @@ const Pagos = ({ puede, contextosPago = [], hoy, foco }) => {
           {() => (items.length === 0 ? (
             <EmptyState icon={Wallet} title={hasFilters ? 'Ningún pago coincide con los filtros' : 'Sin pagos registrados'}
               description="Ajusta la búsqueda o registra un nuevo pago para verlo aquí."
-              action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button> : null} />
+              action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Quitar filtros</Button> : null} />
           ) : (
             <Table>
               <TableHeader className="sticky top-0 bg-card">
@@ -556,23 +558,23 @@ const Pagos = ({ puede, contextosPago = [], hoy, foco }) => {
               <TableBody>
                 {items.map((p) => (
                   <TableRow key={p.id} data-testid={`fin-pago-${p.folio}`}>
-                    <TableCell className="font-mono text-[11px] text-muted-foreground">{p.folio}</TableCell>
-                    <TableCell className="text-[11px] text-foreground/80">{p.received_on}</TableCell>
-                    <TableCell className="text-[12px] font-medium text-foreground">{p.customer_name}<p className="text-[10px] font-normal text-muted-foreground">{p.cargos ? `Aplicado a ${p.cargos}` : 'Sin aplicación'}</p></TableCell>
-                    <TableCell className="text-[11px] text-foreground/80">{METODO_PAGO[p.method] || p.method}{p.reference ? <span className="block text-[10px] text-muted-foreground">{p.reference}</span> : null}</TableCell>
+                    <TableCell className="font-mono text-xs text-muted-foreground">{p.folio}</TableCell>
+                    <TableCell className="text-xs text-foreground/80">{fechaLab(p.received_on, { tabla: true })}</TableCell>
+                    <TableCell className="text-[12px] font-medium text-foreground">{p.customer_name}<p className="text-xs font-normal text-muted-foreground">{p.cargos ? `Aplicado a ${p.cargos}` : 'Sin aplicación'}</p></TableCell>
+                    <TableCell className="text-xs text-foreground/80">{METODO_PAGO[p.method] || p.method}{p.reference ? <span className="block text-xs text-muted-foreground">{p.reference}</span> : null}</TableCell>
                     <TableCell>
                       {p.comprobantes > 0
-                        ? <button className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline" onClick={() => setDetalle(p)}><Paperclip className="h-3 w-3" /> {p.comprobantes} archivo(s)</button>
-                        : <span className="text-[11px] text-muted-foreground">Sin comprobante</span>}
+                        ? <button className="inline-flex items-center gap-1 text-xs text-primary hover:underline" onClick={() => setDetalle(p)}><Paperclip className="h-3 w-3" /> {p.comprobantes} archivo(s)</button>
+                        : <span className="text-xs text-muted-foreground">Sin comprobante</span>}
                     </TableCell>
                     <TableCell><EstadoPagoBadge estado={p.status} /></TableCell>
                     <TableCell className="text-right font-mono text-[12px] tabular-nums text-emerald-700">{money(p.amount)}</TableCell>
                     <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', Number(p.unapplied) > 0 ? 'text-amber-700' : 'text-muted-foreground')}>{money(p.unapplied)}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
-                        <Button variant="ghost" size="sm" className="h-7 px-2 text-[11px]" onClick={() => setDetalle(p)} aria-label={`Ver ${p.folio}`}><Eye className="h-3.5 w-3.5" /></Button>
-                        {puede?.aplicar && Number(p.unapplied) > 0 && <Button variant="outline" size="sm" className="h-7 bg-card px-2 text-[11px]" onClick={() => setAplicar(p)}>Aplicar</Button>}
-                        {puede?.reversar && p.status !== 'reversado' && <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px] text-red-700" onClick={() => setReversar(p)}><Undo2 className="h-3.5 w-3.5" /> Reversar</Button>}
+                        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setDetalle(p)} aria-label={`Ver ${p.folio}`}><Eye className="h-3.5 w-3.5" /></Button>
+                        {puede?.aplicar && Number(p.unapplied) > 0 && <Button variant="outline" size="sm" className="h-7 bg-card px-2 text-xs" onClick={() => setAplicar(p)}>Aplicar</Button>}
+                        {puede?.reversar && p.status !== 'reversado' && <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs text-red-700" onClick={() => setReversar(p)}><Undo2 className="h-3.5 w-3.5" /> Reversar</Button>}
                       </div>
                     </TableCell>
                   </TableRow>
@@ -584,8 +586,8 @@ const Pagos = ({ puede, contextosPago = [], hoy, foco }) => {
       </div>
 
       <div className="flex shrink-0 items-center justify-between border-t bg-card px-4 py-2 sm:px-5">
-        <p className="text-[11px] text-muted-foreground">{items.length} pago(s) mostrados{pagos.data?.totales ? ` · ${pagos.data.totales.total} registrados en total` : ''}</p>
-        {cursor && <Button variant="outline" size="sm" className="h-7 bg-card text-[11px]" onClick={cargarMas} disabled={cargandoMas}>Cargar más</Button>}
+        <p className="text-xs text-muted-foreground">Mostrando {items.length} de {pagos.data?.totales ? pagos.data.totales.total : items.length} pago(s)</p>
+        {cursor && <Button variant="outline" size="sm" className="h-7 bg-card text-xs" onClick={cargarMas} disabled={cargandoMas}>Cargar más</Button>}
       </div>
 
       <RegistrarPagoSheet open={registrar} onClose={() => setRegistrar(false)} contextosPago={contextosPago} puede={puede} hoy={hoy} clienteInicial={cliente?.id} />

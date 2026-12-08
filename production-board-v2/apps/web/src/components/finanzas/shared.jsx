@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { formatCurrency } from '@/lib/format';
 import { describeError } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { conFechas } from '@/lib/fechas';
 
 // Piezas visuales compartidas del módulo Finanzas. Los datos vienen del servidor (importes como texto decimal); aquí
 // solo se presentan. Los catálogos de etiquetas y tonos son de presentación, no reglas de negocio.
@@ -33,18 +34,18 @@ export const TONE_BAR = TONE_DOT;
 
 export const ESTADO_CARGO = {
   corriente: { label: 'Corriente', tone: 'emerald' },
-  vencido: { label: 'Vencido', tone: 'red' },
+  vencido: { label: 'Vencido', tone: 'orange' },
   pagado: { label: 'Pagado', tone: 'slate' },
 };
 export const ESTADO_PAGO = {
   aplicado: { label: 'Aplicado', tone: 'emerald' },
   parcial: { label: 'Aplicación parcial', tone: 'sky' },
   sin_aplicar: { label: 'Remanente sin aplicar', tone: 'amber' },
-  reversado: { label: 'Reversado', tone: 'red' },
+  reversado: { label: 'Reversado', tone: 'orange' },
 };
 export const METODO_PAGO = { efectivo: 'Efectivo', transferencia: 'Transferencia' };
 export const PRIORIDAD = {
-  alta: { label: 'Alta', tone: 'red' },
+  alta: { label: 'Alta', tone: 'orange' },
   media: { label: 'Media', tone: 'amber' },
   baja: { label: 'Baja', tone: 'slate' },
 };
@@ -53,18 +54,18 @@ export const ESTADO_COBRANZA = {
   pendiente: { label: 'Pendiente', tone: 'amber' },
   promesa: { label: 'Promesa de pago', tone: 'sky' },
   pagado: { label: 'Pagado (saldo cero)', tone: 'emerald' },
-  incobrable: { label: 'Marcada incobrable', tone: 'red' },
+  incobrable: { label: 'Marcada incobrable', tone: 'orange' },
 };
 // Resultado que se captura en una gestión. «Pagado» no se captura: resulta de los pagos aplicados.
 export const RESULTADO_GESTION = {
   pendiente: { label: 'Pendiente (sin compromiso)', tone: 'amber' },
   promesa: { label: 'Promesa de pago', tone: 'sky' },
-  incobrable: { label: 'Marcar incobrable (solo gestión, sin efecto contable)', tone: 'red' },
+  incobrable: { label: 'Marcar incobrable (solo gestión, sin efecto contable)', tone: 'orange' },
 };
 export const ESTADO_PROMESA = {
   vigente: { label: 'Compromiso vigente', tone: 'sky' },
   cumplida: { label: 'Compromiso cumplido', tone: 'emerald' },
-  incumplida: { label: 'Compromiso incumplido', tone: 'red' },
+  incumplida: { label: 'Compromiso incumplido', tone: 'orange' },
 };
 export const MOV_TIPOS = {
   cargo: { label: 'Cargo', sign: '+', tone: 'blue' },
@@ -76,7 +77,7 @@ export const MOV_TIPOS = {
 // Tono por tramo de antigüedad (posición): corriente verde, el último rojo.
 export const toneTramo = (indice, total) => {
   if (indice === 0) return 'emerald';
-  if (indice === total - 1) return 'red';
+  if (indice === total - 1) return 'orange';
   return ['sky', 'amber', 'orange'][Math.min(indice - 1, 2)];
 };
 
@@ -86,7 +87,7 @@ export const toneBadge = (tone) => TONE_BADGE[tone] || TONE_BADGE.slate;
 export const toneDot = (tone) => TONE_DOT[tone] || TONE_DOT.slate;
 
 export const Badge = ({ tone = 'slate', children, className }) => (
-  <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', toneBadge(tone), className)}>
+  <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', toneBadge(tone), className)}>
     {children}
   </span>
 );
@@ -117,7 +118,7 @@ export const MovTipoBadge = ({ tipo }) => {
 export const VencimientoSemaforo = ({ dias }) => {
   const d = Number(dias) || 0;
   let tone = 'emerald';
-  if (d > 90) tone = 'red';
+  if (d > 90) tone = 'orange';
   else if (d > 60) tone = 'orange';
   else if (d > 30) tone = 'amber';
   else if (d > 0) tone = 'sky';
@@ -178,6 +179,10 @@ export const ConflictState = ({ title = 'El saldo de la cuenta cambió', descrip
     {action}
   </div>
 );
+const AMBITO_LLANO = {
+  'finanzas.credito': 'las condiciones de crédito', 'finanzas.aging': 'los tramos de antigüedad', 'finanzas.cxp': 'el crédito de proveedores',
+  'finanzas.depreciacion': 'la depreciación de activos', 'finanzas.estimaciones_flujo': 'las estimaciones de rentabilidad', 'inventario.costeo': 'el costeo de inventario',
+};
 export const ConfigPendienteState = ({ ambito, onConfigurar }) => (
   <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
     <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-200 bg-amber-50 text-amber-700">
@@ -185,7 +190,7 @@ export const ConfigPendienteState = ({ ambito, onConfigurar }) => (
     </div>
     <p className="mt-4 text-sm font-semibold">Configuración pendiente</p>
     <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
-      El laboratorio no ha configurado <span className="font-mono">{ambito}</span>. Esta vista no se calcula con valores supuestos.
+      El laboratorio no ha configurado {AMBITO_LLANO[ambito] || 'esta política'}. Esta vista no se calcula con valores supuestos.
     </p>
     {onConfigurar && <Button variant="outline" size="sm" className="mt-4 bg-card" onClick={onConfigurar}>Ir a Configuración financiera</Button>}
   </div>
@@ -217,8 +222,8 @@ export const EstadoVista = ({ sim, onRetry, restrictedDescription, children }) =
 
 export const Field = ({ label, value }) => (
   <div className="min-w-0">
-    <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
-    <dd className="mt-0.5 truncate text-[13px] text-foreground">{value}</dd>
+    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
+    <dd className="mt-0.5 truncate text-[13px] text-foreground">{typeof value === 'string' ? conFechas(value) : value}</dd>
   </div>
 );
 
@@ -238,5 +243,5 @@ export function useAlCambiarFinanzas(fn) {
 // (red o 5xx) lleva el aviso de describeError: pudo quedar registrado y reintentar con los mismos datos no lo duplica.
 export const mensajeServidor = (e) => {
   const original = String(e?.body?.message || '');
-  return !e?.incierto && e?.code && original.startsWith(`${e.code}: `) ? e.message : describeError(e);
+  return !e?.incierto && e?.code && original.startsWith(`${e.code}: `) ? conFechas(e.message) : describeError(e);
 };

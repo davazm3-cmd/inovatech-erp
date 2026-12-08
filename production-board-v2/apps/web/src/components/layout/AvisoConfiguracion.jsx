@@ -45,7 +45,7 @@ export default function AvisoConfiguracion({ pendientes, can, onAbrir, compacto 
   }
   return (
     <div role="status" data-testid="aviso-configuracion"
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-[11px] text-amber-900">
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-900">
       <Settings2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       {grupos.length > 0 && (
         <span>

@@ -27,7 +27,7 @@ export async function ordenNativaL20L21(owner,config,user,adminUser){
    requesting_dentist_id,dentition,instructions) VALUES($1,$2,1,'Paciente L20 L21 SINTÉTICO',$3,'adulta','Instrucciones L20 L21 SINTÉTICAS')`,[lab,orderId,dentist]);
   await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,1)',[lab,work,orderId]);
   await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,
-   quantity,unit,details_schema_version,details,urgent,description) VALUES($1,$2,1,$3,1,1,'conjunto','sin-detalles-v1','{}',false,'Trabajo L20 L21 SINTÉTICO')`,[lab,work,item]);
+   quantity,unit,details_schema_version,details,description) VALUES($1,$2,1,$3,1,1,'conjunto','sin-detalles-v1','{}','Trabajo L20 L21 SINTÉTICO')`,[lab,work,item]);
   await c.query(`INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,
    line_key,catalog_item_id,catalog_item_version,quantity) VALUES($1,$2,1,$3,1,1,$4,$5,1,1)`,[lab,orderId,work,line,item]);
   await c.query("INSERT INTO order_sent_items(laboratory_id,order_id,header_revision,item_no,kind,label,other_text) VALUES($1,$2,1,1,'otro','Otro','Elemento L20 L21 SINTÉTICO')",[lab,orderId]);

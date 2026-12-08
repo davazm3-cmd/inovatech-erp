@@ -114,7 +114,7 @@ export function analizar(sqlConComentarios) {
     const cabecera = sql.slice(tras, a.index), cola = sql.slice(cierre + a[0].length, fin < 0 ? undefined : fin);
     re.lastIndex = cierre + a[0].length;
     cuerpos.set(nombre + firma, sql.slice(abre.lastIndex, cierre));
-    definidas.push({nombre, firma: nombre + firma, valor: valorRuta(cabecera + ' ' + cola)});
+    definidas.push({nombre, firma: nombre + firma, valor: valorRuta(cabecera + ' ' + cola), definer: /SECURITY\s+DEFINER/i.test(cabecera + ' ' + cola)});
     if (!/SECURITY\s+DEFINER/i.test(cabecera + ' ' + cola)) continue;
     funciones.push({nombre, cuerpo: sql.slice(abre.lastIndex, cierre)});
   }
@@ -229,6 +229,7 @@ export const EN_LINEA = new Map([
   ['inventory_estimated_quantity(uuid,uuid,uuid)', 'SQL de una fila que H-10 y los planes de lectura de demanda necesitan en línea'],
   ['inventory_material_line(uuid,uuid,uuid)', 'línea de material D20 unida por LATERAL a cada reserva: H-10 exige que se expanda (sin Function Scan)'],
   ['unit_change_relevant(uuid,text,uuid)', 'SQL de un booleano que usa el productor de cambios de Unidades dentro de consultas; se expande en línea'],
+  ['laboratorio_sesion()', 'la usan las 295 políticas rls_laboratorio; en línea se evalúa como filtro barato (242, cuerpo nuevo en la 253)'],
 ]);
 // Funciones y palabras de SQL o de `pg_catalog` que un cuerpo en línea puede llamar sin calificar: PostgreSQL busca `pg_catalog` siempre primero, así
 // que un objeto de `public` o `pg_temp` no las suplanta. Todo identificador seguido de `(` que no esté aquí ni lleve `public.`/`pg_catalog.` falla.
@@ -296,7 +297,8 @@ export function sinSearchPath(archivos) {
         else problemas.push(`${nombre}: ${x.firma} se deja sin search_path y no está en EN_LINEA`);
       }
     }
-    for (const d of a.definidas) estado.set(d.firma, {archivo: n, nombre, valor: d.valor, enLinea: false, simple: d.nombre});
+    // Una función de EN_LINEA redefinida sin SET (y SECURITY INVOKER: una definer no se expande) sigue en línea; su cuerpo debe ir calificado.
+    for (const d of a.definidas) estado.set(d.firma, {archivo: n, nombre, valor: d.valor, enLinea: d.valor === null && !d.definer && EN_LINEA.has(d.firma), simple: d.nombre});
     for (const [f, c] of a.cuerpos) if (estado.has(f)) estado.get(f).cuerpo = c;
   });
   const faltas = [];
@@ -328,6 +330,12 @@ test('el detector de search_path reconoce lo que debe', () => {
   assert.equal(sinSearchPath([f('a')]).length, 1);
   assert.equal(sinSearchPath([f('b', OK)]).length, 0);
   assert.equal(sinSearchPath([f('c', 'SECURITY DEFINER')]).length, 1);
+  // Una función de EN_LINEA definida sin SET se acepta solo con el cuerpo calificado.
+  const enLinea = cuerpo => ({nombre: '253_x.sql', sql: `CREATE OR REPLACE FUNCTION public.laboratorio_sesion() RETURNS uuid LANGUAGE sql STABLE AS $$ ${cuerpo} $$;`});
+  assert.deepEqual(sinSearchPath([enLinea("SELECT nullif(pg_catalog.current_setting('x',true),'')::uuid")]), []);
+  assert.equal(sinSearchPath([enLinea('SELECT id FROM laboratory_context')]).length, 1);
+  const definer = {nombre: '253_y.sql', sql: "CREATE OR REPLACE FUNCTION public.laboratorio_sesion() RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT pg_catalog.current_setting('x',true)::uuid $$;"};
+  assert.equal(sinSearchPath([definer]).length, 1, 'una SECURITY DEFINER no se acepta como en línea');
   assert.equal(sinSearchPath([f('d'), alter('d', OK)]).length, 0);
   assert.equal(sinSearchPath([f('e'), alter('otra', 'SET search_path = pg_catalog')]).length, 1);
   // (1) Firma: un ALTER de f(uuid) no fija f(text); con los tipos iguales (aunque el CREATE lleve nombres, valores por defecto o alias) sí.

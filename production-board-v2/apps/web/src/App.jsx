@@ -1,4 +1,4 @@
-import { Route, createBrowserRouter, createRoutesFromElements, RouterProvider, Outlet, useLocation } from 'react-router-dom';
+import { Navigate, Route, createBrowserRouter, createRoutesFromElements, RouterProvider, Outlet, useLocation } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import ScrollToTop from './components/ScrollToTop';
 import { Suspense } from 'react';
@@ -11,7 +11,6 @@ import { RedirigirAOrdenes } from './pages/RedirigirAOrdenes';
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const OrdenesCapturaPage = lazy(() => import('./pages/OrdenesCapturaPage'));
 const BandejaPorAceptarPage = lazy(() => import('./pages/BandejaPorAceptarPage'));
-const RecepcionLocalPage = lazy(() => import('./pages/RecepcionLocalPage'));
 const CuarentenaPage = lazy(() => import('./pages/CuarentenaPage'));
 const EstacionPage = lazy(() => import('./pages/EstacionPage'));
 const Cargando = () => (
@@ -54,7 +53,8 @@ const router = createBrowserRouter(createRoutesFromElements(
                 <Route path="/captura/ordenes/:id" element={<RedirigirAOrdenes />} />
                 <Route path="/alta-local" element={<RedirigirAOrdenes />} />
                 <Route path="/alta-local/orders/:id" element={<RedirigirAOrdenes seguimiento />} />
-                <Route path="/inventario/recepcion" element={<RecepcionLocalPage />} />
+                {/* La página suelta de Recepción se retiró (David, 2026-12-05): la dirección lleva a Inventarios › Recepción del ERP. */}
+                <Route path="/inventario/recepcion" element={<Navigate replace to="/?modulo=inventarios&pestana=recepcion" />} />
                 <Route path="/inventario/cuarentena" element={<CuarentenaPage />} />
                 <Route path="/inventario/cuarentena/:eventId" element={<CuarentenaPage />} />
                 <Route path="/estacion" element={<Estacion />} />

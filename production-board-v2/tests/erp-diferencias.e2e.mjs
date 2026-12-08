@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaInventarios} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -57,7 +57,7 @@ const elegir = async (page, trigger, nombre) => {
 };
 async function aDiferencias(page, filtro) {
   await abrirModulo(page, 'Inventarios');
-  await page.getByTestId('inv-tab-diferencias').click();
+  await abrirVistaInventarios(page, 'diferencias');
   await page.getByTestId(`dif-filtro-${filtro}`).click();
 }
 // Lote vigente, sin retención y con existencia libre del artículo en el almacén principal.
@@ -73,7 +73,7 @@ test('D20 en pantalla: exceso con motivo, límites de la aceptación, cobertura 
   let tec = await login('tecnico');
   // 1. Consumo superior: 4 g de CoCr (estimado 3). La hoja muestra el estimado como referencia y exige el motivo.
   await abrirModulo(tec.page, 'Inventarios');
-  await tec.page.getByTestId('inv-tab-consumo-pu').click();
+  await abrirVistaInventarios(tec.page, 'consumo-pu');
   await tec.page.getByTestId('inv-consumo-abrir').click();
   await elegir(tec.page, tec.page.getByTestId('inv-consumo-up'), new RegExp(`^${up.code} · OT-0013`));
   await tec.page.getByTestId('inv-consumo-material-SKU-COCR').waitFor();
@@ -114,9 +114,8 @@ test('D20 en pantalla: exceso con motivo, límites de la aceptación, cobertura 
   const movimientos = async workId => (await q('SELECT count(*)::int AS n FROM stock_movements WHERE work_id=$1', [workId]))[0].n;
   const antes = await movimientos(up.work_id);
   await coord.page.getByTestId('dif-aceptar').click();
-  const limites = await coord.page.getByTestId('dif-limites').innerText();
-  assert.match(limites, /la aceptación cierra todo el pendiente de la línea \(1 g\); no admite una cantidad parcial/);
-  assert.match(limites, /unidad abierta quedan fuera de D20 mientras D7 siga sin decidir/);
+  await coord.page.getByTestId('dif-motivo').waitFor();
+  assert.equal(await coord.page.getByTestId('dif-limites').count(), 0, 'sin nota de alcance con fórmulas (B5)');
   await coord.page.getByTestId('dif-motivo').fill('Capa de opaco más delgada que lo estimado (e2e)');
   await coord.page.getByTestId('dif-aceptar-enviar').click();
   await coord.page.waitForSelector('text=/Diferencia DIF-\\d{5} aceptada/', {timeout: 15000});
@@ -138,7 +137,7 @@ test('D20 en pantalla: exceso con motivo, límites de la aceptación, cobertura 
   // 4. Después de aceptar, el técnico registra 1 g más de porcelana: la hoja avisa que cubre lo aceptado y pide su constancia.
   tec = await login('tecnico');
   await abrirModulo(tec.page, 'Inventarios');
-  await tec.page.getByTestId('inv-tab-consumo-pu').click();
+  await abrirVistaInventarios(tec.page, 'consumo-pu');
   await tec.page.getByTestId('inv-consumo-abrir').click();
   await elegir(tec.page, tec.page.getByTestId('inv-consumo-up'), new RegExp(`^${up.code} · OT-0013`));
   await tec.page.getByTestId('inv-consumo-material-SKU-PORC-OPACA').waitFor();
@@ -186,7 +185,7 @@ test('D20 en pantalla: exceso con motivo, límites de la aceptación, cobertura 
   await cal.page.locator('[data-testid="dif-fila"][data-linea="OT-0010|SKU-COLORANTE"]').click();
   await cal.page.getByTestId(`dif-revisar-${enRevision.body.folio}`).click();
   await elegir(cal.page, cal.page.getByTestId('dif-revision-resultado'), /^No confirmar/);
-  assert.match(await cal.page.getByTestId('dif-revision-aviso').innerText(), /no es una devolución de material: no mueve existencias ni custodia y no cierra la línea/);
+  assert.equal(await cal.page.getByTestId('dif-revision-aviso').count(), 0, 'sin nota de reglas internas (B5)');
   await elegir(cal.page, cal.page.getByTestId('dif-revision-motivo'), 'Información insuficiente');
   await cal.page.getByTestId('dif-revision-nota').fill('Falta la foto del color logrado (e2e)');
   await cal.page.getByTestId('dif-revision-enviar').click();
@@ -200,7 +199,7 @@ test('D20 en pantalla: exceso con motivo, límites de la aceptación, cobertura 
   await cal.page.keyboard.press('Escape');
   await cal.page.getByTestId('dif-detalle').waitFor({state: 'detached'});
   // 6. Reportes: diferencias por causa y estado, consumo superior por motivo y la cobertura duplicada vigente.
-  await cal.page.getByTestId('inv-tab-reportes').click();
+  await abrirVistaInventarios(cal.page, 'solo-reportes');
   await cal.page.getByTestId('inv-rep-diferencias').waitFor();
   const texto = await cal.page.getByTestId('inv-rep-diferencias').innerText();
   assert.match(texto, /Menor consumo · aceptada/);
@@ -210,7 +209,7 @@ test('D20 en pantalla: exceso con motivo, límites de la aceptación, cobertura 
   assert.match(duplicada, /OT-0013 · trabajo 1 · SKU-PORC-OPACA/);
   assert.match(duplicada, /OT-0032 · trabajo 1 · SKU-PORC-OPACA/, 'el caso sembrado');
   // 7. Fuera de D20: la línea de disco atendida por una unidad abierta (OT-0024) no se presenta como conciliada.
-  await cal.page.getByTestId('inv-tab-diferencias').click();
+  await abrirVistaInventarios(cal.page, 'diferencias');
   await cal.page.getByTestId('dif-filtro-fuera_d20').click();
   await cal.page.locator('[data-testid="dif-fila"][data-linea="OT-0024|SKU-ZIR-DISCO"]').click();
   await cal.page.getByTestId('dif-fuera-d20').waitFor();

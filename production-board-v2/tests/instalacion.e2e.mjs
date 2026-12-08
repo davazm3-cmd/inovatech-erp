@@ -23,7 +23,7 @@ const BASE = `http://127.0.0.1:${env.ERP_WEB_PORT}`;
 const OIDC_PORT = String(env.ERP_OIDC_PORT || 58091);
 const db = new pg.Pool({host: '127.0.0.1', port: Number(env.ERP_DB_PORT || 55441), database: DB, user: 'innovatech_owner', password: 'innovatech_local_owner', max: 2});
 const q = async (sql, params = []) => (await db.query(sql, params)).rows;
-const PESTANAS = '[role="tab"], [data-tab], [data-testid^="inv-tab-"], nav[aria-label="Categorías de configuración"] button';
+const PESTANAS = '[role="tab"], [data-tab], [data-testid="barra-pestanas-inventarios"] [data-testid^="inv-tab-"], nav[aria-label="Categorías de configuración"] button';
 let browser;
 before(async () => {
   const [{usuarios, catalogo}] = await q('SELECT (SELECT count(*) FROM users WHERE system_kind IS NULL)::int AS usuarios,(SELECT count(*) FROM catalog_items)::int AS catalogo');
@@ -93,8 +93,12 @@ test('primer administrador: entra, ve los roles propuestos y recorre todo el por
     for (let i = 0; i < n; i++) {
       const nombre = (await tabs.nth(i).innerText()).replace(/\s+/g, ' ').trim();
       lugar = `${modulo} › ${nombre}`;
-      // Producción guarda sus vistas secundarias en «Más» (SPEC-PRODUCCION RP-01): se abre el menú antes de elegirlas.
-      if (!(await tabs.nth(i).isVisible()) && await page.getByTestId('produccion-mas').isVisible()) await page.getByTestId('produccion-mas').click();
+      // Producción, Equipos, Logística e Inventarios guardan sus vistas secundarias en «Más» (SPEC-PRODUCCION RP-01, SPEC-EQUIPOS,
+      // SPEC-LOGISTICA, SPEC-INVENTARIOS RI-01; también Finanzas, Inteligencia y Dentistas): se abre el menú del módulo antes de elegirlas.
+      if (!(await tabs.nth(i).isVisible())) {
+        const mas = page.getByTestId('produccion-mas').or(page.getByTestId('equipos-mas')).or(page.getByTestId('logistica-mas')).or(page.getByTestId('inventarios-mas')).or(page.getByTestId('finanzas-mas')).or(page.getByTestId('inteligencia-mas')).or(page.getByTestId('dentistas-mas'));
+        if (await mas.first().isVisible().catch(() => false)) await mas.first().click();
+      }
       await tabs.nth(i).click();
       await page.waitForTimeout(700);
       assert.equal(await nav.count(), 1, `${lugar}: el tablero sigue en pie`);

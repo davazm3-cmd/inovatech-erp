@@ -64,14 +64,19 @@ test('CA-002: salud excluye orden cancelada de cobertura y no la marca como carg
   await aprobarOrden(http, coordinador, submitted.orderId);
   const beforeHealth = await http.get(direccion, '/api/v1/inteligencia/salud?actualizar=1');
   assert.equal(beforeHealth.status, 200, JSON.stringify(beforeHealth.body));
-  const original = beforeHealth.body.coberturas.find(x => x.id === 'ordenes_sede').den;
+  // Denominador de «órdenes aprobadas no canceladas»: SQL directo y la cobertura finanzas_cargo (mismo criterio, con importe > 0).
+  const aprobadasNoCanceladas = async (soloConImporte = false) => (await sql(`SELECT count(*)::int AS n FROM order_admin WHERE laboratory_id=$1
+    AND review_status='revisada_conforme' AND cancelled_at IS NULL${soloConImporte ? ' AND amount>0' : ''}`, [lab])).rows[0].n;
+  const denAntes = await aprobadasNoCanceladas(), denFinanzasAntes = await aprobadasNoCanceladas(true);
+  assert.equal(beforeHealth.body.coberturas.find(x => x.id === 'finanzas_cargo').den, denFinanzasAntes);
   const revision = (await sql('SELECT revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [lab, submitted.orderId])).rows[0].revision;
   const canceled = await http.post(coordinador, `/api/v1/tablero/ordenes/${submitted.orderId}/cancelacion`,
     {expected_revision: revision, reason: 'Cambio de cliente CA002 SINTÉTICO'});
   assert.equal(canceled.status, 200, JSON.stringify(canceled.body));
   const health = await http.get(direccion, '/api/v1/inteligencia/salud?actualizar=1');
   assert.equal(health.status, 200, JSON.stringify(health.body));
-  assert.equal(health.body.coberturas.find(x => x.id === 'ordenes_sede').den, original - 1);
+  assert.equal(await aprobadasNoCanceladas(), denAntes - 1, 'la orden cancelada sale del denominador de órdenes aprobadas');
+  assert.equal(health.body.coberturas.find(x => x.id === 'finanzas_cargo').den, await aprobadasNoCanceladas(true));
   const folio = (await sql('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [lab, submitted.orderId])).rows[0].folio;
   assert.ok(!health.body.conflictos.find(x => x.id === 'cargo_distinto_importe').ejemplos.includes(folio));
   const courier = (await sql("SELECT id FROM staff_members WHERE laboratory_id=$1 AND employee_code='MEN-01'", [lab])).rows[0].id;
@@ -79,4 +84,10 @@ test('CA-002: salud excluye orden cancelada de cobertura y no la marca como carg
     {customer_id: customer, courier_staff_id: courier, amount: '1.00', order_id: submitted.orderId});
   assert.equal(rejected.status, 409, JSON.stringify(rejected.body));
   assert.equal(rejected.body.code, 'ORDEN_NO_OPERATIVA');
+});
+
+test('Sedes apagadas: salud no publica las coberturas de sede', async () => {
+  const health = await http.get(direccion, '/api/v1/inteligencia/salud?actualizar=1');
+  assert.equal(health.status, 200, JSON.stringify(health.body));
+  for (const id of ['ordenes_sede', 'ordenes_sin_sede']) assert.equal(health.body.coberturas.find(x => x.id === id), undefined, id);
 });

@@ -15,7 +15,7 @@ let app,http,admin,session,ctx,otherCtx,dentist,corona,guarda,previa,sinVentanaI
 
 const request=(s,c,url,b,key=randomUUID())=>http.post(s,url,b,{key,extraHeaders:{'x-order-context':c.id}});
 const line=(item,patch={})=>({line_no:1,line_key:randomUUID(),catalog_item_id:item.item_id,catalog_item_version:item.revision,restoration_kind:null,clinical_data:{},teeth:[],connectors:[],...patch});
-const work=(item,lines)=>({client_work_key:randomUUID(),catalog_item_id:item.item_id,catalog_item_version:item.revision,quantity:'1',description:'Descripción SINTÉTICA',instructions:'',urgent:false,requested_due_date:null,lines});
+const work=(item,lines)=>({client_work_key:randomUUID(),catalog_item_id:item.item_id,catalog_item_version:item.revision,quantity:'1',description:'Descripción SINTÉTICA',instructions:'',requested_due_date:null,lines});
 const coronaWork=tooth=>work(corona,[line(corona,{restoration_kind:'definitiva',teeth:[{tooth,role:'unidad',mouth_order:null}]})]);
 const guardaWork=arch=>work(guarda,[line(guarda,{arch})]);
 function body(c,patient,works,dentistId=dentist){return {contract_version:'2',context_id:c.id,customer_id:c.customer_id,header:{patient_reference:patient,requesting_dentist_id:dentistId,dentition:'adulta',received_at:null,requested_due_date:null,instructions:''},tooth_states:[],works};}

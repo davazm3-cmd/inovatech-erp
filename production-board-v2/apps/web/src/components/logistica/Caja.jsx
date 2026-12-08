@@ -31,10 +31,11 @@ import {
 } from '@/components/ui/table';
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
-import { VistaApi, CobroBadge, EmptyState, ReglasAviso, FormDialog, Campo, money, fechaHora, useLogistica, useAccion, motivoImporte } from './shared';
+import { VistaApi, CobroBadge, EmptyState, FormDialog, Campo, money, fechaHora, useLogistica, useAccion, motivoImporte } from './shared';
 import { COBRO_ESTADOS } from './constantes';
 import AnticiposCaja from './AnticiposCaja';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 // Caja = CUSTODIA DE EFECTIVO recibido por mensajeros y su entrega a Finanzas. No es un pago: Finanzas confirma lo
 // contado (finanzas.cobranza) y, cuando registre el pago en su módulo, lo vincula aquí (conciliación). Quien entrega el
 // efectivo no puede confirmar su recepción. Importes como texto; el servidor calcula diferencias en numeric.
@@ -67,33 +68,31 @@ const Caja = () => {
 
   return (
     <VistaApi query={query} label="Cargando caja…" restrictedTitle="Caja restringida"
-      restrictedDescription="La custodia de efectivo la ven Logística con permiso de caja (logistica.caja) y Finanzas (finanzas.leer).">
+      restrictedDescription="La custodia de efectivo la ven Logística con permiso de caja y Finanzas.">
       {(d) => (
         <div className="flex min-h-0 flex-1 flex-col">
           <AnticiposCaja />
           <div className="grid shrink-0 grid-cols-2 gap-3 border-b bg-card px-4 py-3 sm:px-6 lg:grid-cols-4">
             <div className="rounded-lg border bg-card p-3">
-              <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"><Banknote className="h-3.5 w-3.5 text-amber-700" /> Efectivo en custodia</p>
+              <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground"><Banknote className="h-3.5 w-3.5 text-amber-700" /> Efectivo en custodia</p>
               <p className="mt-1 font-mono text-xl font-bold tabular-nums text-amber-700" data-testid="caja-en-custodia">{money(d.totales.en_custodia)}</p>
-              <p className="text-[10px] text-muted-foreground">Con mensajeros · sin entregar a Finanzas</p>
+              <p className="text-xs text-muted-foreground">Con mensajeros · sin entregar a Finanzas</p>
             </div>
             <div className="rounded-lg border bg-card p-3">
-              <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"><HandCoins className="h-3.5 w-3.5 text-sky-700" /> Por confirmar</p>
+              <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground"><HandCoins className="h-3.5 w-3.5 text-sky-700" /> Por confirmar</p>
               <p className="mt-1 font-mono text-xl font-bold tabular-nums text-sky-700">{money(d.totales.por_recibir)}</p>
-              <p className="text-[10px] text-muted-foreground">Entregado a Finanzas, sin conteo</p>
+              <p className="text-xs text-muted-foreground">Entregado a Finanzas, sin conteo</p>
             </div>
             <div className="rounded-lg border bg-card p-3">
-              <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"><AlertTriangle className="h-3.5 w-3.5 text-red-700" /> Diferencias</p>
-              <p className={cn('mt-1 font-mono text-xl font-bold tabular-nums', Number(d.totales.diferencias) < 0 ? 'text-red-700' : 'text-foreground')}>{money(d.totales.diferencias)}</p>
-              <p className="text-[10px] text-muted-foreground">Contado − declarado (registros con conteo)</p>
+              <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground"><AlertTriangle className="h-3.5 w-3.5 text-orange-700" /> Diferencias</p>
+              <p className={cn('mt-1 font-mono text-xl font-bold tabular-nums', Number(d.totales.diferencias) < 0 ? 'text-orange-700' : 'text-foreground')}>{money(d.totales.diferencias)}</p>
+              <p className="text-xs text-muted-foreground">Contado menos declarado</p>
             </div>
             <div className="rounded-lg border bg-muted/30 p-3">
-              <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"><ShieldCheck className="h-3.5 w-3.5 text-primary" /> Recordatorio</p>
-              <p className="mt-1 text-[11px] leading-relaxed text-foreground/80">Custodia ≠ pago. El pago lo registra Finanzas en su módulo; aquí solo se vincula al conciliar.</p>
+              <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground"><ShieldCheck className="h-3.5 w-3.5 text-primary" /> Recordatorio</p>
+              <p className="mt-1 text-xs leading-relaxed text-foreground/80">El efectivo en custodia no es un pago. Finanzas registra el pago.</p>
             </div>
           </div>
-
-          <ReglasAviso reglas={['Entregado no significa pagado', 'Custodia de efectivo ≠ conciliación financiera', 'Quien entrega no confirma la recepción']} />
 
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
             <div className="relative min-w-[200px] flex-1">
@@ -107,9 +106,9 @@ const Caja = () => {
                 {Object.entries(COBRO_ESTADOS).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
               </SelectContent>
             </Select>
-            {(search || estadoFiltro !== 'all') && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Limpiar</Button>}
+            {(search || estadoFiltro !== 'all') && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>}
             {d.permisos.registrar && (
-              <Button size="sm" className="h-8 gap-1.5 text-xs" data-testid="registrar-efectivo"
+              <Button size="sm" className="h-9 gap-1.5 text-xs" data-testid="registrar-efectivo"
                 onClick={() => abrir('registrar', null, { cliente: '', mensajero: opciones?.my_courier_id ?? opciones?.couriers?.[0]?.id ?? '', monto: '', recibo: '', nota: '' })}>
                 <Plus className="h-3.5 w-3.5" /> Registrar efectivo recibido
               </Button>
@@ -136,59 +135,59 @@ const Caja = () => {
                 <TableBody>
                   {filtered.map((m) => (
                     <TableRow key={m.id} data-testid={`caja-${m.folio}`}>
-                      <TableCell className="font-mono text-[11px] text-muted-foreground">{m.folio}<p className="font-sans text-[10px]">{fechaHora(m.collected_at)}</p></TableCell>
-                      <TableCell className="text-[12px]">{m.customer_name}<p className="font-mono text-[10px] text-muted-foreground">{[m.order_folio, m.shipment_code, m.dispatch_code].filter(Boolean).join(' · ') || '—'}</p></TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">{m.folio}<p className="font-sans text-xs">{fechaHora(m.collected_at)}</p></TableCell>
+                      <TableCell className="text-[12px]">{m.customer_name}<p className="font-mono text-xs text-muted-foreground">{[m.order_folio, m.shipment_code, m.dispatch_code].filter(Boolean).join(' · ') || '—'}</p></TableCell>
                       <TableCell className="text-[12px] text-foreground/80">{m.courier}</TableCell>
-                      <TableCell className="font-mono text-[11px] text-primary">{m.receipt_reference ?? '—'}</TableCell>
+                      <TableCell className="font-mono text-xs text-primary">{m.receipt_reference ?? '—'}</TableCell>
                       <TableCell className="text-right font-mono text-[12px] tabular-nums text-amber-700">
                         {money(m.amount)}
                         {/* DV-1201-11 y DV-1201-12: el saldo esperado es el guardado al registrar el cobro y lo ve quien tiene Caja o Finanzas. */}
                         {d.permisos.ver_saldo && (
-                          <p className="text-[10px] font-sans text-muted-foreground" data-testid={`caja-saldo-${m.folio}`}>
+                          <p className="text-xs font-sans text-muted-foreground" data-testid={`caja-saldo-${m.folio}`}>
                             {m.saldo_esperado == null ? 'Sin saldo' : `Saldo esperado ${money(m.saldo_esperado)} · Diferencia ${money(m.diferencia_saldo)}`}
                           </p>
                         )}
-                        {m.counted_amount && <p className={cn('text-[10px]', Number(m.difference) !== 0 ? 'text-red-700' : 'text-emerald-700')}>contado {money(m.counted_amount)}</p>}
+                        {m.counted_amount && <p className={cn('text-xs', Number(m.difference) !== 0 ? 'text-orange-700' : 'text-emerald-700')}>contado {money(m.counted_amount)}</p>}
                       </TableCell>
                       <TableCell>
-                        <CobroBadge estado={m.status} />{m.payment_folio && <p className="mt-0.5 font-mono text-[10px] text-emerald-700">{m.payment_folio}</p>}
+                        <CobroBadge estado={m.status} />{m.payment_folio && <p className="mt-0.5 font-mono text-xs text-emerald-700">{m.payment_folio}</p>}
                         {m.reapertura && (
-                          <p className="mt-0.5 max-w-[220px] text-[10px] text-amber-800" data-testid={`caja-reapertura-${m.folio}`}>
+                          <p className="mt-0.5 max-w-[220px] text-xs text-amber-800" data-testid={`caja-reapertura-${m.folio}`}>
                             Conciliación reabierta: <span className="font-mono">{m.reapertura.payment_folio}</span>
                             {m.reapertura.payment_reversed ? ' · pago reversado' : ' · pago vigente'} · {m.reapertura.reason} · {m.reapertura.by} · {fechaHora(m.reapertura.at)}
                           </p>
                         )}
                       </TableCell>
-                      <TableCell className="text-[11px] text-muted-foreground">
+                      <TableCell className="text-xs text-muted-foreground">
                         {m.handed_over_at ? `${fechaHora(m.handed_over_at)} · ${m.handed_over_by}` : '—'}
                         {m.received_at && <p>Recibió {m.received_by} · {fechaHora(m.received_at)}</p>}
-                        {m.difference_reason && <p className="text-red-700">{m.difference_reason}</p>}
+                        {m.difference_reason && <p className="text-orange-700">{m.difference_reason}</p>}
                       </TableCell>
                       <TableCell className="text-right">
                         {m.status === 'en_custodia' && d.permisos.entregar ? (
-                          <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-[10px]" disabled={busy} data-testid={`handoff-${m.folio}`}
+                          <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-xs" disabled={busy} data-testid={`handoff-${m.folio}`}
                             onClick={() => abrir('entregar', m, { nota: '' })}>
                             <HandCoins className="h-3 w-3" /> Entregar a Finanzas
                           </Button>
                         ) : m.status === 'entregado' && d.permisos.recibir ? (
-                          <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-[10px]" disabled={busy || m.es_mio} data-testid={`recibir-${m.folio}`}
+                          <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-xs" disabled={busy || m.es_mio} data-testid={`recibir-${m.folio}`}
                             title={m.es_mio ? 'Tú entregaste este efectivo: otra persona de Finanzas debe confirmarlo' : undefined}
                             onClick={() => abrir('recibir', m, { contado: m.amount, motivo: '' })}>
                             <Scale className="h-3 w-3" /> Confirmar recepción
                           </Button>
                         ) : ['recibido', 'diferencia'].includes(m.status) && d.permisos.conciliar ? (
-                          <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-[10px]" disabled={busy} onClick={() => abrir('conciliar', m, { pago: '' })}>
+                          <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-xs" disabled={busy} onClick={() => abrir('conciliar', m, { pago: '' })}>
                             <Link2 className="h-3 w-3" /> Conciliar
                           </Button>
                         ) : m.status === 'conciliado' && d.permisos.reabrir ? (
-                          <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-[10px]" disabled={busy} data-testid={`reabrir-${m.folio}`}
+                          <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-xs" disabled={busy} data-testid={`reabrir-${m.folio}`}
                             onClick={() => abrir('reabrir', m, { motivo: '' })}>
                             <Unlink className="h-3 w-3" /> Reabrir conciliación
                           </Button>
                         ) : m.status === 'diferencia' ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-red-700"><AlertTriangle className="h-3 w-3" /> {money(m.difference)}</span>
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-orange-700"><AlertTriangle className="h-3 w-3" /> {money(m.difference)}</span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground"><ShieldCheck className="h-3 w-3" /> {m.status === 'conciliado' ? 'Conciliado' : 'Sin acción'}</span>
+                          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><ShieldCheck className="h-3 w-3" /> {m.status === 'conciliado' ? 'Conciliado' : 'Sin acción'}</span>
                         )}
                       </TableCell>
                     </TableRow>
@@ -198,7 +197,7 @@ const Caja = () => {
             )}
           </div>
           <div className="shrink-0 border-t bg-card px-4 py-2 sm:px-5">
-            <p className="text-[11px] text-muted-foreground">{filtered.length} de {(query.data?.items ?? []).length} movimientos de custodia</p>
+            <p className="text-xs text-muted-foreground">Mostrando {filtered.length} de {(query.data?.items ?? []).length} movimientos</p>
           </div>
 
           <FormDialog open={dialog?.tipo === 'registrar'} onOpenChange={(o) => !o && setDialog(null)} title="Registrar efectivo recibido" busy={busy} submitLabel="Registrar"
@@ -251,7 +250,7 @@ const Caja = () => {
               <Campo label="Pago registrado por Finanzas" required>
                 <Select value={form.pago} onValueChange={(pago) => setForm((f) => ({ ...f, pago }))}>
                   <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Selecciona" /></SelectTrigger>
-                  <SelectContent>{pagos.data.items.map((p) => <SelectItem key={p.id} value={p.id}>{p.folio} · {money(p.amount)} · {p.received_on}</SelectItem>)}</SelectContent>
+                  <SelectContent>{pagos.data.items.map((p) => <SelectItem key={p.id} value={p.id}>{p.folio} · {money(p.amount)} · {fechaLab(p.received_on)}</SelectItem>)}</SelectContent>
                 </Select>
               </Campo>
             )}

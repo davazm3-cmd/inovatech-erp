@@ -47,7 +47,7 @@ try {
     const sin = archivos.filter(a => !HUELLA.test(a));
     assert.deepEqual(sin, [], `sin huella: ${sin.join(', ')}`);
   });
-  for (const ruta of ['/', '/index.html', '/ordenes', '/configuracion/clientes/urgencia']) {
+  for (const ruta of ['/', '/index.html', '/ordenes', '/configuracion/clientes/politicas']) {
     await caso(`${ruta}: index.html con Cache-Control no-cache`, async () => {
       const r = await pedir(ruta);
       assert.equal(r.status, 200);

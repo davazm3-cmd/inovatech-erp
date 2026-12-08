@@ -133,9 +133,9 @@ export default function ConsumoSheet({ open, onOpenChange, unitId: unidadFija = 
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
         <SheetHeader>
-          <SheetTitle className="flex items-center gap-2 text-base"><PackageMinus className="h-4 w-4 text-primary" /> Registrar consumo por UP</SheetTitle>
+          <SheetTitle className="flex items-center gap-2 text-base"><PackageMinus className="h-4 w-4 text-primary" /> Registrar consumo por trabajo</SheetTitle>
           <SheetDescription className="text-xs">
-            Registra lo que realmente se usó, ligado a la orden y a la unidad de producción. Lo entregado por el surtido está en la custodia de
+            Registra lo que realmente se usó, ligado a la orden y al trabajo. Lo entregado por el surtido está en la custodia de
             producción del trabajo: consumirlo no mueve el almacén. El consumo directo resta existencia del lote elegido y primero cubre la reserva del trabajo.
           </SheetDescription>
         </SheetHeader>
@@ -143,27 +143,27 @@ export default function ConsumoSheet({ open, onOpenChange, unitId: unidadFija = 
             ensancha más que la pantalla. */}
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 px-4 py-4">
           {unidadFija ? (
-            <p className="rounded-md border bg-muted/30 p-2 text-[11px]">Unidad {detalle.data?.unit?.code ?? '…'} · {detalle.data?.unit?.folio ?? ''} · {detalle.data?.unit?.work_name ?? ''}</p>
+            <p className="rounded-md border bg-muted/30 p-2 text-xs">Unidad {detalle.data?.unit?.code ?? '…'} · {detalle.data?.unit?.folio ?? ''} · {detalle.data?.unit?.work_name ?? ''}</p>
           ) : (
-            <CampoSelect label="Unidad de producción" value={unitId} onChange={setUnitId} testId="inv-consumo-up"
+            <CampoSelect label="Trabajo" value={unitId} onChange={setUnitId} testId="inv-consumo-up"
               options={(ups.data?.items ?? []).filter((u) => u.status !== 'entregada' && u.status !== 'cancelada').map((u) => ({ value: u.id, label: `${u.code} · ${u.folio} · ${u.work_name} · ${u.station_label}` }))} />
           )}
           {detalle.data && detalle.data.materials.length > 0 && (
             <div className="rounded-md border bg-muted/20 p-2">
-              <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Material del trabajo · estimado de la receta (referencia, no obligatorio)</p>
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Material del trabajo · estimado de la receta (referencia, no obligatorio)</p>
               <ul className="space-y-1">
                 {detalle.data.materials.map((m) => (
-                  <li key={m.sku_id} className="grid gap-0.5 text-[11px]">
+                  <li key={m.sku_id} className="grid gap-0.5 text-xs">
                     <div className="flex min-w-0 items-center justify-between gap-2">
                       <span className="min-w-0 truncate">{m.sku_name}{m.route_node ? ` · nodo ${m.route_node}` : ''}{m.current_node ? ' · esta estación' : ''}</span>
                       <span className="flex shrink-0 items-center gap-1.5">
                         {m.reservation_status && <Pill meta={RESERVATION_STATUS[m.reservation_status]} />}
-                        <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[10px] text-primary" disabled={origen === 'custodia' && !(Number(m.asignado) > 0)}
+                        <Button variant="ghost" size="sm" className="h-6 px-1.5 text-xs text-primary" disabled={origen === 'custodia' && !(Number(m.asignado) > 0)}
                           onClick={() => usarMaterial(m)}>Usar</Button>
                       </span>
                     </div>
                     {/* Cantidades en su propio renglón: se ajustan al ancho de la hoja en lugar de ensancharla. */}
-                    <span className="font-mono text-[10.5px] text-muted-foreground" data-testid={`inv-consumo-material-${m.sku_code}`}
+                    <span className="font-mono text-xs text-muted-foreground" data-testid={`inv-consumo-material-${m.sku_code}`}
                       title={`Estimado ${fmtQty(m.estimated, m.unit)} · real ${fmtQty(m.real, m.unit)}${Number(m.accepted) > 0 ? ` · diferencia aceptada ${fmtQty(m.accepted, m.unit)}` : ''}`}>
                       estimado {fmtQty(m.estimated, m.unit)} · real {fmtQty(m.real, m.unit)}{Number(m.accepted) > 0 ? ` · aceptado ${fmtQty(m.accepted, m.unit)}` : ''} · por consumir {fmtQty(String(porConsumir(m)), m.unit)}
                       {Number(m.asignado) > 0 ? ` · asignado ${fmtQty(m.asignado, m.unit)}` : ''}
@@ -187,7 +187,7 @@ export default function ConsumoSheet({ open, onOpenChange, unitId: unidadFija = 
           {lineas.map((l, i) => (
             <div key={l.key} className="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-lg border p-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-muted-foreground">Línea {i + 1}</span>
+                <span className="text-xs font-semibold text-muted-foreground">Línea {i + 1}</span>
                 {lineas.length > 1 && <Button variant="ghost" size="sm" className="h-6 px-1.5" onClick={() => setLineas((ls) => ls.filter((x) => x.key !== l.key))}><Trash2 className="h-3 w-3" /></Button>}
               </div>
               {origen === 'custodia' ? (
@@ -202,9 +202,9 @@ export default function ConsumoSheet({ open, onOpenChange, unitId: unidadFija = 
               )}
               <CampoTexto label="Cantidad realmente usada" value={l.quantity} onChange={(v) => setLinea(l.key, { quantity: v })} placeholder="0" data-testid={`inv-consumo-cantidad-${i}`} />
               {l.sugerido && (
-                <p className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+                <p className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                   <span>Estimado pendiente {l.sugerido} (referencia de la receta, no obligatorio)</span>
-                  <Button variant="ghost" size="sm" className="h-5 px-1.5 text-[10px] text-primary" onClick={() => setLinea(l.key, { quantity: l.sugerido })}
+                  <Button variant="ghost" size="sm" className="h-5 px-1.5 text-xs text-primary" onClick={() => setLinea(l.key, { quantity: l.sugerido })}
                     data-testid={`inv-consumo-usar-estimado-${i}`}>Usar estimado</Button>
                 </p>
               )}
@@ -223,7 +223,7 @@ export default function ConsumoSheet({ open, onOpenChange, unitId: unidadFija = 
           )}
           {excesos.length > 0 && (
             <div className="grid gap-1.5 rounded-md border border-amber-200 bg-amber-50 p-2.5" data-testid="inv-consumo-exceso">
-              <p className="text-[11px] text-amber-800">
+              <p className="text-xs text-amber-800">
                 Supera lo estimado: {excesos.map((x) => `${x.code} ${fmtQty(toText(x.exceso), x.unit)}`).join(', ')}. Elige el motivo (queda registrado con el consumo).
               </p>
               <CampoSelect label="Motivo del consumo superior" value={motivoExceso} onChange={setMotivoExceso} testId="inv-consumo-motivo-exceso"
@@ -232,11 +232,11 @@ export default function ConsumoSheet({ open, onOpenChange, unitId: unidadFija = 
           )}
           {cubiertos.length > 0 && (
             <div className="grid gap-1.5 rounded-md border border-orange-200 bg-orange-50 p-2.5" data-testid="inv-consumo-cobertura">
-              <p className="text-[11px] text-orange-800">
+              <p className="text-xs text-orange-800">
                 Cubre material que una diferencia aceptada declaró no consumido: {cubiertos.map((x) => `${x.code} ${fmtQty(toText(x.cubierto), x.unit)} (aceptado ${fmtQty(x.aceptado, x.unit)})`).join(', ')}.
                 Si se registra, la diferencia queda como historia y la línea con cobertura duplicada hasta que se decida qué hacer con la aceptación (D25). El costo es el real.
               </p>
-              <label className="flex items-start gap-2 text-[11px] text-orange-900">
+              <label className="flex items-start gap-2 text-xs text-orange-900">
                 <Checkbox checked={constancia} onCheckedChange={(on) => setConstancia(on === true)} data-testid="inv-consumo-constancia" />
                 Confirmo que este material se usó aunque la diferencia lo declaró no consumido.
               </label>

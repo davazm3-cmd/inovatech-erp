@@ -32,7 +32,7 @@ const ProductionUnitCard = ({ unit, onComplete, onMove, onOpenTimeline, onReturn
   const alta = unit.priority && unit.priority !== 'normal' ? PRIORITIES[unit.priority] : null;
   const breached = unit.sla === 'incumplido';
   const risk = unit.sla === 'en-riesgo';
-  const waitTone = unit.waitingHours >= 4 ? 'text-red-700' : unit.waitingHours >= 2 ? 'text-amber-700' : 'text-muted-foreground';
+  const waitTone = unit.waitingHours >= 4 ? 'text-orange-700' : unit.waitingHours >= 2 ? 'text-amber-700' : 'text-muted-foreground';
   const estado = unit.estadoCodigo ? TONE[UP_ESTADOS[unit.estadoCodigo]?.tone || 'slate'] : null;
   const supervisar = can('produccion.supervisar');
   const inspeccionar = can('calidad.inspeccionar');
@@ -42,7 +42,7 @@ const ProductionUnitCard = ({ unit, onComplete, onMove, onOpenTimeline, onReturn
       className={cn(
         'rounded-xl border bg-card p-3 shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-colors hover:border-primary/40',
         risk && 'border-l-[3px] border-l-amber-500',
-        breached && 'border-l-[3px] border-l-red-600',
+        breached && 'border-l-[3px] border-l-orange-600',
       )}
       aria-label={`Unidad de Producción ${unit.id}`}
     >
@@ -51,14 +51,14 @@ const ProductionUnitCard = ({ unit, onComplete, onMove, onOpenTimeline, onReturn
           className="font-mono text-[13px] font-bold tracking-tight text-foreground hover:text-primary hover:underline">
           {unit.id}
         </button>
-        {unit.totalInOrder > 1 && <span className="font-mono text-[10px] text-muted-foreground">{unit.indexInOrder}/{unit.totalInOrder}</span>}
+        {unit.totalInOrder > 1 && <span className="font-mono text-xs text-muted-foreground">{unit.indexInOrder}/{unit.totalInOrder}</span>}
         <SpecialtyBadge category={unit.category} />
         {alta && (
-          <span className={cn('inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-[10px] font-medium', alta.chip)}>
+          <span className={cn('inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-xs font-medium', alta.chip)}>
             <span className={cn('h-1.5 w-1.5 rounded-full', alta.dot)} />{alta.label}
           </span>
         )}
-        <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">Orden {unit.orderCode}</span>
+        <span className="ml-auto shrink-0 font-mono text-xs text-muted-foreground">Orden {unit.orderCode}</span>
       </div>
 
       <button type="button" onClick={() => onOpenTimeline?.(unit)} title="Ver detalle de la unidad"
@@ -74,10 +74,10 @@ const ProductionUnitCard = ({ unit, onComplete, onMove, onOpenTimeline, onReturn
 
       {paso && (
         <div className="mt-2" title={paso.label ? `Paso ${paso.n} de ${paso.total}: ${paso.label}` : undefined}>
-          <div className="flex items-center justify-between gap-2 text-[11px]">
+          <div className="flex items-center justify-between gap-2 text-xs">
             <span className="font-medium text-foreground/80">Paso {paso.n} de {paso.total}{paso.label ? <span className="font-normal text-muted-foreground"> · {paso.label}</span> : null}</span>
             {estado && unit.estado && (
-              <span className={cn('shrink-0 rounded-full border px-1.5 py-px text-[10px] font-semibold', estado.border, estado.bg, estado.text)}>{unit.estado}</span>
+              <span className={cn('shrink-0 rounded-full border px-1.5 py-px text-xs font-semibold', estado.border, estado.bg, estado.text)}>{unit.estado}</span>
             )}
           </div>
           <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
@@ -86,10 +86,15 @@ const ProductionUnitCard = ({ unit, onComplete, onMove, onOpenTimeline, onReturn
         </div>
       )}
 
+      {unit.espera?.motivo && (
+        <p className="mt-2 rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900" data-testid="up-espera-motivo">
+          <span className="font-semibold">En espera:</span> {unit.espera.motivo}
+        </p>
+      )}
       <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
         <SlaChip sla={unit.sla} />
         {unit.waitingHours != null && !unit.delivered && (
-          <span className={cn('text-[11px]', waitTone)}>espera {fmtHours(unit.waitingHours)}</span>
+          <span className={cn('text-xs', waitTone)}>espera {fmtHours(unit.waitingHours)}</span>
         )}
         {unit.calidad?.materialsStatus && unit.calidad.materialsStatus !== 'sin-demanda' && (
           <span className="ml-auto"><MaterialStatusChip estado={unit.calidad.materialsStatus} /></span>

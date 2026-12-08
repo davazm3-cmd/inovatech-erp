@@ -1,4 +1,3 @@
-import {habilitarUrgenciaClientesSintetica} from './captura-configuracion-fixture.js';
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -12,7 +11,7 @@ const req=(kind,id,request_kind,revision)=>http.post(session,`/api/v1/captura/or
  {context_id:contexts[kind],expected_order_revision:revision,request_kind,reason:`Solicitud ${kind} SINTÉTICA`},
  {extraHeaders:{'x-order-context':contexts[kind]}});
 const count=id=>owner.query('SELECT count(*)::int AS n FROM order_change_requests WHERE laboratory_id=$1 AND order_id=$2',[lab,id]).then(r=>r.rows[0].n);
-before(async()=>{await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);
+before(async()=>{
  previousSettings=await capturarConfiguracion(owner,lab,['comercial.precios','clientes.independientes','ordenes.duplicados','clientes.estados','finanzas.credito','laboratorio.calendario']);
  app=await nuevaApp({dispatcher:false});http=cliente(app);session=await sesion('admin');
  const eligible=(await owner.query(`SELECT o.id,o.customer_id,h.requesting_dentist_id AS dentist_id,cu.kind FROM orders o
@@ -48,8 +47,8 @@ before(async()=>{await habilitarUrgenciaClientesSintetica(owner,config.labId,USE
   await c.query("INSERT INTO order_sent_items(laboratory_id,order_id,header_revision,item_no,kind,label,other_text)VALUES($1,$2,1,1,'otro','Otro','Elemento P1 SINTÉTICO')",[lab,id]);
   const work=randomUUID(),line=randomUUID();
   await c.query('INSERT INTO works(laboratory_id,id,order_id,position)VALUES($1,$2,$3,1)',[lab,work,id]);
-  await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details,urgent)
-   VALUES($1,$2,1,$3,1,1,'pieza','sin-detalles-v1','{}',false)`,[lab,work,item]);
+  await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details)
+   VALUES($1,$2,1,$3,1,1,'pieza','sin-detalles-v1','{}')`,[lab,work,item]);
   await c.query("INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,line_key,catalog_item_id,catalog_item_version,arch)VALUES($1,$2,1,$3,1,1,$4,$5,1,'superior')",[lab,id,work,line,item]);
   await c.query("INSERT INTO work_line_teeth(laboratory_id,work_id,work_revision,line_no,tooth,role)VALUES($1,$2,1,1,11,'unidad')",[lab,work]);
  }const operation=randomUUID();await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash)VALUES($1,$2,$3,'guardarConfiguracion','p1-p5-sintetico')",[lab,USERS.admin,operation]);
@@ -85,13 +84,13 @@ test('P5 cuatro portales piden cambio o cancelación aceptada; fuera de alcance 
   assert.equal(persisted.request_kind,request_kind);assert.equal(persisted.requested_by,USERS.admin);assert.equal(persisted.status,'abierta');assert.match(persisted.reason,/SINTÉTICA/);
  }
 });
-test('P2/P3 cuatro portales crean borrador con urgencia y fecha; sin create no hay orden ni porcentaje portal',async()=>{
+test('P2/P3 cuatro portales crean borrador con fecha; sin create no hay orden',async()=>{
  const due=(await owner.query("SELECT (current_date+30)::text AS d")).rows[0].d;
  for(const kind of kinds){const source=kind==='independent_dentist'?independent:clinic,marker=`P2-P3 ${kind} ${randomUUID()} SINTÉTICO`;
   const body={contract_version:'2',context_id:contexts[kind],customer_id:source.customer_id,
    header:{patient_reference:marker,requesting_dentist_id:kind==='clinic_dentist'?(await owner.query('SELECT dentist_id FROM order_contexts WHERE laboratory_id=$1 AND id=$2',[lab,contexts[kind]])).rows[0].dentist_id:source.dentist_id,
     dentition:'adulta',received_at:null,requested_due_date:due,instructions:null},sent_items:[{kind:'catalogo',item_code:elementCode}],tooth_states:[],works:[{
-    client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo P3 SINTÉTICO',instructions:null,urgent:true,requested_due_date:null,
+    client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo P3 SINTÉTICO',instructions:null,requested_due_date:null,
     lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11,role:'unidad'}],connectors:[]}]}]};
   const path='/api/v1/captura/ordenes',count=()=>owner.query('SELECT count(*)::int AS n FROM order_header_versions WHERE laboratory_id=$1 AND patient_reference=$2',[lab,marker]).then(r=>r.rows[0].n);
   await owner.query("DELETE FROM order_context_grants WHERE laboratory_id=$1 AND context_id=$2 AND permission='orders.create'",[lab,contexts[kind]]);
@@ -105,10 +104,7 @@ test('P2/P3 cuatro portales crean borrador con urgencia y fecha; sin create no h
   assert.equal(saved.status,201,`${kind}: ${JSON.stringify(saved.body)}`);assert.equal(await count(),1);
   drafts[kind]={id:saved.body.order_id,body,saved:saved.body};
   const dto=await read(kind,saved.body.order_id);assert.equal(dto.status,200,JSON.stringify(dto.body));assert.equal(dto.body.cycle.review_status,'borrador');
-  assert.equal(dto.body.header.requested_due_date,due);assert.equal(dto.body.works[0].requested_due_date,null);assert.equal(dto.body.works[0].urgent,true);
-  const work=(await owner.query(`SELECT v.urgent_marked_by,wa.urgency_pct FROM works w JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
-   LEFT JOIN work_admin wa ON(wa.laboratory_id,wa.work_id)=(w.laboratory_id,w.id) WHERE w.laboratory_id=$1 AND w.order_id=$2`,[lab,saved.body.order_id])).rows[0];
-  assert.equal(work.urgent_marked_by,USERS.admin);assert.equal(work.urgency_pct,null);
+  assert.equal(dto.body.header.requested_due_date,due);assert.equal(dto.body.works[0].requested_due_date,null);assert.ok(!('urgent' in dto.body.works[0]));
  }
 });
 test('P4 cuatro portales corrigen pedido devuelto; antes de devolución y sin create no escriben',async()=>{
@@ -144,11 +140,8 @@ test('P5 órdenes nativas corregidas pueden aceptarse para solicitar cambio desd
  const due=(await owner.query("SELECT (current_date+35)::text AS d")).rows[0].d;
  for(const kind of kinds){const id=drafts[kind].id,labContext=labContexts[kind==='independent_dentist'?'independent':'clinic'];
   let state=await read(kind,id);assert.equal(state.status,200);
-  const urgency=await http.post(session,`/api/v1/captura/ordenes/${id}/urgencia`,{context_id:labContext,expected_revision:state.body.works[0].admin_revision,
-   work_id:state.body.works[0].work_id,pct:'0',reason:'Urgencia P5 SINTÉTICA sin recargo'}, {extraHeaders:{'x-order-context':labContext}});
-  assert.equal(urgency.status,200,`${kind}: ${JSON.stringify(urgency.body)}`);
   state=await read(kind,id);
-  const quote=await http.post(session,`/api/v1/captura/ordenes/${id}/cotizacion`,{context_id:labContext,expected_revision:state.body.admin_revision,kind:'guardada',reason:'Cotización P5 SINTÉTICA tras fijar urgencia'},{extraHeaders:{'x-order-context':labContext}});
+  const quote=await http.post(session,`/api/v1/captura/ordenes/${id}/cotizacion`,{context_id:labContext,expected_revision:state.body.admin_revision,kind:'guardada',reason:'Cotización P5 SINTÉTICA SINTÉTICA'},{extraHeaders:{'x-order-context':labContext}});
   assert.equal(quote.status,201,`${kind}: ${JSON.stringify(quote.body)}`);
   state=await read(kind,id);
   const acceptedOrder=await http.post(session,`/api/v1/captura/ordenes/${id}/aceptacion`,{context_id:labContext,expected_revision:state.body.admin_revision,

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {EXOCAD_VISIBLE} from '../apps/web/src/components/captura/exocadUI.mjs';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
@@ -29,7 +30,7 @@ test('S2-A L12–L16: acciones y ayuda visibles según facultad y contexto',{tim
    await c.query("INSERT INTO orders(laboratory_id,id,captured_by,submitted_by,submitted_at,contract_version,customer_id,capture_context_id,submitted_context_id,capture_schema) VALUES($1,$2,$3,$3,clock_timestamp(),2,$4,$5,$5,'captura-v1')",[LAB_ID,order,USERS.admin,ref.customer_id,contexts.admin]);
    await c.query("INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,dentition) VALUES($1,$2,1,'Paciente acciones L12–L16 SINTÉTICO',$3,'adulta')",[LAB_ID,order,ref.dentist_id]);
    await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,1)',[LAB_ID,work,order]);
-   await c.query("INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details,urgent) VALUES($1,$2,1,$3,1,1,'pieza','sin-detalles-v1','{}',false)",[LAB_ID,work,item]);
+   await c.query("INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details) VALUES($1,$2,1,$3,1,1,'pieza','sin-detalles-v1','{}')",[LAB_ID,work,item]);
    await c.query("INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,line_key,catalog_item_id,catalog_item_version,arch) VALUES($1,$2,1,$3,1,1,$4,$5,1,'superior')",[LAB_ID,order,work,line,item]);
    await c.query("INSERT INTO work_line_teeth(laboratory_id,work_id,work_revision,line_no,tooth,role) VALUES($1,$2,1,1,11,'unidad')",[LAB_ID,work]);
    await c.query("INSERT INTO order_sent_items(laboratory_id,order_id,header_revision,item_no,kind,label,other_text) VALUES($1,$2,1,1,'otro','Otro','Modelo SINTÉTICO')",[LAB_ID,order]);
@@ -61,7 +62,7 @@ test('S2-A L12–L16: acciones y ayuda visibles según facultad y contexto',{tim
     // David, 2026-11-19: «Crear repetición» solo aparece con trabajos entregados que se pueden repetir. Esta orden no tiene
     // ninguno, así que nadie lo ve; la regla de permiso (crear y contexto de captura) la cubre captura-ca015-l12-ui.test.mjs.
     assert.equal(await repeat.count(),0,`${name}: L12`);
-    assert.equal(await exportPanel.count(),name==='admin'?1:0,`${name}: L16`);
+    assert.equal(await exportPanel.count(),EXOCAD_VISIBLE&&name==='admin'?1:0,`${name}: L16 (con EXOCAD_VISIBLE=false nadie ve el panel)`);
     assert.equal(await notes.count(),name==='portal'?0:1,`${name}: L15`);
     assert.equal(await files.getByLabel('Elegir archivos').count(),['admin','recepcion','tecnico'].includes(name)?1:0,`${name}: L14 subida`);
     if(name==='admin'){
@@ -70,7 +71,17 @@ test('S2-A L12–L16: acciones y ayuda visibles según facultad y contexto',{tim
      await help.getByText('Pruebas y respuestas').click();assert.match(await help.innerText(),/portal activo/);
      await help.getByText('Archivos y privacidad').click();assert.match(await help.innerText(),/retirar y restaurar exigen gestión/);
      await help.getByText('Notas internas del laboratorio').click();assert.match(await help.innerText(),/permiso de gestión, producción o calidad/);
-     await help.getByText('Exportación a exocad').click();assert.match(await help.innerText(),/permiso de exportación/);
+     assert.equal(await help.getByText('Exportación a exocad').count(),EXOCAD_VISIBLE?1:0,'el tema de ayuda de exocad sigue al interruptor');
+     if(EXOCAD_VISIBLE){await help.getByText('Exportación a exocad').click();assert.match(await help.innerText(),/permiso de exportación/);}
+     // David, 2026-12-08: la impresión es un solo botón. Al pulsarlo se registra la impresión (rastro) y se abre el documento.
+     const print=page.getByRole('region',{name:'Impresión clínica'});
+     assert.equal(await print.getByRole('button',{name:/Consultar hoja|Registrar impresión|Registrar descarga/}).count(),0,'sin los tres botones anteriores');
+     assert.equal(await print.getByRole('button').count(),1);
+     const antes=(await db.query("SELECT count(*)::int n FROM order_output_log WHERE laboratory_id=$1 AND order_id=$2 AND kind='impresion'",[LAB_ID,order])).rows[0].n;
+     const [popup]=await Promise.all([page.waitForEvent('popup'),print.getByRole('button',{name:'Imprimir orden',exact:true}).click()]);
+     await popup.waitForFunction(()=>document.body?.innerText.includes('Hoja de producción'));
+     const despues=(await db.query("SELECT count(*)::int n FROM order_output_log WHERE laboratory_id=$1 AND order_id=$2 AND kind='impresion'",[LAB_ID,order])).rows[0].n;
+     assert.equal(despues,antes+1,'Imprimir orden registra la impresión');
     }
     assert.deepEqual(errors,[],`${name}: sin error JS`);
    }finally{await session.close();}

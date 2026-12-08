@@ -22,8 +22,8 @@ async function fixture(c){
  await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,dentition)
   VALUES($1,$2,1,'Paciente105SINTÉTICO',$3,'adulta')`,[lab,order,dentist]);
  await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,1)',[lab,work,order]);
- await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details,urgent)
-  VALUES($1,$2,1,$3,1,1,'pieza','sin-detalles-v1','{}',false)`,[lab,work,item]);
+ await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details)
+  VALUES($1,$2,1,$3,1,1,'pieza','sin-detalles-v1','{}')`,[lab,work,item]);
  await c.query(`INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,line_key,catalog_item_id,catalog_item_version,arch)
   VALUES($1,$2,1,$3,1,1,$4,$5,1,'superior')`,[lab,order,work,line,item]);
  await c.query("INSERT INTO work_line_teeth(laboratory_id,work_id,work_revision,line_no,tooth,role) VALUES($1,$2,1,1,11,'unidad')",[lab,work]);
@@ -53,17 +53,6 @@ test('versionado comercial append-only, CAS y sin permisos runtime para mutar hi
  await c.query('SAVEPOINT outdated');await assert.rejects(save(c,f,operation,'0'),/REVISION_CAMBIO/);await c.query('ROLLBACK TO SAVEPOINT outdated');
  await c.query('SAVEPOINT immutable');await assert.rejects(c.query("UPDATE capture_commercial_versions SET adjustments='[]' WHERE laboratory_id=$1 AND order_id=$2",[f.lab,f.order]),/immutable/i);await c.query('ROLLBACK TO SAVEPOINT immutable');
  assert.equal((await c.query("SELECT has_table_privilege('innovatech_api','capture_commercial_versions','UPDATE') AS allowed")).rows[0].allowed,false);
-}));
-test('urgencia no acepta trabajo sin marca; 100/0 explícitos permitidos y conserva historia',()=>tx(async c=>{
- const f=await fixture(c),operation=await op(c,f,'guardarUrgenciaCaptura');
- await c.query('SAVEPOINT missing');await assert.rejects(c.query('SELECT capture_guardar_urgencia($1,$2,$3,$4,$5,0,10,$6)',[f.lab,USERS.admin,operation,f.order,f.work,'Ensayo']),/URGENCIA_NO_MARCADA/);await c.query('ROLLBACK TO SAVEPOINT missing');
- await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details,urgent)
-  VALUES($1,$2,2,$3,1,1,'pieza','sin-detalles-v1','{}',true)`,[f.lab,f.work,f.item]);
- await c.query('UPDATE works SET work_revision=2 WHERE laboratory_id=$1 AND id=$2',[f.lab,f.work]);
- const first=await c.query('SELECT capture_guardar_urgencia($1,$2,$3,$4,$5,0,100,$6)::text AS revision',[f.lab,USERS.admin,operation,f.order,f.work,'Urgencia SINTÉTICA']);
- assert.equal(first.rows[0].revision,'1');
- await c.query('SELECT capture_guardar_urgencia($1,$2,$3,$4,$5,1,0,$6)',[f.lab,USERS.admin,operation,f.order,f.work,'Urgencia sin recargo SINTÉTICA']);
- assert.equal((await c.query('SELECT count(*)::int AS n FROM capture_urgency_changes WHERE laboratory_id=$1 AND work_id=$2',[f.lab,f.work])).rows[0].n,2);
 }));
 test('API ajuste «+» con motivo explícito, replay y rechazo del descuento retirado sin guardar estado',async()=>{
  const c=await owner.connect();let f;
@@ -96,18 +85,5 @@ test('R220/DB: ajuste comercial conserva motivo de 500 emojis y rechaza 501',()=
  assert.equal(stored.adjustments[0].motivo,'😀'.repeat(500));
  await c.query('SAVEPOINT over_limit');
  await assert.rejects(save(c,f,operation,'1',adjustment('😀'.repeat(501))),/DATOS_INVALIDOS/);
- await c.query('ROLLBACK TO SAVEPOINT over_limit');
-}));
-test('R220/DB: motivo de urgencia conserva 500 emojis y rechaza 501',()=>tx(async c=>{
- const f=await fixture(c),operation=await op(c,f,'guardarUrgenciaCaptura');
- await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details,urgent)
-  VALUES($1,$2,2,$3,1,1,'pieza','sin-detalles-v1','{}',true)`,[f.lab,f.work,f.item]);
- await c.query('UPDATE works SET work_revision=2 WHERE laboratory_id=$1 AND id=$2',[f.lab,f.work]);
- const args=[f.lab,USERS.admin,operation,f.order,f.work];
- await c.query('SELECT capture_guardar_urgencia($1,$2,$3,$4,$5,0,10,$6)',[...args,'😀'.repeat(500)]);
- const stored=(await c.query('SELECT reason FROM capture_urgency_changes WHERE laboratory_id=$1 AND work_id=$2',[f.lab,f.work])).rows;
- assert.deepEqual(stored,[{reason:'😀'.repeat(500)}]);
- await c.query('SAVEPOINT over_limit');
- await assert.rejects(c.query('SELECT capture_guardar_urgencia($1,$2,$3,$4,$5,1,10,$6)',[...args,'😀'.repeat(501)]),/DATOS_INVALIDOS/);
  await c.query('ROLLBACK TO SAVEPOINT over_limit');
 }));

@@ -6,7 +6,7 @@
 // Inicia sesión real en Keycloak. MODIFICA datos: crea órdenes SINTÉTICAS de CLN-008, las aprueba, registra pagos y las cancela con
 // los comandos reales (app en proceso sobre la misma base); el cargo de una se lleva 100 días atrás con SQL de dueño. Solo corre con
 // el arnés aislado. Uso (desde production-board-v2):
-//   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
+//   env ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
 //     --web 3026 --api 3126 -- node --test --test-concurrency=1 tests/erp-cartera-decision.e2e.mjs
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David); con CARTERA_CAPTURAS=<carpeta> guarda una captura de cada vista.
 import {test, before, after} from 'node:test';
@@ -17,7 +17,7 @@ import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config, USERS} from '../apps/api/test-erp/helpers.js';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, barraFinanzas, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -103,7 +103,7 @@ const api = (page, url) => page.evaluate(async (u) => (await fetch(`/api/v1${u}`
 const texto = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ');
 async function irAFinanzas(page) {
   await abrirModulo(page, 'Finanzas');
-  await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
+  await barraFinanzas(page).waitFor({timeout: 15000});
 }
 
 test('Finanzas e Inteligencia: lo por decidir sale de los vencidos y se muestra aparte (AUD-68)', async () => {
@@ -114,19 +114,21 @@ test('Finanzas e Inteligencia: lo por decidir sale de los vencidos y se muestra 
   const enVencidos = await api(page, `/finanzas/cargos?estado=vencidos&customer_id=${vencida.customerId}`);
   assert.ok(!enVencidos.items.some(x => x.folio === vencida.folio), 'no está entre los vencidos');
   await irAFinanzas(page);
-  // Resumen: la tarjeta «Saldo vencido» con la cifra del servidor y lo por decidir aparte.
+  // Resumen (ventana): la tarjeta «Saldo vencido» con la cifra del servidor y lo por decidir aparte.
+  await abrirVistaFinanzas(page, 'resumen');
   const tarjeta = page.getByTestId('fin-resumen-vencido');
   await tarjeta.waitFor({timeout: 20000});
   const t = await texto(tarjeta);
   assert.ok(t.includes(dinero(r.vencido_total)) && t.includes(`aparte, orden cancelada · por decidir: ${dinero(r.vencido_por_decidir.monto)} vencido`), t);
   await captura(page, '1-resumen-vencido');
-  // Panel lateral: el vencido de los contadores; insignia de Aging: las cuentas vencidas sin la por decidir.
-  const panel = await texto(page.getByTestId('fin-summary'));
-  assert.ok(panel.includes(`Vencido: ${dinero(k.vencido_total)}`), panel);
-  const insignia = await texto(page.getByRole('tab', {name: /Antigüedad de saldos/}).first());
-  if (k.cuentas_vencidas > 0) assert.ok(insignia.endsWith(String(k.cuentas_vencidas)), `insignia: ${insignia}`);
+  // El panel lateral y la insignia de Aging se retiraron: el vencido de los contadores y las cuentas vencidas (sin la por decidir)
+  // se leen en la misma tarjeta del Resumen.
+  assert.equal(await page.getByTestId('fin-summary').count(), 0, 'sin panel lateral');
+  assert.ok(t.includes(dinero(k.vencido_total)), t);
+  if (k.cuentas_vencidas > 0) assert.ok(t.includes(`${k.cuentas_vencidas} cuenta(s)`), t);
+  await page.keyboard.press('Escape');
   // Cuentas por cobrar: su propio filtro y el cliente con lo por decidir aparte del vencido.
-  await page.getByRole('tab', {name: /Cuentas por cobrar/}).first().click();
+  await abrirVistaFinanzas(page, 'cxc', 'por-cliente');
   await page.getByLabel('Estado del cargo').click();
   await page.getByRole('option', {name: 'Orden cancelada · por decidir'}).click();
   const fila = page.getByTestId('fin-cuenta-CLN-008');
@@ -141,7 +143,9 @@ test('Finanzas e Inteligencia: lo por decidir sale de los vencidos y se muestra 
   await cargo.waitFor({timeout: 20000});
   const c = await texto(cargo);
   assert.ok(c.includes('Orden cancelada · por decidir') && !c.includes('días vencido'), c);
-  assert.equal(await cargo.getByRole('button', {name: `Decidir el saldo de ${vencida.orden}`}).count(), 1, 'Finanzas gestiona la cobranza: ve la acción');
+  // RF-50: la decisión se toma solo en Antigüedad; el cargo por decidir lleva «Ver en Antigüedad» y ya no «Decidir».
+  assert.equal(await cargo.getByRole('button', {name: `Decidir el saldo de ${vencida.orden}`}).count(), 0, 'Cuentas por cobrar ya no decide');
+  assert.equal(await cargo.getByRole('button', {name: 'Ver en Antigüedad'}).count(), 1, 'Finanzas gestiona la cobranza: lo lleva a Antigüedad');
   await captura(page, '2-cuentas-por-cobrar');
   // Inteligencia › Finanzas: el KPI «Saldo vencido» del servidor y su cobertura con lo por decidir aparte.
   const def = (await api(page, '/inteligencia/resumen')).periodo_default;
@@ -149,12 +153,17 @@ test('Finanzas e Inteligencia: lo por decidir sale de los vencidos y se muestra 
   const kv = fin.kpis.find(x => x.id === 'finanzas.vencido');
   assert.match(kv.cobertura, /por decidir, vencidas \(aparte en la antigüedad\)/);
   await abrirModulo(page, 'Inteligencia de Negocios');
-  await page.getByRole('tab', {name: 'Finanzas', exact: true}).click();
-  const kpi = page.locator('[data-kpi="finanzas.vencido"]');
+  await abrirVistaInteligencia(page, 'areas');
+  await esperarVistaInteligencia(page, 'areas');
+  const kpi = page.locator('[data-area="finanzas"] [data-kpi="finanzas.vencido"]');
   await kpi.waitFor({timeout: 20000});
   assert.equal(await kpi.locator('[data-valor]').getAttribute('data-valor'), kv.valor);
-  assert.ok((await texto(kpi)).includes('por decidir, vencidas'), 'la tarjeta lo dice');
-  assert.ok((await texto(page.locator('[data-aging="por_decidir"]'))).includes('del saldo vencido'));
+  // SPEC-INTELIGENCIA (RB-30): la tarjeta no pinta la cobertura técnica, pero sí una nota llana de lo por decidir, con la cifra y las
+  // órdenes que trae el servidor; la lista sigue en Finanzas › Antigüedad (arriba).
+  const apartado = /sin (\$[\d.,]+ de \d+ orden\(es\) cancelada\(s\) · por decidir, vencidas)/.exec(kv.cobertura);
+  assert.ok(apartado, `el servidor trae lo por decidir vencido: ${kv.cobertura}`);
+  assert.ok(apartado[1].startsWith(`$${vencida.saldo} de 1 orden`), `la cifra del servidor es la del caso: ${apartado[1]}`);
+  assert.equal((await texto(kpi.locator('[data-por-decidir]'))), `No incluye ${apartado[1]}`, 'la tarjeta lo dice aparte');
   await captura(page, '3-inteligencia-vencido');
   assert.deepEqual(errores, []);
   await context.close();
@@ -165,7 +174,7 @@ test('Aging: quien no gestiona la cobranza ve lo por decidir sin la acción de d
   const a = await api(page, '/finanzas/aging');
   assert.equal(a.puede_decidir, false);
   await irAFinanzas(page);
-  await page.getByRole('tab', {name: /Antigüedad de saldos/}).first().click();
+  await abrirVistaFinanzas(page, 'aging');
   const linea = page.getByTestId(`fin-por-decidir-${vencida.orden}`);
   await linea.waitFor({timeout: 20000});
   assert.equal(await linea.getByRole('button', {name: /Decidir/}).count(), 0, 'sin finanzas.cobranza no hay acción');
@@ -176,7 +185,7 @@ test('Aging: quien no gestiona la cobranza ve lo por decidir sin la acción de d
 test('Aging: cobranza decide «se cobra» y «se acredita» desde la línea por decidir, con motivo obligatorio (AUD-69)', async () => {
   const {context, page, errores} = await login('finanzas');
   await irAFinanzas(page);
-  await page.getByRole('tab', {name: /Antigüedad de saldos/}).first().click();
+  await abrirVistaFinanzas(page, 'aging');
   // «Se cobra» sobre la vencida: el botón espera la decisión y el motivo.
   let linea = page.getByTestId(`fin-por-decidir-${vencida.orden}`);
   await linea.waitFor({timeout: 20000});

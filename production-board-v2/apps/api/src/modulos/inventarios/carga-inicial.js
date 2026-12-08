@@ -6,6 +6,7 @@ import {readOnly, requireAny, receiptFrom, fail, audit, isoText, QUANTITY} from 
 import {LEER, folio, fechaLaboratorio, bloquearClaves, insertarMovimiento, verCostos} from '../../dominio/inventarios.js';
 import {NO_CADUCA, skusSinCaducidad, vencidoEn} from '../../dominio/caducidad.js';
 import {leerCsv, columnaCsv} from '../../dominio/csv.js';
+import {fechaDiaTexto} from '../../../../../shared/fechas-texto.js';
 
 // D17 (David, 2026-10-04): carga inicial de inventario por importación CSV validada (migración 046). El laboratorio entrega
 // lo que ya tiene en sus almacenes el primer día; cada línea entra al libro mayor como un hecho propio («carga inicial»),
@@ -110,7 +111,7 @@ export async function validarCarga(c, config, {csv}) {
       l.errors.push(`Caducidad inválida «${l.caducidad}»: usa AAAA-MM-DD.`);
     } else {
       l.expires_at = l.caducidad;
-      if (vencidoEn(l.caducidad, fecha)) l.warnings.push(`El lote venció el ${l.caducidad}: quedará como caducado (no elegible) hasta su baja.`);
+      if (vencidoEn(l.caducidad, fecha)) l.warnings.push(`El lote venció el ${fechaDiaTexto(l.caducidad)}: quedará como caducado (no elegible) hasta su baja.`);
     }
     if (!QUANTITY.test(l.cantidad) || !/[1-9]/.test(l.cantidad)) l.errors.push(`Cantidad inválida «${l.cantidad}»: un número mayor que cero, con punto decimal y hasta 4 decimales.`);
     // El costo cabe en la línea (numeric(14,4): hasta 10 enteros y 4 decimales, como QUANTITY); uno mayor es un error de la
@@ -154,7 +155,7 @@ export async function validarCarga(c, config, {csv}) {
     if (lot) {
       l.lot_id = lot.id; l.lot_exists = true;
       if (l.expires_at && lot.expires_at !== l.expires_at) {
-        l.errors.push(`El lote ${l.lote} ya existe con caducidad ${lot.expires_at === NO_CADUCA ? '«no caduca»' : lot.expires_at ?? 'sin fecha'}; no se corrige desde la carga.`);
+        l.errors.push(`El lote ${l.lote} ya existe con caducidad ${lot.expires_at === NO_CADUCA ? '«no caduca»' : lot.expires_at ? fechaDiaTexto(lot.expires_at) : 'sin fecha'}; no se corrige desde la carga.`);
       }
     }
     if (l.sku_id && l.warehouse_id && conMovimientos.has(`${l.sku_id}|${l.warehouse_id}`)) {

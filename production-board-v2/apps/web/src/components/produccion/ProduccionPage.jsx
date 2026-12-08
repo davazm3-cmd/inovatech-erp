@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {toast} from 'sonner';
 import { Helmet } from 'react-helmet';
 import {
@@ -7,7 +7,6 @@ import {
   Wrench,
   PackageSearch,
   History as HistoryIcon,
-  ArrowLeft,
   RefreshCw,
   Route as RouteIcon,
   KanbanSquare,
@@ -37,6 +36,8 @@ import { FLOW_COSTS } from '@/data/flow';
 import { useSession } from '@/lib/session';
 import { pestanaVisible } from '@/lib/orderConfig';
 import { salirConGuarda } from '@/lib/guardaSalida';
+import { useRegistroPanelPagina } from '@/lib/useRegistro';
+import PaginaUnidad from '@/components/flow/PaginaUnidad';
 import Inspeccion from './Inspeccion';
 import NoConformidades from './NoConformidades';
 import Retrabajos from './Retrabajos';
@@ -94,7 +95,7 @@ const ProduccionPage = ({
   calculadoEn,
   onConfigurar,
 }) => {
-  const { can } = useSession();
+  const { can, session } = useSession();
   // Permisos reales de la sesión (presentación); el servidor vuelve a autorizar cada comando.
   const canInspect = can('calidad.inspeccionar');
   const canOperate = can('produccion.operar');
@@ -106,7 +107,10 @@ const ProduccionPage = ({
   const tabsVisibles = useMemo(() => TABS.filter((t) => pestanaVisible('produccion', t.id, can)), [can]);
   const [tab, setTab] = useState('tablero');
   const [summaryKey, setSummaryKey] = useState(null); // navegación rápida desde el resumen
-  const [timelineUnit, setTimelineUnit] = useState(null); // UP abierta en la línea de tiempo
+  // UP abierta: su código vive en la dirección (`registro`). Se abre en un panel amplio (no agrega entrada de historial) y
+  // «Detalle completo» la pasa a su página (`vista=detalle`, agrega una entrada: «Atrás» regresa al panel). Paneles Fase 5.
+  const { registro: upRegistro, enPagina: upEnPagina, abrirPanel: abrirUp, abrirPagina: abrirPaginaUp, volverAlPanel: volverDeUp, cerrar: cerrarUp } = useRegistroPanelPagina();
+  const ultimaUp = useRef(null);
   const [ordenAbierta, setOrdenAbierta] = useState(null); // orden abierta desde la unidad (D-P6)
   const [returnUnit, setReturnUnit] = useState(null); // UP a regresar de estación
   const [adelanto, setAdelanto] = useState(null); // { unit, node }
@@ -212,6 +216,18 @@ const ProduccionPage = ({
       sla: {...base.sla, atRisk: risk, ordersAtRisk, live: units.filter(u => !u.pendiente && !u.delivered)}};
   }, [globalModel, pagina.data]);
   const onReload = () => {pagina.refresh(); reloadGlobal?.();};
+  const setTimelineUnit = (u) => { if (u) { ultimaUp.current = u; abrirUp(u.id); } else cerrarUp(); };
+  const timelineUnit = useMemo(
+    () => (upRegistro ? flowModel.units.find((u) => u.id === upRegistro) ?? (ultimaUp.current?.id === upRegistro ? ultimaUp.current : null) : null),
+    [upRegistro, flowModel.units],
+  );
+  // La página de la UP reemplaza el contenido de la vista; el panel queda cerrado mientras tanto. «← vista» regresa al panel.
+  const paginaUp = upEnPagina && timelineUnit ? timelineUnit : null;
+  const etiquetaVista = TABS.find((t) => t.id === tab)?.label ?? 'Producción';
+  // Un código de la dirección que no existe entre las unidades cargadas se quita.
+  useEffect(() => {
+    if (upRegistro && !timelineUnit && !pagina.loading && pagina.data) cerrarUp();
+  }, [upRegistro, timelineUnit, pagina.loading, pagina.data, cerrarUp]);
   // LIS-30 (David, 2026-11-26): la respuesta de un comando de UP trae su estación, estado y revisión; la tarjeta se mueve con
   // ellos en la página que se ve mientras llega la lectura exacta del autor (que la reemplaza). Iniciar deja la UP empezada en
   // su estación; avanzar, adelantar o regresar la dejan en otra sin empezar.
@@ -264,8 +280,7 @@ const ProduccionPage = ({
     setSummaryKey(null);
   };
 
-  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
-  const regreso = volver?.(tab);
+  volver?.(tab); // anota la pestaña en la dirección (H-45); ya no hay botón «← Órdenes»
 
   const slaFilters = [
     { id: 'all', label: 'Todos' },
@@ -277,7 +292,7 @@ const ProduccionPage = ({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Helmet>
-        <title>Producción · LABDEN 2.0</title>
+        <title>Producción · Mancilla InovvaTech</title>
         <meta
           name="description"
           content="Producción: tablero de flujo de las unidades de producción, capacidad y cuellos de botella, riesgo de entrega y calidad; analítica de flujo, trazabilidad de materiales, destajo, rutas e historial."
@@ -290,12 +305,6 @@ const ProduccionPage = ({
         // Cambiar de pestaña cierra el editor de rutas: pasa por la guarda de la regla única (lib/guardaSalida.js).
         onChange={(id) => salirConGuarda(() => { setTab(id); setSummaryKey(null); })}
         counts={counts}
-        left={regreso && (
-          <Button variant="ghost" size="sm" className="h-8 gap-1 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver"
-            title={regreso.etiqueta === 'Órdenes' ? 'Volver a Órdenes de trabajo' : 'Volver a tu pantalla de inicio'} aria-label={regreso.etiqueta}>
-            <ArrowLeft className="h-4 w-4" /> <span className="hidden sm:inline">{regreso.etiqueta}</span>
-          </Button>
-        )}
         right={(
           <Button variant="ghost" size="sm" className="h-8 shrink-0 gap-1.5 px-2 text-xs text-muted-foreground" onClick={actualizarExacto} title="Volver a leer del servidor">
             <RefreshCw className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Actualizar</span>
@@ -306,6 +315,18 @@ const ProduccionPage = ({
       <SubpestanasCalidad tabs={tabsVisibles} value={tab} onChange={(id) => { setTab(id); setSummaryKey(null); }} counts={counts} />
 
       <div className="flex min-h-0 flex-1 flex-col" onScrollCapture={handleScrollCapture}>
+        {paginaUp && (
+          <PaginaUnidad
+            unit={paginaUp}
+            volver={{ etiqueta: etiquetaVista, onClick: volverDeUp }}
+            onOpenOrder={(u) => { setTimelineUnit(null); setOrdenAbierta(u.orderId); }}
+            onComplete={completarUnidad} onReturn={setReturnUnit} onDeliver={abrirEntrega}
+            onInspect={(u) => { setTimelineUnit(null); abrirInspeccion(u); }}
+            onMove={(unit, node) => setAdelanto({ unit, node })}
+            onStart={async u => trasComando(await onStartUnit(u), {iniciada: true})} onOpenInventarios={onOpenInventarios}
+          />
+        )}
+        {!paginaUp && <>
           {tab === 'tablero' && (
             <>
               {/* Filtros + estado de compromiso en UNA línea; en modo compacto
@@ -382,6 +403,7 @@ const ProduccionPage = ({
               ) : (
                 <DesplazamientoTablero>
                   <FlowBoard
+                    usuario={session?.user_id}
                     units={boardUnits}
                     stations={flowModel.stations}
                     constraintId={flowModel.constraint?.id}
@@ -401,7 +423,8 @@ const ProduccionPage = ({
           {['tablero','riesgo-sla','inspeccion'].includes(tab) && <>
             {pagina.loading && !pagina.data && <LoadingState label="Cargando página…" />}
             {pagina.error && <ErrorState description={describeError(pagina.error)} onRetry={pagina.refresh} />}
-            <Paginacion pagina={pagina} />
+            {/* B8 (David, 2026-12-05): la paginación va abajo de la lista; en Riesgo de entrega e Inspección, después de su contenido. */}
+            {tab === 'tablero' && <Paginacion pagina={pagina} />}
           </>}
           {tab === 'capacidad' && <Capacidad model={flowModel} onOpenTimeline={setTimelineUnit} onConfigurar={onConfigurar} />}
           {tab === 'riesgo-sla' && <SlaEngine model={flowModel} onOpenTimeline={setTimelineUnit} onConfigurar={onConfigurar} />}
@@ -419,6 +442,7 @@ const ProduccionPage = ({
               focusUnitId={focusInspeccion}
             />
           )}
+          {['riesgo-sla', 'inspeccion'].includes(tab) && <Paginacion pagina={pagina} />}
           {tab === 'no-conformidades' && can('calidad.leer', 'produccion.leer') && <DevolucionesPorRevisar canManage={can('calidad.gestionar')} />}
           {tab === 'no-conformidades' && (
             <NoConformidades
@@ -452,6 +476,7 @@ const ProduccionPage = ({
         )}
         {tab === 'rutas' && <RutasProduccion onConfigurar={onConfigurar} />}
         {tab === 'historial' && <Historial onOpenTimeline={setTimelineUnit} />}
+        </>}
       </div>
 
       <ReturnStationDialog
@@ -469,9 +494,10 @@ const ProduccionPage = ({
         onCompletar={async u => {setConsumo(null); trasComando(await onCompleteUnit(u));}}
       />
 
-      <UnitTimelineSheet unit={timelineUnit} open={!!timelineUnit} onOpenChange={(o) => { if (!o) setTimelineUnit(null); }}
-        onOpenOrder={(u) => { setTimelineUnit(null); setOrdenAbierta(u.orderId); }}
+      <UnitTimelineSheet unit={timelineUnit} open={!!timelineUnit && !upEnPagina} onOpenChange={(o) => { if (!o) setTimelineUnit(null); }}
+        onOpenOrder={(u) => { setTimelineUnit(null); setOrdenAbierta(u.orderId); }} onDetalleCompleto={abrirPaginaUp}
         onComplete={completarUnidad} onReturn={setReturnUnit} onDeliver={abrirEntrega} onInspect={abrirInspeccion}
+        onMove={(unit, node) => setAdelanto({ unit, node })}
         onStart={async u => trasComando(await onStartUnit(u), {iniciada: true})} onOpenInventarios={onOpenInventarios} />
 
       {/* La orden se abre desde la unidad (D-P6), con el mismo detalle que usa Órdenes. */}

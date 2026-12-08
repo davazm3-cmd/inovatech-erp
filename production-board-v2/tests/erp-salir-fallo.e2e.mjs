@@ -42,12 +42,4 @@ test('menú Cuenta: con el POST de salir en 500 la sesión sigue y aparece el av
   await context.close();
 });
 
-test('Recepción local: con el POST de salir en 500 muestra el aviso y conserva la sesión', async () => {
-  const {context, page} = await login('almacen');
-  await page.route('**/auth/salir', route => route.request().method() === 'POST' ? route.fulfill({status: 500, contentType: 'application/json', body: '{}'}) : route.continue());
-  await page.goto(`${BASE}/inventario/recepcion`);
-  await page.getByRole('button', {name: 'Cerrar sesión'}).click();
-  await page.getByRole('alert').filter({hasText: 'No se pudo cerrar la sesión'}).waitFor();
-  assert.equal(await estadoSesion(page), 200);
-  await context.close();
-});
+// «Recepción local» se retiró con la página suelta /inventario/recepcion (David, 2026-12-05): ahí ya rige el menú Cuenta del ERP, cubierto arriba.

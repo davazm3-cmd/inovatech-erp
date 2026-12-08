@@ -767,12 +767,12 @@ const SLA_META = {
   cancelada: {label:'Cancelada',chip:'border-slate-200 bg-slate-50 text-slate-700',dot:'bg-slate-500'},
   ok: { label: 'En tiempo', chip: 'border-emerald-200 bg-emerald-50 text-emerald-700', dot: 'bg-emerald-500' },
   'en-riesgo': { label: 'En riesgo', chip: 'border-amber-200 bg-amber-50 text-amber-800', dot: 'bg-amber-500' },
-  incumplido: { label: 'Incumplido', chip: 'border-red-200 bg-red-50 text-red-700', dot: 'bg-red-500' },
+  incumplido: { label: 'Incumplido', chip: 'border-orange-200 bg-orange-50 text-orange-700', dot: 'bg-orange-500' },
   cumplido: { label: 'Cumplido', chip: 'border-emerald-200 bg-emerald-50 text-emerald-700', dot: 'bg-emerald-500' },
 };
 
 const scoreTone = (score) =>
-  score == null ? 'slate' : score >= 75 ? 'red' : score >= 50 ? 'amber' : score >= 30 ? 'sky' : 'emerald';
+  score == null ? 'slate' : score >= 75 ? 'orange' : score >= 50 ? 'amber' : score >= 30 ? 'sky' : 'emerald';
 
 // ── Métricas de Calidad derivadas de las UP (fuente única de verdad) ──────
 const computeQualityMetrics = (units) => {

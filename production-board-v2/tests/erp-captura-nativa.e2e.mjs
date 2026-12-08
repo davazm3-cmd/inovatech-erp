@@ -54,9 +54,11 @@ test('Captura nativa: OIDC, borrador privado, recarga, edición de la misma orde
   await page.getByText(/^Piezas: (?=.*\b11\b)(?=.*\b12\b)(?=.*\b13\b)/).waitFor();
   await page.getByRole('textbox',{name:/Instrucciones del trabajo 1/}).fill('');
   await page.getByLabel('Motivo del cambio',{exact:false}).fill('Vaciar instrucciones SINTÉTICAS');
-  // El borrador guardado se registra desde el encabezado y el resumen; con cambios sin guardar, se avisa.
+  // El borrador guardado se registra desde el panel; con cambios sin guardar, se avisa.
   const registrarBarra=page.locator('.captura-barra').getByRole('button',{name:'Registrar orden',exact:true});
-  assert.equal(await page.locator('.captura-encabezado').getByRole('button',{name:'Registrar orden',exact:true}).count(),1);
+  // David, 2026-12-08: «Registrar orden» vive solo en el panel fijo; el encabezado ya no lo repite.
+  assert.equal(await page.locator('.captura-encabezado').getByRole('button',{name:'Registrar orden',exact:true}).count(),0);
+  assert.equal(await registrarBarra.count(),1);
   assert.equal(await registrarBarra.isDisabled(),true);
   await page.locator('.captura-barra').getByText('Guarda los cambios del borrador para registrarla.',{exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Enviar esta orden para revisión del laboratorio',exact:true}).count(),0);
@@ -65,7 +67,7 @@ test('Captura nativa: OIDC, borrador privado, recarga, edición de la misma orde
   const edit=await editPromise;assert.equal(edit.status(),200,await edit.text());const editReceipt=await edit.json();
   assert.equal(editReceipt.order_id,receipt.order_id);assert.equal(editReceipt.works[0].work_id,receipt.works[0].work_id);
   const filesPanel=page.getByRole('region',{name:'Archivos y escaneos'});
-  await filesPanel.getByRole('combobox',{name:/Clase de los archivos a agregar/}).selectOption('compartida');
+
   const pdf=Buffer.from('%PDF-1.4\nDocumento navegador SINTÉTICO\n%%EOF');
   await filesPanel.getByLabel('Elegir archivos').setInputFiles({name:'Documento navegador SINTÉTICO.pdf',mimeType:'application/pdf',buffer:pdf});
   await page.waitForFunction(()=>[...document.querySelectorAll('.captura-barra button')].find(b=>b.textContent==='Registrar orden')?.disabled===true);

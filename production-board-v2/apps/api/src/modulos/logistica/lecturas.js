@@ -7,6 +7,7 @@ import {LEER, MENSAJERO, CAJA_LEER, FINANZAS, OPERAR, CAJA, CONFIGURAR, SUPERVIS
   siguienteAccion, custodioDe, sinSalir, resguardoDe, EVIDENCIA_SIN_USAR_SQL} from './base.js';
 import {leerCalendarioPlazos} from '../../dominio/captura-fechas.js';
 import {resguardoVencido, horasHabiles, avisoResguardoActivo, UMBRAL_RESGUARDO_HORAS} from './horas-habiles.js';
+import {fechaDiaTexto} from '../../../../../shared/fechas-texto.js';
 
 // Lecturas del módulo Logística. Todas con alcance laboratorio (logistica.leer); la caja exige logistica.caja o
 // finanzas.leer. Nada se calcula con datos simulados: etapas, preparación, custodia y alertas salen de hechos persistidos.
@@ -33,8 +34,12 @@ const UP_SQL = `SELECT pu.id AS unit_id,pu.code AS unit_code,pu.status AS unit_s
  LEFT JOIN sites csi ON (csi.laboratory_id,csi.id)=(cp.laboratory_id,cp.site_id)`;
 
 // Fecha y hora legibles en la zona del laboratorio (los instantes viajan en UTC; los textos se muestran en hora local).
-const local = (iso, tz) => (iso ? new Intl.DateTimeFormat('sv-SE', {timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'})
-  .format(new Date(iso)) : '');
+const local = (iso, tz) => {
+  if (!iso) return '';
+  const [dia, hora] = new Intl.DateTimeFormat('sv-SE', {timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'})
+    .format(new Date(iso)).split(' ');
+  return `${fechaDiaTexto(dia)}, ${hora}`;
+};
 
 function maxPrioridad(list) {
   return list.reduce((acc, p) => (PRIORIDAD[p] > PRIORIDAD[acc] ? p : acc), 'normal');
@@ -125,7 +130,7 @@ export async function calcularAlertas(c, config, auth, opciones = {}) {
     WHERE pu.laboratory_id=$1 AND pu.status='lista' AND oa.committed_due_date<$2::date
     GROUP BY oa.order_id,oa.folio,oa.committed_due_date,cu.display_name ORDER BY oa.committed_due_date`, [config.labId, today])).rows;
   for (const r of atrasadas) add({id: `atraso:${r.order_id}`, kind: 'logistica.entrega_atrasada', severidad: 'critica', notificable: true,
-    titulo: `${r.folio} · entrega atrasada`, detalle: `Compromiso ${r.due} vencido · ${r.customer ?? 'sin cliente'} · ${r.units.join(', ')} lista(s) sin entregar`,
+    titulo: `${r.folio} · entrega atrasada`, detalle: `Compromiso ${fechaDiaTexto(r.due)} vencido · ${r.customer ?? 'sin cliente'} · ${r.units.join(', ')} lista(s) sin entregar`,
     accion: {label: 'Ver en el Centro', tab: 'centro'}, entity: 'orden', entity_id: r.order_id});
   const regresadas = (await c.query(`SELECT s.id,s.code,array_agg(pu.code ORDER BY pu.unit_number) FILTER (WHERE pu.status='en_flujo') AS regresadas,
       array_agg(pu.code ORDER BY pu.unit_number) FILTER (WHERE pu.status='entregada') AS entregadas FROM logistics_shipments s
@@ -222,7 +227,7 @@ export async function calcularAlertas(c, config, auth, opciones = {}) {
     detalle: r.block_reason, accion: {label: 'Ver almacén', tab: 'almacen'}, entity: 'celda', entity_id: r.id});
   const envios = await cargarEnvios(c, config, "s.status IN ('abierta','resguardo')");
   for (const s of envios.filter(e => etapaEnvio(e) === 'rutear')) add({id: `sin_ruta:${s.id}`, kind: 'logistica.envio_sin_ruta', severidad: 'info', notificable: false,
-    titulo: `${s.code} listo sin ruta`, detalle: `${s.destination_name} · ${s.packages.length} bulto(s) ${s.window_start ? `· ventana ${s.window_date} ${s.window_start}–${s.window_end}` : '· ventana sin confirmar'}`,
+    titulo: `${s.code} listo sin ruta`, detalle: `${s.destination_name} · ${s.packages.length} bulto(s) ${s.window_start ? `· ventana ${fechaDiaTexto(s.window_date)} ${s.window_start}–${s.window_end}` : '· ventana sin confirmar'}`,
     accion: {label: 'Asignar en Despacho', tab: 'despacho'}, entity: 'envio', entity_id: s.id});
   const orden = {critica: 0, advertencia: 1, info: 2};
   out.sort((a, b) => orden[a.severidad] - orden[b.severidad]);

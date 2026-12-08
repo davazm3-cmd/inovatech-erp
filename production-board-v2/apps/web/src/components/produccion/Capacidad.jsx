@@ -3,11 +3,13 @@ import { AlertTriangle, ChevronDown, ChevronRight, Clock, History, UserRound } f
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 import { CAPACITY_HEATMAP, WEEK_DAYS, TODAY_WEEK_INDEX } from '@/data/flow';
 import { STATIONS } from '@/lib/orderConfig';
-import { constraintTrend, fmtHours, stationLabel } from '@/lib/flow';
+import { constraintTrend, flowTrends, fmtHours, stationLabel } from '@/lib/flow';
+import { fecha as fechaLab } from '@/lib/fechas';
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
-import { textoUtilizacion, sinCapacidad } from '@/lib/utilizacion';
+import { textoUtilizacion, sinCapacidad, AJUSTE_CAPACIDAD } from '@/lib/utilizacion';
 import { Button } from '@/components/ui/button';
+import { FaltaConfigurar } from '@/components/ui/falta-configurar';
 import { TONE, CHART, UtilizationBar, FlowKpi, SectionHeader, ChartTip, LEYENDA, SlaChip, InsigniaCuello } from '@/components/flow/shared';
 
 // Capacidad y cuellos de botella (SPEC-PRODUCCION RP-20 a RP-25). Absorbe la antigua vista Restricciones (D-P8) y el aviso de
@@ -46,19 +48,28 @@ const Hoy = ({ model, onOpenTimeline, onConfigurar }) => {
     .filter((s) => s.estandar > 0 && s.wip > 0 && s.processMin > s.estandar * MARGEN_ESTANDAR);
   const filas = useMemo(() => [...stations].sort((a, b) => (b.id === constraint?.id) - (a.id === constraint?.id) || b.constraintScore - a.constraintScore),
     [stations, constraint]);
-  const trend = constraintTrend();
+  // B1: la etiqueta «05 dic» del motor no lleva año; el día sale del formato único con la fecha ISO de ese día.
+  const isoPorDia = Object.fromEntries(flowTrends().map((d) => [d.day, d.iso]));
+  const trend = constraintTrend().map((d) => ({ ...d, fechaTxt: fechaLab(isoPorDia[d.day] ?? null, { tabla: true }) }));
   const trendCounts = trend.reduce((acc, d) => ({ ...acc, [d.station]: (acc[d.station] || 0) + 1 }), {});
   const sinCap = sinCapacidad(capacity.total);
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <FlowKpi label="Capacidad total" value={`${capacity.total} UP`} sub="máximas procesables hoy" />
+      {sinCap && !sinEstacionesConCapacidad(model) && (
+        <FaltaConfigurar que={AJUSTE_CAPACIDAD} testId="capacidad-falta-configurar"
+          onConfigurar={onConfigurar ? () => onConfigurar('estaciones') : undefined} />
+      )}
+      <div className={cn('grid grid-cols-2 gap-3', sinCap ? 'sm:grid-cols-2' : 'sm:grid-cols-3 lg:grid-cols-5')}>
+        {!sinCap && <FlowKpi label="Capacidad total" value={`${capacity.total} UP`} sub="máximas procesables hoy" />}
         <FlowKpi label="Utilizada" value={`${capacity.used} UP`} sub="consumidas o comprometidas" tone="sky" />
-        <FlowKpi label="Disponible" value={`${signed(capacity.available)} UP`} sub={`${signed(capacity.free)} libres · ${capacity.reserved} reservadas`} tone={capacity.available < 0 ? 'red' : undefined} />
-        <FlowKpi label="Utilización" value={textoUtilizacion(capacity.utilization, capacity.total)} sub={sinCap ? `Utilizada ${capacity.used} UP` : capacity.saturacion.label}
-          tone={sinCap ? undefined : capacity.saturacion.tone} />
-        <FlowKpi label="Cuello de botella" value={constraint?.label ?? '—'} sub={constraint ? 'limita la producción de hoy' : 'ninguna estación frena hoy'} tone={constraint ? 'red' : undefined} />
+        {!sinCap && (
+          <>
+            <FlowKpi label="Disponible" value={`${signed(capacity.available)} UP`} sub={`${signed(capacity.free)} libres · ${capacity.reserved} reservadas`} tone={capacity.available < 0 ? 'orange' : undefined} />
+            <FlowKpi label="Utilización" value={textoUtilizacion(capacity.utilization, capacity.total)} sub={capacity.saturacion.label} tone={capacity.saturacion.tone} />
+          </>
+        )}
+        <FlowKpi label="Cuello de botella" value={constraint?.label ?? '—'} sub={constraint ? 'limita la producción de hoy' : 'ninguna estación frena hoy'} tone={constraint ? 'orange' : undefined} />
       </div>
 
       {(constraint || sobreEstandar.length > 0) && (
@@ -67,7 +78,7 @@ const Hoy = ({ model, onOpenTimeline, onConfigurar }) => {
             <p className="flex items-start gap-2">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
               <span>
-                {constraint.sobrecapacidad > 0 && <><span className="font-semibold">{constraint.label} está sobre su capacidad (+{constraint.sobrecapacidad} UP).</span>{' '}</>}
+                {constraint.sobrecapacidad > 0 && constraint.capacityTotal > 0 && <><span className="font-semibold">{constraint.label} está sobre su capacidad (+{constraint.sobrecapacidad} UP).</span>{' '}</>}
                 {constraint.label} lleva {fmtHours(constraint.waitH)} de espera promedio y frena al resto del flujo.
               </span>
             </p>
@@ -92,7 +103,7 @@ const Hoy = ({ model, onOpenTimeline, onConfigurar }) => {
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-[12.5px]">
-            <thead className="text-left text-[11px] text-muted-foreground">
+            <thead className="text-left text-xs text-muted-foreground">
               <tr className="border-b">
                 <th className="w-8 px-3 py-2" />
                 <th className="px-2 py-2 font-medium">Estación</th>
@@ -109,25 +120,36 @@ const Hoy = ({ model, onOpenTimeline, onConfigurar }) => {
                 const cuello = s.id === constraint?.id;
                 const abiertaEsta = abierta === s.id;
                 const tone = s.saturacion.tone;
+                const sinCapEstacion = sinCapacidad(s.capacityTotal);
                 return (
                   <Fragment key={s.id}>
-                    <tr className={cn('cursor-pointer border-b hover:bg-muted/40', cuello && 'bg-red-50/40')} onClick={() => setAbierta(abiertaEsta ? null : s.id)}
+                    <tr className={cn('cursor-pointer border-b hover:bg-muted/40', cuello && 'bg-orange-50/40')} onClick={() => setAbierta(abiertaEsta ? null : s.id)}
                       aria-expanded={abiertaEsta}>
                       <td className="px-3 py-2 text-muted-foreground">{abiertaEsta ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}</td>
                       <td className="px-2 py-2">
                         <span className="flex flex-wrap items-center gap-1.5 font-semibold">{s.label}{cuello && <InsigniaCuello />}</span>
-                        <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><UserRound className="h-3 w-3" /> {s.responsable || '—'}</span>
+                        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><UserRound className="h-3 w-3" /> {s.responsable || '—'}</span>
                       </td>
                       <td className="px-2 py-2 text-right font-mono tabular-nums">{s.headcount}</td>
-                      <td className={cn('px-2 py-2 text-right font-mono tabular-nums', s.sobrecapacidad > 0 && 'text-red-700')}>{s.capacityUsed} / {s.capacityTotal}</td>
-                      <td className={cn('px-2 py-2 text-right font-mono tabular-nums', s.capacityAvailable < 0 && 'text-red-700')}>{signed(s.capacityAvailable)}</td>
-                      <td className="px-2 py-2">
-                        <div className="flex items-center gap-2">
-                          <UtilizationBar pct={s.utilization} tone={tone} className="flex-1" />
-                          <span className={cn('w-11 text-right font-mono font-semibold tabular-nums', TONE[tone].text)}>{s.utilization}%</span>
-                        </div>
-                      </td>
-                      <td className={cn('px-2 py-2 text-right font-mono tabular-nums', s.waitH >= 3 && 'text-red-700', s.waitH >= 1.5 && s.waitH < 3 && 'text-amber-700')}>
+                      {sinCapEstacion ? (
+                        <>
+                          <td className="px-2 py-2 text-right font-mono tabular-nums">{s.capacityUsed}</td>
+                          <td className="px-2 py-2" />
+                          <td className="whitespace-nowrap px-2 py-2 text-[12px] text-muted-foreground" data-testid={`capacidad-estacion-sin-configurar-${s.id}`}>Sin capacidad configurada</td>
+                        </>
+                      ) : (
+                        <>
+                          <td className={cn('px-2 py-2 text-right font-mono tabular-nums', s.sobrecapacidad > 0 && 'text-orange-700')}>{s.capacityUsed} / {s.capacityTotal}</td>
+                          <td className={cn('px-2 py-2 text-right font-mono tabular-nums', s.capacityAvailable < 0 && 'text-orange-700')}>{signed(s.capacityAvailable)}</td>
+                          <td className="px-2 py-2">
+                            <div className="flex items-center gap-2">
+                              <UtilizationBar pct={s.utilization} tone={tone} className="flex-1" />
+                              <span className={cn('w-11 text-right font-mono font-semibold tabular-nums', TONE[tone].text)}>{s.utilization}%</span>
+                            </div>
+                          </td>
+                        </>
+                      )}
+                      <td className={cn('px-2 py-2 text-right font-mono tabular-nums', s.waitH >= 3 && 'text-orange-700', s.waitH >= 1.5 && s.waitH < 3 && 'text-amber-700')}>
                         {s.wip ? fmtHours(s.waitH) : '—'}
                       </td>
                       <td className="px-3 py-2">{s.accion?.accion ?? ''}</td>
@@ -145,7 +167,7 @@ const Hoy = ({ model, onOpenTimeline, onConfigurar }) => {
                                     <p className="truncate text-[12px]"><span className="font-mono font-semibold">{u.id}</span><span className="ml-1.5 text-muted-foreground">{u.tipo} · espera {fmtHours(u.waitingHours)}</span></p>
                                     <div className="mt-0.5"><SlaChip sla={u.sla} /></div>
                                   </div>
-                                  <Button variant="outline" size="sm" className="h-7 shrink-0 gap-1 px-2 text-[11px]" onClick={() => onOpenTimeline?.(u)}>
+                                  <Button variant="outline" size="sm" className="h-7 shrink-0 gap-1 px-2 text-xs" onClick={() => onOpenTimeline?.(u)}>
                                     <History className="h-3 w-3" /> Línea de tiempo
                                   </Button>
                                 </li>
@@ -171,13 +193,13 @@ const Hoy = ({ model, onOpenTimeline, onConfigurar }) => {
           <>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {trend.map((d) => (
-                <span key={d.day} title={`${d.day} · ${d.label}`} className="inline-flex flex-col items-center gap-1 rounded-md border bg-muted/30 px-2 py-1.5 text-[10px]">
+                <span key={d.day} title={`${d.fechaTxt} · ${d.label}`} className="inline-flex flex-col items-center gap-1 rounded-md border bg-muted/30 px-2 py-1.5 text-xs">
                   <span className={cn('h-2 w-8 rounded-full', STATION_BAR[d.station] || 'bg-slate-400')} />
-                  <span className="text-muted-foreground">{d.day}</span>
+                  <span className="text-muted-foreground">{d.fechaTxt}</span>
                 </span>
               ))}
             </div>
-            <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+            <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
               {STATIONS.filter((s) => trendCounts[s.id]).map((s) => (
                 <span key={s.id} className="inline-flex items-center gap-1">
                   <span className={cn('h-1.5 w-1.5 rounded-full', s.bar)} /> {s.label}
@@ -192,9 +214,11 @@ const Hoy = ({ model, onOpenTimeline, onConfigurar }) => {
   );
 };
 
-const ProximaSemana = ({ pron }) => {
-  if (pron?.pendiente) return <p className="rounded-lg border bg-card px-4 py-6 text-center text-[12.5px] text-muted-foreground">{pron.pendiente}</p>;
+const ProximaSemana = ({ pron, sinCap, onConfigurar }) => {
+  const ir = onConfigurar ? () => onConfigurar('estaciones') : undefined;
+  if (pron?.pendiente) return <FaltaConfigurar que="Días hábiles por semana" onConfigurar={ir} testId="capacidad-semana-falta-configurar" />;
   if (!pron?.limitante) return null;
+  if (sinCap) return <FaltaConfigurar que={AJUSTE_CAPACIDAD} onConfigurar={ir} testId="capacidad-semana-falta-configurar" />;
   return (
     <>
       <section className="rounded-xl border bg-card p-4">
@@ -220,9 +244,9 @@ const ProximaSemana = ({ pron }) => {
                 );
               })}
             </ul>
-            <p className="mt-3 text-[11.5px] text-muted-foreground">
+            <p className="mt-3 text-xs text-muted-foreground">
               Carga prevista en {pron.limitante.label}: <span className="font-mono text-foreground">{pron.cargaLimitante} UP</span> · capacidad efectiva: <span className="font-mono text-foreground">{pron.capacidadEfectiva} UP</span>
-              {pron.demandaNoAtendida > 0 && <> · <span className="font-semibold text-red-700">{pron.demandaNoAtendida} UP no alcanzan capacidad esta semana</span></>}
+              {pron.demandaNoAtendida > 0 && <> · <span className="font-semibold text-orange-700">{pron.demandaNoAtendida} UP no alcanzan capacidad esta semana</span></>}
             </p>
           </div>
           <div>
@@ -248,8 +272,8 @@ const ProximaSemana = ({ pron }) => {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={pron.dias} barGap={2} barCategoryGap="26%">
                 <CartesianGrid vertical={false} stroke={CHART.grid} />
-                <XAxis dataKey="day" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: CHART.muted }} />
-                <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={28} tick={{ fontSize: 11, fill: CHART.muted }} />
+                <XAxis dataKey="day" tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: CHART.muted }} />
+                <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={28} tick={{ fontSize: 12, fill: CHART.muted }} />
                 <Tooltip cursor={{ fill: 'hsl(214 24% 93% / 0.6)' }} content={<ChartTip formatter={(v) => `${v} UP`} />} />
                 <Legend iconType="circle" iconSize={8} {...LEYENDA} />
                 <Bar dataKey="demanda" name="Carga conocida" fill={CHART.s1} radius={[4, 4, 0, 0]} />
@@ -263,7 +287,7 @@ const ProximaSemana = ({ pron }) => {
           <SectionHeader title="Saturación prevista por estación" />
           <table className="mt-3 w-full text-[12.5px]">
             <thead>
-              <tr className="text-left text-[11px] text-muted-foreground">
+              <tr className="text-left text-xs text-muted-foreground">
                 <th className="pb-1.5 font-medium">Estación</th>
                 <th className="pb-1.5 text-right font-medium">Carga</th>
                 <th className="pb-1.5 text-right font-medium">Capacidad</th>
@@ -280,7 +304,7 @@ const ProximaSemana = ({ pron }) => {
                     <div className="flex items-center gap-2">
                       <UtilizationBar pct={p.utilizacion} tone={p.saturacion.tone} className="flex-1" />
                       <span className={cn('w-11 text-right font-mono font-semibold tabular-nums', TONE[p.saturacion.tone].text)}>{p.utilizacion}%</span>
-                      <span className={cn('w-[96px] truncate text-[11px]', TONE[p.saturacion.tone].text)}>{p.saturacion.label}</span>
+                      <span className={cn('w-[96px] truncate text-xs', TONE[p.saturacion.tone].text)}>{p.saturacion.label}</span>
                     </div>
                   </td>
                 </tr>
@@ -293,7 +317,13 @@ const ProximaSemana = ({ pron }) => {
   );
 };
 
-const SemanaEnCurso = ({ model }) => (
+const SemanaEnCurso = ({ model, onConfigurar }) => (sinCapacidad(model.capacity?.total) ? (
+  // Sin capacidad no hay utilización que pintar, ni la de hoy ni la de días anteriores (A1 de la auditoría de UX).
+  sinEstacionesConCapacidad(model) ? null : (
+    <FaltaConfigurar que={AJUSTE_CAPACIDAD} testId="capacidad-en-curso-falta-configurar"
+      onConfigurar={onConfigurar ? () => onConfigurar('estaciones') : undefined} />
+  )
+) : (
   <section className="rounded-xl border bg-card p-4">
     <SectionHeader title="Utilización por estación y día" description="Semana en curso" />
     <div className="mt-3 overflow-x-auto">
@@ -320,6 +350,13 @@ const SemanaEnCurso = ({ model }) => (
               {row.values.map((hist, i) => {
                 // Hoy se lee del modelo vivo.
                 const live = model.stations.find((st) => st.id === row.station);
+                // Una estación sin capacidad configurada no tiene porcentaje hoy (A1 de la auditoría de UX): lo dice, sin un 0 % inventado.
+                if (i === TODAY_WEEK_INDEX && live && sinCapacidad(live.capacityTotal)) {
+                  return (
+                    <td key={`${row.station}-${WEEK_DAYS[i]}`} className="h-8 min-w-[40px] rounded-md text-center text-[12px] text-muted-foreground" style={heatStyle(0)}
+                      data-testid={`heatmap-sin-capacidad-${row.station}`}>Sin configurar</td>
+                  );
+                }
                 const v = i === TODAY_WEEK_INDEX && live ? live.utilization : hist;
                 return (
                   <td key={`${row.station}-${WEEK_DAYS[i]}`} title={`${stationLabel(row.station)} · ${WEEK_DAYS[i]} · ${v}%`}
@@ -333,7 +370,7 @@ const SemanaEnCurso = ({ model }) => (
         </tbody>
       </table>
     </div>
-    <div className="mt-2 flex items-center gap-2 text-[11px] text-muted-foreground">
+    <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
       <span className="h-3 w-6 rounded-sm" style={heatStyle(30)} />
       <span className="h-3 w-6 rounded-sm" style={heatStyle(70)} />
       <span className="h-3 w-6 rounded-sm" style={heatStyle(100)} />
@@ -342,7 +379,7 @@ const SemanaEnCurso = ({ model }) => (
       <span>sobre su capacidad</span>
     </div>
   </section>
-);
+));
 
 // Un laboratorio recién instalado no tiene estaciones con capacidad: se dice aunque además falte otro ajuste (p. ej. días
 // hábiles). Con estaciones y sin días hábiles el aviso no sale: lo que falta es el ajuste, que la próxima semana ya dice.
@@ -374,14 +411,13 @@ const Capacidad = ({ model, onOpenTimeline, onConfigurar }) => {
 
       {/* Un laboratorio recién instalado aún no tiene estaciones con capacidad. */}
       {sinEstacionesConCapacidad(model) && (
-        <p className="rounded-lg border bg-card px-4 py-3 text-[12.5px] text-muted-foreground" data-testid="capacidad-sin-estaciones">
-          Sin estaciones con capacidad configurada. Configúralas en Configuración › Estaciones.
-        </p>
+        <FaltaConfigurar que={AJUSTE_CAPACIDAD} testId="capacidad-sin-estaciones"
+          onConfigurar={onConfigurar ? () => onConfigurar('estaciones') : undefined} />
       )}
 
       {segmento === 'hoy' && <Hoy model={model} onOpenTimeline={onOpenTimeline} onConfigurar={onConfigurar} />}
-      {segmento === 'semana' && <ProximaSemana pron={pron} />}
-      {segmento === 'en-curso' && <SemanaEnCurso model={model} />}
+      {segmento === 'semana' && <ProximaSemana pron={pron} sinCap={sinCapacidad(model.capacity?.total)} onConfigurar={onConfigurar} />}
+      {segmento === 'en-curso' && <SemanaEnCurso model={model} onConfigurar={onConfigurar} />}
     </div>
   );
 };

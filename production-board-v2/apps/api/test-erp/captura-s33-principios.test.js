@@ -191,6 +191,7 @@ test('CA-004: todo importe de las tablas de Captura se guarda numeric (nada flot
   const NO_IMPORTE={
     'capture_commercial_versions.discount':'jsonb: política de descuento con sus porcentajes como texto',
     'capture_commercial_versions.price_key':'text: llave de lista de precios',
+    'capture_order_commercial_entries.price_key':'text: llave de lista de precios',
     'removable_size_cells.price_key':'text: llave de lista de precios',
     'order_quotes.customer_price_list_id':'uuid: referencia a lista de precios',
     'order_quotes.default_price_list_id':'uuid: referencia a lista de precios',
@@ -200,7 +201,7 @@ test('CA-004: todo importe de las tablas de Captura se guarda numeric (nada flot
   };
   const nombre=/(price|amount|total|importe|discount|surcharge|cost|fee|rate|pct|money|monto)/;
   const importes=cols.filter(x=>nombre.test(x.c));
-  assert.ok(importes.length>=15,`se esperaban ≥ 15 columnas de importe y hay ${importes.length}`);
+  assert.ok(importes.length>=12,`se esperaban ≥ 12 columnas (257 retira las de urgencia) de importe y hay ${importes.length}`);
   const mal=importes.filter(x=>x.d!=='numeric'&&!NO_IMPORTE[`${x.t}.${x.c}`]).map(x=>`${x.t}.${x.c}: ${x.d}`);
   assert.deepEqual(mal,[]);
   for(const k of Object.keys(NO_IMPORTE))assert.ok(importes.some(x=>`${x.t}.${x.c}`===k),`excepción obsoleta ${k}`);

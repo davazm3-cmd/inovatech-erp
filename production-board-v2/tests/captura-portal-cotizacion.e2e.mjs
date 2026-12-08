@@ -70,7 +70,7 @@ const casilla=(db,visible)=>db.query(`INSERT INTO customer_price_visibility_vers
  SELECT $1,$2,COALESCE(MAX(revision),0)+1,$3,$4,$5 FROM customer_price_visibility_versions WHERE laboratory_id=$1 AND customer_id=$2`,[lab,f.customer,visible,f.staff,users.admin]);
 async function open(page,ctx,id,published=false){await page.goto(`${base}/captura/ordenes?context=${ctx}${id?`&orden=${id}`:''}`);const select=page.getByRole('combobox',{name:/Contexto de captura/});await select.locator(`option[value="${ctx}"]`).waitFor({state:'attached'});if(await select.inputValue()!==ctx)await select.selectOption(ctx);if(id)await(published?page.getByRole('region',{name:'Propuesta clínica para convertir presupuesto'}):page.locator('.captura-barra').getByRole('button',{name:'Guardar cambios del borrador',exact:true})).waitFor();}
 async function scan(page,id){const panel=page.getByRole('region',{name:'Archivos y escaneos'});await panel.getByRole('textbox',{name:/Enlace de escaneo/}).fill(`https://example.com/escaneo-sintetico/${id}`);await action(page,`/captura/ordenes/${id}/escaneos`,'Agregar enlace de escaneo',201,panel);}
-async function budget(adminPage){const name=patient(),received=new Date(Date.now()-1800000).toISOString(),desired=new Date(Date.now()+10*86400000).toISOString().slice(0,10);const b={contract_version:'2',context_id:f.laboratory,customer_id:f.customer,header:{patient_reference:name,requesting_dentist_id:f.dentist,dentition:'adulta',received_at:received,requested_due_date:desired,instructions:null},tooth_states:[],sent_items:[],works:[{client_work_key:randomUUID(),catalog_item_id:f.item,catalog_item_version:'1',quantity:'1',description:null,instructions:null,urgent:false,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:f.item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',clinical_data:{},teeth:[{tooth:21,role:'unidad'}],connectors:[]}]}]};
+async function budget(adminPage){const name=patient(),received=new Date(Date.now()-1800000).toISOString(),desired=new Date(Date.now()+10*86400000).toISOString().slice(0,10);const b={contract_version:'2',context_id:f.laboratory,customer_id:f.customer,header:{patient_reference:name,requesting_dentist_id:f.dentist,dentition:'adulta',received_at:received,requested_due_date:desired,instructions:null},tooth_states:[],sent_items:[],works:[{client_work_key:randomUUID(),catalog_item_id:f.item,catalog_item_version:'1',quantity:'1',description:null,instructions:null,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:f.item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',clinical_data:{},teeth:[{tooth:21,role:'unidad'}],connectors:[]}]}]};
  const created=await post(adminPage,'/captura/ordenes',b),id=created.order_id;
  await post(adminPage,`/captura/ordenes/${id}/escaneos`,{context_id:f.laboratory,url:`https://example.com/presupuesto-sintetico/${id}`});
  const dto=await(await adminPage.request.get(`${base}/api/v1/captura/ordenes/${id}`,{headers:{'x-order-context':f.laboratory}})).json();
@@ -113,13 +113,11 @@ test('Portal123/118 real: costo explícito, cambio de precio, conversión clíni
    assert.equal(await current.count(),0,'personal: pedido convertido sin importes');
    await admin.page.goto(`${base}/captura/ordenes/${source.id}?context=${f.laboratory}`);
    const labQuote=admin.page.getByRole('region',{name:'Cotización de la orden'});
-   // La cotización del presupuesto sigue siendo la actual: el laboratorio recotiza cuando ya cargó (no durante la carga).
-   await labQuote.getByRole('button',{name:'Recotizar orden'}).waitFor();
-   await labQuote.getByLabel('Motivo de la cotización').fill('Nueva cotización CA-167 SINTÉTICA');
-   await action(admin.page,`/captura/ordenes/${source.id}/cotizacion`,'Recotizar orden',201,labQuote);
+   // R-113 (David, 2026-12-07): la cotización la guarda el sistema; la pantalla ya no ofrece Motivo ni Recotizar.
    await labQuote.getByText('$2,200.00',{exact:false}).first().waitFor();
+   assert.equal(await labQuote.getByRole('button',{name:'Recotizar orden'}).count(),0);assert.equal(await labQuote.getByLabel('Motivo de la cotización').count(),0);
    await page.reload();
-   assert.equal(await page.getByRole('region',{name:'Cotización de la orden'}).count(),0,'personal sin importes tras nueva cotización del laboratorio');
+   assert.equal(await page.getByRole('region',{name:'Cotización de la orden'}).count(),0,'personal sin importes tras la cotización automática');
   }
  }
  await casilla(db,false);

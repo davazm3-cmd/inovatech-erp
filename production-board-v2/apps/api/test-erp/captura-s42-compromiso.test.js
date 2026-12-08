@@ -4,6 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {owner,config,USERS,nuevaApp,cliente,sesion} from './helpers.js';
 import {instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
+import {fechaDiaTexto} from '../../../shared/fechas-texto.js';
 
 let app,http,orderId,workId,customerId,dentistId,itemId,contexts={},sessions={};
 before(async()=>{
@@ -47,14 +48,14 @@ test('CA-127/CA-234: cambiar el compromiso con motivo avisa a la clínica con fe
  await owner.query("INSERT INTO users(laboratory_id,id,display_name)VALUES($1,$2,'Clínica compromiso SINTÉTICA')",[config.labId,clinica]);
  await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,$3,'clinic_admin',$4)",[config.labId,ctxClinica,clinica,customerId]);
  await owner.query("INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,'orders.read')",[config.labId,ctxClinica]);
- const codigo=(await owner.query("SELECT code FROM capture_system_reasons WHERE kind='fecha_compromiso' AND code<>'otro' ORDER BY (code='urgencia') DESC,code LIMIT 1")).rows[0].code;
+ const codigo=(await owner.query("SELECT code FROM capture_system_reasons WHERE kind='fecha_compromiso' AND code<>'otro' ORDER BY (code='peticion_clinica') DESC,code LIMIT 1")).rows[0].code;
  const v=await vista(),w=(await owner.query('SELECT committed_due_date::text AS d,($1::date+1)::text AS nueva FROM work_admin WHERE laboratory_id=$2 AND work_id=$3',[null,config.labId,workId])).rows[0];
  const nueva=(await owner.query('SELECT ($1::date+1)::text AS d',[w.d])).rows[0].d,antes=(await avisos()).length;
  const r=await post('administracion',{kind:'compromiso',expected_revision:v.revision,expected_admin_revision:v.admin_revision,work_id:workId,committed_due_date:nueva,reason_code:codigo,reason:'Motivo SINTÉTICO de cambio'});
  assert.equal(r.status,200,JSON.stringify(r.body));
  const despues=await avisos();assert.ok(despues.length>antes,'la clínica recibe el aviso del cambio de compromiso');
  const ultimo=despues.at(-1);assert.equal(ultimo.title,'Fecha compromiso actualizada por el laboratorio');
- assert.ok(ultimo.body.includes(w.d)&&ultimo.body.includes(nueva)&&ultimo.body.includes('Motivo SINTÉTICO de cambio'),ultimo.body);
+ assert.ok(ultimo.body.includes(fechaDiaTexto(w.d))&&ultimo.body.includes(fechaDiaTexto(nueva))&&ultimo.body.includes('Motivo SINTÉTICO de cambio'),ultimo.body);
  assert.equal((await owner.query('SELECT committed_due_date::text AS d FROM work_admin WHERE laboratory_id=$1 AND work_id=$2',[config.labId,workId])).rows[0].d,nueva,'el compromiso cambió');
  const dest=(await owner.query(`SELECT x.user_id,ctx.kind,ctx.customer_id,x.requires_economy,x.actor_id FROM capture_change_notice_contexts x JOIN order_contexts ctx ON(ctx.laboratory_id,ctx.id)=(x.laboratory_id,x.context_id)
   JOIN notifications n ON(n.laboratory_id,n.id)=(x.laboratory_id,x.notification_id) WHERE x.laboratory_id=$1 AND x.order_id=$2 AND n.body LIKE $3`,[config.labId,orderId,'%Motivo SINTÉTICO de cambio%'])).rows;
@@ -70,7 +71,7 @@ test('CA-127 V-330: registrar la recepción de un pedido aceptado sin ella muest
  const pone=await post('administracion',{kind:'fechas',expected_revision:v.revision,expected_admin_revision:v.admin_revision,received_at:new Date().toISOString(),reason:'Llegó el trabajo SINTÉTICO'});
  assert.equal(pone.status,200,JSON.stringify(pone.body));assert.ok(pone.body.avisos?.length>=1,JSON.stringify(pone.body));
  const a=pone.body.avisos[0];assert.equal(a.work_id,workId);assert.equal(a.committed_due_date,antes);
- assert.equal(a.message,`Llegó el trabajo. La propuesta del trabajo ${a.n} es el ${a.proposed_due_date}; su fecha compromiso es el ${antes}. Déjala o cámbiala con su motivo.`);
+ assert.equal(a.message,`Llegó el trabajo. La propuesta del trabajo ${a.n} es el ${fechaDiaTexto(a.proposed_due_date)}; su fecha compromiso es el ${fechaDiaTexto(antes)}. Déjala o cámbiala con su motivo.`);
  assert.equal((await owner.query('SELECT committed_due_date::text AS d FROM work_admin WHERE laboratory_id=$1 AND work_id=$2',[config.labId,workId])).rows[0].d,antes);
  const repetida=await post('administracion',{kind:'fechas',expected_revision:(await vista()).revision,expected_admin_revision:(await vista()).admin_revision,requested_due_date:null,reason:'Sin cambio de recepción'});
  assert.notEqual(repetida.body.avisos?.length>0,true,'una edición que no registra la llegada no repite V-330');
@@ -78,7 +79,7 @@ test('CA-127 V-330: registrar la recepción de un pedido aceptado sin ella muest
 
 const cuerpoS42=({fisico})=>{
  return {contract_version:'2',context_id:contexts.recepcion,customer_id:customerId,header:{patient_reference:'S42 SINTÉTICO '+randomUUID(),requesting_dentist_id:dentistId,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},
-  sent_items:fisico?[{kind:'otro',other_text:'Modelo físico SINTÉTICO'}]:[],tooth_states:[],works:[{client_work_key:randomUUID(),catalog_item_id:itemId,catalog_item_version:'1',quantity:'1',description:'Trabajo S42',instructions:null,urgent:false,requested_due_date:null,
+  sent_items:fisico?[{kind:'otro',other_text:'Modelo físico SINTÉTICO'}]:[],tooth_states:[],works:[{client_work_key:randomUUID(),catalog_item_id:itemId,catalog_item_version:'1',quantity:'1',description:'Trabajo S42',instructions:null,requested_due_date:null,
    lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:itemId,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11,role:'unidad'}],connectors:[]}]}]};
 };
 const crearYEnviar=async({fisico})=>{

@@ -1,4 +1,4 @@
-// S30-T3: CA-131 (Destajo trata como urgente solo la UP del trabajo urgente) y CA-128 (puntualidad por trabajo).
+// S30-T3: CA-131 (la prioridad de Destajo sale de la prioridad de la orden, order_admin.priority) y CA-128 (puntualidad por trabajo).
 import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
 import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,USERS,nuevaApp,cliente,sesion}from'./helpers.js';
 let app,http,admin,context,customer,dentist,route,list;
@@ -19,9 +19,9 @@ before(async()=>{
  await restaurarConfiguracion(owner,config.labId,USERS.admin,configuracionPrevia??[]);await app?.close();await owner.end();});
 const post=(path,body,options={})=>http.post(admin,path,body,{...options,extraHeaders:{...options.extraHeaders,'x-order-context':context}});
 async function dto(id){const r=await http.raw(admin,{url:`/api/v1/captura/ordenes/${id}`,headers:{'x-order-context':context}});assert.equal(r.status,200,JSON.stringify(r.body));return r.body;}
-async function create({count=2,price='100.00',routing=true,urgentFirst=false}={}){
+async function create({count=2,price='100.00',routing=true}={}){
  const c=await owner.connect();const items=[];try{await c.query('BEGIN');for(let i=0;i<count;i++){const item=randomUUID();await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'fija')",[config.labId,item]);await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days)VALUES($1,$2,1,'Concepto circuito SINTÉTICO','pieza','sin-detalles-v1',true,true,'principal','circuito-sintetico','pieza','no_aplica','definitiva',0)`,[config.labId,item]);await c.query("INSERT INTO catalog_item_version_roles(laboratory_id,item_id,version,role,admits_normal,admits_ausente,admits_implante)VALUES($1,$2,1,'unidad',true,false,false)",[config.labId,item]);await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price,zero_declared,zero_reason)VALUES($1,$2,$3,'unico',$4,$5,$6)",[config.labId,list,item,price,price==='0.00',price==='0.00'?'Sin cargo SINTÉTICO declarado':null]);if(routing)await c.query('INSERT INTO catalog_item_routing(laboratory_id,catalog_item_id,line_id,route_id)VALUES($1,$2,$3,$4)',[config.labId,item,route.line_id,route.id]);items.push(item);}await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
- const body={contract_version:'2',context_id:context,customer_id:customer,header:{patient_reference:'Circuito SINTÉTICO '+randomUUID(),requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:[],tooth_states:[],works:items.map((item,i)=>({client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo SINTÉTICO '+i,instructions:null,urgent:i===0&&urgentFirst,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11+i,role:'unidad'}],connectors:[]}]}))};
+ const body={contract_version:'2',context_id:context,customer_id:customer,header:{patient_reference:'Circuito SINTÉTICO '+randomUUID(),requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:[],tooth_states:[],works:items.map((item,i)=>({client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo SINTÉTICO '+i,instructions:null,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11+i,role:'unidad'}],connectors:[]}]}))};
  const made=await post('/api/v1/captura/ordenes',body);assert.equal(made.status,201,JSON.stringify(made.body));const id=made.body.order_id;const scan=await post(`/api/v1/captura/ordenes/${id}/escaneos`,{context_id:context,url:'https://example.com/escaneo-circuito-sintetico',replaces_link_id:null});assert.equal(scan.status,201,JSON.stringify(scan.body));
  let state=await dto(id);const quote=await post(`/api/v1/captura/ordenes/${id}/cotizacion`,{context_id:context,expected_revision:state.admin_revision,kind:'guardada',reason:null});assert.equal(quote.status,201,JSON.stringify(quote.body));assert.equal(quote.body.total,price==='0.00'?'0.00':count===2?'200.00':'100.00');
  state=await dto(id);const sent=await post(`/api/v1/captura/ordenes/${id}/enviar`,{context_id:context,expected_revision:state.revision,attachment_ids:[],scan_link_ids:[scan.body.link_id]});assert.equal(sent.status,200,JSON.stringify(sent.body));return{id,items,quoteRevision:quote.body.quote_revision};
@@ -29,31 +29,27 @@ async function create({count=2,price='100.00',routing=true,urgentFirst=false}={}
 async function accept(f){const state=await dto(f.id),date=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone])).rows[0].date;const r=await post(`/api/v1/captura/ordenes/${f.id}/aceptacion`,{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,priority:'normal',site_id:null,observations:null,commitments:state.works.map(w=>({work_id:w.work_id,committed_due_date:date,requested_due_date_response:null,reason_code:'otro',reason:'Fecha manual SINTÉTICA sin recepción'}))});assert.equal(r.status,200,JSON.stringify(r.body));return dto(f.id);}
 async function incorporation(f,workIds=null){const state=await dto(f.id);return{path:`/api/v1/captura/ordenes/${f.id}/incorporacion`,body:{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,work_ids:workIds}};}
 async function frozenOrder(){const f=await create({count:2});await accept(f);const request=await incorporation(f),done=await post(request.path,request.body);assert.equal(done.status,200,JSON.stringify(done.body));return f;}
-async function unitsOf(f){return (await owner.query(`SELECT pu.id,pu.revision::text,pu.work_id,wv.urgent FROM production_units pu JOIN works w ON(w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
+async function unitsOf(f){return (await owner.query(`SELECT pu.id,pu.revision::text,pu.work_id FROM production_units pu JOIN works w ON(w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
  JOIN work_versions wv ON(wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)WHERE pu.laboratory_id=$1 AND pu.order_id=$2 ORDER BY w.position`,[config.labId,f.id])).rows;}
 const staffId=async()=>(await owner.query("SELECT id FROM staff_members WHERE laboratory_id=$1 AND employee_code='EMP-01'",[config.labId])).rows[0].id;
 
 // Datos de ejemplo fijados directamente: las guardas de revisión se omiten solo en esta conexión de prueba.
 async function directo(sql,params){const c=await owner.connect();try{await c.query('BEGIN');await c.query("SET LOCAL session_replication_role='replica'");await c.query(sql,params);await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}}
 
-test('CA-131: solo la UP del trabajo urgente es urgente en Destajo; la prioridad de la orden no decide',async()=>{
- const f=await frozenOrder();let units=await unitsOf(f);
- await directo('UPDATE work_versions wv SET urgent=true FROM works w WHERE (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision) AND w.laboratory_id=$1 AND w.id=$2',[config.labId,units[0].work_id]);
- units=await unitsOf(f);const coord=await sesion('coordinador'),resp=await staffId();
- assert.deepEqual(units.map(u=>u.urgent),[true,false]);
- // La prioridad de la orden no decide: la dejamos 'normal' y la del trabajo manda.
- await directo("UPDATE order_admin SET priority='normal' WHERE laboratory_id=$1 AND order_id=$2",[config.labId,f.id]);
+test('CA-131: la prioridad de las participaciones de Destajo sale de order_admin.priority (257: sin urgencia por trabajo)',async()=>{
+ const f=await frozenOrder();const units=await unitsOf(f);
+ const coord=await sesion('coordinador'),resp=await staffId();
+ await directo("UPDATE order_admin SET priority='alta' WHERE laboratory_id=$1 AND order_id=$2",[config.labId,f.id]);
  for(const u of units){
   const r=await http.post(coord,`/api/v1/produccion/unidades/${u.id}/avance`,{expected_revision:u.revision,participacion:{staff_id:resp,evidencia:true,completitud:'completa',tiempo_min:20}});
   assert.equal(r.status,200,JSON.stringify(r.body));
  }
  const rows=(await owner.query('SELECT unit_id,priority FROM piecework_participations WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows;
  assert.equal(rows.length,2);
- const prio=Object.fromEntries(rows.map(r=>[r.unit_id,r.priority]));
- assert.equal(prio[units[0].id],'alta');assert.equal(prio[units[1].id],'normal');
+ for(const r of rows)assert.equal(r.priority,'alta');
  for(const u of units){
   const v=await http.get(coord,`/api/v1/destajo/unidades/${u.id}`);assert.equal(v.status,200,JSON.stringify(v.body));
-  assert.equal(v.body.unidad.prioridad,u.urgent?'alta':'normal');
+  assert.equal(v.body.unidad.prioridad,'alta');
  }
 });
 

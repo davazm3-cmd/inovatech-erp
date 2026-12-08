@@ -19,7 +19,8 @@ import pg from 'pg';
 import {chromium, firefox} from 'playwright';
 
 import {abrirVistaProduccion} from './_produccion.mjs';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, abrirVistaInventarios} from './_modulos.mjs';
+import {darPagosYCostos, quitarPagosYCostos} from './_pagos-costos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -35,8 +36,9 @@ const db = new pg.Pool({host: '127.0.0.1', port: Number(env.ERP_DB_PORT || 55441
 const q = async (sql, params = []) => (await db.query(sql, params)).rows;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 let browser;
-before(async () => {browser = await MOTOR.launch();});
-after(async () => {await browser?.close(); await db.end();});
+// Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+before(async () => { await darPagosYCostos(db);browser = await MOTOR.launch();});
+after(async () => { await quitarPagosYCostos(db);await browser?.close(); await db.end();});
 
 async function login(usuario) {
   const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});
@@ -89,9 +91,8 @@ test('AUD-14 (b): la factura que excede lo recibido dice cuánto excede; quien l
     await page.goto(`${BASE}/`); // H-45: Recargar conserva el módulo y la pestaña; se vuelve a la pantalla de inicio
     await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
     await abrirModulo(page, 'Finanzas');
-    await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
-    await page.getByRole('tab', {name: /Compras y CxP/}).first().click();
-    await page.getByRole('tab', {name: 'Facturas de proveedor'}).click();
+    await abrirVistaFinanzas(page, 'compras');
+    await page.getByRole('tab', {name: 'Facturas de proveedor', exact: true}).click();
     await page.getByLabel('Buscar facturas de proveedor').fill(f.folio);
   };
   // Quien la registró: ve el excedente y lo que se paga sin autorización, con «Autorizar excedente» deshabilitado.
@@ -145,9 +146,8 @@ async function abrirFacturasDe(page, folio) {
   await page.goto(`${BASE}/`); // H-45: Recargar conserva el módulo y la pestaña; se vuelve a la pantalla de inicio
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await abrirModulo(page, 'Finanzas');
-  await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
-  await page.getByRole('tab', {name: /Compras y CxP/}).first().click();
-  await page.getByRole('tab', {name: 'Facturas de proveedor'}).click();
+  await abrirVistaFinanzas(page, 'compras');
+  await page.getByRole('tab', {name: 'Facturas de proveedor', exact: true}).click();
   await page.getByLabel('Buscar facturas de proveedor').fill(folio);
   await page.getByTestId(`cxp-factura-${folio}`).waitFor({timeout: 15000});
 }
@@ -303,10 +303,11 @@ test('AUD-16: la ficha del artículo avisa, sin bloquear, que una receta vigente
   try {
     const alm = await login('almacen');
     await abrirModulo(alm.page, 'Inventarios');
-    await alm.page.locator('[data-testid^="inv-estado-"]').first().waitFor();
-    await alm.page.getByTestId('inv-tab-catalogo').click();
+    await alm.page.getByTestId('abrir-resumen-inventarios').waitFor();
+    await abrirVistaInventarios(alm.page, 'catalogo');
     await alm.page.getByPlaceholder('Buscar código, artículo o presentación…').fill(code);
     await alm.page.getByTestId('inv-art-tarjeta').filter({hasText: code}).first().click();
+    await alm.page.getByTestId('inv-art-apartado-datos').click();
     const aviso = alm.page.getByTestId('inv-art-rendimiento-difiere');
     await aviso.waitFor({timeout: 15000});
     const texto = await aviso.innerText();

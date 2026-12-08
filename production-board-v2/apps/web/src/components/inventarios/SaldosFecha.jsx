@@ -32,8 +32,8 @@ export default function SaldosFecha() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-2"><History className="h-4 w-4 text-primary" /><h3 className="text-sm font-semibold">Saldo a una fecha</h3></div>
-          <p className="mt-0.5 text-[11px] text-muted-foreground">
-            Existencia de cada lote y almacén al cierre del día, reconstruida desde el libro mayor. Solo cantidades: el valor a una fecha está pendiente de decidir el método de costeo y el cierre de periodos.
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Existencia de cada lote y almacén al cierre del día.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -49,7 +49,7 @@ export default function SaldosFecha() {
         </div>
       </div>
       {!RE_DIA.test(fecha) ? (
-        <p className="mt-3 text-[11px] text-muted-foreground">Elige un día para consultar el saldo al cierre de ese día.</p>
+        <p className="mt-3 text-xs text-muted-foreground">Elige un día para consultar el saldo al cierre de ese día.</p>
       ) : (
         <div className="mt-3">
           <AvisoConteoCiego aviso={lista.data?.blind_count} />
@@ -58,7 +58,7 @@ export default function SaldosFecha() {
               <Vacio icon={History} title="Sin existencias a esa fecha" description="Ningún lote tenía saldo al cierre de ese día con los filtros elegidos." />
             ) : (
               <>
-                <p className="mb-2 text-[11px] text-muted-foreground" data-testid="inv-saldos-resumen">
+                <p className="mb-2 text-xs text-muted-foreground" data-testid="inv-saldos-resumen">
                   {d.total} posición(es) al cierre del {fmtDate(d.fecha)} ({d.timezone}).
                 </p>
                 <Table>
@@ -75,13 +75,13 @@ export default function SaldosFecha() {
                     {lista.items.map((s) => (
                       <TableRow key={`${s.lot.id}|${s.warehouse.id}`} data-testid="inv-saldo-fila">
                         <TableCell>
-                          <div className="font-mono text-[11px] text-primary">{s.sku.code}</div>
+                          <div className="font-mono text-xs text-primary">{s.sku.code}</div>
                           <div className="truncate text-[12px] text-foreground">{s.sku.name}</div>
                         </TableCell>
-                        <TableCell className="font-mono text-[11px] text-foreground/80">{s.lot.code}</TableCell>
+                        <TableCell className="font-mono text-xs text-foreground/80">{s.lot.code}</TableCell>
                         <TableCell className="text-[12px] text-foreground/80">{s.warehouse.name}</TableCell>
                         <TableCell className="text-right font-mono text-[12px] tabular-nums text-foreground">{fmtQty(s.on_hand, s.sku.unit)}</TableCell>
-                        <TableCell className="text-[11px] text-muted-foreground">{fmtDateTime(s.last_movement_at)}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground">{fmtDateTime(s.last_movement_at)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

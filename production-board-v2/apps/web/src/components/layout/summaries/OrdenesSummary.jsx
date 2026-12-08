@@ -36,10 +36,10 @@ const OrdenesSummary = ({ summary, summaryFilter = 'all', onSummaryFilter }) => 
         <div className="space-y-2.5">
           <InfoCard icon={Wallet} title="Saldo por cobrar (órdenes listadas)">
             <p className="font-mono text-sm font-semibold text-amber-700">{formatCurrency(saldo)}</p>
-            <p className="mt-1 text-[10px] text-muted-foreground" data-testid="ordenes-summary-vencidas">
+            <p className="mt-1 text-xs text-muted-foreground" data-testid="ordenes-summary-vencidas">
               {vencido > 0 ? `${vencido} ${vencido === 1 ? 'orden vencida' : 'órdenes vencidas'}` : 'Sin saldos vencidos'}
             </p>
-            <p className="mt-1 text-[10px] text-muted-foreground">Cuentas por cobrar · no es conciliación contable</p>
+            <p className="mt-1 text-xs text-muted-foreground">Cuentas por cobrar · no es conciliación contable</p>
           </InfoCard>
         </div>
       )}
@@ -62,9 +62,9 @@ const OrdenesSummary = ({ summary, summaryFilter = 'all', onSummaryFilter }) => 
                   )}
                 >
                   <span className={cn('h-2 w-2 shrink-0 rounded-full', eg.dot)} />
-                  <span className="flex-1 truncate text-[11px] text-muted-foreground">{eg.label}</span>
-                  <span className="font-mono text-[11px] font-semibold">{c}</span>
-                  <span className="w-8 text-right font-mono text-[10px] text-muted-foreground">{pct}%</span>
+                  <span className="flex-1 truncate text-xs text-muted-foreground">{eg.label}</span>
+                  <span className="font-mono text-xs font-semibold">{c}</span>
+                  <span className="w-8 text-right font-mono text-xs text-muted-foreground">{pct}%</span>
                 </button>
               </li>
             );
@@ -74,7 +74,7 @@ const OrdenesSummary = ({ summary, summaryFilter = 'all', onSummaryFilter }) => 
 
       <InfoCard icon={CalendarDays} title="Hoy">
         <p className="capitalize">{todayLabel()}</p>
-        <p className="mt-1 text-[10px] text-muted-foreground">Incluye entregadas de los últimos 60 días</p>
+        <p className="mt-1 text-xs text-muted-foreground">Incluye entregadas de los últimos 60 días</p>
       </InfoCard>
     </div>
   );

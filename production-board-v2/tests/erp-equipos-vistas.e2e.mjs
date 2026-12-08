@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
-import {abrirModulo, abrirVistaEquipos, abrirFichaEquipo, barraEquipos} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, abrirVistaEquipos, abrirFichaEquipo, barraEquipos} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -111,10 +111,10 @@ test('CA-E01/CA-E02: la barra trae Por atender, Equipos y Mantenimiento con «M�
   // Una vista de «Más» abierta se ve también en la barra, marcada.
   await abrirVistaEquipos(page, 'historial');
   assert.equal(await barra.locator('[aria-current="page"]').filter({hasText: 'Historial'}).count(), 1, 'la vista abierta de «Más» queda marcada en la barra');
-  // Renglón único: acceso, Resumen, Actualizar y «← Órdenes»; sin panel lateral ni encabezado de título.
+  // Renglón único: acceso, Resumen y Actualizar (sin «← Órdenes», AUD-66 anulada); sin panel lateral ni encabezado de título.
   assert.equal(await page.getByTestId('abrir-resumen-equipos').isVisible(), true);
   assert.equal(await page.getByRole('button', {name: 'Actualizar'}).isVisible(), true);
-  assert.equal(await page.getByTestId('modulo-volver').isVisible(), true, '«← Órdenes» en el renglón de la barra');
+  assert.equal(await page.getByTestId('modulo-volver').count(), 0, 'ya no hay «← Órdenes»');
   assert.equal(await page.getByText('Gestión de equipos').first().isVisible(), true);
   assert.equal(await page.getByRole('complementary', {name: 'Resumen del laboratorio'}).count(), 0, 'Equipos no tiene panel lateral');
   // El h1 «Equipos» existe solo para lectores de pantalla (sr-only); no hay encabezado visible.
@@ -240,6 +240,29 @@ test('CA-E04/CA-E12: la ficha se abre desde la tarjeta, trae los cinco apartados
   await context.close();
 });
 
+test('Sedes apagadas: editar la ficha no muestra la sede y conserva la que el equipo ya tenía', async () => {
+  const [lab] = await q(`SELECT laboratory_id AS id FROM equipment WHERE id=$1`, [datos.sinOrden.id]);
+  const [sede] = await q(`SELECT id FROM sites WHERE laboratory_id=$1 AND code='centro'`, [lab.id]);
+  assert.ok(sede, 'la sede de ejemplo «centro» existe');
+  // La sede se asigna por SQL con la revisión sumada (el trigger la exige) y antes de abrir la ficha.
+  await q(`UPDATE equipment SET site_id=$1, revision=revision+1 WHERE laboratory_id=$2 AND id=$3`, [sede.id, lab.id, datos.sinOrden.id]);
+  const {context, page, errores} = await login('admin-lab');
+  await abrirModulo(page, 'Equipos');
+  await abrirFichaEquipo(page, codigoSinOrden);
+  await page.getByRole('button', {name: 'Editar ficha', exact: true}).first().click();
+  const hoja = page.getByRole('dialog', {name: `Editar ficha · ${codigoSinOrden}`});
+  await hoja.waitFor();
+  assert.equal(await hoja.getByText('Sede', {exact: true}).count(), 0, 'la hoja de edición no muestra la sede');
+  await hoja.getByLabel('Ubicación').fill(`Ubicación editada ${sufijo}`);
+  await hoja.getByRole('button', {name: 'Guardar cambios'}).click();
+  await hoja.waitFor({state: 'detached'});
+  const [e] = await q(`SELECT location, site_id FROM equipment WHERE laboratory_id=$1 AND id=$2`, [lab.id, datos.sinOrden.id]);
+  assert.equal(e.location, `Ubicación editada ${sufijo}`);
+  assert.equal(e.site_id, sede.id, 'editar otro campo no borra la sede');
+  assert.deepEqual(errores, []);
+  await context.close();
+});
+
 test('CA-E09: Mantenimiento trae segmentos y filtros; «Quitar filtros» solo con un filtro puesto', async () => {
   const {context, page, errores} = await login('admin-lab');
   await abrirModulo(page, 'Equipos');
@@ -262,6 +285,8 @@ test('CA-E09: Mantenimiento trae segmentos y filtros; «Quitar filtros» solo co
   await page.getByRole('button', {name: 'Quitar filtros'}).click();
   assert.equal(await page.getByRole('button', {name: 'Quitar filtros'}).count(), 0);
   assert.equal(await filas(), antes);
+  // B8 (David, 2026-12-05): «Nuevo plan» solo en la pestaña Planes.
+  assert.equal(await page.getByRole('button', {name: 'Nuevo plan', exact: true}).count(), 0, 'sin «Nuevo plan» fuera de Planes');
   // Planes: «Nuevo plan» pide primero el equipo.
   await segmentos.getByRole('tab', {name: /^Planes/}).click();
   await page.getByRole('button', {name: 'Nuevo plan'}).first().click();
@@ -366,7 +391,7 @@ test('CA-E05/CA-E06: Uso real y Vida útil y costos abren sin error; Vida útil 
 test('CA-E07: el enlace de Finanzas › Activos abre Equipos en «Vida útil y costos»', async () => {
   const {context, page, errores} = await login('admin-lab');
   await abrirModulo(page, 'Finanzas');
-  await page.getByRole('tab', {name: /Activos y reposición/}).first().click();
+  await abrirVistaFinanzas(page, 'activos');
   const enlace = page.getByRole('button', {name: /Vida útil en Equipos/});
   await enlace.waitFor({timeout: 20000});
   await enlace.click();

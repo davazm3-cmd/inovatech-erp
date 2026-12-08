@@ -1,5 +1,5 @@
 // Envoltorio de `docker compose` para el perfil erp: usa dev/compose.erp.yml, el proyecto de ERP_COMPOSE_PROJECT
-// (por defecto labden-erp-local) y las variables ERP_* ya cargadas por `node --env-file-if-exists=.env`.
+// (por defecto inovatech-erp-local) y las variables ERP_* ya cargadas por `node --env-file-if-exists=.env`.
 // Rechaza cualquier forma de borrar volúmenes: los datos del laboratorio sintético deben sobrevivir a reinicios.
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
@@ -13,7 +13,7 @@ if (args.some(a => a === '-v' || a === '--volumes' || a === '--rmi') || (args[0]
   console.error('Rechazado: este entorno no elimina volúmenes ni imágenes. Para empezar de cero use otro ERP_COMPOSE_PROJECT.');
   process.exit(2);
 }
-const project = process.env.ERP_COMPOSE_PROJECT || 'labden-erp-local';
+const project = process.env.ERP_COMPOSE_PROJECT || 'inovatech-erp-local';
 if (!/^[a-z0-9][a-z0-9_-]{2,60}$/.test(project)) {
   console.error('ERP_COMPOSE_PROJECT inválido');
   process.exit(2);

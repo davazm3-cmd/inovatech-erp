@@ -12,7 +12,7 @@ const Segmentado = ({ value, onChange, options, label }) => (
   <div className="inline-flex rounded-lg border bg-muted/30 p-0.5" role="group" aria-label={label}>
     {options.map((o) => (
       <button key={o.value} type="button" onClick={() => onChange(o.value)} aria-pressed={value === o.value}
-        className={cn('inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors', value === o.value ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground')}>
+        className={cn('inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors', value === o.value ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground')}>
         {o.icon && <o.icon className="h-3 w-3" />} {o.label}
       </button>
     ))}
@@ -51,12 +51,12 @@ const Notas = ({ perms, opciones, version, onChanged, onOpenClinica, onOpenDocto
         <Segmentado label="Origen" value={origen} onChange={setOrigen} options={[{ value: 'all', label: 'Todas' }, { value: 'cliente', label: 'Clínicas', icon: Building2 }, { value: 'dentista', label: 'Doctores', icon: Stethoscope }]} />
         <Segmentado label="Tipo" value={tipo} onChange={setTipo} options={[{ value: 'all', label: 'Todo' }, { value: 'nota', label: 'Notas' }, { value: 'alerta', label: 'Alertas' },
           { value: 'abiertas', label: 'Abiertas' }, { value: 'resueltas', label: 'Resueltas' }]} />
-        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Limpiar</Button>}
+        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>}
       </div>
 
       <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
         <Lock className="h-3.5 w-3.5 text-amber-700" />
-        <p className="text-[11px] text-muted-foreground">Notas internas privadas del laboratorio · {meta ? `${meta.filtrados} de ${meta.total}` : '…'} · visibles solo para el personal interno; nunca en el portal de la clínica.</p>
+        <p className="text-xs text-muted-foreground">{meta ? `Mostrando ${meta.filtrados} de ${meta.total} notas` : 'Notas'} · solo las ve el laboratorio, nunca la clínica.</p>
       </div>
 
       {lista.error && !lista.meta ? (
@@ -78,17 +78,17 @@ const Notas = ({ perms, opciones, version, onChanged, onOpenClinica, onOpenDocto
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <button type="button" className="text-[12px] font-semibold text-foreground hover:underline" onClick={() => abrir(n)}>{n.entidad_nombre}</button>
-                        <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', n.entidad === 'cliente' ? 'border-sky-200 bg-sky-50 text-sky-700' : 'border-violet-200 bg-violet-50 text-violet-700')}>
+                        <span className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium', n.entidad === 'cliente' ? 'border-sky-200 bg-sky-50 text-sky-700' : 'border-violet-200 bg-violet-50 text-violet-700')}>
                           {n.entidad === 'cliente' ? (n.cliente_tipo === 'independent_dentist' ? 'Cuenta independiente' : 'Clínica') : 'Doctor'}
                         </span>
                         {sev && <Badge tone={n.resuelta ? 'slate' : sev.tone}><AlertTriangle className="h-2.5 w-2.5" /> Alerta {sev.label.toLowerCase()}</Badge>}
                         {n.resuelta && <Badge tone="emerald"><CheckCircle2 className="h-2.5 w-2.5" /> Resuelta</Badge>}
                       </div>
                       <p className="mt-1.5 whitespace-pre-line text-[12px] leading-relaxed text-foreground">{n.texto}</p>
-                      <p className="mt-1.5 text-[10px] text-muted-foreground">{n.autor} · {fechaHora(n.creada, perms.zona)}{n.resuelta ? ` · resuelta por ${n.resuelta_por} el ${fechaHora(n.resuelta, perms.zona)}` : ''}</p>
+                      <p className="mt-1.5 text-xs text-muted-foreground">{n.autor} · {fechaHora(n.creada, perms.zona)}{n.resuelta ? ` · resuelta por ${n.resuelta_por} el ${fechaHora(n.resuelta, perms.zona)}` : ''}</p>
                     </div>
                     {sev && !n.resuelta && perms.notas && (
-                      <Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1 px-2 text-[11px] text-primary" onClick={() => resolver(n)}><CheckCircle2 className="h-3 w-3" /> Resolver</Button>
+                      <Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1 px-2 text-xs text-primary" onClick={() => resolver(n)}><CheckCircle2 className="h-3 w-3" /> Resolver</Button>
                     )}
                   </div>
                 </li>
@@ -100,11 +100,11 @@ const Notas = ({ perms, opciones, version, onChanged, onOpenClinica, onOpenDocto
       )}
 
       <div className="flex shrink-0 items-center justify-between border-t bg-card px-4 py-2.5 sm:px-5">
-        <p className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><Lock className="h-3 w-3" /> Privado · solo equipo interno · no se editan ni se borran</p>
+        <p className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Lock className="h-3 w-3" /> Privado · solo equipo interno · no se editan ni se borran</p>
         {perms.notas ? (
           <Button size="sm" className="gap-1.5" onClick={() => setNueva(true)}><Plus className="h-3.5 w-3.5" /> Nueva nota</Button>
         ) : (
-          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><Lock className="h-3 w-3" /> Solo lectura</span>
+          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Lock className="h-3 w-3" /> Solo lectura</span>
         )}
       </div>
       <NotaDialog open={nueva} onClose={() => setNueva(false)} opciones={opciones} onSaved={() => onChanged?.()} />

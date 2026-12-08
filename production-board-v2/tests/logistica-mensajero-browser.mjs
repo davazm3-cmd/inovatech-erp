@@ -11,7 +11,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {abrirModulo, modulosVisibles} from './_modulos.mjs';
+import {abrirModulo, abrirVistaLogistica, modulosVisibles} from './_modulos.mjs';
 import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
 
 const config = cargarConfig();
@@ -41,7 +41,6 @@ async function login(browser, username) {
   await page.getByRole('navigation', {name: 'Módulos principales'}).waitFor();
   return {context, page};
 }
-const tab = (page, id) => page.getByTestId(`tab-${id}`).click();
 const toast = (page, text) => page.locator('[data-sonner-toast]').filter({hasText: text}).first().waitFor();
 const foto = async (page, name) => { if (shots) await page.screenshot({path: join(shots, `${name}.png`), fullPage: false}); };
 const apiGet = (page, path) => page.request.get(`${origin}/api/v1${path}`);
@@ -60,7 +59,7 @@ try {
   // ── 1. Logística carga el bulto en la ruta del mensajero (cargar sigue siendo de Logística) ──────────────────────
   const L = await login(browser, 'logistica');
   await abrirModulo(L.page, 'Logística');
-  await tab(L.page, 'mensajero');
+  await abrirVistaLogistica(L.page, 'entregas');
   await L.page.getByTestId('mensajero-selector').click();
   await L.page.getByRole('option', {name: men02.display_name}).first().click();
   await L.page.getByTestId(`escanear-${env.code}`).click();
@@ -87,7 +86,7 @@ try {
   // ── 2b. «No entregado»: devolución desde la cuenta del mensajero, con la evidencia obligatoria (DV-1201-08) ──────────────────────
   await parada.getByTestId(`devolver-${env.code}`).click();
   await p.getByTestId('devolucion-evidencia').setInputFiles(firma);
-  await toast(p, `Evidencia adjunta a ${env.code}`);
+  await toast(p, `Foto adjunta a ${env.code}`);
   await p.getByRole('dialog').locator('textarea').fill('Clínica cerrada (prueba UI)');
   await foto(p, '01b-no-entregado');
   await p.getByRole('button', {name: 'Registrar devolución'}).click();
@@ -106,7 +105,7 @@ try {
   await db.query('UPDATE logistics_shipments SET route_id=$2,stop_sequence=1,revision=revision+1 WHERE id=$1', [env.id, env.route_id]);
   const L2 = await login(browser, 'logistica');
   await abrirModulo(L2.page, 'Logística');
-  await tab(L2.page, 'mensajero');
+  await abrirVistaLogistica(L2.page, 'entregas');
   await L2.page.getByTestId('mensajero-selector').click();
   await L2.page.getByRole('option', {name: men02.display_name}).first().click();
   await L2.page.getByTestId(`escanear-${env.code}`).click();
@@ -121,7 +120,7 @@ try {
   await parada2.getByTestId(`entregar-${env.code}`).click();
   await p.getByTestId('entrega-recibe').fill('Recepción de la clínica (prueba UI)');
   await p.getByTestId('entrega-evidencia').setInputFiles(firma);
-  await toast(p, `Evidencia adjunta a ${env.code}`);
+  await toast(p, `Foto adjunta a ${env.code}`);
   await p.getByTestId('entrega-monto').fill('200.00');
   await foto(p, '02-entrega');
   await p.getByTestId('entrega-confirmar').click();

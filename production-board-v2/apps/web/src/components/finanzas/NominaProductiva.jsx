@@ -46,6 +46,7 @@ import {
 } from '@/components/destajo/formato';
 import { AbrirPeriodoDialog, PagoDialog, TransicionDialog } from '@/components/destajo/NominaDialogs';
 import { EmptyState, LoadingState, ErrorState, RestrictedState } from './shared';
+import { conFechas } from '@/lib/fechas';
 
 // Finanzas → Nómina productiva. Periodos persistidos en el servidor: abrir, calcular (corridas inmutables trazables a
 // cada participación), enviar a revisión, reabrir con motivo, ajustar con motivo, aprobar (inmutable) y registrar el
@@ -63,7 +64,7 @@ import { EmptyState, LoadingState, ErrorState, RestrictedState } from './shared'
 const EstadoBadge = ({ meta }) => {
   if (!meta) return null;
   return (
-    <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', toneBadge(meta.tone))}>
+    <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', toneBadge(meta.tone))}>
       <span className={cn('h-1.5 w-1.5 rounded-full', toneDot(meta.tone))} />
       {meta.label}
     </span>
@@ -74,10 +75,9 @@ const EstadoBadge = ({ meta }) => {
 const OwnershipBanner = () => (
   <div className="flex shrink-0 items-start gap-2 border-b bg-muted/30 px-4 py-2.5 sm:px-5">
     <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-    <p className="text-[11px] leading-relaxed text-muted-foreground">
+    <p className="text-xs leading-relaxed text-muted-foreground">
       <span className="font-semibold text-foreground">Quien tiene «Pagos y costos» paga el resultado aprobado</span>{' '}
-      (de fábrica, el permiso de pagar nómina lo trae Dirección; el administrador del laboratorio decide quién más lo tiene). Los cortes se arman con la evidencia que
-      registra Producción y se calculan con las tarifas que define Configuración. Aquí se revisan, ajustan, aprueban y pagan. La
+      (de fábrica, el permiso de pagar nómina lo trae Dirección; el administrador del laboratorio decide quién más lo tiene). Aquí se revisan, ajustan, aprueban y pagan. La
       productividad (evidencia) y el pago aprobado son cosas distintas. El pago es un registro manual (sin banco ni timbrado).
     </p>
   </div>
@@ -126,9 +126,9 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onReversar, onCh
         <div className="flex flex-wrap items-center gap-2">
           <EstadoBadge meta={ESTADO_CORTE[data.estado]} />
           {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
-          {data.pago && <span className="text-[11px] text-muted-foreground">Pago {data.pago.folio} · {fecha(data.pago.fecha)} · {METODO_PAGO[data.pago.metodo]}{data.pago.registrado_por ? ` · registró ${data.pago.registrado_por}` : ''}</span>}
+          {data.pago && <span className="text-xs text-muted-foreground">Pago {data.pago.folio} · {fecha(data.pago.fecha)} · {METODO_PAGO[data.pago.metodo]}{data.pago.registrado_por ? ` · registró ${data.pago.registrado_por}` : ''}</span>}
           {presentar && data.pago && data.acciones.reversar && (
-            <Button size="sm" variant="outline" className="ml-auto h-7 gap-1 text-[11px]" onClick={() => onReversar({ ...data.pago, nombre: data.empleado.nombre }, data.periodo)}>
+            <Button size="sm" variant="outline" className="ml-auto h-7 gap-1 text-xs" onClick={() => onReversar({ ...data.pago, nombre: data.empleado.nombre }, data.periodo)}>
               <Undo2 className="h-3.5 w-3.5" /> Reversar pago
             </Button>
           )}
@@ -136,7 +136,7 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onReversar, onCh
         {data.pagos_reversados?.length > 0 && (
           <ul className="mt-2 space-y-1 rounded-md border border-dashed bg-muted/30 px-2 py-1.5" aria-label="Pagos reversados">
             {data.pagos_reversados.map((x) => (
-              <li key={x.id} className="text-[10px] text-muted-foreground">
+              <li key={x.id} className="text-xs text-muted-foreground">
                 <span className="font-mono line-through">{x.folio} · {dinero(x.monto)}</span> · reversado por {x.reversado_por} ({fechaHora(x.reversado_en)}): {x.motivo}
               </li>
             ))}
@@ -146,20 +146,20 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onReversar, onCh
         {/* Resumen de montos */}
         <div className="mt-3 grid grid-cols-3 gap-2 text-center">
           <div className="rounded-md border bg-card p-2">
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Estimado</p>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Estimado</p>
             <p className="font-mono text-[14px] font-semibold text-foreground">{dinero(data.estimado)}</p>
           </div>
           <div className="rounded-md border bg-card p-2">
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Ajustes</p>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Ajustes</p>
             <p className={cn('font-mono text-[14px] font-semibold', montoClase(data.ajustes_total))}>{dinero(data.ajustes_total)}</p>
           </div>
           <div className="rounded-md border bg-primary/5 p-2">
-            <p className="text-[10px] uppercase tracking-wide text-primary/70">Total a pagar</p>
+            <p className="text-xs uppercase tracking-wide text-primary/70">Total a pagar</p>
             <p className={cn('font-mono text-[14px] font-semibold', signo(data.total) < 0 ? 'text-red-700' : 'text-primary')}>{dinero(data.total)}</p>
           </div>
         </div>
         {signo(data.total) < 0 && (
-          <p className="mt-2 rounded-md bg-red-50 px-2 py-1.5 text-[10px] text-red-700">
+          <p className="mt-2 rounded-md bg-red-50 px-2 py-1.5 text-xs text-red-700">
             Saldo negativo explícito: no se paga. Su arrastre al siguiente periodo es una decisión pendiente del laboratorio.
           </p>
         )}
@@ -167,12 +167,12 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onReversar, onCh
         {/* Trabajos que componen el pago */}
         <div className="mt-4">
           <h3 className="text-sm font-semibold">Trabajos que componen el pago</h3>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Líneas del cálculo vigente, trazables a cada participación y a la configuración aplicada.
           </p>
           <div className="mt-2 divide-y rounded-lg border bg-card">
             {data.lineas.length === 0 && (
-              <p className="px-3 py-4 text-center text-[11px] text-muted-foreground">
+              <p className="px-3 py-4 text-center text-xs text-muted-foreground">
                 {/* En pausa (solicitud de cancelación pendiente) no se calcula: no se pide. */}
                 Sin trabajos pagables en este corte{data.periodo.estado === 'abierto' && !data.periodo.cancelacion_pendiente ? ' (calcula el periodo para incluir la evidencia más reciente)' : ''}.
               </p>
@@ -180,14 +180,14 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onReversar, onCh
             {data.lineas.map((l) => (
               <div key={l.participation_id} className="flex items-start gap-2 px-3 py-2">
                 <div className="min-w-0 flex-1">
-                  <p className="font-mono text-[11px] font-medium text-foreground">
+                  <p className="font-mono text-xs font-medium text-foreground">
                     {l.folio} · {l.unit_code} · {l.estacion} <span className="text-muted-foreground">({l.nodo})</span>
                   </p>
-                  <p className="text-[10px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     {l.participation_code} v{l.version} · {fecha(l.fecha_trabajo)} · {l.linea} · {cantidad(l.unidades)} ud(s) · {l.tiempo_min ?? '—'} min · {COMPLETITUD_LABEL[l.completitud]?.label}
                     {l.visita_numero > 1 ? ` · ${l.visita_numero}ª visita (reproceso)` : ''}
                   </p>
-                  <p className="text-[10px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Tarifa {dinero(l.tarifa)} × {cantidad(l.multiplicador)}
                     {l.complejidad ? ` (${COMPLEJIDAD_LABEL[l.complejidad]?.toLowerCase()})` : ''}
                     {l.ajustes.length > 0 && ` · ${l.ajustes.map((a) => `−${cantidad(a.porcentaje)}% ${a.etiqueta}`).join(', ')}`}
@@ -202,21 +202,20 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onReversar, onCh
         {/* Ajustes manuales (append-only) */}
         <div className="mt-4 rounded-lg border bg-muted/30 p-3">
           <h3 className="text-sm font-semibold">Ajustes manuales</h3>
-          <p className="text-[11px] text-muted-foreground">
-            Pago extraordinario, descuento o corrección. Cada ajuste se suma al estimado y queda registrado con su motivo, quién lo hizo y cuándo.
-            Un periodo aprobado no se edita: su corrección es un ajuste aquí, que puede señalar el periodo que corrige. Nadie registra un ajuste a su propia ficha.
+          <p className="text-xs text-muted-foreground">
+            Pago extraordinario, descuento o corrección de un periodo ya aprobado. Nadie registra un ajuste a su propia ficha.
           </p>
           <ul className="mt-2 space-y-1">
-            {data.ajustes.length === 0 && <li className="text-[11px] text-muted-foreground">Sin ajustes registrados.</li>}
+            {data.ajustes.length === 0 && <li className="text-xs text-muted-foreground">Sin ajustes registrados.</li>}
             {data.ajustes.map((a) => (
-              <li key={a.id} className="flex items-start justify-between gap-2 text-[11px]">
+              <li key={a.id} className="flex items-start justify-between gap-2 text-xs">
                 <span className="text-foreground/80">{a.motivo}{a.corrige ? <span className="text-amber-700"> · corrige {a.corrige.period_code}</span> : null} <span className="text-muted-foreground">· {a.registrado_por} · {fechaHora(a.en)}</span></span>
                 <span className={cn('font-mono font-semibold', montoClase(a.monto))}>{dinero(a.monto)}</span>
               </li>
             ))}
           </ul>
           {data.periodo.cancelacion_pendiente && (
-            <p className="mt-2 text-[11px] text-amber-700" role="status">
+            <p className="mt-2 text-xs text-amber-700" role="status">
               El periodo está en pausa: hay una solicitud para cancelarlo. No se registran ajustes hasta que otra persona la autorice o la rechace, o quien la pidió la retire.
             </p>
           )}
@@ -233,7 +232,7 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onReversar, onCh
               </div>
               {periodosCorregibles.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] text-muted-foreground">Corrige el periodo (opcional):</span>
+                  <span className="text-xs text-muted-foreground">Corrige el periodo (opcional):</span>
                   <Select value={ajuste.corrige} onValueChange={(v) => setAjuste({ ...ajuste, corrige: v })}>
                     <SelectTrigger className="h-8 w-[260px] text-xs" aria-label="Periodo que corrige"><SelectValue /></SelectTrigger>
                     <SelectContent>
@@ -243,13 +242,13 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onReversar, onCh
                   </Select>
                 </div>
               )}
-              {errorAjuste && <p className="text-[11px] text-red-700" role="alert">{errorAjuste}</p>}
+              {errorAjuste && <p className="text-xs text-red-700" role="alert">{errorAjuste}</p>}
             </div>
           )}
         </div>
 
         {/* Nota de regla */}
-        <p className="mt-4 flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-[10px] text-amber-700">
+        <p className="mt-4 flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-700">
           <ShieldCheck className="h-3 w-3 shrink-0" />
           El corte no es pago hasta que se aprueba el periodo. Los trabajos sin evidencia no aparecen aquí; un periodo aprobado ya no cambia: se corrige con un ajuste en el siguiente.
         </p>
@@ -380,7 +379,7 @@ const NominaProductiva = ({ canEdit }) => {
         <div className="flex flex-wrap items-center gap-2">
           {periodos.length > 0 && (
             <>
-              <span className="text-[11px] text-muted-foreground">Periodo:</span>
+              <span className="text-xs text-muted-foreground">Periodo:</span>
               <Select value={periodoId ?? undefined} onValueChange={(v) => { setPeriodoId(v); setSelectedStaff(null); }}>
                 <SelectTrigger className="h-8 w-[250px] text-xs" aria-label="Periodo"><SelectValue placeholder="Selecciona un periodo" /></SelectTrigger>
                 <SelectContent>
@@ -411,7 +410,7 @@ const NominaProductiva = ({ canEdit }) => {
         <>
           {/* Acciones del periodo y estado del cálculo */}
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
-            <p className="mr-auto text-[11px] text-muted-foreground">
+            <p className="mr-auto text-xs text-muted-foreground">
               {fecha(p.desde)} – {fecha(p.hasta)} ·{' '}
               {p.calculo
                 ? `Cálculo ${p.corrida} · ${fechaHora(p.calculo.calculado_en, zona)} · ${p.calculo.calculado_por} · ${p.calculo.participaciones} participación(es): ${p.calculo.pagables} pagables, ${p.calculo.excluidas} excluidas, ${p.calculo.incidencias} incidencia(s)`
@@ -482,17 +481,17 @@ const NominaProductiva = ({ canEdit }) => {
                 )}
               </>
             )}
-            {!presentar && <span className="inline-flex items-center gap-1 text-[11px] text-amber-700"><Lock className="h-3 w-3" /> Solo lectura</span>}
+            {!presentar && <span className="inline-flex items-center gap-1 text-xs text-amber-700"><Lock className="h-3 w-3" /> Tu sesión no presenta este periodo</span>}
           </div>
 
           {p.estado === 'cancelado' && (
-            <p className="flex shrink-0 items-center gap-1.5 border-b bg-muted/40 px-4 py-2 text-[11px] text-muted-foreground sm:px-5" role="status">
+            <p className="flex shrink-0 items-center gap-1.5 border-b bg-muted/40 px-4 py-2 text-xs text-muted-foreground sm:px-5" role="status">
               <Ban className="h-3.5 w-3.5 shrink-0" />
               Periodo cancelado por {p.cancelado_por} ({fechaHora(p.cancelado_en, zona)}){p.cancelado_a_solicitud_de ? `, a solicitud de ${p.cancelado_a_solicitud_de}` : ''}: {p.motivo_cancelacion}. No se aprueba ni se paga; sus participaciones quedan para el periodo correcto.
             </p>
           )}
           {solicitud && (
-            <p className="flex shrink-0 items-start gap-1.5 border-b bg-amber-50 px-4 py-2 text-[11px] text-amber-900 sm:px-5" role="status" data-testid="cancelacion-pendiente">
+            <p className="flex shrink-0 items-start gap-1.5 border-b bg-amber-50 px-4 py-2 text-xs text-amber-900 sm:px-5" role="status" data-testid="cancelacion-pendiente">
               <Ban className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>
                 Cancelación solicitada por {solicitud.por} ({fechaHora(solicitud.en, zona)}) con el motivo «{solicitud.motivo}». El periodo tiene ajustes de otra persona o en la
@@ -513,7 +512,7 @@ const NominaProductiva = ({ canEdit }) => {
           )}
           {/* AUD-29: la última solicitud rechazada, con su motivo, mientras el periodo sigue en curso. */}
           {!solicitud && rechazada && ['abierto', 'en_revision'].includes(p.estado) && (
-            <p className="flex shrink-0 items-start gap-1.5 border-b bg-muted/40 px-4 py-2 text-[11px] text-muted-foreground sm:px-5" role="status" data-testid="cancelacion-rechazada">
+            <p className="flex shrink-0 items-start gap-1.5 border-b bg-muted/40 px-4 py-2 text-xs text-muted-foreground sm:px-5" role="status" data-testid="cancelacion-rechazada">
               <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>
                 Solicitud de cancelación rechazada por {rechazada.por} ({fechaHora(rechazada.en, zona)}) con el motivo «{rechazada.motivo}». La había pedido
@@ -522,7 +521,7 @@ const NominaProductiva = ({ canEdit }) => {
             </p>
           )}
           {cuatroOjos?.apagadas?.length > 0 && (
-            <p className="flex shrink-0 items-start gap-1.5 border-b bg-amber-50 px-4 py-2 text-[11px] text-amber-800 sm:px-5" role="status">
+            <p className="flex shrink-0 items-start gap-1.5 border-b bg-amber-50 px-4 py-2 text-xs text-amber-800 sm:px-5" role="status">
               <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               {variasVersiones ? (
                 <span>
@@ -539,7 +538,7 @@ const NominaProductiva = ({ canEdit }) => {
             </p>
           )}
           {detalle.frescura && !detalle.frescura.vigente && !detalle.frescura.sin_calculo && (
-            <p className="flex shrink-0 items-center gap-1.5 border-b bg-amber-50 px-4 py-2 text-[11px] text-amber-800 sm:px-5" role="status">
+            <p className="flex shrink-0 items-center gap-1.5 border-b bg-amber-50 px-4 py-2 text-xs text-amber-800 sm:px-5" role="status">
               <AlertCircle className="h-3.5 w-3.5 shrink-0" />
               El cálculo está desactualizado: {detalle.frescura.nuevas} participación(es) nueva(s), {detalle.frescura.cambiadas} corregida(s)
               {detalle.frescura.configuracion ? ' y configuración de destajo modificada' : ''}.
@@ -551,14 +550,14 @@ const NominaProductiva = ({ canEdit }) => {
           {detalle.incidencias.length > 0 && (
             <div className="shrink-0 border-b bg-red-50 px-4 py-2 sm:px-5" role="alert" data-testid="incidencias-periodo">
               {/* En pausa (solicitud de cancelación pendiente) no se recalcula: no se pide, como en el aviso de cálculo desactualizado. */}
-              <p className="flex items-center gap-1.5 text-[11px] font-semibold text-red-700">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-red-700">
                 <AlertCircle className="h-3.5 w-3.5 shrink-0" /> {detalle.incidencias.length} incidencia(s): el periodo no se aprueba hasta resolverlas
                 {solicitud ? ' (configura la tarifa faltante o anula la participación). Mientras la cancelación está pendiente no se recalcula. Si la solicitud se rechaza o se retira, habrá que recalcular antes de aprobar.'
                   : ' (configura la tarifa faltante y recalcula, o anula la participación).'}
               </p>
-              <ul className="mt-1 max-h-24 space-y-0.5 overflow-y-auto text-[10px] text-red-700">
+              <ul className="mt-1 max-h-24 space-y-0.5 overflow-y-auto text-xs text-red-700">
                 {detalle.incidencias.map((i) => (
-                  <li key={i.participation_id}>{i.participation_code} · {i.unit_code} · {i.folio} · {i.estacion} ({i.nodo}) · {i.linea} · {fecha(i.fecha_trabajo)} — {i.detalle || MOTIVO_LABEL[i.motivo]}</li>
+                  <li key={i.participation_id}>{i.participation_code} · {i.unit_code} · {i.folio} · {i.estacion} ({i.nodo}) · {i.linea} · {fecha(i.fecha_trabajo)} — {i.detalle ? conFechas(i.detalle) : MOTIVO_LABEL[i.motivo]}</li>
                 ))}
               </ul>
             </div>
@@ -567,32 +566,32 @@ const NominaProductiva = ({ canEdit }) => {
           {/* Resumen del periodo */}
           <div className="grid shrink-0 grid-cols-2 gap-2 border-b bg-muted/20 px-4 py-3 sm:grid-cols-4 sm:px-5">
             <div className="rounded-md border bg-card px-3 py-2">
-              <p className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+              <p className="flex items-center gap-1 text-xs uppercase tracking-wide text-muted-foreground">
                 <Users className="h-3 w-3" /> Empleados
               </p>
               <p className="font-mono text-[16px] font-semibold text-foreground">{p.empleados}</p>
             </div>
             <div className="rounded-md border bg-card px-3 py-2">
-              <p className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+              <p className="flex items-center gap-1 text-xs uppercase tracking-wide text-muted-foreground">
                 <Calculator className="h-3 w-3" /> Estimado
               </p>
               <p className="font-mono text-[16px] font-semibold text-foreground">{dinero(p.estimado)}</p>
             </div>
             <div className="rounded-md border bg-card px-3 py-2">
-              <p className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+              <p className="flex items-center gap-1 text-xs uppercase tracking-wide text-muted-foreground">
                 <TrendingUp className="h-3 w-3" /> Ajustes
               </p>
               <p className={cn('font-mono text-[16px] font-semibold', signo(p.ajustes) < 0 ? 'text-red-700' : 'text-amber-700')}>{dinero(p.ajustes)}</p>
             </div>
             <div className="rounded-md border bg-primary/5 px-3 py-2">
-              <p className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-primary/70">
+              <p className="flex items-center gap-1 text-xs uppercase tracking-wide text-primary/70">
                 <Wallet className="h-3 w-3" /> Total a pagar
               </p>
               <p className="font-mono text-[16px] font-semibold text-primary">{dinero(p.total)}</p>
             </div>
           </div>
           {detalle.excluidas.length > 0 && (
-            <p className="shrink-0 border-b px-4 py-1.5 text-[10px] text-muted-foreground sm:px-5">
+            <p className="shrink-0 border-b px-4 py-1.5 text-xs text-muted-foreground sm:px-5">
               No pagables por regla en este cálculo: {detalle.excluidas.map((x) => `${x.n} · ${MOTIVO_LABEL[x.motivo] ?? x.detalle}`).join('; ')}.
             </p>
           )}
@@ -698,9 +697,9 @@ const NominaTabs = ({ cortesFiltrados, total, filtroEstado, setFiltroEstado, onS
         <>
           {/* Filtro por estado */}
           <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
-            <span className="text-[11px] text-muted-foreground">Estado:</span>
+            <span className="text-xs text-muted-foreground">Estado:</span>
             <Select value={filtroEstado} onValueChange={setFiltroEstado}>
-              <SelectTrigger className="h-7 w-[160px] text-[11px]" aria-label="Estado del corte"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-7 w-[160px] text-xs" aria-label="Estado del corte"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos</SelectItem>
                 <SelectItem value="pendiente">Pendiente</SelectItem>
@@ -710,7 +709,7 @@ const NominaTabs = ({ cortesFiltrados, total, filtroEstado, setFiltroEstado, onS
                 <SelectItem value="sin-pago">Sin pago (total ≤ 0)</SelectItem>
               </SelectContent>
             </Select>
-            <span className="ml-auto text-[11px] text-muted-foreground">
+            <span className="ml-auto text-xs text-muted-foreground">
               {cortesFiltrados.length} de {total} cortes
             </span>
           </div>
@@ -731,12 +730,12 @@ const NominaTabs = ({ cortesFiltrados, total, filtroEstado, setFiltroEstado, onS
                     className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/30 sm:px-5"
                     data-testid={`corte-${c.codigo}`}
                   >
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
                       {(c.nombre || '?').split(' ').map((s) => s[0]).slice(0, 2).join('')}
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[13px] font-medium text-foreground">{c.nombre}</p>
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         {c.puesto || c.codigo} · {c.trabajos} trabajo(s){c.ajustes_registrados ? ` · ${c.ajustes_registrados} ajuste(s)` : ''}
                       </p>
                     </div>
@@ -764,21 +763,21 @@ const NominaTabs = ({ cortesFiltrados, total, filtroEstado, setFiltroEstado, onS
                 <div key={x.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
                   <div className="min-w-0 flex-1">
                     <p className="font-mono text-[12px] font-medium text-foreground">{x.folio}</p>
-                    <p className="text-[11px] text-muted-foreground">{x.empleado} · {x.periodo} ({x.period_code})</p>
-                    <p className="text-[10px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">{x.empleado} · {x.periodo} ({x.period_code})</p>
+                    <p className="text-xs text-muted-foreground">
                       {fecha(x.fecha)} · {METODO_PAGO[x.metodo] ?? x.metodo}{x.referencia ? ` · ${x.referencia}` : ''} · aprobó {x.aprobado_por ?? '—'} · registró {x.registrado_por} ({fechaHora(x.registrado_en, zona)})
                     </p>
                     {x.reversado && (
-                      <p className="text-[10px] text-muted-foreground">Reversado por {x.reversado.por} ({fechaHora(x.reversado.en, zona)}): {x.reversado.motivo}</p>
+                      <p className="text-xs text-muted-foreground">Reversado por {x.reversado.por} ({fechaHora(x.reversado.en, zona)}): {x.reversado.motivo}</p>
                     )}
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
                     {x.reversado ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-600">
                         <span className="h-1.5 w-1.5 rounded-full bg-slate-400" /> Reversado
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Pagado
                       </span>
                     )}
@@ -811,7 +810,7 @@ const TabBtn = ({ active, onClick, icon: Icon, label, count }) => (
     <Icon className="h-4 w-4" strokeWidth={1.9} />
     {label}
     {typeof count === 'number' && (
-      <span className={cn('rounded-full px-1.5 py-0.5 text-[10px] font-semibold', active ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>
+      <span className={cn('whitespace-nowrap rounded-full px-1.5 py-0.5 text-xs font-semibold', active ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>
         {count}
       </span>
     )}

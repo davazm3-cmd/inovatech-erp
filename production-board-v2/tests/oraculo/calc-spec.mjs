@@ -2,7 +2,7 @@
 // Calculadora de VERIFICACIÓN de las reglas de precio de la SPEC de Captura de orden (R-29, R-45, R-90 a R-111, R-130,
 // R-235 y §7).
 //
-// NO es código del sistema: no importa nada de production-board-v2 ni de LABDEN y no es una implementación de referencia.
+// NO es código del sistema: no importa nada de production-board-v2 ni de otro sistema y no es una implementación de referencia.
 // Sirve para comprobar que las reglas de la SPEC, aplicadas a los 70 casos de Vértice, dan el dinero esperado y el
 // desglose con la forma que pide la SPEC, y para correr las sondas de aceptación S-01 a S-44 de §7.10.
 //
@@ -10,7 +10,7 @@
 // en calc-spec-v1.mjs y su resultado en resultados-spec-v1.json. Lo que cambia frente a v1:
 //   · un trabajo por UP (R-29): cada trabajo tiene exactamente un concepto principal (línea 1) y sus extras; la corona
 //     definitiva y su provisional, cada puente, cada prótesis por arcada (R-71), cada guarda por arcada (R-81) y cada
-//     servicio (DP29) son trabajos distintos, y cada uno lleva su urgencia (DP14, R-130);
+//     servicio (DP29) son trabajos distintos;
 //   · las clases de concepto de §5.5 (R-60: principal, material, extra), también en el alcance del segmento (R-96), en
 //     lugar de las categorías de Vértice;
 //   · los materiales dados de alta en Implantes (C9, §7.4): la zirconia de una corona sobre implante es un concepto de
@@ -21,8 +21,8 @@
 //     precio aparte (C5, 2026-11-10: el descuento por línea se retiró; se ignora con aviso DESCUENTO_RETIRADO);
 //   · la base del removible es un concepto principal con su tabla; la celda deducida es su clave de precio (R-75, R-100);
 //   · la arcada de un servicio por arcada que el caso no trae es un dato que falta (R-88, R-92), no se supone;
-//   · el % de urgencia es texto de 0 a 100 con hasta 2 decimales: con más se rechaza, no se recorta (R-130, DEC-CAP-62);
-//     el recargo es un renglón propio al final del trabajo (R-109, DEC-CAP-50);
+//   · (2026-12-06, David: «quita la urgencia por completo») sin urgencia ni recargo: el total del trabajo es su subtotal y
+//     el total de la orden, la suma de subtotales; se quitaron las sondas S-05, S-10, S-42 y S-43;
 //   · S-28 sigue R-115 (al guardar, precios vigentes, viendo la cotización inicial); S-38 a S-44 se corren aquí;
 //   · (revisión del 2026-10-05) la reparación de guarda y la de aparato son conceptos de Servicios (R-88, DP29), y la
 //     rebaja de Convenio a la reparación de aparato es una excepción explícita del segmento (R-97); el encerado
@@ -86,16 +86,6 @@ const fmtPct = (p) => {
 };
 const suma = (xs) => xs.reduce((s, x) => s + x, 0n);
 
-// R-130 · DEC-CAP-62 · V-089: el % de urgencia es un texto decimal de 0 a 100 con hasta 2 decimales. Uno con más
-// decimales o fuera de rango se rechaza con mensaje; nunca se recorta.
-function pctUrgencia(v) {
-    const s = String(v).trim();
-    if (!/^\d{1,3}(\.\d{1,2})?$/.test(s) || aPct(s) > CIEN_PCT) {
-        throw new Bloqueo('FORMATO_INVALIDO', `% de recargo no válido: ${s}. Va de 0 a 100, con hasta 2 decimales; se rechaza, no se recorta (R-130, DEC-CAP-62, V-089)`);
-    }
-    return aPct(s);
-}
-
 // ------------------------------------------------------------------ rechazos y bloqueos
 // Código de la calculadora → código de §8 (nota al pie de las sondas de §7.10 y tablas V-xxx de §8). La sonda pasa si
 // el bloqueo coincide con el código que dice su fila de la tabla, sea el de la calculadora o el de §8.
@@ -106,7 +96,6 @@ const CODIGO_SPEC = {
     CONCEPTO_DESACTIVADO: '422 › CONCEPTO_INACTIVO', // V-075
     FALTA_BASE: '422 › CAMPO_OBLIGATORIO', // V-151
     FORMATO_INVALIDO: '400 › FORMATO_INVALIDO', // V-084, V-085, V-089
-    URGENCIA_NO_MARCADA: '422 › URGENCIA_NO_MARCADA', // V-088
     PUENTE_INVALIDO: '422 › PUENTE_CORTO', // V-120
     PUENTE_SIN_PILAR: '422 › PUENTE_SIN_PILAR', // V-121
     PUENTE_DOS_ARCADAS: '422 › PUENTE_DOS_ARCADAS', // V-122
@@ -121,7 +110,6 @@ const CODIGO_SPEC = {
     CONFIGURACION_PENDIENTE: '409 · CONFIGURACION_PENDIENTE',
     PRECIO_CONGELADO: '409 · PRECIO_CONGELADO', // V-091
     PRECIOS_PENDIENTES: '409 · ACEPTACION_INCOMPLETA › PRECIOS_PENDIENTES', // V-080, V-092
-    URGENCIA_SIN_PORCENTAJE: '409 · ACEPTACION_INCOMPLETA › URGENCIA_SIN_PORCENTAJE', // V-087
 };
 // Resultado que la SPEC exige como rechazo o bloqueo (no es un error del programa).
 class Bloqueo extends Error {
@@ -790,29 +778,11 @@ export function calcularCaso(caso, cfg, opciones = {}) {
         if (r.neto != null && r.neto < 0n) throw new Bloqueo('DESCUENTO_EXCEDE_LINEA', `La línea ${r.concepto} quedaría negativa: se bloquea, no se recorta (R-105, DP6, C17)`);
     }
     const pendientes = [];
-    if (!caso.urgente && !opciones.urgencia && caso.recargo_urgencia_pct != null) throw new Bloqueo('URGENCIA_NO_MARCADA', 'Un % de recargo en una orden que no está marcada urgente (R-130, V-088)');
     for (const w of ctx.trabajos) {
         const cot = w.precios.filter((r) => r.neto != null);
         w.subtotal = suma(cot.map((r) => r.neto)); // §7.0 paso 6
-        // C5 (David, 2026-11-10): se retiró el descuento del dentista; el recargo de urgencia va sobre el subtotal (R-108).
-        w.base_recargo = w.subtotal;
-        // R-130 · DP14: urgencia por trabajo, % fijado por el laboratorio, sin % por defecto. En los casos, la orden
-        // urgente marca urgentes todos sus trabajos con el % que trae; las sondas lo eligen trabajo por trabajo.
-        const urg = opciones.urgencia ? opciones.urgencia(w) : (caso.urgente ? { pct: caso.recargo_urgencia_pct ?? null } : null);
-        w.urgente = !!urg; w.recargo = 0n; w.recargo_regla = null;
-        if (urg) {
-            if (urg.pct === null || urg.pct === undefined) pendientes.push({ codigo: 'URGENCIA_SIN_PORCENTAJE', trabajo: w.n, mensaje: `El trabajo ${w.n} es urgente y no tiene % de recargo; no hay % por defecto (R-130, V-087)` });
-            else {
-                const pct = pctUrgencia(urg.pct);
-                w.recargo = porcentajeDe(w.base_recargo, pct); // R-108 · R-110: base × % / 100, al centavo, mitad hacia arriba
-                w.recargo_regla = `Urgencia ${fmtPct(pct)} % sobre $${fmtMiles(w.base_recargo)} = $${fmtMiles(w.recargo)}`; // R-109 · DEC-CAP-50: «Urgencia x % sobre $base = $recargo»
-            }
-        }
-        w.total = w.base_recargo + w.recargo;
-        // R-90 · R-109 · §5.8: el recargo es la última línea del desglose del trabajo.
-        w.renglones_finales = [{ renglon: 'Subtotal', importe: w.subtotal },
-            ...(w.recargo_regla ? [{ renglon: w.recargo_regla, importe: w.recargo }] : []),
-            { renglon: 'Total del trabajo', importe: w.total }];
+        w.total = w.subtotal; // 2026-12-06: sin recargo, el total del trabajo es su subtotal
+        w.renglones_finales = [{ renglon: 'Subtotal', importe: w.subtotal }, { renglon: 'Total del trabajo', importe: w.total }];
     }
     const faltan = todas.filter((r) => r.estado === 'sin_precio').map((r) => ({ trabajo: r.trabajo_n, concepto: r.concepto, motivo: r.motivo_sin_precio }));
     if (faltan.length) pendientes.push({ codigo: 'PRECIOS_PENDIENTES', mensaje: 'Hay líneas sin precio: la orden se guarda «sin cotizar» y no se acepta (R-102, V-080)', lineas: faltan });
@@ -820,7 +790,7 @@ export function calcularCaso(caso, cfg, opciones = {}) {
     const ws = ctx.trabajos;
     const res = { estado, pendientes, trabajos: ws, descuentos, descuentos_quitados: quitados,
         avisos: [...ctx.avisos, ...ws.flatMap((w) => w.avisos.map((a) => `Trabajo ${w.n}: ${a}`))], datos_faltantes: ctx.datosFaltantes,
-        subtotal: suma(ws.map((w) => w.subtotal)), recargo: suma(ws.map((w) => w.recargo)), total: estado === 'cotizada' ? suma(ws.map((w) => w.total)) : null }; // R-110: sin otro redondeo
+        subtotal: suma(ws.map((w) => w.subtotal)), total: estado === 'cotizada' ? suma(ws.map((w) => w.total)) : null }; // R-110: sin otro redondeo
     // R-115 · DEC-CAP-36: al editar antes de producción, el laboratorio ve la cotización inicial junto a la nueva, línea por
     // línea, y guarda con los precios vigentes; si el total cambia, indica el motivo.
     if (opciones.cotizacionInicial) {
@@ -864,9 +834,9 @@ function resultadoJSON(res) {
             lineas_de_trabajo: w.lineas.map(lineaTrabajoJSON), lineas_de_precio: w.precios.map(precioJSON),
             renglones_finales: w.renglones_finales.map((x) => ({ renglon: x.renglon, importe: fmt(x.importe) })),
             subtotal: fmt(w.subtotal),
-            base_recargo: fmt(w.base_recargo), urgente: w.urgente, recargo: fmt(w.recargo), total_trabajo: fmt(w.total),
+            total_trabajo: fmt(w.total),
             ...(w.deduccion.length ? { deduccion_removible: w.deduccion } : {}), ...(w.avisos.length ? { avisos: w.avisos } : {}) })),
-        subtotal: fmt(res.subtotal), recargo: fmt(res.recargo), total: fmt(res.total) };
+        subtotal: fmt(res.subtotal), total: fmt(res.total) };
 }
 
 // ------------------------------------------------------------------ comparación con el esperado de Vértice
@@ -971,7 +941,6 @@ function cambiosFrenteAV1(fila, res, v1) {
         if (r.alta_en_implantes) C('material de Implantes', 'C9 · R-60 · §7.4 · §5.7', `${r.codigo} del trabajo ${w.n}: v1 cobraba el material de Fija; v2, el dado de alta en Implantes (${r.materialKey}), mismo precio`);
     }
     for (const d of res.datos_faltantes) if (d.dato === 'arcada') C('dato que falta', d.regla, `${d.detalle}; v1 suponía cantidad 1 sin decirlo`);
-    for (const w of res.trabajos) if (w.recargo_regla) C('renglón de urgencia', 'R-109 · DEC-CAP-50', `trabajo ${w.n}: «${w.recargo_regla}» = ${fmt(w.recargo)}, al final del trabajo`);
     return out;
 }
 
@@ -1086,31 +1055,20 @@ function sondas() {
         const cfg = construirConfiguracion(); fijarPrecio(cfg, 'fija/metal_porcelana', '0'); cfg.catalogo.get('fija/metal_porcelana').sinCargo.add('unico');
         return total(ejecutar(caso('CASO-004'), cfg));
     }, { estado: 'cotizada', total: '400.00' });
-    add('S-04', 'R-94 · DP24', 'Diente ausente con corona se bloquea (variante de CASO-010; LABDEN cobraba 3,300, sonda S3)', () => {
+    add('S-04', 'R-94 · DP24', 'Diente ausente con corona se bloquea (variante de CASO-010, sonda S3)', () => {
         const c = caso('CASO-010'); const d = c.trabajo.dientes.find((x) => x.diente === 14);
         d.tratamientos = [{ codigo: 'corona' }]; d.material = { codigo: 'metal_porcelana' };
         return total(ejecutar(c, construirConfiguracion()));
     }, { bloqueo: 'ESTADO_IMPOSIBLE' });
-    add('S-05', 'R-130 · C11', 'Trabajo urgente sin % no se acepta (no hay % por defecto): CASO-007 sin %', () => {
-        const c = caso('CASO-007'); c.recargo_urgencia_pct = null;
-        return total(ejecutar(c, construirConfiguracion()));
-    }, { estado: 'sin_cotizar', pendientes: ['URGENCIA_SIN_PORCENTAJE'] });
-    add('S-07', 'R-108 · DP2 · C3', 'C1 · Recargo sobre el precio de lista (los segmentos ya no rebajan): CASO-007 → 900; 30 % = 270; total 1,170', () => {
+    add('S-07', 'R-108 · DP2 · C3', 'C1 · Precio de lista (los segmentos ya no rebajan): CASO-007 → 900; sin recargo, total 900', () => {
         const cfg = construirConfiguracion(); 
         const r = ejecutar(caso('CASO-007'), cfg);
-        return r.ok ? { subtotal: fmt(r.res.subtotal), recargo: fmt(r.res.recargo), total: fmt(r.res.total) } : bloqueo(r);
-    }, { subtotal: '900.00', recargo: '270.00', total: '1170.00' });
-    add('S-08', 'R-108 · C5', 'C5 (David, 2026-11-10): un descuento propio por línea no se aplica y avisa (DESCUENTO_RETIRADO): CASO-007 con 10 % en la línea de provisionales sigue en 900; 30 % = 270; total 1,170 (antes S-08 daba 810 / 243 / 1,053)', () => {
+        return r.ok ? { subtotal: fmt(r.res.subtotal), total: fmt(r.res.total) } : bloqueo(r);
+    }, { subtotal: '900.00', total: '900.00' });
+    add('S-08', 'R-108 · C5', 'C5 (David, 2026-11-10): un descuento propio por línea no se aplica y avisa (DESCUENTO_RETIRADO): CASO-007 con 10 % en la línea de provisionales sigue en 900; total 900 (antes S-08 daba 810 / 243 / 1,053)', () => {
         const r = ejecutar(caso('CASO-007'), construirConfiguracion(), { descuentosExtra: [{ concepto: { codigo: 'provisional_pmma' }, porcentaje: 10, motivo: 'sonda' }] });
-        return r.ok ? { subtotal: fmt(r.res.subtotal), recargo: fmt(r.res.recargo), total: fmt(r.res.total), aviso: r.res.avisos.some((x) => x.startsWith('DESCUENTO_RETIRADO')) } : bloqueo(r);
-    }, { subtotal: '900.00', recargo: '270.00', total: '1170.00', aviso: true });
-    add('S-10', 'R-110 · DP1', 'Redondeo al centavo, mitad hacia arriba: recargo 4.35 × 50 % = 2.175 → 2.18 (C5: sin la parte del descuento 55.00 × 7.3 %)', () => {
-        const cfg = construirConfiguracion();
-        darDeAlta(cfg, 'ortodoncia', { key: 'ortodoncia/sonda_435', tipo: 'ortodoncia', codigo: 'sonda_435', nombre: 'Aparato de sonda (4.35)', unidad: 'aparato', precio: '4.35' });
-        const b = caso('CASO-048'); b.trabajo.aparatos = [{ codigo: 'sonda_435', cantidad: 1 }]; b.urgente = true; b.recargo_urgencia_pct = 50;
-        const rb = ejecutar(b, cfg);
-        return { recargo: fmt(rb.res.recargo) };
-    }, { recargo: '2.18' });
+        return r.ok ? { subtotal: fmt(r.res.subtotal), total: fmt(r.res.total), aviso: r.res.avisos.some((x) => x.startsWith('DESCUENTO_RETIRADO')) } : bloqueo(r);
+    }, { subtotal: '900.00', total: '900.00', aviso: true });
     add('S-11', 'R-98 y R-99 · C3', 'C1 · Precio especial gana sobre la lista: CASO-008 con zirconia especial 850 → 3 × 850 (especial) + 3 × 450 (lista) = 3,900', () => {
         const cfg = construirConfiguracion(); cfg.especiales.set('DOC-04', new Map([['fija/zirconia_monolitica', aCentavos('850')]]));
         const r = ejecutar(caso('CASO-008'), cfg);
@@ -1182,10 +1140,10 @@ function sondas() {
         const c = caso('CASO-048'); c.trabajo.aparatos = [{ codigo: 'guia_quirurgica_1_2', cantidad: 1 }];
         return total(ejecutar(c, construirConfiguracion()));
     }, { bloqueo: 'CONCEPTO_INEXISTENTE' });
-    add('S-27', 'R-130 · DP14', 'Urgencia por trabajo: CASO-057 (implante 15 + corona 36) con 30 % solo en el trabajo de implantes → 2,100 × 30 % = 630; total 4,430', () => {
-        const r = ejecutar(caso('CASO-057'), construirConfiguracion(), { urgencia: (w) => (w.tipo === 'implantes' ? { pct: 30 } : null) });
+    add('S-27', 'R-29 · DP14', 'Dos trabajos en una orden: CASO-057 (implante 15 + corona 36) → implantes 2,100 + fija 1,700 = 3,800', () => {
+        const r = ejecutar(caso('CASO-057'), construirConfiguracion());
         return r.ok ? { trabajos: r.res.trabajos.map((w) => `${w.tipo}:${fmt(w.total)}`), total: fmt(r.res.total) } : bloqueo(r);
-    }, { trabajos: ['implantes:2730.00', 'fija:1700.00'], total: '4430.00' });
+    }, { trabajos: ['implantes:2100.00', 'fija:1700.00'], total: '3800.00' });
     add('S-28', 'R-115 · DP22, DEC-CAP-36, H-4', 'CASO-004 cotizado en 1,100; la corona sube a 450: el laboratorio edita antes de producción, ve la cotización inicial junto a la nueva y guarda con el precio vigente y motivo', () => {
         const inicial = ejecutar(caso('CASO-004'), construirConfiguracion()).res;
         const cfg1 = construirConfiguracion(); fijarPrecio(cfg1, 'fija/corona', '450');
@@ -1204,7 +1162,7 @@ function sondas() {
         return { orden_en_produccion: total(ejecutar(caso('CASO-004'), cfg, { congelado: true })),
             trabajo_que_aun_no_entra: total(ejecutar(caso('CASO-057'), cfg, { enProduccion: (w) => w.tipo === 'implantes', recotizar: (w) => w.tipo === 'fija' })) };
     }, { orden_en_produccion: { bloqueo: 'PRECIO_CONGELADO' }, trabajo_que_aun_no_entra: { bloqueo: 'PRECIO_CONGELADO' } });
-    add('S-33', '§7.5 · H-24', '«Ambas» sin base inferior se bloquea: cada prótesis lleva sus datos (CASO-063 sin base inferior; LABDEN copiaba la superior, sonda S7)', () => {
+    add('S-33', '§7.5 · H-24', '«Ambas» sin base inferior se bloquea: cada prótesis lleva sus datos (CASO-063 sin base inferior, sonda S7)', () => {
         const c = caso('CASO-063'); delete c.trabajo.material_base_inferior;
         return total(ejecutar(c, construirConfiguracion()));
     }, { bloqueo: 'FALTA_BASE' });
@@ -1229,10 +1187,10 @@ function sondas() {
         return { con_motivo: fmt(a.res.total), sin_motivo: b.ok ? 'acepta' : b.bloqueo };
     }, { con_motivo: '1050.00', sin_motivo: 'MOTIVO_REQUERIDO' });
     // ---- S-38 a S-44: «a mano (pendiente en la calculadora)» en v1; aquí se corren (DEC-CAP-109).
-    add('S-38', 'R-29 y R-130 · C8, DP14', 'CASO-029 como dos trabajos, con 30 % de urgencia solo en la provisional: 2,700 × 30 % = 810 → 7,800 + 3,510 = 11,310', () => {
-        const r = ejecutar(caso('CASO-029'), construirConfiguracion(), { urgencia: (w) => (w.modalidad === 'provisional' ? { pct: 30 } : null) });
-        return r.ok ? { trabajos: r.res.trabajos.map((w) => `${w.tipo} ${w.modalidad}:${fmt(w.total)}`), recargo: fmt(r.res.recargo), total: fmt(r.res.total) } : bloqueo(r);
-    }, { trabajos: ['fija definitiva:7800.00', 'fija provisional:3510.00'], recargo: '810.00', total: '11310.00' });
+    add('S-38', 'R-29 · C8, DP14', 'CASO-029 como dos trabajos: definitiva 7,800 + provisional 2,700 = 10,500', () => {
+        const r = ejecutar(caso('CASO-029'), construirConfiguracion());
+        return r.ok ? { trabajos: r.res.trabajos.map((w) => `${w.tipo} ${w.modalidad}:${fmt(w.total)}`), total: fmt(r.res.total) } : bloqueo(r);
+    }, { trabajos: ['fija definitiva:7800.00', 'fija provisional:2700.00'], total: '10500.00' });
     const porPapel = (pontico) => { // R-100 · DP24 (ejemplo): el puente cobra por papel: pilar 450 y póntico 400
         const cfg = construirConfiguracion();
         const p = cfg.catalogo.get('fija/puente'); p.unidad = 'papel_puente';
@@ -1245,19 +1203,6 @@ function sondas() {
     }, { lineas: ['pilar_puente 2 × 450.00', 'pontico 1 × 400.00', 'zirconia_monolitica 3 × 900.00'], total: '4000.00' });
     add('S-40', 'R-100 y R-102 · C2, DP24', 'S-39 sin precio de póntico: «sin cotizar» (V-092)', () => total(porPapel(false)),
         { estado: 'sin_cotizar', pendientes: ['PRECIOS_PENDIENTES'] });
-    add('S-42', 'R-108 y R-109 · DP2, DEC-CAP-50', 'Un trabajo urgente cuyo importe ya calculado es 1,630 (CASO-054 a precio de lista, C1: corona 400 + zirconia 900, + 330 de ajuste con motivo, ejemplo), con 20 %: 1,630 + 326 = 1,956, con el renglón «Urgencia 20 % sobre $1,630» al final (forma de R-109: «… = $326»)', () => {
-        const r = ejecutar(caso('CASO-054'), construirConfiguracion(), { urgencia: () => ({ pct: 20 }), ajustes: [{ codigo: 'corona', monto: '330', motivo: 'ejemplo de David (DEC-CAP-50)' }] });
-        if (!r.ok) return bloqueo(r);
-        const w = r.res.trabajos[0], rf = w.renglones_finales;
-        return { base: fmt(w.base_recargo), recargo: fmt(w.recargo), total: fmt(r.res.total), renglon: w.recargo_regla,
-            al_final: rf.at(-2).renglon === w.recargo_regla && rf.at(-1).renglon === 'Total del trabajo' };
-    }, { base: '1630.00', recargo: '326.00', total: '1956.00', renglon: 'Urgencia 20 % sobre $1,630.00 = $326.00', al_final: true });
-    add('S-43', 'R-130 · DP1, DEC-CAP-62', 'CASO-007 con 30.5 % y con 30.125 %: 900 × 30.5 % = 274.50 → 1,174.50; 30.125 se rechaza, sin recortar', () => {
-        const a = caso('CASO-007'); a.recargo_urgencia_pct = '30.5';
-        const b = caso('CASO-007'); b.recargo_urgencia_pct = '30.125';
-        const ra = ejecutar(a, construirConfiguracion()), rb = ejecutar(b, construirConfiguracion());
-        return { con_30_5: ra.ok ? { recargo: fmt(ra.res.recargo), total: fmt(ra.res.total) } : bloqueo(ra), con_30_125: rb.ok ? { total: fmt(rb.res.total) } : bloqueo(rb) };
-    }, { con_30_5: { recargo: '274.50', total: '1174.50' }, con_30_125: { bloqueo: 'FORMATO_INVALIDO' } });
     add('S-44', 'R-235 · C5', 'C5 (David, 2026-11-10): un descuento heredado de la cotización anterior no se aplica y avisa (DESCUENTO_RETIRADO): CASO-069 recotizado con un descuento heredado de 800 en el Hyrax queda en 1,400 (antes S-44 daba 700 al quitarlo por cambio de concepto)', () => {
         const c = caso('CASO-069'); c.trabajo.descuentos_por_linea = [];
         const r = ejecutar(c, construirConfiguracion(), { descuentosHeredados: [{ linea: 'Hyrax con 2 bandas', monto: '800' }] });
@@ -1328,7 +1273,7 @@ function main() {
     for (const c of CASOS) {
         const esp = c.esperado;
         const fila = { id: c.id, tipo_vertice: c.tipo_trabajo, estado_final: c.estado_final,
-            esperado: { subtotal: fmt(aCentavos(esp.subtotal)), recargo: fmt(aCentavos(esp.recargo_urgencia ?? 0)), total: fmt(aCentavos(esp.total)), saldo: fmt(aCentavos(esp.saldo)) } };
+            esperado: { subtotal: fmt(aCentavos(esp.subtotal)), total: fmt(aCentavos(esp.total)), saldo: fmt(aCentavos(esp.saldo)) } };
         const r = ejecutar(c, cfg);
         if (!r.ok) { fila.bloqueo = { codigo: r.bloqueo, codigo_spec: r.bloqueo_spec, mensaje: r.mensaje }; fila.coincide = { total: false }; filas.push(fila); continue; }
         const res = r.res;
@@ -1337,7 +1282,6 @@ function main() {
         fila.finanzas = finanzas(c, res);
         fila.coincide = {
             subtotal: res.subtotal === aCentavos(esp.subtotal),
-            recargo: res.recargo === aCentavos(esp.recargo_urgencia ?? 0),
             total: res.total === aCentavos(esp.total),
             desglose_por_concepto: difs.length === 0,
             saldo: fila.finanzas.saldo === fmt(aCentavos(esp.saldo)),
@@ -1368,7 +1312,7 @@ function main() {
     const K = comprobaciones();
     const segmentos = verificarSegmentos(cfg);
     const resumen = {
-        casos: n, subtotal: `${cuenta('subtotal')}/${n}`, recargo: `${cuenta('recargo')}/${n}`, total: `${cuenta('total')}/${n}`,
+        casos: n, subtotal: `${cuenta('subtotal')}/${n}`, total: `${cuenta('total')}/${n}`,
         desglose_por_concepto: `${cuenta('desglose_por_concepto')}/${n}`, saldo: `${cuenta('saldo')}/${n}`,
         bloqueos: filas.filter((x) => x.bloqueo).length, trabajos: filas.reduce((s, x) => s + (x.trabajos_spec?.length ?? 0), 0),
         ordenes_con_varios_trabajos: multiTrabajo.length,
@@ -1377,7 +1321,7 @@ function main() {
     };
     const salida = {
         clave: 'calc-spec', version: 2, fecha: '2026-10-05',
-        descripcion: 'Verificación de las reglas de precio de la SPEC de Captura de orden (R-29, R-45, R-90 a R-111, R-130, R-235 y §7) sobre los 70 casos de Vértice, con un trabajo por UP y las clases de §5.5 (DEC-CAP-109). No es código del sistema. Configuración de Vértice: (ejemplo).',
+        descripcion: 'Verificación de las reglas de precio de la SPEC de Captura de orden (R-29, R-45, R-90 a R-111, R-235 y §7) sobre los 70 casos de Vértice, con un trabajo por UP y las clases de §5.5 (DEC-CAP-109). No es código del sistema. Configuración de Vértice: (ejemplo).',
         fuentes: { casos: path.relative(HERE, path.join(DIR, '2_casos.json')), catalogo: path.relative(HERE, path.join(DIR, '1_laboratorio_y_catalogo.json')), base: 'calc-leeme.mjs (archivado fuera del repositorio)', version_anterior: 'calc-spec-v1.mjs · resultados-spec-v1.json (archivados fuera del repositorio)' },
         configuracion_de_ejemplo: {
             clases: Object.fromEntries(['principal', 'material', 'extra'].map((k) => [k, [...cfg.catalogo.values()].filter((c) => c.clase === k).length])),
@@ -1412,7 +1356,7 @@ function main() {
         casos: filas,
     };
     fs.writeFileSync(OUT, JSON.stringify(salida, (k, v) => (typeof v === 'bigint' ? fmt(v) : v), 2));
-    console.log(`calc-spec v2 · ${n} casos · ${resumen.trabajos} trabajos · subtotal ${resumen.subtotal} · recargo ${resumen.recargo} · total ${resumen.total} · desglose por concepto ${resumen.desglose_por_concepto} · saldo ${resumen.saldo} · bloqueos ${resumen.bloqueos} · sondas ${resumen.sondas} · comprobaciones ${resumen.comprobaciones_dec_cap_109}`);
+    console.log(`calc-spec v2 · ${n} casos · ${resumen.trabajos} trabajos · subtotal ${resumen.subtotal} · total ${resumen.total} · desglose por concepto ${resumen.desglose_por_concepto} · saldo ${resumen.saldo} · bloqueos ${resumen.bloqueos} · sondas ${resumen.sondas} · comprobaciones ${resumen.comprobaciones_dec_cap_109}`);
     for (const d of diferenciasTotal) console.log(`TOTAL ${d.id}: esperado ${d.esperado} · SPEC ${d.spec}${d.bloqueo ? ` · bloqueo ${d.bloqueo.codigo}: ${d.bloqueo.mensaje}` : ''}`);
     for (const d of diferenciasSaldo) console.log(`SALDO ${d.id}: esperado ${d.esperado} · SPEC ${d.spec} · ${d.motivo}`);
     for (const x of filas) if (x.diferencias_de_dinero?.length) console.log(`DESGLOSE ${x.id}: ${x.diferencias_de_dinero.join(' | ')}`);

@@ -4,6 +4,7 @@ import {comprobarReferenciaNuevoPedidoPortal}from './captura-portal-cotizacion.j
 import {eventoOrden} from './ordenes.js';
 import {comprobarReferenciaCotizacionCaptura} from './captura-cotizacion-referencia.js';
 import {leerAutoridadPresupuestoCaptura} from './captura-presupuesto-policy.js';
+import {leerAsientosComerciales} from './captura-asientos-comerciales.js';
 import {ApiError} from '../security.js';
 import {labScope,requireAny,audit,currentSettings} from '../comun.js';
 import {requireSettingsCaptura} from './captura-configuracion.js';
@@ -13,6 +14,7 @@ import {cotizarCaptura} from './captura-cotizacion.js';
 import {cantidadesCobro} from '../../../../shared/captura-cobro.mjs';
 import {longitudTexto} from '../../../../shared/captura-textos.mjs';
 const fail=(code,status=409,message=code)=>{throw new ApiError(status,code,message);};
+export const MOTIVO_COTIZACION_AUTOMATICA='Cotización automática';
 const economy=auth=>labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer');
 
 export async function autorizarCotizacionCaptura(c,config,auth,{orderId,contextId,write=false}) {
@@ -57,19 +59,18 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
  // C1 (David, 2026-11-27): una sola lista de precios; los segmentos se borraron.
  const price=async(list,item,key)=>list?(await c.query(`SELECT price::text,revision::text,zero_declared,zero_reason FROM price_list_items
   WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key=$4 AND retired_at IS NULL`,[config.labId,list,item,key])).rows[0]??null:null;
- const works=(await c.query(`SELECT w.id,w.work_revision::text AS revision,ci.category AS tipo,v.urgent,wa.urgency_pct::text,
-  wa.urgency_set_by,wa.urgency_set_at::text FROM works w JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+ const works=(await c.query(`SELECT w.id,w.work_revision::text AS revision,ci.category AS tipo FROM works w JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
   JOIN catalog_items ci ON(ci.laboratory_id,ci.id)=(v.laboratory_id,v.catalog_item_id)
-  LEFT JOIN work_admin wa ON(wa.laboratory_id,wa.work_id)=(w.laboratory_id,w.id)
   WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL ORDER BY w.position`,[config.labId,orderId])).rows;
  const prior=(await c.query(`SELECT p.*,p.quote_revision::text FROM order_price_lines p WHERE p.laboratory_id=$1 AND p.order_id=$2 AND p.quote_revision=(SELECT max(quote_revision) FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2)`,[config.labId,orderId])).rows;
  const commercialRevision=(await c.query('SELECT revision::text FROM capture_commercial_state WHERE laboratory_id=$1 AND order_id=$2',[config.labId,orderId])).rows[0]?.revision??'0';
  const commercialLines=(await c.query('SELECT DISTINCT ON(work_line_key,line_kind,price_key) * FROM capture_commercial_versions WHERE laboratory_id=$1 AND order_id=$2 ORDER BY work_line_key,line_kind,price_key,revision DESC',[config.labId,orderId])).rows;
+ const asientos=await leerAsientosComerciales(c,config,orderId);
+ const preciosRubro=new Map(asientos.precios.map(p=>[`${p.work_line_key}:${p.line_kind}:${p.price_key}`,p.amount]));
  const repetition=(await c.query('SELECT *,discount_pct::text,settings_revision::text FROM order_repetitions WHERE laboratory_id=$1 AND order_id=$2',[config.labId,orderId])).rows[0]??null;
  const entries=[],metadata=new Map();
  let adicionalCfg;
  for(const work of works){
-  if(typeof work.urgent!=='boolean')fail('CONFIGURACION_PENDIENTE',409,'Falta declarar urgencia del trabajo.');
   const lines=(await c.query(`SELECT l.*,l.quantity::text,coalesce((SELECT jsonb_agg(to_jsonb(t)-'laboratory_id'-'work_id'-'work_revision'-'line_no') FROM work_line_teeth t
    WHERE(t.laboratory_id,t.work_id,t.work_revision,t.line_no)=(l.laboratory_id,l.work_id,l.work_revision,l.line_no)),'[]'::jsonb) AS teeth
    FROM work_lines l WHERE l.laboratory_id=$1 AND l.work_id=$2 AND l.work_revision=$3 ORDER BY l.line_no`,[config.labId,work.id,work.revision])).rows;
@@ -143,7 +144,8 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
      if(previous?.source_metadata?.descuento_aplicado){const source=previous.source_metadata;entry.descuento_heredado={pct:source.descuento_aplicado.pct,monto:source.descuento_aplicado.monto,motivo:source.descuento_aplicado.motivo,motivo_codigo:source.descuento_aplicado.motivo_codigo,motivo_etiqueta:source.descuento_aplicado.motivo_etiqueta,actor_id:source.descuento_aplicado.actor_id,revision:source.descuento_aplicado.revision,registrado_en:source.descuento_aplicado.registrado_en,objetivo:{id:source.id,concepto_id:source.concepto_id,material_id:source.material_id,celda_id:source.celda_id}};}
      if(previous?.source_metadata?.ajustes_aplicados?.length)entry.ajustes=previous.source_metadata.ajustes_aplicados;
      const commercial=commercialLines.find(v=>v.work_line_key===line.line_key&&v.line_kind===def.kind&&v.price_key===key);
-     if(commercial){delete entry.descuento_heredado;if(commercial.discount)entry.descuento_heredado={...commercial.discount,objetivo:commercial.identity};entry.ajustes=commercial.adjustments;}
+     if(commercial){delete entry.descuento_heredado;if(commercial.discount)entry.descuento_heredado={...commercial.discount,objetivo:commercial.identity};entry.ajustes=commercial.adjustments??[];}
+     const precioRubro=preciosRubro.get(id);if(precioRubro!=null)entry.precio_orden=precioRubro;
      if(repetition)entry.repeticion={trato:repetition.charge_treatment==='cobro_completo'?'completo':repetition.charge_treatment,pct:repetition.discount_pct,motivo:repetition.reason_text??repetition.reason_label,actor_id:repetition.created_by,revision:repetition.settings_revision,original_id:repetition.original_order_id};
      financial.push(entry);metadata.set(id,{work_id:work.id,work_revision:work.revision,work_line_key:line.line_key,
       catalog_item_id:def.item,catalog_item_version:meta.version,concept_inactive:meta.current_enabled===false,carried_from_quote_revision:entry.precio_conservado?.quote_revision??null,display_name:meta.display_name,line_kind:def.kind,
@@ -152,17 +154,25 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
     }
    }
   }
-  entries.push({id:work.id,revision:work.revision,tipo:work.tipo,urgente:work.urgent,urgencia_pct:work.urgency_pct,
-   urgencia_actor_id:work.urgency_set_by,lineas:financial,incluidas:included,faltantes,urgency_set_at:work.urgency_set_at});
+  entries.push({id:work.id,revision:work.revision,tipo:work.tipo,lineas:financial,incluidas:included,faltantes});
  }
+ // David, 2026-12-07: el cargo manual es un renglón libre de la ORDEN: no se ancla en ninguna línea ni trabajo; el motor lo suma solo al total.
  return {input:{politicas:{precios:{...pricing.payload,revision:pricing.revision},},
-  cliente:{id:order.customer_id},dentista:{id:order.requesting_dentist_id},trabajos:entries},
-  metadata,pricing,order,defaultList,commercialRevision};
+  cliente:{id:order.customer_id},dentista:{id:order.requesting_dentist_id},trabajos:entries,
+  cargos:asientos.cargos.map(g=>({monto:g.amount,motivo:g.reason,actor_id:g.actor_id,registrado_en:g.at.toISOString(),cargo_id:g.entry_id}))},
+  metadata,pricing,order,defaultList,commercialRevision,cargos:asientos.cargos};
 }
+// Lo que la clínica puede ver de una cotización calculada: importes y el monto de los cargos manuales (`cargos_manuales_total`); nunca el
+// motivo, quién ni los identificadores de un cargo o de un ajuste. Misma regla para toda salida del motor hacia el portal.
+export function sanearCotizacionParaPortal(quote){
+ if(!Array.isArray(quote?.trabajos))return quote;
+ return {...quote,trabajos:quote.trabajos.map(w=>({...w,lineas:(w.lineas??[]).map(l=>({...l,
+  ajustes_aplicados:(l.ajustes_aplicados??[]).filter(a=>!a.cargo_id).map(({monto,signo})=>({monto,signo}))}))}))};
+}
+// Resultado {quote_reference,quote} de una vista previa del portal con la cotización saneada.
+export const conCotizacionSaneada=r=>({...r,quote:sanearCotizacionParaPortal(r.quote)});
 export async function vistaPreviaCotizacionCaptura(c,config,orderId,{portal=false}={}){
  const built=await construirEntradaCotizacionCaptura(c,config,orderId);
- if(portal)built.portalUrgencyWitness=new Map(built.input.trabajos.map(work=>[work.id,work.urgencia_pct]));
- if(portal)for(const work of built.input.trabajos){work.urgencia_pct=null;work.urgencia_actor_id=null;work.urgency_set_at=null;}
  return{built,quote:await cotizarCaptura(c,built.input)};
 }
 export async function comprobarVigenciaCotizacionCaptura(c,config,{orderId,quoteRevision,complete=false}){
@@ -175,11 +185,9 @@ export async function leerCotizacionCaptura(c,config,{orderId,quoteRevision=null
  const q=(await c.query(`SELECT q.*,q.quote_revision::text,q.total::text FROM order_quotes q WHERE q.laboratory_id=$1 AND q.order_id=$2
   AND($3::bigint IS NULL OR q.quote_revision=$3) ORDER BY q.quote_revision DESC LIMIT 1`,[config.labId,orderId,quoteRevision])).rows[0];
  if(!q)return null;
- const works=(await c.query(`SELECT *,work_revision::text,subtotal::text,total::text,urgency_pct::text,urgency_base::text,urgency_amount::text FROM order_quote_works WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3 ORDER BY work_id`,[config.labId,orderId,q.quote_revision])).rows;
+ const works=(await c.query(`SELECT *,work_revision::text,subtotal::text,total::text FROM order_quote_works WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3 ORDER BY work_id`,[config.labId,orderId,q.quote_revision])).rows;
  const lines=(await c.query(`SELECT *,quantity::text,unit_price::text,line_amount::text,gross_amount::text FROM order_price_lines
   WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3 ORDER BY line_no`,[config.labId,orderId,q.quote_revision])).rows;
- // The lab urgency witness is internal freshness metadata, never a portal DTO.
- for(const work of works)delete work.source_urgency_pct;
  // Datos de lectura para el desglose (R-99, §10.15): tipo de cada trabajo y precio de lista congelado de cada línea.
  const tipos=(await c.query(`SELECT w.id,ci.category AS tipo FROM works w JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
   JOIN catalog_items ci ON(ci.laboratory_id,ci.id)=(v.laboratory_id,v.catalog_item_id) WHERE w.laboratory_id=$1 AND w.order_id=$2`,[config.labId,orderId])).rows;
@@ -193,15 +201,21 @@ export async function leerCotizacionCaptura(c,config,{orderId,quoteRevision=null
   FROM order_repetitions r LEFT JOIN order_admin a ON(a.laboratory_id,a.order_id)=(r.laboratory_id,r.original_order_id)
   WHERE r.laboratory_id=$1 AND r.order_id=$2`,[config.labId,orderId])).rows[0];
  const repetition=link?{original_order_id:link.original_order_id,original_folio:link.original_folio??null,reason_label:link.reason_label,charge_treatment:link.charge_treatment,discount_pct:link.discount_pct}:null;
- return{quote:q,works,lines,repetition};
+ return{quote:q,works,lines,repetition,manual_charges_total:q.manual_charges_total};
 }
-async function guardarCotizacionCapturaInterna(c,config,{orderId,auth,key,contextId,kind='guardada',reason=null,expectedRevision=null,compoundRepetition=false,compoundInitialAcceptance=false,portalReference=null,referenceContext=null,newPortalQuote=false,editPortalQuote=false,acceptedReferenceHash=null,preparedQuote=null}) {
+async function guardarCotizacionCapturaInterna(c,config,{orderId,auth,key,contextId,kind='guardada',reason=null,expectedRevision=null,compoundRepetition=false,compoundInitialAcceptance=false,compoundAutomatic=false,portalReference=null,referenceContext=null,newPortalQuote=false,editPortalQuote=false,acceptedReferenceHash=null,preparedQuote=null}) {
  let allowed;
  if(compoundRepetition){
   requireAny(auth,'ordenes.crear');
   const relation=(await c.query("SELECT 1 FROM order_repetitions r JOIN operations op ON(op.laboratory_id,op.actor_id,op.operation_id)=(r.laboratory_id,r.created_by,r.operation_id) WHERE r.laboratory_id=$1 AND r.order_id=$2 AND r.created_by=$3 AND r.context_id=$4 AND r.operation_id=$5 AND op.command='crearRepeticionCaptura' AND op.status IS NULL",[config.labId,orderId,auth.user_id,contextId,key])).rowCount;
   if(!relation)fail('NO_AUTORIZADO',403);
   const {leerOrdenCaptura}=await import('./captura-ordenes.js');const order=await leerOrdenCaptura(c,config,auth,orderId,contextId,{lock:true});allowed={order,portal:false};
+ }else if(compoundAutomatic){
+  // Costura cerrada de la cotización automática (David, 2026-12-07): solo el servidor la activa, nunca el cuerpo HTTP. Basta ver la
+  // orden con un contexto propio; el disparador de BD exige además la operación reservada del actor sobre esta orden.
+  const {leerOrdenCaptura}=await import('./captura-ordenes.js');
+  allowed={order:await leerOrdenCaptura(c,config,auth,orderId,contextId,{lock:true}),portal:false};
+  kind='guardada';reason=MOTIVO_COTIZACION_AUTOMATICA;
  }else if(compoundInitialAcceptance){
   requireAny(auth,'ordenes.revisar');
   const relation=(await c.query(`SELECT 1 FROM operations op JOIN order_contexts ctx
@@ -247,27 +261,24 @@ async function guardarCotizacionCapturaInterna(c,config,{orderId,auth,key,contex
  await c.query(`INSERT INTO order_quotes(laboratory_id,order_id,quote_revision,kind,base_order_revision,priced_customer_id,priced_dentist_id,
   default_price_list_id,customer_price_list_id,
   pricing_settings_revision,total,missing_count,reason,created_by,context_id,operation_id,
-  accepted_by,accepted_context_id,accepted_at,commercial_revision)
+  accepted_by,accepted_context_id,accepted_at,commercial_revision,manual_charges_total)
   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,
-   CASE WHEN $4='aceptada_portal' THEN clock_timestamp() ELSE NULL END,$19)`,
+   CASE WHEN $4='aceptada_portal' THEN clock_timestamp() ELSE NULL END,$19,$20)`,
   [config.labId,orderId,rev,kind,String(allowed.order.revision),built.order.customer_id,built.order.requesting_dentist_id,
    built.defaultList,built.order.customer_list,built.pricing.revision,
    quote.total,quote.pendientes.length,reason?.trim()||null,auth.user_id,contextId,key,
-   kind==='aceptada_portal'?auth.user_id:null,kind==='aceptada_portal'?contextId:null,built.commercialRevision]);
+   kind==='aceptada_portal'?auth.user_id:null,kind==='aceptada_portal'?contextId:null,built.commercialRevision,quote.cargos_manuales_total??'0.00']);
  let n=0;const mainNumbers=new Map();
  for(const work of quote.trabajos){
   const original=built.input.trabajos.find(w=>w.id===work.id);
   await c.query(`INSERT INTO order_quote_works(laboratory_id,order_id,quote_revision,work_id,work_revision,subtotal,
-   urgency_requested,urgency_pct,urgency_base,urgency_amount,
-   urgency_set_by,urgency_set_at,total,included_annotations,source_urgency_pct) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-   [config.labId,orderId,rev,work.id,original.revision,work.subtotal,
-    work.urgente,work.urgencia_pct,work.base_recargo,work.recargo,
-    original.urgencia_actor_id??null,original.urgency_set_at??null,work.total,JSON.stringify(work.incluidas??[]),allowed.portal?(built.portalUrgencyWitness?.get(work.id)??null):null]);
+   total,included_annotations) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+   [config.labId,orderId,rev,work.id,original.revision,work.subtotal,work.total,JSON.stringify(work.incluidas??[])]);
   for(const line of work.lineas){
    const metadata=built.metadata.get(line.id);n++;
    if(metadata.line_kind==='concepto'&&!mainNumbers.has(metadata.work_line_key))mainNumbers.set(metadata.work_line_key,n);
    const status=line.neto==null?'sin_precio':line.sin_cargo?'sin_cargo':'con_precio';
-   const origins={'lista':'lista','especial':'especial'};
+   const origins={'lista':'lista','especial':'especial','orden':'orden'};
    await c.query(`INSERT INTO order_price_lines(laboratory_id,order_id,quote_revision,line_no,work_id,work_revision,
     catalog_item_id,catalog_item_version,quantity,unit_price,line_amount,work_line_key,line_kind,material_for_line_no,price_key,
     display_name,charge_unit,teeth,tooth_roles,price_status,price_origin,price_list_id,list_unit_price,gross_amount,
@@ -301,8 +312,41 @@ export async function guardarCotizacionCaptura(c,config,args) {
    const code=e.message.split(':')[0];
    if(['PRECIO_CONGELADO','ORDEN_CERRADA','REVISION_CAMBIO','COTIZACION_DESACTUALIZADA','ACEPTACION_INCOMPLETA'].includes(code))fail(code);
    if(code==='NO_AUTORIZADO')fail(code,403);
-   if(['COTIZACION_TOTAL_INVALIDO','COTIZACION_TRABAJO_INVALIDO','MATERIAL_SIN_LINEA_PRINCIPAL'].includes(code))fail(code,422);
+   if(['COTIZACION_TOTAL_INVALIDO','COTIZACION_CARGOS_INVALIDOS','COTIZACION_TRABAJO_INVALIDO','MATERIAL_SIN_LINEA_PRINCIPAL'].includes(code))fail(code,422);
   }throw e;
+ }
+}
+// R-113 (David, 2026-12-07): el sistema guarda la cotización de la orden solo, sin que el actor vea ni pida importes. No toca una orden
+// congelada, cancelada, entregada ni en producción (R-117); si la cotización vigente ya corresponde a la orden (incluida la
+// `aceptada_portal` de la clínica, R-233) no escribe nada. Devuelve la revisión vigente y si creó una nueva.
+// Quien no ve importes (ni ordenes.economia ni finanzas.leer) no recibe cifras en un error del cálculo: DESCUENTO_MAYOR_QUE_LINEA lleva importe,
+// trato y ajuste en su mensaje. Devuelve el error sin cifras, o null si el actor sí ve importes o el error no es del cálculo.
+export function errorCotizacionSinCifras(e,auth){
+ if(!(e instanceof ApiError)||e.status!==422||economy(auth))return null;
+ return new ApiError(422,e.code,'No se pudo cotizar la orden: hay un precio que no se puede aplicar. Avisa al laboratorio.');
+}
+export async function cotizarAutomaticaCaptura(c,config,{orderId,auth,key,contextId,exigirConfiguracion=false}){
+ const a=(await c.query(`SELECT a.current_quote_revision::text AS current,a.frozen_at,a.cancelled_at,a.delivered_at,a.discarded_at,a.revision::text,
+  EXISTS(SELECT 1 FROM production_units u WHERE u.laboratory_id=a.laboratory_id AND u.order_id=a.order_id) AS en_produccion
+  FROM order_admin a WHERE a.laboratory_id=$1 AND a.order_id=$2 FOR UPDATE`,[config.labId,orderId])).rows[0];
+ if(!a)fail('NO_ENCONTRADO',404);
+ if(a.frozen_at||a.cancelled_at||a.delivered_at||a.discarded_at||a.en_produccion)return{quote_revision:a.current,creada:false,omitida:'ORDEN_NO_COTIZABLE'};
+ if(a.current&&(await c.query('SELECT captura_cotizacion_vigente($1,$2,$3) AS valid',[config.labId,orderId,a.current])).rows[0].valid)return{quote_revision:a.current,creada:false};
+ await c.query('SAVEPOINT cotizacion_automatica');
+ try{
+  const saved=await guardarCotizacionCaptura(c,config,{orderId,auth,key,contextId,expectedRevision:a.revision,compoundAutomatic:true});
+  await c.query('RELEASE SAVEPOINT cotizacion_automatica');
+  return{quote_revision:saved.quote_revision,creada:true,total:saved.total};
+ }catch(e){
+  // Sin las reglas de precio no se cotiza ni se supone un valor (CA-111): el envío o la edición siguen; aceptar sí lo exige.
+  // Quien no ve importes no recibe cifras en un error del cálculo (p. ej. DESCUENTO_MAYOR_QUE_LINEA lleva importe, trato y ajuste).
+  const sinCifras=errorCotizacionSinCifras(e,auth);
+  if(sinCifras){await c.query('ROLLBACK TO SAVEPOINT cotizacion_automatica');await c.query('RELEASE SAVEPOINT cotizacion_automatica');throw sinCifras;}
+  if(!exigirConfiguracion&&e instanceof ApiError&&e.code==='CONFIGURACION_PENDIENTE'){
+   await c.query('ROLLBACK TO SAVEPOINT cotizacion_automatica');await c.query('RELEASE SAVEPOINT cotizacion_automatica');
+   return{quote_revision:a.current,creada:false,omitida:'CONFIGURACION_PENDIENTE'};
+  }
+  throw e;
  }
 }
 export async function guardarCotizacionRepeticionCaptura(c,config,args){return guardarCotizacionCapturaInterna(c,config,{...args,compoundRepetition:true});}

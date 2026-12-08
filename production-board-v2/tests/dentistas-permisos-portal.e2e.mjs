@@ -7,6 +7,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {esperarModulo} from './_modulos.mjs';
+import {owner, config} from '../apps/api/test-erp/helpers.js';
 import {PASSWORD_SINTETICA} from '../apps/api/src/semillas/identidades.js';
 
 const env = process.env;
@@ -18,8 +19,10 @@ const TITULO = 'Permisos del portal de la clínica';
 const ESTADO_CUENTA = 'Estado de cuenta (saldo con laboratorio)';
 
 let browser;
-before(async () => {browser = await chromium.launch();});
-after(async () => {await browser?.close();});
+before(async () => {
+  browser = await chromium.launch();
+});
+after(async () => {await browser?.close(); await owner.end?.().catch(() => {});});
 
 async function sesion() {
   const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});
@@ -37,6 +40,11 @@ async function sesion() {
   return {context, page, errores};
 }
 
+async function abrirCambiar(portal) {
+  await portal.getByTestId('portal-que-ve').click();
+  await portal.page().getByTestId('portal-que-ve-cambiar').click();
+}
+
 // Abre el diálogo desde una de sus dos entradas y espera el formulario cargado. Devuelve el contenedor desde el que se abrió.
 async function abrir(page, entrada) {
   const tarjeta = page.locator('div[role="button"]').filter({has: page.getByRole('button', {name: 'Abrir portal'})}).first();
@@ -44,13 +52,18 @@ async function abrir(page, entrada) {
   let contenedor;
   if (entrada === 'ficha') {
     await tarjeta.click();
-    contenedor = page.getByRole('dialog', {name: 'Ficha de clínica'});
-    await contenedor.getByRole('button', {name: 'Permisos', exact: true}).click();
+    // Paneles Fase 4: el panel angosto solo trae lo esencial; «Cuenta matriz» vive en la página completa de la clínica.
+    await page.getByRole('dialog', {name: 'Ficha de clínica'}).getByTestId('detalle-completo').click();
+    contenedor = page.getByTestId('ficha-clinica-pagina');
+    await contenedor.getByRole('tab', {name: 'Cuenta matriz'}).click();
+    const matriz = contenedor.getByTestId('ficha-seccion-matriz');
+    await matriz.waitFor();
+    await matriz.getByRole('button', {name: 'Qué ve la clínica'}).click();
   } else {
     await tarjeta.getByRole('button', {name: 'Abrir portal'}).click();
     contenedor = page.getByRole('dialog', {name: 'Vista previa del portal de la clínica'});
-    await contenedor.getByRole('tab', {name: /Permisos/}).click();
-    await contenedor.getByRole('button', {name: 'Editar permisos'}).click();
+    // SPEC-DENTISTAS: «Permisos» pasó al botón «Qué ve la clínica» › «Cambiar» (antes pestaña Permisos › «Editar permisos»).
+    await abrirCambiar(contenedor);
   }
   const dlg = page.getByRole('dialog', {name: TITULO});
   await dlg.getByText(ESTADO_CUENTA).waitFor();
@@ -101,7 +114,7 @@ test('al reabrir carga datos frescos: lo cambiado sin guardar no reaparece y lo 
     await page.keyboard.press('Escape');
     await dlg.waitFor({state: 'hidden'});
     const portal = page.getByRole('dialog', {name: 'Vista previa del portal de la clínica'});
-    await portal.getByRole('button', {name: 'Editar permisos'}).click();
+    await abrirCambiar(portal);
     dlg = page.getByRole('dialog', {name: TITULO});
     await dlg.getByText(ESTADO_CUENTA).waitFor();
     assert.equal(await interruptor(dlg).getAttribute('aria-checked'), inicial, 'lo no guardado no reaparece');
@@ -110,7 +123,7 @@ test('al reabrir carga datos frescos: lo cambiado sin guardar no reaparece y lo 
     await dlg.getByRole('button', {name: 'Guardar'}).click();
     await page.getByText('Permisos del portal guardados').first().waitFor();
     await dlg.waitFor({state: 'hidden'});
-    await portal.getByRole('button', {name: 'Editar permisos'}).click();
+    await abrirCambiar(portal);
     await dlg.getByText(ESTADO_CUENTA).waitFor();
     assert.notEqual(await interruptor(dlg).getAttribute('aria-checked'), inicial, 'lo guardado sí aparece');
     assert.deepEqual(errores, []);

@@ -1,5 +1,13 @@
 # Jornada real de 60 minutos con el año de datos en Railway (2026-11-19)
 
+> **Días, horas y datos ficticios (David, 2026-12-07).** Las pruebas de carga de 26 000 órdenes parten de días, horarios y
+> datos FICTICIOS: el laboratorio todavía no arranca. Lo que importa es medir la velocidad del sistema con esa carga, no el
+> día de la semana ni la hora reales. Ninguna corrida se condiciona a un día hábil o a un horario real ni se invalida por
+> ellos: `dev/erp/volumen/reanclar.mjs --al-reloj` desplaza la copia justo antes de medir para que «ahora» sea una mañana
+> hábil de sus datos, a cualquier hora y cualquier día reales, y el arnés usa ese reloj ficticio (`reanclar.desfase_s`).
+> Donde este documento diga «de miércoles a viernes», «entre 8:00 y 20:00» o «día hábil» para cuándo medir, se refiere
+> al reloj ficticio de la copia, no al calendario real.
+
 Corrida autorizada por David el 2026-11-19 (tope de gasto 10 USD). Solo medición: no se cambió código del ERP, ni
 presupuestos, ni pruebas.
 

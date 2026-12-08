@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ArrowDown, ArrowUp, Check, ExternalLink, GitBranch, Loader2, Plus, Route } from 'lucide-react';
@@ -32,7 +33,7 @@ const CAMPOS_ESTACION = [
   { k: 'label', f: 'label', label: 'Nombre' }, { k: 'description', f: 'description', label: 'Descripción' },
   { k: 'kind', f: 'kind', label: 'Tipo', fmt: (v) => TIPOS[v] ?? v }, { k: 'on_board', f: 'on_board', v: (s) => s.on_board, label: 'En el tablero', fmt: (v) => (v ? 'sí' : 'no') },
   { k: 'responsible', f: 'responsible_user_id', v: (s) => s.responsible?.id ?? '', label: 'Responsable', fmt: (v) => v?.display_name ?? v?.name ?? 'Sin responsable' },
-  { k: 'site', f: 'site_id', v: (s) => s.site?.id ?? '', label: 'Sede', fmt: (v) => v?.display_name ?? v?.name ?? 'Sin sede' },
+  ...(SEDES_ACTIVAS ? [{ k: 'site', f: 'site_id', v: (s) => s.site?.id ?? '', label: 'Sede', fmt: (v) => v?.display_name ?? v?.name ?? 'Sin sede' }] : []),
   { k: 'block_stops', f: 'block_stops', v: (s) => (s.block_stops === true ? 'si' : s.block_stops === false ? 'no' : ''), label: 'Bloqueo de equipo', fmt: (v) => (v === 'si' || v === true ? 'Detiene' : v === 'no' || v === false ? 'Solo avisa' : 'Sin elegir') },
   { k: 'active', label: 'Estado', fmt: (v) => (v ? 'activa' : 'inactiva') },
 ];
@@ -96,13 +97,15 @@ function EstacionDialog({ estacion, users, sites, onClose, onDone }) {
               {estacion?.responsible && !users.some((u) => u.id === estacion.responsible.id) && <option value={estacion.responsible.id}>{estacion.responsible.display_name} (inactivo)</option>}
             </NativeSelect>
           </Campo>
-          <Campo label="Sede" htmlFor="est-sede">
-            <NativeSelect id="est-sede" value={form.site_id} onChange={set('site_id')}>
-              <option value="">Sin sede</option>
-              {sites.map((s) => <option key={s.id} value={s.id}>{s.display_name}</option>)}
-              {estacion?.site && !sites.some((s) => s.id === estacion.site.id) && <option value={estacion.site.id}>{estacion.site.display_name} (baja)</option>}
-            </NativeSelect>
-          </Campo>
+          {SEDES_ACTIVAS && (
+            <Campo label="Sede" htmlFor="est-sede">
+              <NativeSelect id="est-sede" value={form.site_id} onChange={set('site_id')}>
+                <option value="">Sin sede</option>
+                {sites.map((s) => <option key={s.id} value={s.id}>{s.display_name}</option>)}
+                {estacion?.site && !sites.some((s) => s.id === estacion.site.id) && <option value={estacion.site.id}>{estacion.site.display_name} (baja)</option>}
+              </NativeSelect>
+            </Campo>
+          )}
           {estacion && (
             <Campo label="Bloqueo de un equipo de esta estación" htmlFor="est-bloqueo" hint="«Detiene»: no entran piezas hasta que un supervisor fuerce con motivo. «Solo avisa»: se muestra el bloqueo y las piezas siguen entrando.">
               <NativeSelect id="est-bloqueo" value={form.block_stops} onChange={set('block_stops')}>
@@ -168,13 +171,13 @@ function TabletsDialog({ estacion, onClose }) {
         {lista.error && <Aviso tono="ambar">No se pudieron consultar las tablets: {mensajeError(lista.error)}</Aviso>}
         {lista.data && (
           <ul aria-label="Tablets registradas" className="space-y-1.5">
-            {!lista.data.items.length && <li className="text-[11px] text-muted-foreground">Ninguna tablet registrada en esta estación.</li>}
+            {!lista.data.items.length && <li className="text-xs text-muted-foreground">Ninguna tablet registrada en esta estación.</li>}
             {lista.data.items.map((d) => (
               <li key={d.id} className={cn('flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs', !d.active && 'opacity-60')}>
                 <span className="min-w-0">
                   <span className="font-medium">{d.label}</span>
                   {!d.active && <span className="ml-1.5"><EstadoPill estado="inactivo" label="Revocada" /></span>}
-                  {!d.active && d.revoke_reason && <span className="block text-[10px] text-muted-foreground">Motivo: {d.revoke_reason}</span>}
+                  {!d.active && d.revoke_reason && <span className="block text-xs text-muted-foreground">Motivo: {d.revoke_reason}</span>}
                 </span>
                 {d.active && <Button size="sm" variant="ghost" className="h-7 text-xs text-destructive" disabled={ocupado} onClick={() => { setRevocar(d); setMotivo(''); setError(''); }}>Revocar…</Button>}
               </li>
@@ -226,23 +229,23 @@ function FlujoPorLinea({ rutas, estaciones, onNavigateModule }) {
         <p className="flex items-center gap-1.5 text-[12px] font-semibold text-foreground"><Route className="h-3.5 w-3.5 text-primary" /> Flujo por tipo de trabajo</p>
         {/* AUD-65: solo a quien puede abrir Producción › Rutas de producción. */}
         {onNavigateModule && puedeAbrir('produccion', 'rutas', can) && (
-          <Button size="sm" variant="outline" className="h-7 gap-1.5 text-[11px]" onClick={() => onNavigateModule('produccion', 'rutas')}
+          <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={() => onNavigateModule('produccion', 'rutas')}
             title="El flujo de cada línea se edita en Producción › Rutas de producción">
             Abrir Rutas de producción <ExternalLink className="h-3 w-3" />
           </Button>
         )}
       </div>
-      <p className="mb-2 text-[10px] text-muted-foreground">
+      <p className="mb-2 text-xs text-muted-foreground">
         La secuencia de cada línea es la ruta publicada (las unidades en curso conservan la versión con la que iniciaron). Para cambiarla se crea un borrador de la ruta, se valida y se publica en Producción → pestaña «Rutas de producción».
       </p>
-      {!lineas.length ? <p className="text-[11px] text-muted-foreground">Sin rutas registradas.</p> : (
+      {!lineas.length ? <p className="text-xs text-muted-foreground">Sin rutas registradas.</p> : (
         <>
           <div role="tablist" aria-label="Líneas de producción" className="mb-2 flex flex-wrap gap-1.5">
             {lineas.map((l) => (
               <button key={l.code} type="button" role="tab" aria-selected={l.code === linea.code} onClick={() => setSel(l.code)}
-                className={cn('rounded-full border px-3 py-1 text-[11px] font-medium transition-colors',
+                className={cn('whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors',
                   l.code === linea.code ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-background text-muted-foreground hover:text-foreground')}>
-                {l.label}<span className="ml-1.5 text-[10px] opacity-70">{l.rutas.length}</span>
+                {l.label}<span className="ml-1.5 text-xs opacity-70">{l.rutas.length}</span>
               </button>
             ))}
           </div>
@@ -251,7 +254,7 @@ function FlujoPorLinea({ rutas, estaciones, onNavigateModule }) {
               <div key={r.id} data-ruta={r.code} className="rounded-md border p-2.5">
                 <p className="flex flex-wrap items-center gap-1.5 text-[12px] font-medium text-foreground">
                   <GitBranch className="h-3.5 w-3.5 text-muted-foreground" /> {r.name}
-                  <span className="font-mono text-[10px] text-muted-foreground">{r.code}</span>
+                  <span className="font-mono text-xs text-muted-foreground">{r.code}</span>
                   {r.current ? <EstadoPill estado={r.current.status === 'publicada' ? 'activa' : 'pendiente'} label={`${r.current.status === 'publicada' ? 'Publicada' : 'Borrador'} v${r.current.version}`} />
                     : <EstadoPill estado="baja" label="Sin versión" />}
                   {!r.active && <EstadoPill estado="baja" label="Ruta inactiva" />}
@@ -259,15 +262,15 @@ function FlujoPorLinea({ rutas, estaciones, onNavigateModule }) {
                 {r.current?.nodes?.length ? (
                   <ol className="mt-2 space-y-1">
                     {r.current.nodes.map((n) => (
-                      <li key={n.ordinal} className="flex items-center gap-2 text-[11px]">
-                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-primary/10 font-mono text-[10px] font-semibold text-primary">{String(n.ordinal).padStart(2, '0')}</span>
+                      <li key={n.ordinal} className="flex items-center gap-2 text-xs">
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-primary/10 font-mono text-xs font-semibold text-primary">{String(n.ordinal).padStart(2, '0')}</span>
                         <span className="font-medium text-foreground">{n.label}</span>
                         <span className="text-muted-foreground">· {etiqueta(n.station_code)}</span>
-                        {n.node_type !== 'obligatorio' && <span className="rounded-full border px-1.5 text-[10px] text-muted-foreground">{TIPOS_NODO[n.node_type] ?? n.node_type}</span>}
+                        {n.node_type !== 'obligatorio' && <span className="whitespace-nowrap rounded-full border px-1.5 text-xs text-muted-foreground">{TIPOS_NODO[n.node_type] ?? n.node_type}</span>}
                       </li>
                     ))}
                   </ol>
-                ) : <p className="mt-1 text-[11px] text-muted-foreground">Sin nodos.</p>}
+                ) : <p className="mt-1 text-xs text-muted-foreground">Sin nodos.</p>}
               </div>
             ))}
           </div>
@@ -327,7 +330,7 @@ export function EstacionesView({ onNavigateModule }) {
         return (
           <div className="pb-3">
             <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-3 pt-2">
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 {data.stations.filter((s) => s.active).length} estaciones activas · {data.stations.length} registradas
                 {!data.capacity_configured && ' · capacidad pendiente de configurar'}
               </p>
@@ -339,26 +342,26 @@ export function EstacionesView({ onNavigateModule }) {
             <ol className="space-y-2">
               {lista.map((s, i) => (
                 <li key={s.id} className={cn('flex items-start gap-3 rounded-lg border bg-background px-3 py-2.5', !s.active && 'opacity-60')}>
-                  <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 font-mono text-[11px] font-semibold text-primary">
+                  <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 font-mono text-xs font-semibold text-primary">
                     {String(i + 1).padStart(2, '0')}
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-1.5 text-[13px] font-medium text-foreground">
                       {s.label}
-                      <span className="font-mono text-[10px] font-normal text-muted-foreground">{s.code}</span>
-                      {s.kind !== 'operativa' && <span className="rounded-full border border-violet-200 bg-violet-50 px-1.5 text-[10px] text-violet-700">{TIPOS[s.kind]}</span>}
-                      {!s.on_board && <span className="rounded-full border px-1.5 text-[10px] text-muted-foreground">fuera del tablero</span>}
+                      <span className="font-mono text-xs font-normal text-muted-foreground">{s.code}</span>
+                      {s.kind !== 'operativa' && <span className="whitespace-nowrap rounded-full border border-violet-200 bg-violet-50 px-1.5 text-xs text-violet-700">{TIPOS[s.kind]}</span>}
+                      {!s.on_board && <span className="whitespace-nowrap rounded-full border px-1.5 text-xs text-muted-foreground">fuera del tablero</span>}
                       {!s.active && <EstadoPill estado="inactivo" label="Inactiva" />}
                     </p>
-                    {s.description && <p className="text-[11px] text-muted-foreground">{s.description}</p>}
+                    {s.description && <p className="text-xs text-muted-foreground">{s.description}</p>}
                     {s.block_stops == null
-                      ? <p className="mt-1 text-[11px] text-amber-700" data-testid="estacion-bloqueo-sin-elegir">Falta elegir si el bloqueo detiene esta estación.</p>
-                      : <p className="mt-1 text-[10px] text-muted-foreground">Bloqueo de equipo: {s.block_stops ? 'detiene' : 'solo avisa'}</p>}
-                    <p className="mt-1 text-[11px] text-foreground/80">
-                      <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Responsable: </span>{s.responsible?.display_name ?? 'Sin responsable'}
+                      ? <p className="mt-1 text-xs text-amber-700" data-testid="estacion-bloqueo-sin-elegir">Falta elegir si el bloqueo detiene esta estación.</p>
+                      : <p className="mt-1 text-xs text-muted-foreground">Bloqueo de equipo: {s.block_stops ? 'detiene' : 'solo avisa'}</p>}
+                    <p className="mt-1 text-xs text-foreground/80">
+                      <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Responsable: </span>{s.responsible?.display_name ?? 'Sin responsable'}
                       {s.site && <span className="text-muted-foreground"> · {s.site.display_name}</span>}
                     </p>
-                    <p className="mt-0.5 text-[10px] text-muted-foreground">
+                    <p className="mt-0.5 text-xs text-muted-foreground">
                       {s.units_here} UP aquí · {s.units_pending} por llegar
                       {s.capacity ? ` · ${s.capacity.capacidad_dia}/día · ${s.capacity.minutos_estandar} min estándar` : ' · sin capacidad configurada'}
                       {s.published_routes.length ? ` · rutas: ${s.published_routes.join(', ')}` : ' · en ninguna ruta publicada'}
@@ -382,7 +385,7 @@ export function EstacionesView({ onNavigateModule }) {
             </ol>
             {orden && (
               <div role="region" aria-label="Orden de estaciones sin guardar" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2">
-                <span className="text-[11px] font-medium text-amber-800">Orden modificado (afecta el orden de presentación en el tablero; no cambia las rutas)</span>
+                <span className="text-xs font-medium text-amber-800">Orden modificado (afecta el orden de presentación en el tablero; no cambia las rutas)</span>
                 <div className="flex gap-2">
                   <Button size="sm" variant="ghost" className="h-8 text-xs" disabled={ocupado} onClick={() => setOrden(null)}>Descartar</Button>
                   <Button size="sm" className="h-8 gap-1.5 text-xs" disabled={ocupado} onClick={() => guardarOrden(data.stations)}>
@@ -391,21 +394,21 @@ export function EstacionesView({ onNavigateModule }) {
                 </div>
               </div>
             )}
-            {!data.puede_editar && <p className="mt-2 px-1 text-[10px] text-muted-foreground">Solo lectura: administrar estaciones requiere el permiso de configuración de Producción.</p>}
+            {!data.puede_editar && <p className="mt-2 px-1 text-xs text-muted-foreground">Solo lectura: administrar estaciones requiere el permiso de configuración de Producción.</p>}
 
             {rutas.data && <FlujoPorLinea rutas={rutas.data} estaciones={data.stations} onNavigateModule={onNavigateModule} />}
             {rutas.error && <Aviso tono="ambar" className="mt-3">No se pudo consultar el flujo por línea: {mensajeError(rutas.error)}</Aviso>}
 
             <div className="mt-4 rounded-lg border bg-muted/30 p-3">
-              <p className="mb-1 text-[11px] font-semibold text-foreground">Responsables asignados</p>
-              <p className="mb-2 text-[10px] text-muted-foreground">Base para medir la productividad de cada responsable por estación.</p>
+              <p className="mb-1 text-xs font-semibold text-foreground">Responsables asignados</p>
+              <p className="mb-2 text-xs text-muted-foreground">Base para medir la productividad de cada responsable por estación.</p>
               <div className="flex flex-wrap gap-1.5">
-                {!responsables.length && <span className="text-[11px] text-muted-foreground">Ninguna estación tiene responsable.</span>}
+                {!responsables.length && <span className="text-xs text-muted-foreground">Ninguna estación tiene responsable.</span>}
                 {responsables.map((u) => {
                   const n = data.stations.filter((s) => s.active && s.responsible?.id === u.id).length;
                   return (
-                    <span key={u.id} className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-[11px] text-primary">
-                      {u.display_name}<span className="font-mono text-[10px] text-primary/70">{n} {n === 1 ? 'estación' : 'estaciones'}</span>
+                    <span key={u.id} className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs text-primary">
+                      {u.display_name}<span className="font-mono text-xs text-primary/70">{n} {n === 1 ? 'estación' : 'estaciones'}</span>
                     </span>
                   );
                 })}
@@ -417,7 +420,7 @@ export function EstacionesView({ onNavigateModule }) {
             <Confirmar abierto={Boolean(estado)} titulo={estado?.active ? 'Desactivar estación' : 'Reactivar estación'} accion={estado?.active ? 'Desactivar' : 'Reactivar'}
               destructiva={estado?.active} ocupado={ocupado} onConfirmar={cambiarEstado} onCancelar={() => setEstado(null)}
               descripcion={estado?.active
-                ? <p>«{estado?.label}» dejará de ofrecerse. El servidor lo rechaza si tiene unidades en curso o si una ruta publicada la usa.</p>
+                ? <p>«{estado?.label}» dejará de ofrecerse. No se puede desactivar si tiene unidades en curso o si una ruta publicada la usa.</p>
                 : <p>«{estado?.label}» volverá a estar disponible para las rutas.</p>} />
           </div>
         );
@@ -492,7 +495,7 @@ export function LineasView() {
       {(data) => (
         <div className="pb-3">
           <div className="flex items-center justify-between px-1 pb-3 pt-2">
-            <p className="text-[11px] text-muted-foreground">{data.lines.filter((l) => l.active).length} líneas activas{data.plazos_configured ? '' : ' · plazos pendientes de configurar'}</p>
+            <p className="text-xs text-muted-foreground">{data.lines.filter((l) => l.active).length} líneas activas{data.plazos_configured ? '' : ' · plazos pendientes de configurar'}</p>
             <Button size="sm" className="h-8 gap-1.5 text-xs" disabled={!data.puede_editar} onClick={() => setDialogo({ linea: null })}
               title={data.puede_editar ? undefined : 'Requiere configurar Producción'}>
               <Plus className="h-3.5 w-3.5" /> Agregar línea
@@ -502,7 +505,7 @@ export function LineasView() {
             rows={data.lines}
             rowClassName={(r) => (r.active ? undefined : 'opacity-60')}
             columns={[
-              { key: 'label', label: 'Línea', render: (r) => (<div><p className="font-medium text-foreground">{r.label}</p><p className="font-mono text-[10px] text-muted-foreground">{r.code}</p></div>) },
+              { key: 'label', label: 'Línea', render: (r) => (<div><p className="font-medium text-foreground">{r.label}</p><p className="font-mono text-xs text-muted-foreground">{r.code}</p></div>) },
               { key: 'rutas', label: 'Rutas', render: (r) => <span className="text-foreground/80">{r.routes_active} activas de {r.routes_total}</span> },
               { key: 'variantes', label: 'Variantes', render: (r) => <span className="text-muted-foreground">{r.catalog_items}</span> },
               { key: 'up', label: 'UP en curso', render: (r) => <span className="text-muted-foreground">{r.units_in_progress}</span> },
@@ -516,12 +519,12 @@ export function LineasView() {
               ) },
             ]}
           />
-          <p className="mt-2 px-1 text-[10px] text-muted-foreground">El plazo sugerido se edita en «Plazos sugeridos de compromiso»; las rutas y el ruteo del catálogo, en Producción → Rutas de producción.</p>
+          <p className="mt-2 px-1 text-xs text-muted-foreground">El plazo sugerido se edita en «Plazos sugeridos de compromiso»; las rutas y el ruteo del catálogo, en Producción → Rutas de producción.</p>
           {dialogo && <LineaDialog linea={dialogo.linea} onClose={() => setDialogo(null)} onDone={() => setDialogo(null)} />}
           <Confirmar abierto={Boolean(estado)} titulo={estado?.active ? 'Desactivar línea' : 'Reactivar línea'} accion={estado?.active ? 'Desactivar' : 'Reactivar'}
             destructiva={estado?.active} ocupado={ocupado} onConfirmar={cambiarEstado} onCancelar={() => setEstado(null)}
             descripcion={estado?.active
-              ? <p>«{estado?.label}» dejará de ofrecerse. El servidor lo rechaza si tiene rutas activas o variantes del catálogo asignadas.</p>
+              ? <p>«{estado?.label}» dejará de ofrecerse. No se puede desactivar si tiene rutas activas o variantes del catálogo asignadas.</p>
               : <p>«{estado?.label}» volverá a estar disponible.</p>} />
         </div>
       )}

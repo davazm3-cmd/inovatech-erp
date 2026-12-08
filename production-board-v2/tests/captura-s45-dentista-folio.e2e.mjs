@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
 import pg from 'pg';
-import {dentistaDeCliente,elegirDentista,dentistaMostrado} from './_selector-dentista.mjs';
+import {dentistaDeCliente,elegirDentista,dentistaMostrado,abrirAltaDentista} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 
 const env=process.env;
@@ -56,7 +56,7 @@ test('CA-032 navegador: dentista parecido avisa (V-048), cancelar no crea, confi
   await patient.fill('Paciente S45 dentista SINTÉTICO');await instr.fill('Instrucciones S45 que no deben perderse');
   const nombre=`Ana S45 ${sufijo} López SINTÉTICA`,parecido=`Dra. ${nombre}`;
   const abrir=async valor=>{
-   await page.getByRole('button',{name:'+ Nuevo dentista'}).click();
+   await abrirAltaDentista(page);
    await page.getByRole('textbox',{name:'Nombre del nuevo dentista'}).fill(valor);
    await page.getByRole('combobox',{name:'Sucursal del nuevo dentista'}).selectOption(branchId);
   };
@@ -114,7 +114,7 @@ test('CA-035 navegador: ninguna pantalla de captura pide folio externo; el folio
   await page.getByRole('combobox',{name:'Material del trabajo 1'}).selectOption(item);
   await page.getByRole('button',{name:'11',exact:true}).click();
   const panel=page.getByRole('region',{name:'Archivos y escaneos de la nueva orden'});
-  await panel.getByRole('combobox',{name:'Clase de los archivos a agregar'}).selectOption('interna');
+
   await panel.getByLabel('Elegir archivos').setInputFiles({name:'CA035-navegador.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nCA035 SINTÉTICO\n%%EOF')});
   await panel.getByRole('button',{name:'Subir archivo'}).click();await panel.getByText('CA035-navegador.pdf · preparado').waitFor();
   await panel.getByRole('textbox',{name:'Enlace de escaneo'}).fill(`https://example.org/ca035/${randomUUID()}`);

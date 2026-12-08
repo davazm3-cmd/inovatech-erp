@@ -32,6 +32,7 @@ esta SPEC deduce va marcado **[I]**, con su fundamento. Solo lo que David decidi
 | D-P12 | 2026-11-28 | Se retiran la lista `GET /produccion/rutas/partidas` y la vista `restricciones` de `GET /produccion/tablero`, que quedan sin uso. El detalle `GET /produccion/rutas/partidas/:id` no se retira: pasa a `GET /produccion/unidades/:id/detalle`, con los mismos datos y permiso, y alimenta el detalle de la unidad (corrección de David, 2026-11-28: los eventos no traen materiales ni retrabajos). |
 | D-P13 | 2026-11-28 | Inteligencia › Operacional: además de los nombres y las notas, se quita la tendencia del cuello de botella, que solo queda en Producción › Capacidad. |
 | D-P14 | 2026-11-28 | Se borra el código que queda sin uso: la revisión `validateModel` (`model.validacion`) y el botón Desplegar / Compactar de la barra ejecutiva. |
+| D-P15 | 2026-12-05 | «NINGUNA nota con fórmulas» (David, 2026-12-05, regla B5 del ERP): es ley para todo el ERP, sin excepciones. Ninguna pantalla explica con notas cómo se calcula un importe, una cifra, una fecha o un estado: ni abierta, ni plegable, ni en un `title`, ni como «¿Cómo se calcula?» o «¿Cómo funciona?». Como máximo, una línea de uso en lenguaje llano. Prevalece sobre cualquier otra parte de esta SPEC. |
 
 Reglas comunes del rediseño que ya aplican en Órdenes (David, 2026-11-27): menú de módulos en una fila con desborde a
 «Más», sin panel lateral, aviso «Faltan ajustes» y franja de indicadores solo en Producción, prioridad «Alta / Normal».
@@ -65,7 +66,10 @@ filtros activos, la línea «Mostrando N de M» y «Quitar filtros».
 **RP-12 · Columnas por estación.** Encabezado en dos líneas: nombre y total de unidades; espera promedio. Las
 estaciones sin unidades se pliegan como «Estación · sin unidades». «Ver indicadores» despliega: Responsable, Técnicos,
 Capacidad, Proceso estimado, Eficiencia estimada e Índice de cuello de botella. La estación que es cuello de botella
-lleva la insignia «Cuello de botella» y su botón abre Capacidad (§4).
+lleva la insignia «Cuello de botella» y su botón abre Capacidad (§4). Cada columna se puede plegar (David, 2026-12-05, «como en Trello»):
+plegada queda como franja angosta con el nombre en vertical, el total y la marca de cuello de botella, y un clic la
+despliega. Lo plegado se guarda por persona en su navegador, como las columnas de Órdenes; las estaciones sin unidades
+conservan su plegado automático y también se pueden plegar.
 
 **RP-13 · Tarjeta de la unidad.** UP, tipo, orden, trabajo, paciente · dentista, «Paso N de M» con barra, compromiso con
 espera y estado de material. Acción visible «Completar estación»; en «⋯»: Línea de tiempo, Iniciar en la estación,
@@ -171,7 +175,7 @@ Se cambian en el mismo trabajo que la implementación (D-P11). Solo cambian text
 
 **Ajustes del laboratorio.** Ninguno queda sin uso: los pesos ordenan las estaciones para elegir el cuello de botella,
 el costo por hora lo usa Finanzas y las acciones sugeridas alimentan la columna de Capacidad y las recomendaciones de
-Inteligencia. La fila informativa D-PRO-03 de `docs/PREGUNTAS-LABORATORIO.md` no cambia.
+Inteligencia. La nota informativa D-PRO-03 (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261206-REGISTRO.md` §4) no cambia.
 
 **SPECs y documentos.** La SPEC de Captura no menciona pestañas ni textos de Producción afectados: no cambia. En el mismo
 PR de la implementación se actualizan `production-board-v2/docs/ERP-MATRIZ-COBERTURA.md`, `ERP-ESTIMACIONES.md`,

@@ -11,6 +11,7 @@ import { useCommand } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
 import { COMPLEJIDAD_LABEL, MARCA_LABEL, cambioDeCompletitud, cantidad, editable } from './formato';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 // Registro posterior o corrección de la participación de UNA visita (salida de la UP de un nodo). Todo cambio es una
 // versión nueva con motivo; una sola persona cobra la estación (sin responsable ni colaborador); el servidor valida personal activo, reglas por empleado y que
 // la participación no esté liquidada en un periodo aprobado.
@@ -110,7 +111,7 @@ export default function ParticipacionDialog({ open, onOpenChange, modo = 'regist
           <DialogDescription className="text-xs">
             {destino?.estacion?.label} · {destino?.nodo?.label}
             {participacion ? ` · ${participacion.participation_code} (versión ${participacion.revision})` : ''}
-            {visita?.fecha ? ` · salida ${visita.fecha}` : ''}
+            {visita?.fecha ? ` · salida ${fechaLab(visita.fecha)}` : ''}
           </DialogDescription>
         </DialogHeader>
 
@@ -127,7 +128,7 @@ export default function ParticipacionDialog({ open, onOpenChange, modo = 'regist
                 </SelectContent>
               </Select>
               {reglaPersona && (
-                <p className="text-[10px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Regla: estaciones {reglaPersona.estaciones.join(', ') || 'ninguna'}
                   {reglaPersona.complejidad_base ? ` · complejidad habitual ${COMPLEJIDAD_LABEL[reglaPersona.complejidad_base].toLowerCase()}` : ''}
                 </p>
@@ -169,12 +170,12 @@ export default function ParticipacionDialog({ open, onOpenChange, modo = 'regist
               </div>
             </div>
             {form.completitud === 'parcial' && (
-              <p className="text-[10px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Parcial: se paga por las unidades hechas que captures (si la regla de destajo paga el trabajo parcial). Sin unidades no se paga.
               </p>
             )}
             {form.completitud === 'completa' && form.avisoUnidades && form.unidades === '' && (
-              <p className="rounded-md bg-amber-50 px-2 py-1.5 text-[10px] text-amber-800" role="status" data-testid="aviso-unidades-completa">
+              <p className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-800" role="status" data-testid="aviso-unidades-completa">
                 Se vaciaron las unidades del parcial: sin unidades, una participación completa se paga por la cantidad del trabajo
                 {cantidadTrabajo ? ` (${cantidad(cantidadTrabajo)})` : ''}.
               </p>

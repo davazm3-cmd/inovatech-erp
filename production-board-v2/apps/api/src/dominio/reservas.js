@@ -5,6 +5,7 @@ import {bloquearClaves, calcula, compara, disponibilidad, fechaLaboratorio, MODU
 import {anotar, bloquearCustodias, moverCustodia} from './custodia.js';
 import {bloquearCuenta} from './finanzas.js';
 import {diasHabilesAtrasoCaptura} from '../../../../shared/captura-fechas.mjs';
+import {retenerPorMaterial} from './espera-material.js';
 
 // Ciclo de las reservas según las decisiones de David del 2026-10-04 (migración 048; docs/ERP-PENDIENTES.md §11.16):
 //  · D1: la reserva nace al aprobar la orden (reservarAlAprobar; el consumidor del evento no reserva una orden sin aprobar).
@@ -53,17 +54,17 @@ export async function reservarAlAprobar(c, config, {orderId}) {
     .sort((a, b) => (a.warehouse_id < b.warehouse_id ? -1 : a.warehouse_id > b.warehouse_id ? 1 : a.sku_id < b.sku_id ? -1 : a.sku_id > b.sku_id ? 1 : 0));
   if (!reservar.length) return {reservadas: 0, faltantes: 0, en_curso: enCurso.length, lineas: 0};
   const almacenes = [...new Set(reservar.map(l => l.warehouse_id))];
-  const inactivo = (await c.query('SELECT code FROM warehouses WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) AND NOT active ORDER BY code', [config.labId, almacenes])).rows;
-  if (inactivo.length) fail(409, 'ALMACEN_INACTIVO', `no se puede reservar: el almacén ${inactivo.map(x => x.code).join(', ')} está inactivo`);
+  // David (2026-12-07): ni un almacén ni un artículo inactivo detienen la aprobación; la demanda queda como «faltante» y el
+  // trabajo espera en producción por falta de material (dominio/espera-material.js).
+  const sinAlmacen = new Set((await c.query('SELECT id FROM warehouses WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) AND NOT active', [config.labId, almacenes])).rows.map(x => x.id));
   const skus = [...new Set(reservar.map(l => l.sku_id))];
-  const sinActivo = (await c.query('SELECT code FROM skus WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) AND NOT active ORDER BY code', [config.labId, skus])).rows;
-  if (sinActivo.length) fail(409, 'ARTICULO_INACTIVO', `no se puede reservar: el artículo ${sinActivo.map(x => x.code).join(', ')} está inactivo`);
+  const sinActivo = new Set((await c.query('SELECT id FROM skus WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) AND NOT active', [config.labId, skus])).rows.map(x => x.id));
   await bloquearClaves(c, config, reservar.map(l => ({sku_id: l.sku_id, warehouse_id: l.warehouse_id})));
   const fecha = await fechaLaboratorio(c, config);
   let reservadas = 0, faltantes = 0;
   for (const l of reservar) {
     const {l: libre} = await keyAvailability(c, config, l.warehouse_id, l.sku_id, fecha);
-    const cabe = await compara(c, l.quantity, '<=', libre);
+    const cabe = !sinAlmacen.has(l.warehouse_id) && !sinActivo.has(l.sku_id) && await compara(c, l.quantity, '<=', libre);
     await c.query(`INSERT INTO stock_reservations(laboratory_id,id,order_id,work_id,sku_id,warehouse_id,quantity,unit,status,source_event_id)
       VALUES($1,$2,$3,$4,$5,$6,$7::numeric,$8,$9,$10)`,
     [config.labId, randomUUID(), orderId, l.work_id, l.sku_id, l.warehouse_id, l.quantity, l.unit, cabe ? 'reservada' : 'faltante', l.event_id]);
@@ -190,7 +191,7 @@ export async function degradarReservas(c, config, {claves, fecha = null, motivo,
         VALUES($1,$2,$3,'degradada','reservada',$4,$5,$6)`, [config.labId, randomUUID(), r.id,
         `Existencia utilizable ${d.e} por debajo de lo comprometido ${d.c}: ${motivo}`.slice(0, 500), actor, operation]);
       protegido = await calcula(c, '($1::numeric-$2::numeric)::numeric(14,4)', [protegido, r.pending]);
-      aqui.push({reservation_id: r.id, folio: r.folio, quantity: r.pending, unit: r.unit, committed_due_date: r.committed_due_date});
+      aqui.push({reservation_id: r.id, order_id: r.order_id, folio: r.folio, quantity: r.pending, unit: r.unit, committed_due_date: r.committed_due_date});
     }
     if (!aqui.length) continue;
     const s = (await c.query(`SELECT (SELECT code FROM skus WHERE laboratory_id=$1 AND id=$2) AS sku,(SELECT code FROM warehouses WHERE laboratory_id=$1 AND id=$3) AS wh`,
@@ -201,7 +202,9 @@ export async function degradarReservas(c, config, {claves, fecha = null, motivo,
       entity: 'articulo', entityId: k.sku_id, audience: 'inventario.surtir'});
     degradadas.push(...aqui.map(x => ({...x, sku_id: k.sku_id, sku_code: s.sku, warehouse_id: k.warehouse_id, warehouse_code: s.wh})));
   }
-  return degradadas;
+  // David (2026-12-08): si vuelve a faltar material, el sistema vuelve a detener el trabajo.
+  for (const orderId of new Set(degradadas.map(x => x.order_id))) await retenerPorMaterial(c, config, {orderId});
+  return degradadas.map(({order_id, ...resto}) => resto);
 }
 
 // Claves con reservas protegidas de un artículo (todas sus bodegas) o de unos lotes: lo que una retención o un recall pueden

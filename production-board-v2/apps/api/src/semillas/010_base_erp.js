@@ -8,12 +8,13 @@ import {asegurarUsuarioSistema} from '../usuario-sistema.js';
 import {AJUSTES_DE_FABRICA} from '../ajustes-fabrica.js';
 
 // Semilla base del entorno de desarrollo: roles, personal, sedes, catálogos técnicos y configuración de EJEMPLO. Los roles
-// salen de src/roles-propuestos.js (los mismos que propone la instalación real). En esta semilla, «Pagos y costos» solo lo tiene
-// Recepción (quien da de alta las órdenes en el laboratorio y reparte el trabajo en fija, removible e implante); el
-// administrador del laboratorio se lo quita o se lo da a otro usuario, incluidos supervisores de estación.
+// salen de src/roles-propuestos.js (los mismos que propone la instalación real). En esta semilla nadie recibe «Pagos y costos»
+// por defecto (David, 2026-12-08): Recepción ve Órdenes, Logística y Dentistas, nada de Finanzas ni Inventarios. Las pruebas que
+// necesitan ese rol lo asignan al usuario que usan (el administrador del laboratorio puede dárselo a cualquiera, DEC-5).
 export {PAGOS_Y_COSTOS, ROLES} from '../roles-propuestos.js';
-// Quién recibe «Pagos y costos» en esta semilla (DEC-5): la cuenta de Recepción.
-const CON_PAGOS_Y_COSTOS = ['recepcion'];
+// Quién recibe «Pagos y costos» en esta semilla (DEC-5): nadie. Hasta 2026-12-08 era la cuenta de Recepción; David lo quitó
+// («Recepción debe ver Órdenes, Logística y Dentistas»; antecedente ACC-01 del laboratorio).
+const CON_PAGOS_Y_COSTOS = [];
 
 export async function sembrar(c, config) {
   const lab = config.labId;
@@ -106,7 +107,7 @@ export async function sembrar(c, config) {
   await crearTerminacionesDeFabrica(c, lab);
 
   // Configuración de EJEMPLO SINTÉTICA (valores del prototipo); el laboratorio los confirma o cambia en Configuración.
-  await ajuste(c, config, 'laboratorio.general', {nombre: 'LAB INOVATECH · ensayo sintético', razon_social: null, rfc: null});
+  await ajuste(c, config, 'laboratorio.general', {nombre: 'Mancilla InovvaTech · ensayo sintético', razon_social: null, rfc: null});
   await ajuste(c, config, 'laboratorio.operacion', {moneda: 'MXN', dia_inicio_semana: 'lunes'});
   await ajuste(c, config, 'ordenes.folio', {prefijo: 'OT-', relleno: 4});
   await ajuste(c, config, 'identidad.marca', {color_primario: '#1a73e8', color_secundario: '#0f4c81', fuente: 'inter'});
@@ -119,7 +120,8 @@ export async function sembrar(c, config) {
   await ajuste(c, config, 'comercial.pago_anticipado', {pct: 10});
   await ajuste(c, config, 'finanzas.credito', AJUSTES_DE_FABRICA['finanzas.credito']);
   await ajuste(c, config, 'produccion.tablero', {avance_automatico_al_liberar: true, permitir_devolucion: true, mostrar_entregadas: false, medir_tiempo_estacion: true});
-  await ajuste(c, config, 'produccion.plazos', {dias_por_linea: {fija: 6, removible: 8, implanto: 9, otros: 7}, factor_prioridad: {normal: 1, alta: 0.85},
+  // PRO-08 (David, 2026-11-10): plazos de 5, 7 y 10 días para fija, removible e implanto; «otros» es ejemplo de desarrollo.
+  await ajuste(c, config, 'produccion.plazos', {dias_por_linea: {fija: 5, removible: 7, implanto: 10, otros: 7}, factor_prioridad: {normal: 1, alta: 0.85},
     umbral_riesgo_horas: 18, umbral_incumplimiento_horas: 6, jornada_horas: 8, dias_habiles_semana: 5});
   await ajuste(c, config, 'produccion.capacidad', {estaciones: {
     escaneo: {capacidad_dia: 16, minutos_estandar: 18, espera_base_horas: 1.2, personal: 1, turno: 'Matutino'},

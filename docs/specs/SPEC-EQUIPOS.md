@@ -27,7 +27,8 @@ esta SPEC deduce va marcado **[I]**, con su fundamento. Solo lo que David decidi
 | D-E8 | 2026-12-03 | Un filtro con una sola opción no se muestra (no hay filtro «Sede» mientras haya una sola). Los filtros llevan nombre («Tipo: Todos»), con «Quitar filtros» cuando hay alguno puesto y el contador «Mostrando N de M». |
 | D-E9 | 2026-12-03 | Inventarios › «Equipos y mantenimiento» se reduce a refacciones, «Solicitar repuesto» y un enlace a la ficha del equipo. Se hace al rediseñar Inventarios; hasta entonces **queda como pendiente anotado** (§7) y la pestaña sigue como está. |
 | D-E10 | 2026-12-03 | Equipos tiene SPEC propia (este documento) y se ajustan las SPECs de Finanzas e Inventarios (§7). |
-| D-E11 | 2026-12-03 | Equipos no tiene renglón de título. Un solo renglón: «← Órdenes» a la izquierda de la barra de vistas y, a la derecha, el acceso, «Resumen» y «Actualizar». |
+| D-E11 | 2026-12-03 | Equipos no tiene renglón de título. Un solo renglón: la barra de vistas y, a la derecha, el acceso, «Resumen» y «Actualizar». |
+| D-E12 | 2026-12-05 | «NINGUNA nota con fórmulas» (David, 2026-12-05, regla B5 del ERP): es ley para todo el ERP, sin excepciones. Ninguna pantalla explica con notas cómo se calcula un importe, una cifra, una fecha o un estado: ni abierta, ni plegable, ni en un `title`, ni como «¿Cómo se calcula?» o «¿Cómo funciona?». Como máximo, una línea de uso en lenguaje llano. Prevalece sobre cualquier otra parte de esta SPEC. |
 
 **DEC-4 no cambia** (David, 2026-11-30, DV-1130-08): un equipo bloqueado impide que entren piezas a su estación
 cuando la estación está configurada como «Detiene», y un supervisor (`produccion.supervisar`) puede forzar el paso con un
@@ -47,8 +48,7 @@ conteo. Las demás van en **«Más»**: Uso real, Historial, Bloqueos y Vida út
 `alertas` → `atender`; `catalogo` y `ficha` → `equipos`; `financiero` → `vidautil` (Inteligencia, notificaciones y
 direcciones guardadas).
 
-**RE-03 · Un solo renglón (D-E11).** Equipos no tiene título aparte. En el renglón de la barra: a la izquierda «← Órdenes»
-(o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio, AUD-66); en el centro las vistas; a la
+**RE-03 · Un solo renglón (D-E11).** (sin «← Órdenes»: AUD-66 anulada por David el 2026-12-05; el logo lleva al inicio) Equipos no tiene título aparte. En el renglón de la barra: en el centro las vistas; a la
 derecha el acceso («Gestión de equipos» o «Solo lectura» según los permisos de la sesión), «Resumen» y «Actualizar».
 
 **RE-04 · Conteos de la barra.** Por atender: alertas del servidor (`alertas_total`). Equipos: registrados más dados de
@@ -186,7 +186,7 @@ control se duplicaba se anota en el PR.
 
 - CA-E01: la barra muestra Por atender, Equipos y Mantenimiento, y «Más» con Uso real, Historial, Bloqueos y Vida útil y
   costos.
-- CA-E02: Equipos no tiene panel lateral ni renglón de título; «← Órdenes», «Resumen» y «Actualizar» van en el renglón de
+- CA-E02: Equipos no tiene panel lateral, renglón de título ni «← Órdenes»; «Resumen» y «Actualizar» van en el renglón de
   la barra.
 - CA-E03: cada renglón de Por atender tiene una sola acción y solo con `equipos.gestionar`.
 - CA-E04: la ficha de un equipo se abre desde una tarjeta, muestra los cinco apartados y su «← Equipos» regresa a la lista.

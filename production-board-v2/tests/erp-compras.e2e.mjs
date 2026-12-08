@@ -14,7 +14,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaInventarios} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -60,13 +60,15 @@ const comando = (page, path, body) => page.evaluate(async ({path, body}) => {
 }, {path, body});
 // El resumen llega después de abrir el módulo y sus contadores ensanchan las pestañas. Un clic en ese instante se perdía en
 // Firefox (el botón se presiona sobre una pestaña y se suelta sobre otra): se espera el resumen pintado.
-const resumenPintado = page => page.locator('[data-testid^="inv-estado-"]').first().waitFor();
+// Inventarios con la lectura cargada: el botón «Resumen» de la barra solo sale con inventario.leer (el panel lateral con los
+// contadores `inv-estado-*` se retiró; el resumen es ahora un popover que se abre a pedido).
+const resumenPintado = page => page.getByTestId('abrir-resumen-inventarios').waitFor();
 async function abrirOC(page, folio) {
   await page.goto(`${BASE}/`); // H-45: Recargar conserva el módulo y la pestaña; se vuelve a la pantalla de inicio
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await abrirModulo(page, 'Inventarios');
   await resumenPintado(page);
-  await page.getByTestId('inv-tab-compras').click();
+  await abrirVistaInventarios(page, 'compras');
   await page.getByTestId('inv-compras-ordenes').click();
   await page.getByTestId('inv-oc-item').filter({hasText: folio}).first().click();
 }
@@ -233,7 +235,7 @@ test('solicitudes de compra: Almacén ve las cotizaciones sin precios, no las re
   const alm = await login('almacen');
   await abrirModulo(alm.page, 'Inventarios');
   await resumenPintado(alm.page);
-  await alm.page.getByTestId('inv-tab-compras').click();
+  await abrirVistaInventarios(alm.page, 'compras');
   // La solicitud de resina de la semilla está en comparación: dos cotizaciones abiertas, ninguna elegida.
   const [resina] = await q(`SELECT 'SOL-'||lpad(r.number::text,5,'0') AS folio FROM inventory_purchase_requests r JOIN skus s ON s.id=r.sku_id
     WHERE s.code='SKU-RESINA' AND r.status='abierta' ORDER BY r.number LIMIT 1`);

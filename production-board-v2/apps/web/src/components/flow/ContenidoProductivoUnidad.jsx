@@ -1,4 +1,5 @@
 import {esCampoFormatoImplante,textoFormatoImplante,ETIQUETAS_FORMATO_IMPLANTE} from '../../../../../shared/captura-formato-implante.mjs';
+import { fecha, fechaHora } from '@/lib/fechas';
 const COLOR_LABEL={work:'Trabajo',substrate:'Sustrato',gum:'Encía'};
 const MARCA_LABEL={se_extraera:'Se extraerá',erupcion_o_brackets:'Erupción o brackets',reservorio:'Reservorio',otro:'Otra marca'};
 
@@ -15,7 +16,7 @@ export default function ContenidoProductivoUnidad({contenido}) {
    <p className="mt-2 text-sm font-medium">{work.description}</p>
    {work.instructions&&<p className="mt-1 text-xs"><strong>Instrucciones del trabajo:</strong> {work.instructions}</p>}
    {contenido.order_instructions&&<p className="mt-1 text-xs"><strong>Instrucciones generales:</strong> {contenido.order_instructions}</p>}
-   {(contenido.received_at||contenido.order_requested_due_date||work.requested_due_date)&&<p className="mt-1 text-xs text-muted-foreground">{contenido.received_at&&`Fecha de recepción: ${contenido.received_at}`}{contenido.order_requested_due_date&&` · Fecha deseada de la orden: ${contenido.order_requested_due_date}`}{work.requested_due_date&&` · Fecha deseada del trabajo: ${work.requested_due_date}`}</p>}
+   {(contenido.received_at||contenido.order_requested_due_date||work.requested_due_date)&&<p className="mt-1 text-xs text-muted-foreground">{contenido.received_at&&`Fecha de recepción: ${fechaHora(contenido.received_at)}`}{contenido.order_requested_due_date&&` · Fecha deseada de la orden: ${fecha(contenido.order_requested_due_date)}`}{work.requested_due_date&&` · Fecha deseada del trabajo: ${fecha(work.requested_due_date)}`}</p>}
    {work.color_labels?.length>0&&<ul className="mt-2 text-xs">{work.color_labels.map(color=><li key={color.use}><strong>{COLOR_LABEL[color.use]??color.use}:</strong> {color.value}</li>)}</ul>}
    {lines.length>0&&<div className="mt-3 space-y-2">{lines.map(line=><div key={line.line_key} className="rounded border p-2 text-xs"><strong>Línea {line.line_no}</strong>{line.arch&&` · ${line.arch}`}{line.restoration_kind&&` · ${line.restoration_kind}`}
     {line.teeth?.length>0&&<ul className="mt-1">{line.teeth.map(tooth=><li key={tooth.tooth}>Diente {tooth.tooth}{tooth.role&&` · ${tooth.role}`}{tooth.tooth_mark&&` · ${MARCA_LABEL[tooth.tooth_mark]??tooth.tooth_mark}`}{tooth.mark_text&&` · ${tooth.mark_text}`}{tooth.shade_code&&` · tono ${tooth.shade_code}`}</li>)}</ul>}

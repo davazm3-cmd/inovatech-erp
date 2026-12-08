@@ -5,6 +5,7 @@ import {uuid} from '../contracts.js';
 import {commandRoute,receiptFrom,readOnly} from '../comun.js';
 import {customerContext} from '../customer-access.js';
 import {cuerpoEditarBorradorCaptura} from '../dominio/captura-ordenes-contrato.js';
+import {conCotizacionSaneada} from '../dominio/captura-cotizacion-registro.js';
 import {autorizarEdicionMonetariaPortal,vistaPreviaEdicionPortalCaptura} from '../dominio/captura-edicion-portal.js';
 const path='/api/v1/captura/ordenes/:id/edicion/vista-previa';
 export async function registrar({app,pool,config}){
@@ -17,5 +18,5 @@ export async function registrar({app,pool,config}){
   receipt:receiptFrom({...reporteClinicoReceiptShape,quote_reference:z.string(),quote:z.unknown()}),
   authorize:({client,auth,params,body})=>autorizarEdicionMonetariaPortal(client,config,auth,{orderId:params.id,contextId:body.edit.context_id,body:body.edit}),
   record:async({client,auth,params,body})=>{const {dto}=await autorizarEdicionMonetariaPortal(client,config,auth,{orderId:params.id,contextId:body.edit.context_id});return {contract_version:2,customer_id:dto.customer_id,context_id:body.edit.context_id,requesting_dentist_id:body.edit.header.requesting_dentist_id,capture_schema:'captura-v1',order_id:params.id};},
-  execute:async({client,auth,key,params,body})=>({status:200,result:await vistaPreviaEdicionPortalCaptura(client,config,{auth,key,orderId:params.id,body:body.edit}),reference:params.id})});
+  execute:async({client,auth,key,params,body})=>({status:200,result:conCotizacionSaneada(await vistaPreviaEdicionPortalCaptura(client,config,{auth,key,orderId:params.id,body:body.edit})),reference:params.id})});
 }

@@ -7,7 +7,7 @@ modulo: 13-ordenes (ciclo de vida de la orden después de capturarla)
 
 # Órdenes — tareas migradas
 
-Completada 2026-11-27: lectura completa y contraste con 11-27 (PR #253 en dev, PR #255 sin fusionar).
+Completada 2026-11-27: lectura completa y contraste con 11-27 (PR #253 y PR #255 en dev).
 
 ## Hecho
 - [x] Lista, consultas por cursor, resumen, opciones, ficha, actividad y rutas del tablero.
@@ -25,10 +25,10 @@ Completada 2026-11-27: lectura completa y contraste con 11-27 (PR #253 en dev, P
 ## Huecos
 - [x] INV-12 (d): el aviso de orden sin avance cuenta días hábiles con el calendario del laboratorio (`reservas.js`, `diasSinAvance`; 2026-12-03). `dias_sin_avance` sigue sin valor de fábrica: el 1 del laboratorio va por el plan de carga.
 - [ ] `CAMBIO_PRODUCTIVO_PENDIENTE` (P7, DEC-2) sin construir.
-- [ ] Resto de «segmento» en `AccionesOrden.jsx:233` tras PR #256.
+- [ ] Resto de «segmento» en `AccionesOrden.jsx` tras PR #256.
 - [ ] Sin prueba directa: actividad, cancelar trabajo en orden Terminada, descancelar desde el tablero, columnas.
 - [ ] Regla de pago del retrabajo (C7, C8) abierta; no vive en Órdenes.
-- [ ] Notas internas con técnicos y Calidad: depende de ACC-01/C-7 (11-27, fuente aún no en dev).
+- [ ] Notas internas con técnicos y Calidad: depende de ACC-01/C-7 (11-27).
 - [ ] Datos obligatorios para aprobar por producto (PRO-20).
 
 ## Dudas abiertas (proponer fila; no escritas en `docs/PREGUNTAS-LABORATORIO.md`)
@@ -49,7 +49,7 @@ Completada 2026-11-27: lectura completa y contraste con 11-27 (PR #253 en dev, P
 - [x] Migraciones 001, 022, 039, 048, 100, 107 y 109 leídas completas en sus partes de órdenes; cuerpos completos de las pruebas de API, las unitarias y los seis `.e2e.mjs`. No se ejecutó ninguna prueba.
 - [x] Pruebas unitarias y `.e2e.mjs` leídas completas; hallazgos en spec ORD-FR-055 a 066.
 - Fuera de alcance por ser de otros módulos: `material-correcciones` (Inventarios), `destajo-correcciones`, `correccion-capturas`, `correccion-oc-consumos`, `logistica-material-correccion`.
-- No existe en dev: módulo de Órdenes separado, plazo de cancelación por tiempo, aviso de 1 día hábil, texto de `CAMBIO_PRODUCTIVO_PENDIENTE`, y las fuentes del 11-27 (ramas sin fusionar).
+- No existe en dev: módulo de Órdenes separado, plazo de cancelación por tiempo, aviso de 1 día hábil, texto de `CAMBIO_PRODUCTIVO_PENDIENTE`.
 
 ## Pendientes de construir (trazabilidad 2026-11-28)
 - [x] PEND-13-001: el aviso de orden aprobada sin avance cuenta días hábiles con el calendario de Captura (INV-12 d, D-1, DISC-1; David autorizó construirlo el 2026-12-03). El calendario lunes a viernes viene de fábrica y el laboratorio agrega sus feriados en Configuración (regla en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`, 2026-12-03).

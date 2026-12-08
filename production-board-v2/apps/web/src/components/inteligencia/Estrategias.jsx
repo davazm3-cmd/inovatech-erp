@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Info, Plus, Pencil, History, Gauge, Target, Lock, MoreHorizontal, Save } from 'lucide-react';
+import { Plus, Pencil, History, Gauge, Target, Lock, MoreHorizontal, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -31,12 +31,13 @@ import { cn } from '@/lib/utils';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
 import { Section, VistaConsulta, AvisoSinDatos, LoadingState, ErrorState, valorConUnidad, fechaCorta, instante, periodoTexto } from './shared.jsx';
+import { hoyLaboratorio } from '@/lib/fechas';
 
 const ESTADO = {
   en_curso: { label: 'En curso', tone: 'border-sky-200 bg-sky-50 text-sky-700' },
   pausada: { label: 'Pausada', tone: 'border-slate-200 bg-slate-50 text-slate-700' },
   completada: { label: 'Completada', tone: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
-  cancelada: { label: 'Cancelada', tone: 'border-red-200 bg-red-50 text-red-700' },
+  cancelada: { label: 'Cancelada', tone: 'border-orange-200 bg-orange-50 text-orange-700' },
 };
 // Transiciones declaradas (el servidor y la base las repiten).
 const ACCIONES = {
@@ -46,7 +47,7 @@ const ACCIONES = {
 const DECIMAL = /^-?(0|[1-9][0-9]{0,13})(\.[0-9]{1,4})?$/;
 const AVANCE = /^(100(\.0{1,2})?|[1-9]?[0-9](\.[0-9]{1,2})?)$/;
 const normal = (v) => String(v ?? '').trim().replace(',', '.');
-const hoyLocal = () => new Date().toLocaleDateString('sv-SE');
+const hoyLocal = () => hoyLaboratorio();
 
 // ── Formulario de alta / edición ───────────────────────────────────────────────────────────────────────
 const vacia = () => ({ titulo: '', descripcion: '', kpi_id: '', modo_avance: 'manual', linea_base: '', meta: '', responsable_id: '', fecha_inicio: hoyLocal(), fecha_limite: '' });
@@ -111,7 +112,7 @@ const EstrategiaDialog = ({ open, onOpenChange, estrategia, kpis, onSaved }) => 
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{estrategia ? `Editar ${estrategia.codigo}` : 'Nueva estrategia'}</DialogTitle>
-          <DialogDescription>Iniciativa con responsable, plazo y avance medible. BI da seguimiento; la ejecución ocurre en los módulos operativos.</DialogDescription>
+          <DialogDescription>Iniciativa con responsable, plazo y avance medible. Aquí se da seguimiento; la ejecución ocurre en los módulos operativos.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3 text-sm">
           <div className="space-y-1.5">
@@ -154,9 +155,6 @@ const EstrategiaDialog = ({ open, onOpenChange, estrategia, kpis, onSaved }) => 
                 <Label htmlFor="est-meta">Meta {kpi ? `(${kpi.unidad})` : ''}</Label>
                 <Input id="est-meta" inputMode="decimal" value={f.meta} onChange={(e) => set('meta')(e.target.value)} placeholder={f.modo_avance === 'kpi' ? 'Obligatoria' : 'Opcional'} />
               </div>
-              {f.modo_avance === 'kpi' && (
-                <p className="col-span-2 text-[11px] text-muted-foreground">Avance = (valor actual − línea base) ÷ (meta − línea base) × 100, acotado a 0–100, con el valor del periodo de seguimiento.</p>
-              )}
             </div>
           )}
           <div className="space-y-1.5">
@@ -287,14 +285,14 @@ const HistorialSheet = ({ estrategia, onOpenChange }) => {
                 <li key={ev.id} className="rounded-lg border bg-card p-3 text-[12px]">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-foreground">{TIPO_EVENTO[ev.tipo] ?? ev.tipo}</span>
-                    <span className="text-[10px] text-muted-foreground">{instante(ev.at)}</span>
+                    <span className="text-xs text-muted-foreground">{instante(ev.at)}</span>
                   </div>
                   <p className="mt-0.5 text-muted-foreground">{resumenEvento(ev, estrategia?.kpi?.unidad)}</p>
                   {ev.nota && <p className="mt-1 text-foreground">“{ev.nota}”</p>}
-                  <p className="mt-1 text-[10px] text-muted-foreground">{ev.actor}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{ev.actor}</p>
                 </li>
               ))}
-              {q.data?.economia_oculta && <p className="text-[10px] text-muted-foreground">Los valores del indicador económico se ocultan para tu perfil.</p>}
+              {q.data?.economia_oculta && <p className="text-xs text-muted-foreground">Los valores del indicador económico se ocultan para tu perfil.</p>}
             </ol>
           )}
         </div>
@@ -344,7 +342,7 @@ const MetasEditor = ({ gestionar }) => {
         <div className="space-y-3">
           <div className="overflow-x-auto rounded-xl border bg-card">
             <table className="w-full min-w-[640px] text-[12px]" data-tabla="metas">
-              <thead className="bg-muted/40 text-[10px] uppercase tracking-wide text-muted-foreground">
+              <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th className="px-3 py-2 text-left">Indicador</th>
                   <th className="px-3 py-2 text-left">Dirección</th>
@@ -358,7 +356,7 @@ const MetasEditor = ({ gestionar }) => {
                   <tr key={it.kpi_id} data-meta={it.kpi_id}>
                     <td className="px-3 py-2">
                       <p className="font-medium text-foreground">{it.label}</p>
-                      <p className="text-[10px] text-muted-foreground">{it.unidad}{it.economico ? ' · económico' : ''}{it.pendiente ? ' · indicador pendiente de módulo' : ''}</p>
+                      <p className="text-xs text-muted-foreground">{it.unidad}{it.economico ? ' · económico' : ''}{it.pendiente ? ' · indicador pendiente de módulo' : ''}</p>
                     </td>
                     <td className="px-3 py-2 text-muted-foreground">{it.bueno === 'down' ? 'Máximo (menor es mejor)' : 'Mínimo (mayor es mejor)'}</td>
                     <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
@@ -367,7 +365,7 @@ const MetasEditor = ({ gestionar }) => {
                     <td className="px-3 py-2 text-right tabular-nums text-foreground">{it.restringido ? 'Restringido' : it.valor == null ? '—' : valorConUnidad(it.valor, it.unidad)}</td>
                     {gestionar && (
                       <td className="px-3 py-2 text-right">
-                        {it.restringido ? <span className="text-[10px] text-muted-foreground">Requiere economía</span> : (
+                        {it.restringido ? <span className="text-xs text-muted-foreground">Requiere economía</span> : (
                           <Input aria-label={`Nueva meta: ${it.label}`} inputMode="decimal" className="ml-auto h-7 w-28 text-right text-xs"
                             value={it.kpi_id in edit ? edit[it.kpi_id] : (it.valor == null ? '' : String(Number(it.valor)))}
                             onChange={(e) => setEdit((x) => ({ ...x, [it.kpi_id]: e.target.value }))} placeholder="sin meta" />
@@ -377,23 +375,23 @@ const MetasEditor = ({ gestionar }) => {
                   </tr>
                 ))}
                 <tr className="bg-muted/20">
-                  <td className="px-3 py-2"><p className="font-medium text-foreground">Entregas a tiempo</p><p className="text-[10px] text-muted-foreground">%</p></td>
+                  <td className="px-3 py-2"><p className="font-medium text-foreground">Entregas a tiempo</p><p className="text-xs text-muted-foreground">%</p></td>
                   <td className="px-3 py-2 text-muted-foreground">Mínimo (mayor es mejor)</td>
                   <td className="px-3 py-2 text-right text-muted-foreground">—</td>
                   <td className="px-3 py-2 text-right tabular-nums">{data.otd.valor == null ? '—' : `${data.otd.valor}%`}</td>
-                  {gestionar && <td className="px-3 py-2 text-right text-[10px] text-muted-foreground" title={data.otd.detalle}>Se edita en Producción</td>}
+                  {gestionar && <td className="px-3 py-2 text-right text-xs text-muted-foreground" title={data.otd.detalle}>Se edita en Producción</td>}
                 </tr>
               </tbody>
             </table>
           </div>
-          <p className="text-[10px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Versión {data.revision}{data.actualizado_at ? ` · ${instante(data.actualizado_at)} por ${data.actualizado_por}` : ''}{data.motivo ? ` · «${data.motivo}»` : ''}
             {' '}· valor actual con el periodo de seguimiento ({periodoTexto(data.periodo)}).
           </p>
           {gestionar && (
             <div className="flex flex-wrap items-end gap-2">
               <div className="min-w-[240px] flex-1 space-y-1">
-                <Label htmlFor="metas-motivo" className="text-[11px]">Motivo del cambio</Label>
+                <Label htmlFor="metas-motivo" className="text-xs">Motivo del cambio</Label>
                 <Input id="metas-motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={500} className="h-8 text-xs" placeholder="Ej.: acuerdo de dirección del trimestre" />
               </div>
               <Button size="sm" className="h-8 gap-1.5" onClick={guardar} disabled={busy || !Object.keys(cambios).length}>
@@ -416,15 +414,6 @@ const Estrategias = ({ gestionar }) => {
   const [historial, setHistorial] = useState(null);
   return (
     <div className="flex flex-col gap-6 px-4 py-5 sm:px-6">
-      <div className="flex items-start gap-2 rounded-lg border border-slate-200 bg-muted/40 p-3 text-[11px] leading-relaxed text-muted-foreground">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        <p>
-          BI <span className="font-medium text-foreground">no ejecuta decisiones automáticas</span>. Esta vista da seguimiento a iniciativas con avance medible y
-          a las metas de los indicadores. La ejecución ocurre en los módulos operativos.
-          {!gestionar && ' Tu perfil puede consultar; crear o actualizar requiere el permiso de gestión de Inteligencia.'}
-        </p>
-      </div>
-
       <VistaConsulta consulta={q}>
         {(data) => (
           <Section
@@ -444,12 +433,12 @@ const Estrategias = ({ gestionar }) => {
                     <div key={e.id} className="flex flex-col rounded-xl border bg-card p-4" data-estrategia={e.codigo}>
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{e.codigo}</p>
+                          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{e.codigo}</p>
                           <p className="mt-0.5 text-[13px] font-semibold leading-tight text-foreground">{e.titulo}</p>
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
-                          {e.vencida && <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[10px] font-medium text-red-700">Plazo vencido</span>}
-                          <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-medium', ESTADO[e.estado]?.tone)} data-estado-estrategia={e.estado}>{ESTADO[e.estado]?.label}</span>
+                          {e.vencida && <span className="rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-xs font-medium text-orange-700">Plazo vencido</span>}
+                          <span className={cn('rounded-full border px-2 py-0.5 text-xs font-medium', ESTADO[e.estado]?.tone)} data-estado-estrategia={e.estado}>{ESTADO[e.estado]?.label}</span>
                           {gestionar && (
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
@@ -469,14 +458,14 @@ const Estrategias = ({ gestionar }) => {
                           )}
                         </div>
                       </div>
-                      {e.descripcion && <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">{e.descripcion}</p>}
+                      {e.descripcion && <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{e.descripcion}</p>}
 
-                      <dl className="mt-3 grid grid-cols-2 gap-3 text-[11px]">
+                      <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">
                         <div>
                           <dt className="text-muted-foreground">Indicador vinculado</dt>
                           <dd className="mt-0.5 font-medium text-foreground">{e.kpi ? e.kpi.label : 'Sin indicador'}</dd>
                           {e.kpi && (
-                            <dd className="text-[10px] text-muted-foreground">
+                            <dd className="text-xs text-muted-foreground">
                               {e.economia_oculta ? 'Valor restringido (económico)' : `Actual ${valorConUnidad(e.valor_actual, e.kpi.unidad)}${e.meta != null ? ` · meta ${valorConUnidad(e.meta, e.kpi.unidad)}` : ''}`}
                             </dd>
                           )}
@@ -496,7 +485,7 @@ const Estrategias = ({ gestionar }) => {
                       </dl>
 
                       <div className="mt-3">
-                        <div className="flex items-center justify-between text-[11px]">
+                        <div className="flex items-center justify-between text-xs">
                           <span className="text-muted-foreground">Avance {e.modo_avance === 'kpi' ? '(derivado del indicador)' : '(registrado)'}</span>
                           <span className="font-medium tabular-nums text-foreground" data-avance={e.avance ?? ''}>{e.avance == null ? (e.economia_oculta ? 'Restringido' : 'Sin dato') : `${Number(e.avance)}%`}</span>
                         </div>
@@ -505,7 +494,7 @@ const Estrategias = ({ gestionar }) => {
                         </div>
                       </div>
                       {!gestionar && (
-                        <button type="button" onClick={() => setHistorial(e)} className="mt-3 inline-flex items-center gap-1 self-start text-[11px] font-medium text-primary hover:underline">
+                        <button type="button" onClick={() => setHistorial(e)} className="mt-3 inline-flex items-center gap-1 self-start text-xs font-medium text-primary hover:underline">
                           <History className="h-3 w-3" /> Ver historial
                         </button>
                       )}
@@ -521,9 +510,9 @@ const Estrategias = ({ gestionar }) => {
       </VistaConsulta>
 
       <Section title="Metas de indicadores" description="Configuración versionada del laboratorio · cada cambio guarda una versión con motivo">
-        <div className="flex items-start gap-2 text-[11px] text-muted-foreground">
+        <div className="flex items-start gap-2 text-xs text-muted-foreground">
           <Target className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <p>Las metas se muestran en las tarjetas de los indicadores y generan las observaciones de la vista Hoy. Las metas económicas solo las ve y edita un perfil con economía.</p>
+          <p>Define las metas de los indicadores.</p>
         </div>
         <MetasEditor gestionar={gestionar} />
       </Section>

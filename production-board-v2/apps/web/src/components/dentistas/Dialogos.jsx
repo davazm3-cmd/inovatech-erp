@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { AlertTriangle, Loader2, Info, Plus, Trash2, Lock } from 'lucide-react';
@@ -70,7 +71,7 @@ export function useEnvio() {
 }
 
 export const ErrorEnvio = ({ error }) => (error ? (
-  <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700" role="alert">
+  <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700" role="alert">
     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
     {/* AUD-123: sin el código técnico a la vista (queda en la respuesta para soporte). */}
     <p>{describeError(error)}</p>
@@ -85,9 +86,9 @@ export const Campo = ({ label, required, children, hint }) => {
   const { hijos, idControl, idAyuda } = useControlAsociado(children, { required, hint });
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={idControl ?? undefined} className="text-[11px] text-muted-foreground">{label}{required && <span className="text-red-700" aria-hidden="true"> *</span>}</Label>
+      <Label htmlFor={idControl ?? undefined} className="text-xs text-muted-foreground">{label}{required && <span className="text-red-700" aria-hidden="true"> *</span>}</Label>
       <CampoId.Provider value={idControl ?? undefined}>{hijos}</CampoId.Provider>
-      {hint && <p id={idAyuda} className="text-[10px] text-muted-foreground">{hint}</p>}
+      {hint && <p id={idAyuda} className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
 };
@@ -124,7 +125,7 @@ export const Chips = ({ value, onChange, options }) => (
       const on = value.includes(o.value);
       return (
         <button key={o.value} type="button" onClick={() => onChange(on ? value.filter((x) => x !== o.value) : [...value, o.value])}
-          className={cn('rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors', on ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border bg-card text-muted-foreground hover:text-foreground')}
+          className={cn('whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition-colors', on ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border bg-card text-muted-foreground hover:text-foreground')}
           aria-pressed={on}>
           {o.label}
         </button>
@@ -147,7 +148,7 @@ const Marco = ({ open, onClose, title, description, children, wide }) => (
     <DialogContent className={cn('max-h-[90dvh] overflow-y-auto', wide ? 'sm:max-w-2xl' : 'sm:max-w-lg')}>
       <DialogHeader>
         <DialogTitle className="text-sm">{title}</DialogTitle>
-        {description && <DialogDescription className="text-[11px]">{description}</DialogDescription>}
+        {description && <DialogDescription className="text-xs">{description}</DialogDescription>}
       </DialogHeader>
       {children}
     </DialogContent>
@@ -222,7 +223,7 @@ export function SubirArchivoDialog({ open, onClose, entidadFija = null, opciones
     if (r) { toast.success('Archivo guardado', { description: r.file_name }); onSaved?.(r); onClose(); }
   };
   return (
-    <Marco open={open} onClose={onClose} title="Subir archivo" description="Se guarda en el servidor con su huella SHA-256; la descarga siempre vuelve a autorizar. Tipos admitidos y tamaño máximo según la configuración «Archivos adjuntos».">
+    <Marco open={open} onClose={onClose} title="Subir archivo" description="Los tipos de archivo y el tamaño máximo se definen en Configuración › Archivos adjuntos.">
       <form onSubmit={submit} className="space-y-3">
         {entidadFija ? (
           <p className="rounded-lg border bg-muted/20 px-3 py-2 text-[12px]">{entidadFija.entidad === 'cliente' ? 'Clínica / cliente' : 'Doctor'}: <strong>{entidadFija.nombre}</strong></p>
@@ -288,16 +289,16 @@ export function CambiarEstadoDialog({ cliente, opciones, onClose, onSaved }) {
       <form onSubmit={submit} className="space-y-3">
         <p className="text-[12px]">Estado actual: <strong>{CLINICA_ESTADO[cliente?.estado]?.label ?? cliente?.estado ?? '—'}</strong></p>
         {!cfg ? (
-          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-700">Configuración pendiente: el laboratorio no ha definido las transiciones de estado.</p>
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">Configuración pendiente: el laboratorio no ha definido las transiciones de estado.</p>
         ) : destinos.length === 0 ? (
-          <p className="rounded-lg border bg-muted/20 px-3 py-2 text-[11px] text-muted-foreground">La configuración vigente no permite cambiar desde este estado.</p>
+          <p className="rounded-lg border bg-muted/20 px-3 py-2 text-xs text-muted-foreground">La configuración vigente no permite cambiar desde este estado.</p>
         ) : (
           <Campo label="Nuevo estado" required>
             <Selector value={estado} onChange={setEstado} options={destinos.map((k) => ({ value: k, label: CLINICA_ESTADO[k]?.label ?? k }))} />
           </Campo>
         )}
         {estado && opciones?.estados?.[estado] && (
-          <p className="flex items-start gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] text-blue-700">
+          <p className="flex items-start gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-700">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             {opciones.estados[estado].descripcion}{opciones.estados[estado].bloquea_aprobacion ? ' · Con este estado la configuración bloquea la aprobación de nuevas órdenes.' : ''}
           </p>
@@ -350,13 +351,13 @@ export function ClienteFormDialog({ cliente, opciones, economia, onClose, onSave
           <Campo label="Teléfono"><Texto value={f.telefono} onChange={(v) => set('telefono', v)} maxLength={40} /></Campo>
           <Campo label="Correo" hint={correoInvalido ? 'Formato de correo inválido.' : undefined}><Texto value={f.email} onChange={(v) => set('email', v)} maxLength={255} /></Campo>
           <div className="sm:col-span-2"><Campo label="Dirección comercial"><Texto value={f.direccion} onChange={(v) => set('direccion', v)} maxLength={500} /></Campo></div>
-          <Campo label="Sede"><Selector value={f.sede_id} onChange={(v) => set('sede_id', v)} ninguno="Sin sede" options={(opciones?.sedes ?? []).map((s) => ({ value: s.id, label: s.name }))} /></Campo>
+          {SEDES_ACTIVAS && <Campo label="Sede"><Selector value={f.sede_id} onChange={(v) => set('sede_id', v)} ninguno="Sin sede" options={(opciones?.sedes ?? []).map((s) => ({ value: s.id, label: s.name }))} /></Campo>}
           <Campo label="Zona de reparto"><Selector value={f.zona} onChange={(v) => set('zona', v)} ninguno="Sin zona" options={(opciones?.zonas ?? []).map((z) => ({ value: z.code, label: z.label }))} /></Campo>
         </div>
         <Campo label="Canales preferidos"><Chips value={f.canales} onChange={(v) => set('canales', v)} options={opcionesCanal} /></Campo>
         {economia ? (
           <fieldset className="space-y-3 rounded-lg border p-3">
-            <legend className="px-1 text-[11px] font-semibold">Condiciones comerciales (economía)</legend>
+            <legend className="px-1 text-xs font-semibold">Condiciones comerciales (economía)</legend>
             <div className="grid gap-3 sm:grid-cols-2">
               <Campo label="Lista de precios"><Selector value={f.lista_precios_id} onChange={(v) => set('lista_precios_id', v)} ninguno="La general" options={(opciones?.listas_precios ?? []).map((l) => ({ value: l.id, label: l.name }))} /></Campo>
               <Campo label="Días de crédito" hint="Vacío: se usa el valor por defecto de la política de crédito."><Numero min={0} max={365} value={f.dias_credito} onChange={(v) => set('dias_credito', v)} /></Campo>
@@ -364,7 +365,7 @@ export function ClienteFormDialog({ cliente, opciones, economia, onClose, onSave
             </div>
           </fieldset>
         ) : (
-          <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Lock className="h-3 w-3" /> Las condiciones comerciales (lista de precios y crédito) requieren permiso de economía.</p>
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Lock className="h-3 w-3" /> Las condiciones comerciales (lista de precios y crédito) requieren permiso de economía.</p>
         )}
         <ErrorEnvio error={envio.error} />
         <Pie onCancel={onClose} busy={envio.busy} disabled={!f.nombre.trim() || correoInvalido || limiteInvalido} />
@@ -445,7 +446,7 @@ export function PortalConfigDialog({ clienteId, open, onClose, onSaved }) {
               return (
                 <label key={o.key} className={cn('flex cursor-pointer items-start gap-3 rounded-lg border p-3', on ? 'border-primary/40 bg-primary/5' : 'bg-card')}>
                   <Switch checked={on} onCheckedChange={(v) => setF((x) => ({ ...x, visibilidad: v ? [...x.visibilidad, o.key] : x.visibilidad.filter((k) => k !== o.key) }))} />
-                  <span className="min-w-0"><span className="block text-[12px] font-medium">{o.label}</span><span className="block text-[11px] text-muted-foreground">{o.desc}</span></span>
+                  <span className="min-w-0"><span className="block text-[12px] font-medium">{o.label}</span><span className="block text-xs text-muted-foreground">{o.desc}</span></span>
                 </label>
               );
             })}
@@ -458,7 +459,7 @@ export function PortalConfigDialog({ clienteId, open, onClose, onSaved }) {
             <Selector value={f.responsable_id} onChange={(v) => setF((x) => ({ ...x, responsable_id: v }))} ninguno="Sin responsable"
               options={(q.data.contactos ?? []).filter((c) => c.activo).map((c) => ({ value: c.id, label: `${c.nombre}${c.rol ? ` · ${c.rol}` : ''}` }))} />
           </Campo>
-          <p className="flex items-start gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] text-blue-700">
+          <p className="flex items-start gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-700">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" /> «Quién crea» y «quién aprueba» se registran como configuración de la cuenta; sin portal externo no tienen efecto operativo (decisión de negocio pendiente).
           </p>
           <ErrorEnvio error={envio.error} />
@@ -485,7 +486,7 @@ export function VincularDialog({ open, onClose, clienteId, dentistaId, opciones,
   };
   return (
     <Marco open={open} onClose={onClose} title={elegirDentista ? 'Asociar doctor a la clínica' : 'Asociar el doctor a una clínica'}
-      description="Un doctor pide por una sola clínica o por su cuenta independiente (DP30): si ya tiene un cliente activo, el servidor rechaza el vínculo. Desvincular después no transfiere ni modifica órdenes.">
+      description="Un doctor pide por una sola clínica o por su cuenta independiente: si ya tiene una activa, no se puede asociar a otra. Desvincular después no cambia sus órdenes.">
       <form onSubmit={submit} className="space-y-3">
         <Campo label={elegirDentista ? 'Doctor' : 'Clínica'} required>{elegirDentista ? <SelectorDentista ariaLabel="Doctor" vacio="Elegir doctor" soloActivos sinCliente excluirCliente={clienteId} excluir={excluir} value={otro ?? ''} onChange={(id) => setOtro(id || null)} /> : <Selector value={otro} onChange={setOtro} options={candidatos} />}</Campo>
         <ErrorEnvio error={envio.error} />
@@ -551,7 +552,7 @@ export function DoctorFormDialog({ open, doctor = null, opciones, onClose, onSav
             {/* DP30 (R-18): un dentista tiene a lo más un cliente activo; una clínica o la cuenta propia, nunca las dos. */}
             <Campo label="Clínica para la que trabaja" hint="Una sola clínica, o ninguna si trabaja como independiente.">
               <div className="max-h-40 divide-y overflow-y-auto rounded-lg border" role="radiogroup" aria-label="Clínica para la que trabaja">
-                {clinicas.length === 0 && <p className="px-3 py-2 text-[11px] text-muted-foreground">Sin clínicas registradas.</p>}
+                {clinicas.length === 0 && <p className="px-3 py-2 text-xs text-muted-foreground">Sin clínicas registradas.</p>}
                 {clinicas.length > 0 && indep?.permitir_independientes && (
                   <label className="flex cursor-pointer items-center gap-2 px-3 py-2 text-[12px] text-muted-foreground">
                     <input type="radio" name="clinica-doctor" checked={f.clinicas.length === 0} onChange={() => set('clinicas', [])} />
@@ -562,7 +563,7 @@ export function DoctorFormDialog({ open, doctor = null, opciones, onClose, onSav
                   <label key={c.id} className="flex cursor-pointer items-center gap-2 px-3 py-2 text-[12px]">
                     <input type="radio" name="clinica-doctor" checked={f.clinicas.includes(c.id)} onChange={() => setF((x) => ({ ...x, clinicas: [c.id], independiente: false }))} />
                     <span className="min-w-0 flex-1 truncate">{c.nombre}</span>
-                    {c.codigo && <span className="font-mono text-[10px] text-muted-foreground">{c.codigo}</span>}
+                    {c.codigo && <span className="font-mono text-xs text-muted-foreground">{c.codigo}</span>}
                   </label>
                 ))}
               </div>
@@ -579,7 +580,7 @@ export function DoctorFormDialog({ open, doctor = null, opciones, onClose, onSav
                 </>)}
               </div>
             ) : (
-              <p className="text-[11px] text-muted-foreground" data-testid="doctor-exige-clinica">{indep ? 'La configuración vigente no admite doctores sin clínica ni independientes: elige su clínica.' : 'Configuración de doctores independientes pendiente.'}</p>
+              <p className="text-xs text-muted-foreground" data-testid="doctor-exige-clinica">{indep ? 'La configuración vigente no admite doctores sin clínica ni independientes: elige su clínica.' : 'Configuración de doctores independientes pendiente.'}</p>
             )}
           </>
         )}
@@ -633,20 +634,20 @@ export function PreferenciasDialog({ doctor, onClose, onSaved }) {
           </div>
         </Campo>
         <fieldset className="grid gap-3 rounded-lg border p-3 sm:grid-cols-3">
-          <legend className="px-1 text-[11px] font-semibold">Entrega</legend>
+          <legend className="px-1 text-xs font-semibold">Entrega</legend>
           <Campo label="Horario"><Texto value={f.entrega.horario} onChange={(v) => setG('entrega', 'horario', v)} maxLength={120} /></Campo>
           <Campo label="Frecuencia"><Texto value={f.entrega.frecuencia} onChange={(v) => setG('entrega', 'frecuencia', v)} maxLength={120} /></Campo>
           <Campo label="Vía"><Texto value={f.entrega.via} onChange={(v) => setG('entrega', 'via', v)} maxLength={120} /></Campo>
           <div className="sm:col-span-3"><Campo label="Observaciones"><Texto value={f.entrega.observaciones} onChange={(v) => setG('entrega', 'observaciones', v)} maxLength={500} /></Campo></div>
         </fieldset>
         <fieldset className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
-          <legend className="px-1 text-[11px] font-semibold">Comunicación</legend>
+          <legend className="px-1 text-xs font-semibold">Comunicación</legend>
           <Campo label="Canal preferido"><Selector value={f.canal} onChange={(v) => setF((x) => ({ ...x, canal: v }))} ninguno="Sin preferencia" options={opcionesCanal} /></Campo>
           <Campo label="Horario"><Texto value={f.comunicacion.horario} onChange={(v) => setG('comunicacion', 'horario', v)} maxLength={120} /></Campo>
           <Campo label="Reportes"><Texto value={f.comunicacion.reportes} onChange={(v) => setG('comunicacion', 'reportes', v)} maxLength={120} /></Campo>
           <Campo label="Copia a"><Texto value={f.comunicacion.copia} onChange={(v) => setG('comunicacion', 'copia', v)} maxLength={200} /></Campo>
         </fieldset>
-        <p className="text-[11px] text-muted-foreground">Los envíos por WhatsApp, correo o llamada no están disponibles en este entorno: el canal solo se registra como preferencia.</p>
+        <p className="text-xs text-muted-foreground">Los envíos por WhatsApp, correo o llamada no están disponibles en este entorno: el canal solo se registra como preferencia.</p>
         <ErrorEnvio error={envio.error} />
         <Pie onCancel={onClose} busy={envio.busy} />
       </form>
@@ -666,10 +667,10 @@ export function CuentaIndependienteDialog({ doctor, opciones, onClose, onSaved }
     if (r) { toast.success(f.tipo === 'laboratorio' ? 'Cuenta de laboratorio creada' : 'Cuenta independiente creada'); onSaved?.(r); onClose(); }
   };
   return (
-    <Marco open onClose={onClose} title="Cuenta como doctor independiente" description="Crea el cliente responsable propio del doctor (ACC-01), o del técnico con laboratorio propio. Sus órdenes de clínica siguen perteneciendo a cada clínica.">
+    <Marco open onClose={onClose} title="Cuenta como doctor independiente" description="Crea la cuenta propia del doctor, o del técnico con laboratorio propio. Sus órdenes de clínica siguen siendo de cada clínica.">
       <form onSubmit={submit} className="space-y-3">
         {!opciones?.independientes?.permitir_independientes && (
-          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-700">La configuración vigente no admite doctores independientes; el servidor rechazará el alta.</p>
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">La configuración del laboratorio no admite doctores independientes: no se puede crear la cuenta.</p>
         )}
         <Campo label="Tipo de cliente" hint="«Laboratorio» solo clasifica al cliente (por ejemplo, un odontólogo con fresadora que pide solo el diseño); no tiene lista ni segmento de precios propios."><Selector value={f.tipo} onChange={(v) => setF((x) => ({ ...x, tipo: v }))} options={[{ value: 'independiente', label: 'Doctor independiente' }, { value: 'laboratorio', label: 'Laboratorio' }]} /></Campo>
         <Campo label="Nombre de la cuenta" required><Texto value={f.nombre} onChange={(v) => setF((x) => ({ ...x, nombre: v }))} maxLength={200} /></Campo>

@@ -42,18 +42,18 @@
 .captura-odontograma-guia {margin:.4rem 0;padding:.5rem .7rem;border-radius:.5rem;background:var(--odo-fondo);font-size:.82rem;color:#3d4752;}
 .captura-lateral .captura-odontograma {border:0;padding:0;margin:0;}
 /* La boca: ambas arcadas en un mismo recuadro, con leyenda. */
-.captura-lados {display:flex;justify-content:space-between;margin:.1rem .5rem .3rem;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#8a939d;}
+.captura-lados {display:flex;justify-content:space-between;margin:.1rem .5rem .3rem;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#8a939d;}
 .captura-odontograma-boca {margin-block:.75rem;padding:.6rem .5rem .4rem;border:1px solid var(--odo-borde);border-radius:.75rem;background:var(--odo-fondo);}
-.captura-odontograma .captura-arcada > h3 {margin:.1rem .25rem 0;font-size:.68rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8a939d;}
+.captura-odontograma .captura-arcada > h3 {margin:.1rem .25rem 0;font-size:.75rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8a939d;}
 .captura-dientes {display:flex;flex-wrap:wrap;gap:.25rem;}
 .captura-diente {display:flex;flex-direction:column;min-width:3rem;min-height:4rem;align-items:center;justify-content:center;background:#fff;color:var(--odo-texto,#17202a);}
 .captura-odontograma .captura-diente {margin:0;padding:.2rem .3rem;border:1.5px solid #c9cfd6;border-radius:.6rem;font-weight:600;transition:background .12s,border-color .12s,box-shadow .12s;}
 .captura-odontograma .captura-diente:hover:not(:disabled) {border-color:#1f4f8f;background:#fff;}
-.captura-diente small {font-size:.65rem;}
+.captura-diente small {font-size:.75rem;}
 .captura-dientes-arco {display:block;position:relative;height:10.5rem;max-width:32rem;margin-inline:auto;}
 .captura-dientes-arco .captura-diente {position:absolute;transform:translate(-50%,-50%);min-width:2.1rem;min-height:2.4rem;width:2.1rem;padding:.1rem 0;margin:0;justify-content:center;border-radius:.7rem;font-size:.78rem;font-variant-numeric:tabular-nums;box-shadow:0 1px 1px rgb(23 32 42/.06);}
 .captura-dientes-arco .captura-diente small {display:none;}
-.captura-dientes-arco .captura-diente > span[aria-hidden] {font-size:.55rem;line-height:1;}
+.captura-dientes-arco .captura-diente > span[aria-hidden] {font-size:.75rem;line-height:1;}
 /* Estados de la boca. */
 .captura-odontograma .captura-diente.estado-ausente {background:#e5e7eb linear-gradient(to top right,transparent calc(50% - 1px),#9ca3af calc(50% - 1px),#9ca3af calc(50% + 1px),transparent calc(50% + 1px));color:#6b7280;border-color:#e5e7eb;border-style:solid;}
 .captura-odontograma .captura-diente.estado-implante {border-radius:999px;border:2px solid #3d4752;}
@@ -71,7 +71,7 @@
 .captura-odontograma .captura-diente:not(.seleccionado).pendiente {background:#fef3c7;}
 .captura-dientes-arco .captura-diente:has(.captura-diente-falta) {box-shadow:0 0 0 2px #fff,0 0 0 4px #f59e0b;}
 .captura-diente .captura-diente-falta {color:#b45309;font-weight:600;}
-.captura-odontograma-leyenda {display:flex;flex-wrap:wrap;gap:.3rem .9rem;list-style:none;margin:.4rem 0 0;padding:.5rem .4rem 0;border-top:1px solid var(--odo-borde);font-size:.72rem;color:#3d4752;}
+.captura-odontograma-leyenda {display:flex;flex-wrap:wrap;gap:.3rem .9rem;list-style:none;margin:.4rem 0 0;padding:.5rem .4rem 0;border-top:1px solid var(--odo-borde);font-size:.75rem;color:#3d4752;}
 .captura-odontograma-leyenda li {display:flex;align-items:center;gap:.35rem;}
 .captura-odontograma-leyenda .muestra {display:inline-block;width:.8rem;height:.8rem;border-radius:.2rem;box-sizing:border-box;}
 .captura-odontograma-leyenda .muestra-linea {background:var(--color-trabajo,#1f4f8f);}
@@ -99,7 +99,7 @@
 .captura-odontograma .captura-zona-borrar {color:#b42318;border-color:#fecaca;}
 .captura-odontograma .captura-zona-borrar:hover:not(:disabled) {background:#fef2f2;border-color:#dc2626;}
 /* Lista de dientes de la línea activa: un renglón por diente, plegable, con su papel y lo que falta. */
-.captura-linea-dientes-titulo {display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;margin:1rem 0 .4rem;padding-top:.75rem;border-top:1px solid #eef0f3;font-size:.72rem !important;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--odo-suave);}
+.captura-linea-dientes-titulo {display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;margin:1rem 0 .4rem;padding-top:.75rem;border-top:1px solid #eef0f3;font-size:.75rem !important;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--odo-suave);}
 .captura-linea-dientes-titulo span {font-size:.75rem;font-weight:500;letter-spacing:0;text-transform:none;}
 .captura-linea-dientes {display:grid;grid-template-columns:minmax(0,1fr);gap:.4rem;list-style:none;padding:0;margin:0 0 .75rem;}
 .captura-linea-dientes li,.captura-implante {border:1px solid var(--odo-borde,#dde1e6);border-radius:.6rem;padding:.75rem;background:#fff;}
@@ -118,7 +118,7 @@
 .captura-diente-campos > button {justify-self:start;margin:.4rem 0 0;color:#b42318;border-color:#fecaca;font-weight:500;}
 .captura-diente-campos > button:hover:not(:disabled) {background:#fef2f2;border-color:#dc2626;}
 .captura-diente-resumen {font-size:.8rem;color:#475569;}
-.captura-diente-falta {font-size:.72rem;font-weight:600;padding:.1rem .5rem;border-radius:999px;background:#fef3c7;color:#92400e;}
+.captura-diente-falta {font-size:.75rem;font-weight:600;padding:.1rem .5rem;border-radius:999px;background:#fef3c7;color:#92400e;}
 .captura-implante {display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:0 .75rem;margin-block:.5rem;}
 .captura-implante > h4 {grid-column:1/-1;margin:0 0 .1rem;font-size:.85rem;}
 .captura-odontograma [role=alertdialog] {margin-block:.6rem;padding:.7rem .8rem;border:1px solid #f5c77e;border-radius:.6rem;background:#fffbeb;}
@@ -158,10 +158,10 @@
 .captura-odontograma .captura-acciones button,.captura-odontograma .captura-odontograma-fila .captura-pildoras>button{height:34px;margin:0;padding:0 14px;border-radius:999px;border:1px solid #c9d3e0;background:#fff;color:#142033;font-size:13px;font-weight:600}
 .captura-odontograma .captura-acciones button[aria-pressed=true]{background:#142033;border-color:#142033;color:#fff}
 .captura-odontograma .captura-acciones button[aria-pressed=true]:hover:not(:disabled){background:#142033}
-.captura-odontograma-boca{margin:0;padding:12px 0;overflow-x:auto;border:1px solid #e6ebf2;border-radius:12px;background:#fff}
+.captura-odontograma-boca{margin:0;padding:12px 0;overflow-x:hidden;border:1px solid #e6ebf2;border-radius:12px;background:#fff}
 .captura-boca-lienzo{position:relative;width:660px;max-width:none;margin:17px auto;background:#F7F9FB;border-radius:4px;box-shadow:0 0 0 16px #F7F9FB,0 0 0 17px #DBE3EA;box-sizing:content-box}
 .captura-boca-linea-media{position:absolute;left:329px;top:150px;width:2px;height:260px;background:#DBE3EA}
-.captura-boca-rotulo{margin:0;font-size:11px !important;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#5a6678;text-align:center}
+.captura-boca-rotulo{margin:0;font-size:12px !important;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#5a6678;text-align:center}
 .captura-boca-lienzo .captura-boca-rotulo{position:absolute;left:50%;right:auto;transform:translateX(-50%);z-index:1;white-space:nowrap;padding:0 8px;background:#F7F9FB;font-size:13px !important;letter-spacing:0;text-transform:none;color:#1F2A37}
 .captura-boca-lienzo .captura-boca-rotulo.arriba{top:190px}.captura-boca-lienzo .captura-boca-rotulo.abajo{top:352px;bottom:auto}
 
@@ -178,13 +178,13 @@
 .captura-odontograma .captura-dientes-boca .captura-diente.pendiente{box-shadow:none;outline:2px dashed #0b63ce;outline-offset:2px}
 .captura-odontograma .captura-dientes-boca .captura-diente:not(.seleccionado).pendiente{background:#fff}
 .captura-dientes-boca .captura-diente:has(.captura-diente-falta)::after{content:'';position:absolute;left:-4px;bottom:-4px;width:10px;height:10px;border-radius:999px;background:#c2620a}
-.captura-diente-insignia{position:absolute;right:-5px;width:15px;height:15px;border-radius:999px;display:grid;place-items:center;font-size:9px;line-height:1;box-sizing:border-box}
+.captura-diente-insignia{position:absolute;right:-5px;width:15px;height:15px;border-radius:999px;display:grid;place-items:center;font-size:12px;line-height:1;box-sizing:border-box}
 .captura-diente-insignia.insignia-p{top:-5px;background:#fff;border:1px solid #142033;color:#142033}
 .captura-diente-insignia.insignia-i{bottom:-5px;background:#142033;color:#fff}
 .captura-boca-vacia{margin:0;padding:24px 16px;text-align:center;color:#5a6678}
 .captura-odontograma-leyenda{gap:8px 14px;margin:0;padding:0;border:0;font-size:12px;color:#3b475a}
 .captura-odontograma-leyenda li{gap:6px}
-.captura-odontograma-leyenda .muestra{width:14px;height:14px;border-radius:4px;display:inline-grid;place-items:center;font-size:8px;box-shadow:none;border:0}
+.captura-odontograma-leyenda .muestra{width:14px;height:14px;border-radius:4px;display:inline-grid;place-items:center;font-size:12px;box-shadow:none;border:0}
 .captura-odontograma-leyenda .muestra-linea{background:var(--color-trabajo,#0b63ce)}
 .captura-odontograma-leyenda .muestra-otro{background:#e2f4f1;border:1.5px solid #0f8a7e}
 .captura-odontograma-leyenda .muestra-pendiente{background:transparent;border:2px dashed #0b63ce;box-shadow:none}

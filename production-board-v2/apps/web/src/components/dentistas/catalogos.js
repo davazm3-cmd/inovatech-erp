@@ -32,7 +32,7 @@ export const DOCTOR_SEGMENTO = {
   a: { label: 'Segmento A', tone: 'emerald' },
   b: { label: 'Segmento B', tone: 'blue' },
   c: { label: 'Segmento C', tone: 'amber' },
-  riesgo: { label: 'En riesgo', tone: 'red' },
+  riesgo: { label: 'En riesgo', tone: 'orange' },
   nuevo: { label: 'Nuevo', tone: 'teal' },
 };
 export const SEGMENTO_ORDER = ['a', 'b', 'c', 'riesgo', 'nuevo'];
@@ -113,7 +113,7 @@ export const ESTADO_COBRO = {
   'sin-cargos': { label: 'Sin cargos', tone: 'slate' },
   'al-corriente': { label: 'Al corriente', tone: 'emerald' },
   pendiente: { label: 'Pendiente', tone: 'amber' },
-  vencido: { label: 'Vencido', tone: 'red' },
+  vencido: { label: 'Vencido', tone: 'orange' },
 };
 
 // AUD-73 (David, 2026-10-08): el saldo de una orden cancelada antes de producción que cobranza aún no decide no es vencido. Dentistas
@@ -124,3 +124,6 @@ export const TIPO_CLIENTE = { clinic: 'Clínica', independent_dentist: 'Doctor i
 // El técnico con laboratorio propio es un dentista más (David, 2026-11-27; migración 232): no hay tipo aparte.
 
 export const NOTA_GOBIERNO = 'Dentistas gobierna identidad comercial, relación, preferencias e historial visible. Finanzas gobierna saldos, pagos, crédito y estados de cuenta; Órdenes gobierna la creación y detalle operativo; Producción gobierna el avance productivo. Los importes son de lectura y solo se muestran con permiso de economía.';
+
+// Evento que emite el módulo tras un cambio confirmado por el servidor (alta, edición, notas…): el Resumen vuelve a leer.
+export const EVENTO_CAMBIO = 'dentistas:cambio';

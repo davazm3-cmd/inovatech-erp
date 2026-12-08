@@ -3,7 +3,7 @@
 // Interfaz → API → PostgreSQL con Keycloak real y usuarios sintéticos; cada valor mostrado se compara con un cálculo
 // INDEPENDIENTE sobre la base. No forma parte de `npm test` (nombre sin .test.mjs). Requiere una base de prueba RECIÉN
 // creada (el primer paso comprueba «sin historia → —»); el arnés aislado la recrea en cada corrida:
-//   ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 \
+//   ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 \
 //   node dev/erp/entorno-prueba.mjs --caso estimaciones_f3 --web 3025 --api 3125 -- node tests/estimaciones-browser.mjs [capturas]
 // Datos de preparación (todos SINTÉTICOS): instantáneas de pronóstico de semanas pasadas insertadas con el rol propietario
 // (el comando solo registra la próxima semana) y UP creadas, iniciadas y completadas con los comandos reales (app en proceso,
@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
-import { abrirModulo, tieneModulo } from './_modulos.mjs';
+import { abrirModulo, tieneModulo, abrirVistaInteligencia, esperarVistaInteligencia } from './_modulos.mjs';
 import {cargarConfig, LAB_ID} from '../apps/api/src/config.js';
 import {nuevaApp, cliente, sesion, owner, capturarOrden, USERS} from '../apps/api/test-erp/helpers.js';
 import {operacion} from '../apps/api/src/semillas/_util.js';
@@ -77,9 +77,18 @@ async function abrirAnalitica(page, { exacta = true } = {}) {
   // El modelo de flujo terminó de leerse cuando la eficiencia declara su fuente (medida o estimada).
   await page.locator('[data-kpi-flujo="flowEff"][data-fuente]').waitFor({ timeout: 20000 });
 }
+// Producción › Flujo y pronóstico: pronóstico semanal, su tabla de semanas, botón de registro y simulación.
 async function abrirOperacional(page) {
   await abrirModulo(page, /Inteligencia/);
-  await page.getByRole('tab', { name: 'Inteligencia Operacional', exact: true }).click();
+  await abrirVistaInteligencia(page, 'produccion', 'flujo');
+  await esperarVistaInteligencia(page, 'produccion', 'flujo');
+  await page.locator('[data-pronostico]').waitFor({ timeout: 20000 });
+}
+// Producción › Producción del periodo: la tarjeta «Precisión del Pronóstico» (RB-12 la movió aquí desde Flujo).
+async function abrirPrecision(page) {
+  await abrirModulo(page, /Inteligencia/);
+  await abrirVistaInteligencia(page, 'produccion', 'periodo');
+  await esperarVistaInteligencia(page, 'produccion', 'periodo');
   await page.locator('[data-precision-pronostico]').waitFor({ timeout: 20000 });
 }
 const attr = (page, sel, a) => page.locator(sel).first().getAttribute(a);
@@ -190,7 +199,7 @@ try {
     const api0 = okApi(await leer(page, '/inteligencia/operacional'));
     assert.equal(api0.precision.promedio, null, 'base recién creada: sin semanas cerradas con pronóstico');
     assert.equal(api0.precision.semanas_cerradas, 0);
-    await abrirOperacional(page);
+    await abrirPrecision(page);
     assert.equal(await attr(page, '[data-precision-pronostico]', 'data-precision-pronostico'), '');
     assert.match(await page.locator('[data-precision-pronostico]').innerText(), /—/);
     await abrirAnalitica(page);
@@ -215,8 +224,9 @@ try {
     assert.ok(esp.promedio !== null);
     await page.reload();
     await page.waitForSelector('[data-testid="aviso-entorno"]');
+    await abrirPrecision(page);
+    await esperar(async () => (await attr(page, '[data-precision-pronostico]', 'data-precision-pronostico')) === esp.promedio, `precisión ${esp.promedio} en Producción del periodo`);
     await abrirOperacional(page);
-    await esperar(async () => (await attr(page, '[data-precision-pronostico]', 'data-precision-pronostico')) === esp.promedio, `precisión ${esp.promedio} en Operacional`);
     const numero = (v) => (v === '' || v === null ? null : Number(v));
     for (const f of esp.filas) {
       const fila = page.locator(`tr[data-semana="${f.inicio}"]`);
@@ -241,7 +251,7 @@ try {
     await abrirOperacional(page);
     const op = okApi(await leer(page, '/inteligencia/operacional'));
     const prox = op.pronostico.proxima.inicio;
-    await page.getByRole('button', { name: 'Registrar pronóstico de la semana' }).click();
+    await page.getByRole('button', { name: 'Guardar pronóstico de la semana' }).click();
     await page.locator(`[data-registrado="${prox}"]`).waitFor({ timeout: 15000 });
     const snap = await uno('SELECT registered_on<week_start AS ex_ante,predicted_units::text AS p FROM bi_forecast_snapshots WHERE laboratory_id=$1 AND week_start=$2::date', [lab, prox]);
     assert.equal(snap.ex_ante, true);
@@ -256,7 +266,7 @@ try {
   {
     const { context, page, errores } = await entrar('coordinador');
     await abrirOperacional(page);
-    assert.equal(await page.getByRole('button', { name: 'Registrar pronóstico de la semana' }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Guardar pronóstico de la semana' }).count(), 0);
     assert.equal(await comando(page, '/inteligencia/pronosticos', { semana_inicio: semanas[0].inicio }), 403);
     paso('coordinación · lee la precisión pero no registra pronósticos: sin botón y 403 del servidor');
     assert.deepEqual(errores, []);
@@ -427,7 +437,7 @@ try {
       return { r, t };
     };
     const base = await comparar({}, 'escenario base');
-    if (base.r.creceTep) assert.match(await page.locator('[data-sim-estable]').innerText(), /cota optimista/);
+    if (base.r.creceTep) assert.match(await page.locator('[data-sim-estable]').innerText(), /mejor caso/);
     paso(`coordinación · simulación con entradas reales = base: producción ${e.produccion} UP/día, llegadas ${Math.round(e.llegadas * 10) / 10}, TEP ${e.tep}, retrabajo ${e.retrabajoPct} %, menor capacidad ${cuello}; resultado = función pura`);
     // Capacidad extra en una estación que no es la de menor capacidad: el aviso aparece y la proyección no cambia.
     const otra = configuradas.find(([id]) => id !== cuello)[0];

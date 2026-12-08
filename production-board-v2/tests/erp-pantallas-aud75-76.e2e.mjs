@@ -17,7 +17,8 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo, modulosVisibles} from './_modulos.mjs';
+import {abrirModulo, barraInventarios, esperarVistaInventarios, modulosVisibles, barraFinanzas, esperarVistaFinanzas, esperarEmergenteListo} from './_modulos.mjs';
+import {darPagosYCostos, quitarPagosYCostos} from './_pagos-costos.mjs';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -37,8 +38,9 @@ const LAB = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const DIRECCION = 'a0000000-0000-4000-8000-000000000008';
 const DIRECCION_ROL = 'Dirección';
 let browser;
-before(async () => {browser = await MOTOR.launch();});
-after(async () => {await browser?.close(); await db.end();});
+// Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+before(async () => { await darPagosYCostos(db);browser = await MOTOR.launch();});
+after(async () => { await quitarPagosYCostos(db);await browser?.close(); await db.end();});
 
 // Sesión del navegador con el registro de errores de página, de toda respuesta de la API con error (4xx/5xx) y de las consultas
 // de estado de cuenta (el cliente de cada una).
@@ -73,14 +75,15 @@ const comando = (page, path, body) => page.evaluate(async ({path, body}) => {
   return {status: r.status, body: await r.json().catch(() => null)};
 }, {path, body});
 const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;};
-const titulo = (page, nombre) => page.getByRole('heading', {name: nombre, exact: true, level: 1});
+// Finanzas ya no tiene renglón de título (SPEC-FINANZAS RF-03): su barra de vistas es la señal de que el módulo está abierto.
+const titulo = (page, nombre) => nombre === 'Finanzas' ? barraFinanzas(page) : page.getByRole('heading', {name: nombre, exact: true, level: 1});
 const modulos = page => modulosVisibles(page);
 const irModulo = async (page, nombre) => {
   await abrirModulo(page, nombre, {exact: false});
   await titulo(page, nombre).waitFor({timeout: 15000});
 };
-const seleccionada = async (page, testId) => page.waitForFunction(id => document.querySelector(`[data-testid="${id}"]`)?.getAttribute('aria-selected') === 'true',
-  testId, {timeout: 15000});
+// La vista de Inventarios abierta (barra: aria-current; subvista: aria-pressed) a partir del testid anterior de su pestaña.
+const seleccionada = (page, testId) => esperarVistaInventarios(page, testId.replace(/^inv-tab-/, ''));
 // Desde la migración 104 un dentista nuevo solo puede tener un cliente activo (el trigger lo rechaza); los vínculos con varias
 // clínicas son el estado heredado que la pantalla debe seguir mostrando. Se reproduce con el propietario, sin disparadores.
 const vinculoHeredado = async (dentistaId, clienteId) => {
@@ -97,24 +100,42 @@ const clienteId = async nombre => (await q('SELECT id FROM customers WHERE labor
 const literal = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // Dentistas › Doctores › la ficha del doctor (por su nombre). Una ficha abierta cubre la pantalla: primero se cierra.
 async function abrirDoctor(page, nombre) {
-  const abierta = page.getByRole('dialog', {name: 'Ficha de doctor'});
+  // Paneles Fase 4: la ficha completa del doctor es una página (la acción y las secciones viven ahí); una abierta se cierra con «← Doctores».
+  const abierta = page.getByTestId('ficha-doctor-pagina');
   if (await abierta.count()) {
-    await abierta.getByRole('button', {name: 'Cerrar ficha'}).click();
+    await abierta.getByTestId('ficha-volver').click();
     await abierta.waitFor({state: 'detached'});
+  }
+  const panel = page.getByRole('dialog', {name: 'Ficha de doctor'});
+  if (await panel.count()) {
+    await panel.getByRole('button', {name: 'Cerrar ficha'}).click();
+    await panel.waitFor({state: 'detached'});
   }
   await irModulo(page, 'Dentistas');
   // La pestaña lleva su contador cuando llega el resumen («Doctores 13»).
   await page.getByRole('tab', {name: /^Doctores/}).click();
   await page.getByLabel('Buscar doctor').fill(nombre);
   await page.getByRole('button', {name: new RegExp(literal(nombre))}).first().click();
-  const ficha = page.getByRole('dialog', {name: 'Ficha de doctor'});
+  await page.getByRole('dialog', {name: 'Ficha de doctor'}).getByRole('heading', {name: nombre}).waitFor({timeout: 15000});
+  await page.getByRole('dialog', {name: 'Ficha de doctor'}).getByTestId('detalle-completo').click();
+  const ficha = page.getByTestId('ficha-doctor-pagina');
   await ficha.getByRole('heading', {name: nombre}).waitFor({timeout: 15000});
   return ficha;
 }
+// Cada sección de la ficha es una pestaña de la página: mapa explícito clave → pestaña (una clave desconocida falla).
+const PESTANA_DE_SECCION = {clinicas: /^Clínicas y cuenta propia/, cifras: /^Cifras/, saldo: /^Saldo/};
+async function seccion(ficha, clave) {
+  const pestana = PESTANA_DE_SECCION[clave];
+  if (!pestana) throw new Error(`seccion(): clave desconocida «${clave}» (válidas: ${Object.keys(PESTANA_DE_SECCION).join(', ')})`);
+  await ficha.getByRole('tab', {name: pestana}).click();
+  return ficha.getByTestId(`ficha-seccion-${clave}`);
+}
+// SPEC-DENTISTAS: el enlace del resumen se llama «Ver estado de cuenta en Finanzas» y vive en la sección «Saldo» de la ficha.
+const verEstado = ficha => ficha.getByRole('button', {name: 'Ver estado de cuenta en Finanzas'});
 // Finanzas › Estados de cuenta abierta con ese cliente: la pestaña, el selector y el estado de cuenta (lo dice el servidor).
 async function estadoDeCuentaDe(page, nombre) {
   await titulo(page, 'Finanzas').waitFor({timeout: 15000});
-  await page.waitForFunction(() => document.querySelector('[role="tab"][data-tab="estados"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 15000});
+  await esperarVistaFinanzas(page, 'estados');
   // El estado de cuenta es el de ese cliente (su nombre lo devuelve el servidor) y el selector lo muestra.
   await page.getByTestId('fin-estado-cuenta').filter({hasText: nombre}).waitFor({timeout: 20000});
   await page.waitForFunction(n => document.querySelector('[aria-label="Cliente del estado de cuenta"]')?.textContent.includes(n), nombre, {timeout: 15000});
@@ -213,7 +234,7 @@ test('AUD-75 · sin permiso para Finanzas › Estados de cuenta (Recepción) o s
   await adm.context.close();
   const fin = await login('finanzas');
   ficha = await abrirDoctor(fin.page, sinVinculo);
-  await ficha.getByText('vínculo inactivo').waitFor();
+  await (await seccion(ficha, 'clinicas')).getByText('vínculo inactivo').waitFor();
   assert.equal(await ficha.getByRole('button', {name: 'Estado de cuenta', exact: true}).count(), 0);
   // Con un vínculo activo, sí (control positivo del mismo perfil).
   ficha = await abrirDoctor(fin.page, 'Dra. María Fernández');
@@ -240,7 +261,8 @@ test('AUD-90 · «Ver estado de cuenta» del resumen de la ficha del doctor se c
   const fin = await login('finanzas');
   let ficha = await abrirDoctor(fin.page, 'Dra. María Fernández');
   assert.equal(await ficha.getByRole('button', {name: 'Ir a Finanzas'}).count(), 0, 'el enlace ya no se llama «Ir a Finanzas»');
-  await ficha.getByRole('button', {name: 'Ver estado de cuenta', exact: true}).click();
+  await seccion(ficha, 'saldo');
+  await verEstado(ficha).click();
   assert.equal(await fin.page.getByRole('menu').count(), 0);
   await estadoDeCuentaDe(fin.page, 'Dental Premium Norte');
   assert.deepEqual([...new Set(fin.estados)], [cl01]);
@@ -248,7 +270,8 @@ test('AUD-90 · «Ver estado de cuenta» del resumen de la ficha del doctor se c
   // 2. Varias clínicas: la misma lista que el botón del pie; nada se abre hasta elegir.
   fin.estados.length = 0;
   ficha = await abrirDoctor(fin.page, varias);
-  await ficha.getByRole('button', {name: 'Ver estado de cuenta', exact: true}).click();
+  await seccion(ficha, 'saldo');
+  await verEstado(ficha).click();
   const menu = fin.page.getByRole('menu');
   await menu.waitFor();
   assert.match(await menu.innerText(), /Elige la clínica/);
@@ -260,9 +283,14 @@ test('AUD-90 · «Ver estado de cuenta» del resumen de la ficha del doctor se c
 
   // 3. Sin ningún vínculo activo: ni el enlace ni el botón (control positivo: la ficha sí tiene su resumen).
   ficha = await abrirDoctor(fin.page, sinVinculo);
-  await ficha.getByText('vínculo inactivo').waitFor();
-  await ficha.getByText('Estado de cuenta (resumen)').waitFor();
-  assert.equal(await ficha.getByRole('button', {name: 'Ver estado de cuenta', exact: true}).count(), 0);
+  await (await seccion(ficha, 'clinicas')).getByText('vínculo inactivo').waitFor();
+  // SPEC-DENTISTAS: «Estado de cuenta (resumen)» ahora es la sección plegable «Saldo»; se abre y se lee su importe: el doctor recién
+  // creado no tiene órdenes, así que su saldo por cobrar es 0.00 (en el encabezado y en el detalle).
+  const saldo = await seccion(ficha, 'saldo');
+  const cero = Number(0).toLocaleString('es-MX', {style: 'currency', currency: 'MXN', minimumFractionDigits: 2, maximumFractionDigits: 2});
+  assert.ok((await saldo.innerText()).replace(/\s+/g, ' ').includes(`${cero} por cobrar de sus órdenes`), await saldo.innerText());
+  assert.equal((await saldo.locator('span', {hasText: 'Saldo de sus órdenes'}).locator('xpath=following-sibling::span[1]').innerText()).trim(), cero);
+  assert.equal(await verEstado(ficha).count(), 0);
   assert.equal(await ficha.getByRole('button', {name: 'Estado de cuenta', exact: true}).count(), 0);
   assert.deepEqual(fin.rechazos, []);
   assert.deepEqual(fin.errores, []);
@@ -271,11 +299,67 @@ test('AUD-90 · «Ver estado de cuenta» del resumen de la ficha del doctor se c
   // 4. Sin permiso para Finanzas › Estados de cuenta (Recepción): no aparece.
   const rec = await login('recepcion');
   ficha = await abrirDoctor(rec.page, 'Dra. María Fernández');
-  await ficha.getByText('Estado de cuenta (resumen)').waitFor();
-  assert.equal(await ficha.getByRole('button', {name: 'Ver estado de cuenta', exact: true}).count(), 0);
+  // SPEC-DENTISTAS: Recepción no tiene permiso económico, así que la sección «Saldo» (antes «Estado de cuenta (resumen)») no existe en su
+  // ficha y no hay importe que leer; su control positivo es «Cifras del doctor», que sí se abre (RD-21).
+  await (await seccion(ficha, 'cifras')).waitFor();
+  assert.equal(await ficha.getByRole('tab', {name: /^Saldo/}).count(), 0, 'sin permiso económico no hay pestaña «Saldo»');
+  assert.equal(await ficha.getByTestId('ficha-seccion-saldo').count(), 0, 'sin permiso económico no hay sección «Saldo»');
+  assert.equal(await verEstado(ficha).count(), 0);
   assert.equal(await ficha.getByRole('button', {name: 'Ir a Finanzas'}).count(), 0);
   assert.deepEqual(rec.errores, []);
   await rec.context.close();
+});
+
+// SPEC-DENTISTAS CA-D04 y AUD-65: quien ve importes (ordenes.economia) pero no puede abrir Finanzas › Estados de cuenta (sin
+// finanzas.leer) ve el saldo en la ficha y en el Resumen, y ningún enlace ni botón hacia el estado de cuenta de Finanzas. Es el caso
+// que el caso 4 de AUD-90 ya no distingue: Recepción no ve importes y por eso no tiene sección «Saldo».
+test('AUD-65 · con importes pero sin Finanzas › Estados de cuenta: saldo visible y sin enlaces al estado de cuenta', async () => {
+  assert.deepEqual(await rolesDe(DIRECCION), [DIRECCION_ROL], 'de fábrica, Dirección solo tiene su rol');
+  const CON_IMPORTES = 'Dentistas con importes sin Finanzas · SINTÉTICO';
+  const adm = await login('admin-lab');
+  try {
+    await rolPropio(adm, CON_IMPORTES, ['dentistas.leer', 'ordenes.economia']);
+    await fijarRoles(adm, DIRECCION, [CON_IMPORTES]);
+    const u = await login('direccion');
+    const caps = (await u.page.evaluate(() => fetch('/api/v1/session').then(r => r.json()))).lab_capabilities;
+    assert.ok(caps.includes('ordenes.economia') && !caps.includes('finanzas.leer'), 've importes sin Finanzas');
+
+    // Ficha del doctor: la sección «Saldo» existe con su importe, sin «Ver estado de cuenta en Finanzas» ni botón «Estado de cuenta».
+    let ficha = await abrirDoctor(u.page, 'Dra. María Fernández');
+    const saldo = await seccion(ficha, 'saldo');
+    await saldo.getByText(/por cobrar de sus órdenes/).first().waitFor();
+    assert.match(await saldo.innerText(), /\$[\d,]+\.\d{2}/, 'la sección «Saldo» muestra un importe');
+    assert.equal(await verEstado(ficha).count(), 0, 'sin «Ver estado de cuenta en Finanzas»');
+    assert.equal(await ficha.getByTestId('ficha-ver-estado-cuenta').count(), 0);
+    assert.equal(await ficha.getByRole('button', {name: 'Estado de cuenta', exact: true}).count(), 0, 'sin el botón del pie');
+    await ficha.getByTestId('ficha-volver').click();
+    await ficha.waitFor({state: 'detached'});
+    // «←» de la página regresa al panel de donde salió: se cierra también.
+    await u.page.getByRole('dialog', {name: 'Ficha de doctor'}).getByRole('button', {name: 'Cerrar ficha'}).click();
+
+    // Resumen de Dentistas: el bloque de dinero aparece, sin «Ver estados de cuenta en Finanzas».
+    await u.page.getByTestId('abrir-resumen-dentistas').click();
+    const resumen = u.page.getByTestId('resumen-dentistas');
+    await resumen.getByTestId('dent-resumen-dinero').waitFor({timeout: 15000});
+    assert.equal(await resumen.getByTestId('dent-resumen-ir-finanzas').count(), 0, 'sin enlace a Finanzas en el Resumen');
+    await esperarEmergenteListo(u.page, 'resumen-dentistas');
+    await u.page.keyboard.press('Escape');
+    await resumen.waitFor({state: 'detached'});
+
+    // Ficha de una clínica: «Saldo» con importe y sin enlace al estado de cuenta.
+    await u.page.getByTestId('dent-tab-clinicas').click();
+    await u.page.getByRole('button', {name: /Dental Premium Norte/}).first().click();
+    await u.page.getByRole('dialog', {name: 'Ficha de clínica'}).getByTestId('detalle-completo').click();
+    const fc = u.page.getByTestId('ficha-clinica-pagina');
+    const saldoCl = await seccion(fc, 'saldo');
+    assert.match(await saldoCl.innerText(), /\$[\d,]+\.\d{2}/, 'la sección «Saldo» de la clínica muestra un importe');
+    assert.equal(await fc.getByTestId('ficha-ver-estado-cuenta').count(), 0, 'sin enlace al estado de cuenta en la clínica');
+    assert.deepEqual(u.errores, []);
+    await u.context.close();
+  } finally {
+    await fijarRoles(adm, DIRECCION, [DIRECCION_ROL]);
+    await adm.context.close();
+  }
 });
 
 // ── AUD-76 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -327,8 +411,12 @@ test('AUD-76 · con solo «aprobar compras», Inventarios aparece con solo la pe
     await titulo(ap.page, 'Inventarios').waitFor({timeout: 15000});
     assert.deepEqual(await modulos(ap.page), ['Inventarios'], 'ningún otro módulo');
     await seleccionada(ap.page, 'inv-tab-compras');
-    assert.deepEqual(await ap.page.locator('[data-testid^="inv-tab-"]').evaluateAll(t => t.map(x => x.dataset.testid)), ['inv-tab-compras'], 'solo la pestaña Compras');
-    assert.match(await ap.page.getByTestId('inv-perfil').innerText(), /Solo Compras: cotizaciones y precios/);
+    assert.deepEqual(await barraInventarios(ap.page).locator('[data-testid^="inv-tab-"]').evaluateAll(t => t.map(x => x.dataset.testid)), ['inv-tab-compras'], 'solo la vista Compras');
+    // CA-I06 (SPEC-INVENTARIOS RI-05): sin inventario.leer, dentro de Compras no hay «Por reordenar» ni «Proveedores».
+    assert.equal(await ap.page.getByTestId('inv-tab-reorden').count(), 0, 'sin «Por reordenar» sin inventario.leer');
+    assert.equal(await ap.page.getByTestId('inv-tab-proveedores').count(), 0, 'sin «Proveedores» sin inventario.leer');
+    // La franja de perfil «Solo Compras: …» se retiró con el rediseño (SPEC-INVENTARIOS): la barra con una sola vista ya lo dice.
+    assert.equal(await ap.page.getByTestId('inv-perfil').count(), 0, 'sin franja de perfil');
     assert.equal(await ap.page.getByTestId('modulo-volver').count(), 0, 'es su pantalla de inicio');
     // Aprueba la solicitud viendo el precio (AUD-21) desde su única pestaña.
     await ap.page.getByTestId('inv-sol-item').filter({hasText: sol.folio}).first().click();

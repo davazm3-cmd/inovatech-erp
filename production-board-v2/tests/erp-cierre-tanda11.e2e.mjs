@@ -9,15 +9,16 @@
 //  · AUD-128: en el teléfono (menos de 768 px) la barra ejecutiva va compacta en todos los módulos, también Órdenes y Producción, sin
 //    botón para desplegarla; a 800 px, Órdenes la muestra completa como antes.
 // MODIFICA datos (una compra, una factura y su pago sintéticos): solo contra una base de PRUEBA, con el arnés aislado:
-//   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
+//   env ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
 //     --web 3021 --api 3121 -- node --test --test-concurrency=1 tests/erp-cierre-tanda11.e2e.mjs
 //   (con NAVEGADOR=firefox, la misma suite en Firefox)
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas} from './_modulos.mjs';
 import {nuevaApp, cliente, sesion, owner, config, ALMACEN_PRINCIPAL} from '../apps/api/test-erp/helpers.js';
+import {darPagosYCostos, quitarPagosYCostos} from './_pagos-costos.mjs';
 
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(process.env.ERP_DB_NAME || '')) {
   throw new Error('Esta suite modifica datos: exige ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');
@@ -34,13 +35,14 @@ const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r
 const uno = async (sql, args = []) => (await owner.query(sql, args)).rows[0];
 let browser, app, http;
 const S = {};
-before(async () => {
+// Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+before(async () => { await darPagosYCostos(owner);
   browser = await MOTOR.launch();
   app = await nuevaApp({planificador: {iniciar: false}});
   http = cliente(app);
   for (const u of ['admin', 'recepcion', 'almacen', 'finanzas']) S[u] = await sesion(u);
 });
-after(async () => {await browser?.close(); await app?.close(); await owner.end();});
+after(async () => { await quitarPagosYCostos(owner);await browser?.close(); await app?.close(); await owner.end();});
 
 // Rol de prueba sin costos ni cuentas por pagar: desde la respuesta 42 (2026-10-22) Administración y Dirección traen todo, así que
 // el actor «solo lee» es Calidad con este rol, que el administrador asignaría por usuario; se retira al terminar.
@@ -113,9 +115,8 @@ test('AUD-126 y AUD-127: factura pagada cuyo excedente sube: aviso propio, marca
     await page.goto(`${BASE}/`);
     await page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
     await abrirModulo(page, 'Finanzas');
-    await page.getByTestId('fin-facultades').waitFor({timeout: 15000});
-    await page.getByRole('tab', {name: /Compras y CxP/}).first().click();
-    await page.getByRole('tab', {name: 'Facturas de proveedor'}).click();
+    await abrirVistaFinanzas(page, 'compras');
+    await page.getByRole('tab', {name: 'Facturas de proveedor', exact: true}).click();
     await page.getByRole('combobox', {name: 'Estado de la factura'}).click();
     await page.getByRole('option', {name: 'Todas', exact: true}).click();
     await page.getByLabel('Buscar facturas de proveedor').fill(f.folio);

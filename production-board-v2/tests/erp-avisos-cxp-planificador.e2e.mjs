@@ -13,8 +13,9 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas} from './_modulos.mjs';
 import {nuevaApp, cliente, sesion, owner, config, USERS, ALMACEN_PRINCIPAL, capturarOrden, aprobarOrden} from '../apps/api/test-erp/helpers.js';
+import {darPagosYCostos, quitarPagosYCostos} from './_pagos-costos.mjs';
 
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
@@ -28,13 +29,14 @@ const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r
 const uno = async (sql, args = []) => (await owner.query(sql, args)).rows[0];
 let browser, app, http;
 const S = {};
-before(async () => {
+// Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+before(async () => { await darPagosYCostos(owner);
   browser = await MOTOR.launch();
   app = await nuevaApp({planificador: {iniciar: false}});
   http = cliente(app);
   for (const u of ['admin', 'coordinador', 'recepcion', 'almacen', 'finanzas']) S[u] = await sesion(u);
 });
-after(async () => {await browser?.close(); await app?.close(); await owner.end();});
+after(async () => { await quitarPagosYCostos(owner);await browser?.close(); await app?.close(); await owner.end();});
 
 async function login(usuario) {
   const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});
@@ -118,9 +120,8 @@ test('AUD-117: la factura cuyo excedente subió por encima de lo autorizado lo d
     await page.goto(`${BASE}/`);
     await page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
     await abrirModulo(page, 'Finanzas');
-    await page.getByTestId('fin-facultades').waitFor({timeout: 15000});
-    await page.getByRole('tab', {name: /Compras y CxP/}).first().click();
-    await page.getByRole('tab', {name: 'Facturas de proveedor'}).click();
+    await abrirVistaFinanzas(page, 'compras');
+    await page.getByRole('tab', {name: 'Facturas de proveedor', exact: true}).click();
     await page.getByLabel('Buscar facturas de proveedor').fill(f.folio);
     await page.getByTestId(`cxp-factura-${f.folio}`).waitFor({timeout: 15000});
   };

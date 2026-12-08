@@ -1,6 +1,8 @@
+import {fechaDiaTexto} from '../../../../shared/fechas-texto.js';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {vigilarConexiones,dbConLaboratorio} from '../conexiones.js';
+import {SEDES_ACTIVAS} from '../dominio/sedes.js';
 import {z} from 'zod';
 import {ApiError, authFor} from '../security.js';
 import {parse, uuid} from '../contracts.js';
@@ -363,7 +365,7 @@ export async function registrar({app, pool, config}) {
     return {...cabecera(ctx, w), kpis: await finalizar(c, ctx, await kpisLogistica(c, ctx, w), w), por_sede: await entregasPorSede(c, ctx, w),
       rutas: await rutasPeriodo(c, ctx, w), bultos_en_ruta: (await bultosEnRutaDetalle(c, ctx)).slice(0, 50),
       equipos: {kpis: await finalizar(c, ctx, await kpisEquipos(c, ctx), null),
-        lista: seccion(lista, d => ({items: d.items.map(i => ({codigo: i.code, nombre: i.name, tipo: i.type_label, estado: i.status, estacion: i.station_label, sede: i.site_name,
+        lista: seccion(lista, d => ({items: d.items.map(i => ({codigo: i.code, nombre: i.name, tipo: i.type_label, estado: i.status, estacion: i.station_label, ...(SEDES_ACTIVAS ? {sede: i.site_name} : {}),
           proximo_mantenimiento: i.next_due_on, ordenes_abiertas: i.open_work_orders, bloqueo: i.active_block ? i.active_block.code : null}))}), 'Equipos'),
         alertas: seccion(alertasEq, d => ({items: d.items.map(a => ({equipo: a.equipment_code, nombre: a.equipment_name, origen: a.origin, tipo: a.kind, nivel: a.level,
           fecha: a.date, texto: a.text}))}), 'Equipos'),
@@ -432,7 +434,7 @@ export async function registrar({app, pool, config}) {
       {id: 'operacional.precision_pronostico', valor: precision.promedio, previo: undefined, periodo: 'Semanas cerradas',
         cobertura: `${precision.semanas_cerradas} semana(s) cerrada(s) con pronóstico${precision.semanas_excluidas ? ` · ${precision.semanas_excluidas} excluida(s) por pronóstico 0` : ''}`,
         sin_datos: 'Sin historial: aún no hay semanas cerradas con pronóstico registrado.'},
-      p.configurado ? {id: 'operacional.pronostico_semana', valor: p.proyectado, previo: undefined, periodo: `Semana del ${p.proxima.inicio}`, cobertura: `Promedio ${p.promedio} UP/semana`}
+      p.configurado ? {id: 'operacional.pronostico_semana', valor: p.proyectado, previo: undefined, periodo: `Semana del ${fechaDiaTexto(p.proxima.inicio)}`, cobertura: `Promedio ${p.promedio} UP/semana`}
         : {id: 'operacional.pronostico_semana', valor: null, previo: undefined, estado: 'configuracion_pendiente', detalle_estado: p.detalle},
     ], null);
     return {...cabecera(ctx), kpis, pronostico: {...p, registrado}, precision, retrabajos_activos: await retrabajosActivos(c, ctx),
@@ -617,7 +619,7 @@ export async function registrar({app, pool, config}) {
     const ctx = await contexto(c, config, auth);
     const p = await pronostico(c, ctx);
     if (!p.configurado) fail(409, 'CONFIGURACION_PENDIENTE', p.detalle);
-    if (semana !== null && p.proxima.inicio !== semana) fail(409, 'SEMANA_CAMBIO', `solo se registra el pronóstico de la próxima semana (inicia el ${p.proxima.inicio})`);
+    if (semana !== null && p.proxima.inicio !== semana) fail(409, 'SEMANA_CAMBIO', `solo se registra el pronóstico de la próxima semana (inicia el ${fechaDiaTexto(p.proxima.inicio)})`);
     if ((await c.query('SELECT 1 FROM bi_forecast_snapshots WHERE laboratory_id=$1 AND method=$2 AND week_start=$3::date', [config.labId, METODO_PRONOSTICO, p.proxima.inicio])).rowCount) {
       if (semana === null) return {registrado: false, semana_inicio: p.proxima.inicio};
       fail(409, 'PRONOSTICO_YA_REGISTRADO', 'la semana ya tiene un pronóstico registrado');

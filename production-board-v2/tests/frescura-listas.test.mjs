@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {crearCacheLectura,frescuraDeLista} from '../apps/api/src/dominio/salud-cache.js';
-import {marcarAutor,autorReciente} from '../apps/api/src/dominio/marca-autor.js';
+import {marcarAutor,autorReciente,opcionesLista} from '../apps/api/src/dominio/marca-autor.js';
 
 // LIS-30 (David, 2026-11-20): las cuatro listas aceptan una foto de hasta 30 s, medida desde la hora de la instantánea que
 // la comprobó. Cliente falso: el reloj de la base (`ahora_ms`) y la última marca (`ultima_transaccion`) los fija la prueba.
@@ -94,4 +94,31 @@ test('marca del autor: dura el atraso de las listas más 5 s, por persona y por 
   marcarAutor({frescura:{}},'u1',T0);
   assert.equal(autorReciente({frescura:{}},'u1',T0),false,'sin atraso de listas no hay marca');
   assert.equal(autorReciente(config,null,T0),false);
+});
+
+// Autor sin espera (David, 2026-12-03): en la jornada de Railway del 2026-11-21 el autor esperaba hasta 10 s la reserva
+// del refrescador (esperas_reserva = lecturas lentas, una a una). Su lectura exacta ya incluye su COMMIT: calcula sin esperar.
+test('opciones de lista: el autor lee exacto sin esperar la reserva; quien no escribió acepta la foto',()=>{
+  const config={frescura:{listasMs:FRESCURA}};
+  marcarAutor(config,'autor');
+  assert.deepEqual(opcionesLista(config,'autor'),{foto:false,esperarReserva:false});
+  assert.deepEqual(opcionesLista(config,'lector'),{foto:true});
+  assert.deepEqual(opcionesLista(config,null),{foto:true});
+});
+
+test('reserva pendiente: el lector exacto espera al refrescador; el autor calcula al momento con su instantánea',async()=>{
+  const {c,estado}=clienteFalso(),{cache,producciones}=lista();
+  await cache(c,{lab:'L'},undefined,{foto:true});
+  // Otro COMMIT anunciado y aún no cubierto por el refrescador; la base ya tiene la marca nueva.
+  cache.reservar();estado.ultima='101';estado.ahora=T0+1_000;
+  const pendiente=Symbol('pendiente'),aTiempo=p=>Promise.race([p,new Promise(r=>setTimeout(()=>r(pendiente),50))]);
+  const lector=cache(c,{lab:'L'});
+  assert.equal(await aTiempo(lector),pendiente,'el lector exacto espera la reserva');
+  const meta={};
+  assert.deepEqual(await aTiempo(cache(c,{lab:'L'},undefined,{...opcionesLista((()=>{const k={frescura:{listasMs:FRESCURA}};marcarAutor(k,'u');return k;})(),'u'),meta})),{n:2},
+    'el autor no espera: calcula con la marca nueva');
+  assert.equal(meta.calculado_en,new Date(T0+1_000).toISOString(),'exacto a su hora');
+  cache.liberarReserva(1);
+  assert.deepEqual(await lector,{n:2},'el lector que esperaba comparte el cálculo del autor');
+  assert.equal(producciones(),2);
 });

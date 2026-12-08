@@ -24,6 +24,9 @@ Rama `feat/material-anticipado` (desde `dev` 727936f; S1–S3, PR #77, fusionado
 - Al aprobar se reserva la demanda vigente; lo que no cabe queda como reserva «faltante» y se avisa
   `inventario.reserva_faltante`. Ese aviso llega **después** de aprobar. Antes de ese momento nadie ve que el material no
   alcanzará.
+  - Desde el 2026-12-07 (David, migración 259) la falta de material ya no frena la orden pero sí detiene su trabajo: las UP
+    quedan en espera «Falta de material» y se liberan solas cuando una entrada de Inventarios cubre lo que faltaba
+    (`dominio/espera-material.js`). Al entrar material se restablecen primero las órdenes con prioridad Alta y luego las demás, por fecha de aprobación (David, 2026-12-08). Una liberación manual exime a la UP solo del faltante en curso: si vuelve a faltar material, el sistema la detiene otra vez. Sigue valiendo el aviso `inventario.reserva_faltante`.
 - La demanda vigente de cada trabajo está en `inventory_work_demand_current(_lines)` (081). Solo existe cuando el trabajo
   tiene un evento `orden_enviada`; el almacén viene en el contenido de ese evento (`warehouse_id`).
 

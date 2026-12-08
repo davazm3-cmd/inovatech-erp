@@ -1,5 +1,6 @@
 // Metadatos de PRESENTACIÓN del módulo Inventarios (etiquetas, tonos y formato). No son datos: existencias, estados,
 // costos y permisos los decide y entrega el servidor (/api/v1/inventario/*).
+import { fecha, fechaHora, fijarZonaLaboratorio } from '@/lib/fechas';
 
 export const TONE_BADGE = {
   blue: 'border-blue-200 bg-blue-50 text-blue-700',
@@ -29,8 +30,8 @@ export const TONE_TEXT = {
 export const STOCK_STATES = {
   disponible: { label: 'Disponible', tone: 'emerald' },
   reservado: { label: 'Reservado', tone: 'blue' },
-  cuarentena: { label: 'Cuarentena', tone: 'amber' },
-  caducado: { label: 'Caducado', tone: 'red' },
+  cuarentena: { label: 'Cuarentena', tone: 'red' },
+  caducado: { label: 'Caducado', tone: 'orange' },
   danado: { label: 'Dañado', tone: 'orange' },
   bloqueado: { label: 'Bloqueado', tone: 'slate' },
 };
@@ -45,15 +46,15 @@ export const MOVEMENT_KINDS = {
   surtido: { label: 'Surtido', sign: '−', tone: 'violet' },
   consumo: { label: 'Consumo', sign: '−', tone: 'orange' },
   devolucion: { label: 'Devolución', sign: '+', tone: 'teal' },
-  merma: { label: 'Merma', sign: '−', tone: 'red' },
-  baja: { label: 'Baja', sign: '−', tone: 'red' },
+  merma: { label: 'Merma', sign: '−', tone: 'orange' },
+  baja: { label: 'Baja', sign: '−', tone: 'orange' },
   ajuste: { label: 'Ajuste', sign: '±', tone: 'slate' },
   correccion: { label: 'Corrección', sign: '±', tone: 'amber' },
 };
 export const MOVEMENT_KIND_ORDER = Object.keys(MOVEMENT_KINDS);
 
 export const HOLD_KINDS = {
-  cuarentena: { label: 'Cuarentena', tone: 'amber' },
+  cuarentena: { label: 'Cuarentena', tone: 'red' },
   bloqueo: { label: 'Bloqueo', tone: 'slate' },
   danado: { label: 'Dañado', tone: 'orange' },
 };
@@ -67,7 +68,7 @@ export const COUNT_STATUS = {
   abierto: { label: 'En conteo', tone: 'blue' },
   en_revision: { label: 'Pendiente de aprobación', tone: 'amber' },
   aprobado: { label: 'Aprobado', tone: 'emerald' },
-  rechazado: { label: 'Rechazado', tone: 'red' },
+  rechazado: { label: 'Rechazado', tone: 'orange' },
   cancelado: { label: 'Cancelado', tone: 'slate' },
 };
 export const COUNT_SCOPES = { almacen: 'Almacén completo', articulo: 'Por artículo', lote: 'Por lote', movil: 'Almacén móvil' };
@@ -78,7 +79,7 @@ export const PURCHASE_STAGES = {
   aprobacion: { label: 'Aprobación', tone: 'amber' },
   oc: { label: 'Orden de compra', tone: 'teal' },
   recepcion: { label: 'Recepción', tone: 'emerald' },
-  rechazada: { label: 'Rechazada', tone: 'red' },
+  rechazada: { label: 'Rechazada', tone: 'orange' },
   cancelada: { label: 'Cancelada', tone: 'slate' },
 };
 export const STAGE_ORDER = ['solicitud', 'cotizacion', 'comparacion', 'aprobacion', 'oc', 'recepcion'];
@@ -86,7 +87,7 @@ export const REQUEST_STATUS = {
   abierta: { label: 'Abierta', tone: 'blue' },
   en_aprobacion: { label: 'En aprobación', tone: 'amber' },
   aprobada: { label: 'Aprobada', tone: 'emerald' },
-  rechazada: { label: 'Rechazada', tone: 'red' },
+  rechazada: { label: 'Rechazada', tone: 'orange' },
   cancelada: { label: 'Cancelada', tone: 'slate' },
   convertida: { label: 'Convertida en OC', tone: 'teal' },
 };
@@ -102,13 +103,18 @@ export const PO_STATUS = {
   parcial: { label: 'Recepción parcial', tone: 'amber' },
   recibida: { label: 'Recibida', tone: 'emerald' },
   cerrada: { label: 'Cerrada con faltante', tone: 'violet' },
-  cancelada: { label: 'Cancelada', tone: 'red' },
+  cancelada: { label: 'Cancelada', tone: 'orange' },
 };
 export const REORDER_STATUS = {
-  critico: { label: 'Crítico', tone: 'red' },
+  critico: { label: 'Crítico', tone: 'orange' },
   reorden: { label: 'Reordenar', tone: 'amber' },
   ok: { label: 'Cubierto', tone: 'emerald' },
   inactivo: { label: 'Inactivo', tone: 'slate' },
+};
+// B3: el crítico solo es rojo (bloquea producir) cuando no queda existencia libre; con existencia es naranja.
+export const reorderMeta = (status, libre) => {
+  const base = REORDER_STATUS[status] ?? REORDER_STATUS.ok;
+  return status === 'critico' && !(Number(libre) > 0) ? { ...base, tone: 'red' } : base;
 };
 export const RECALL_SEVERITY = { baja: { label: 'Baja', tone: 'slate' }, media: { label: 'Media', tone: 'amber' }, alta: { label: 'Alta', tone: 'red' } };
 export const WAREHOUSE_KINDS = { materiales: 'Materiales', produccion: 'Producción (en proceso)', salida: 'Salida (terminado)', cuarentena: 'Cuarentena', otro: 'Otro' };
@@ -120,12 +126,12 @@ export const MATERIALS_STATUS = {
   surtido: { label: 'Entregado', tone: 'violet' },
   consumido: { label: 'Consumido', tone: 'emerald' },
 };
-export const RATING_TONE = { A: 'emerald', B: 'amber', C: 'red' };
+export const RATING_TONE = { A: 'emerald', B: 'amber', C: 'orange' };
 
 // ── Formato (solo presentación; ningún cálculo de negocio en el navegador) ─────────────────────────────────────────
 // Zona horaria del laboratorio (la entrega GET /session: laboratory_timezone). Mientras no llega, la del ensayo.
-let ZONA = 'America/Mexico_City';
-export function fijarZonaHoraria(tz) { if (typeof tz === 'string' && tz) ZONA = tz; }
+// B1: la zona del laboratorio la guarda lib/fechas.js; esta función se conserva para quien ya la llama.
+export function fijarZonaHoraria(tz) { fijarZonaLaboratorio(tz); }
 const nf = (max) => new Intl.NumberFormat('es-MX', { maximumFractionDigits: max });
 // Cantidad textual exacta del servidor ('12.5000') → '12.5'.
 export function fmtQty(text, unit) {
@@ -153,10 +159,7 @@ export function fmtMoneyCorto(text) {
   return Math.abs(n) < 10000 ? fmtMoney(text) : n.toLocaleString('es-MX', { style: 'currency', currency: 'MXN', notation: 'compact', maximumFractionDigits: 1 });
 }
 export function fmtDate(iso) {
-  if (!iso) return '—';
-  const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T12:00:00`) : new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric', timeZone: ZONA });
+  return fecha(iso);
 }
 // D18: un lote «no caduca» llega con la fecha especial 'infinity' de PostgreSQL (distinta de «sin dato», que es null).
 export const NO_CADUCA = 'infinity';
@@ -165,10 +168,7 @@ export const fmtVence = (x) => (x === NO_CADUCA ? 'no caduca' : x ? `vence ${fmt
 // Un lote se puede usar si tiene caducidad conocida (fecha o «no caduca») y no está vencido.
 export const loteVigente = (x) => Boolean(x.expires_at) && (x.days_to_expiry === null || x.days_to_expiry >= 0);
 export function fmtDateTime(iso) {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('es-MX', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: ZONA });
+  return fechaHora(iso);
 }
 // Cantidad capturada: hasta 10 enteros y 4 decimales, sin signo (mismo formato que valida el servidor).
 export const QUANTITY_RE = /^(0|[1-9][0-9]{0,9})(\.[0-9]{1,4})?$/;

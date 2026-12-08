@@ -1,6 +1,6 @@
 {
   "realm": "inovatech",
-  "displayName": "Inovatech ERP · pruebas",
+  "displayName": "Mancilla InovvaTech · pruebas",
   "enabled": true,
   "sslRequired": "external",
   "registrationAllowed": true,
@@ -19,7 +19,7 @@
   "clients": [
     {
       "clientId": "inovatech-erp",
-      "name": "Inovatech ERP · BFF de pruebas",
+      "name": "Mancilla InovvaTech · BFF de pruebas",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,

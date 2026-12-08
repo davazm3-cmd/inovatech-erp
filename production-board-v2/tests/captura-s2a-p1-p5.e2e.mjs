@@ -24,25 +24,22 @@ async function login(browser){const context=await browser.newContext(),page=awai
  await page.locator('#username').fill('admin-lab');await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();await page.waitForURL(url=>url.toString().startsWith(base));return{context,page,errors};}
 async function post(page,path,body){const auth=await(await page.request.get(`${base}/api/v1/session`)).json();return page.request.post(`${base}/api/v1${path}`,{
  data:body,headers:{'x-csrf-token':auth.csrf_token,'idempotency-key':randomUUID(),'x-order-context':body.context_id,Origin:base}});}
-test('S2-A P1–P5 navegador: cuatro contextos muestran borrador, urgencia, devolución y ayuda sin filtrar orden ajena',{timeout:180000},async()=>{
+test('S2-A P1–P5 navegador: cuatro contextos muestran borrador, devolución y ayuda sin filtrar orden ajena',{timeout:180000},async()=>{
  const db=new pg.Pool(ownerDb(cargarConfig()));let browser,logged;
  try{const rows=await setup(db);browser=await chromium.launch();logged=await login(browser);const page=logged.page;
   for(const row of rows.filter(row=>row.patient_reference.startsWith('P2-P3'))){
    await page.goto(`${base}/captura/ordenes/${row.id}?context=${row.context_id}`);
    await page.locator(`[data-order-id="${row.id}"]`).waitFor({state:'attached'});
    assert.equal(await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).inputValue(),row.patient_reference);
-   assert.equal(await page.getByRole('checkbox',{name:'Urgente'}).first().isChecked(),true,row.kind);
-   const esLab=['lab_staff','lab_admin','technician'].includes(row.kind);
-   if(esLab)assert.ok(await page.getByLabel('Fecha deseada',{exact:true}).inputValue(),row.kind);
-   else assert.equal(await page.getByLabel('Fecha deseada',{exact:true}).count(),0,row.kind);
-   const porTrabajo=page.getByRole('button',{name:'Fecha deseada por trabajo'});
-   if(!esLab)assert.equal(await porTrabajo.count(),0,row.kind);
-   if(await porTrabajo.count()){await porTrabajo.click();assert.ok(await page.getByRole('dialog',{name:'Fecha deseada por trabajo'}).getByLabel('Trabajo 1',{exact:true}).inputValue(),row.kind);}
+   assert.equal(await page.getByRole('checkbox',{name:'Urgente'}).count(),0,row.kind);
+   // David (2026-12-06): la captura ya no muestra la fecha deseada ni su ventana por trabajo, en ningún contexto.
+   assert.equal(await page.getByLabel('Fecha deseada',{exact:true}).count(),0,row.kind);
+   assert.equal(await page.getByRole('button',{name:'Fecha deseada por trabajo'}).count(),0,row.kind);
    const panel=page.locator('section[data-help-id="captura.solicitudes-cambio"]');
    await panel.getByRole('button',{name:'Registrar solicitud'}).waitFor();
    await page.getByText('Ayuda de captura').click();const orderHelp=page.getByRole('navigation',{name:'Temas de captura'});
    await orderHelp.getByText('Solicitar cambios después de la aceptación').click();assert.match(await orderHelp.innerText(),/solicitud conserva su motivo/);
-   await orderHelp.getByText('Las tres fechas y la urgencia').click();assert.match(await orderHelp.innerText(),/urgencia se marca aparte/);
+   await orderHelp.getByText('Las tres fechas',{exact:true}).click();assert.match(await orderHelp.innerText(),/Fecha compromiso es lo que el laboratorio acepta por trabajo/);assert.doesNotMatch(await orderHelp.innerText(),/urgencia/i);
    const before=(await db.query('SELECT count(*)::int AS n FROM order_change_requests WHERE laboratory_id=$1 AND order_id=$2',[LAB_ID,row.id])).rows[0].n;
    await panel.getByRole('textbox',{name:'Motivo'}).fill(`Cambio portal ${row.kind} SINTÉTICO`);
    await panel.getByRole('button',{name:'Registrar solicitud'}).click();

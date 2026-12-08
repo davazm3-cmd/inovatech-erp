@@ -7,13 +7,15 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas} from './_modulos.mjs';
 import {hexAHsl} from '../apps/web/src/lib/marca.js';
 import {demandSnapshot} from '../apps/api/src/inventory.js';
 import {almacenPredeterminado} from '../apps/api/src/almacen.js';
 import {LAB_ID} from '../apps/api/src/config.js';
 
 import {abrirVistaProduccion, BUSCAR_ORDENES, BUSCAR_TABLERO} from './_produccion.mjs';
+import {fecha} from '../apps/web/src/lib/fechas.js';
+import {darPagosYCostos, quitarPagosYCostos} from './_pagos-costos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -46,8 +48,9 @@ async function emitirDemandaLegada(orderId, operationId, actorId) {
 }
 const tag = randomUUID().slice(0, 6).toUpperCase();
 let browser;
-before(async () => {browser = await chromium.launch();});
-after(async () => {await browser?.close(); await db.end();});
+// Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+before(async () => { await darPagosYCostos(db);browser = await chromium.launch();});
+after(async () => { await quitarPagosYCostos(db);await browser?.close(); await db.end();});
 
 async function login(usuario) {
   const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});
@@ -136,7 +139,7 @@ async function ordenDeCaptura(page, contexto) {
     const {order_id: id} = await llamar('POST', '/captura/ordenes', {contract_version: '2', context_id: contexto, customer_id: cliente,
       header: {patient_reference: paciente, requesting_dentist_id: dentista, dentition: 'adulta', received_at: null, requested_due_date: null, instructions: null},
       tooth_states: [], sent_items: [], works: [{client_work_key: crypto.randomUUID(), catalog_item_id: item, catalog_item_version: '1', quantity: '1',
-        description: null, instructions: 'Instrucciones Duplicar SINTÉTICAS', urgent: false, requested_due_date: null,
+        description: null, instructions: 'Instrucciones Duplicar SINTÉTICAS', requested_due_date: null,
         lines: [{line_no: 1, line_key: crypto.randomUUID(), catalog_item_id: item, catalog_item_version: '1', restoration_kind: 'definitiva',
           clinical_data: {}, teeth: [{tooth: 11, role: 'unidad'}], connectors: []}]}]});
     await llamar('POST', `/captura/ordenes/${id}/escaneos`, {context_id: contexto, url: 'https://example.com/escaneo-duplicar-sintetico', replaces_link_id: null});
@@ -235,9 +238,11 @@ test('B · corregir y reenviar: Recepción corrige desde el tablero la orden dev
   await rec.context.close();
 
   // Vuelve a la bandeja de revisión: Coordinación la ve con «Revisar».
+  // El panel de la orden vive en la dirección (?registro=<folio>, fase 1 de paneles, David 2026-12-05): recargar lo vuelve a abrir.
   await coord.page.reload();
   await coord.page.waitForSelector('[data-testid="aviso-entorno"]');
-  await abrirOrden(coord.page, orden.folio);
+  assert.match(coord.page.url(), new RegExp(`registro=${orden.folio}`));
+  await coord.page.getByRole('dialog').filter({hasText: orden.folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
   await coord.page.getByRole('button', {name: 'Revisar'}).waitFor();
   // D1: al aprobarla se reserva la demanda corregida (2 coronas).
   const ap = await aprobarPorApi(coord.page, orden.id);
@@ -292,7 +297,7 @@ test('C · cambiar fechas: Coordinación cambia la fecha deseada y la de recepci
     FROM order_header_changes c WHERE c.order_id=$1`, [orden.id]);
   assert.deepEqual(cambio, {classification: 'administrativa', reason: `El cliente aclaró la fecha que pidió (e2e ${tag})`, cubiertos: works.length});
   // Visible: la hoja muestra la fecha deseada nueva y la actividad registra el cambio.
-  await coord.page.getByRole('dialog').filter({hasText: orden.folio}).getByText('2099-04-15').waitFor();
+  await coord.page.getByRole('dialog').filter({hasText: orden.folio}).getByText(fecha('2099-04-15')).waitFor();
   const act = await lectura(coord.page, `/tablero/ordenes/${orden.id}/actividad`);
   assert.ok(act.body.items.some(e => e.type === 'cabecera_actualizada' && e.detail.includes(tag)));
   assert.deepEqual(coord.errores, []);
@@ -381,9 +386,9 @@ test('F · saldo vencido bajo demanda: Finanzas evalúa y avisa desde Cuentas po
   await q('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)', [lab.id, 'a0000000-0000-4000-8000-000000000003', rolLectura]);
   const dir = await login('tecnico');
   await abrirModulo(dir.page, 'Finanzas');
-  await dir.page.getByRole('tab', {name: /Cuentas por cobrar/}).first().click();
+  await abrirVistaFinanzas(dir.page, 'cxc');
   await dir.page.getByLabel('Buscar en cuentas por cobrar').waitFor();
-  assert.equal(await dir.page.getByRole('button', {name: 'Evaluar y avisar vencidos'}).count(), 0);
+  assert.equal(await dir.page.getByRole('button', {name: 'Avisar saldos vencidos'}).count(), 0);
   const antes = await cuantos();
   const no = await comando(dir.page, '/finanzas/avisos-vencidos/evaluacion', {});
   assert.equal(no.status, 403, JSON.stringify(no.body));
@@ -395,8 +400,8 @@ test('F · saldo vencido bajo demanda: Finanzas evalúa y avisa desde Cuentas po
   // Permitido: Finanzas evalúa desde la interfaz.
   const fin = await login('finanzas');
   await abrirModulo(fin.page, 'Finanzas');
-  await fin.page.getByRole('tab', {name: /Cuentas por cobrar/}).first().click();
-  await fin.page.getByRole('button', {name: 'Evaluar y avisar vencidos'}).click();
+  await abrirVistaFinanzas(fin.page, 'cxc');
+  await fin.page.getByRole('button', {name: 'Avisar saldos vencidos'}).click();
   await fin.page.getByText(`Saldos vencidos evaluados: ${vencidos.length} cliente(s) · ${nuevos.length} aviso(s) nuevo(s)`).waitFor();
   assert.equal(await cuantos(), antes + nuevos.length);
   const emitidos = await q(`SELECT title,body FROM notifications WHERE kind='finanzas.vencido' AND entity_id=ANY($1::uuid[])
@@ -408,7 +413,7 @@ test('F · saldo vencido bajo demanda: Finanzas evalúa y avisa desde Cuentas po
   if (emitidos.length) await fin.page.locator('li').filter({hasText: emitidos[0].title}).first().waitFor();
   // Repetir el mismo día no duplica.
   await fin.page.keyboard.press('Escape');
-  await fin.page.getByRole('button', {name: 'Evaluar y avisar vencidos'}).click();
+  await fin.page.getByRole('button', {name: 'Avisar saldos vencidos'}).click();
   await fin.page.getByText(`Saldos vencidos evaluados: ${vencidos.length} cliente(s) · 0 aviso(s) nuevo(s)`).waitFor();
   assert.equal(await cuantos(), antes + nuevos.length);
   assert.deepEqual(fin.errores, []);
@@ -550,7 +555,7 @@ test('G · ventana preferida: al crear un envío, Logística propone la franja d
   assert.equal(despacho.ventana_preferida, 'am');
   const abrirCrear = async () => {
     await abrirModulo(log.page, 'Logística');
-    await log.page.getByTestId('tab-consolidador').click();
+    await log.page.getByTestId('tab-envios').click();
     const crear = log.page.locator('[data-testid^="crear-envio-"]').first();
     await crear.waitFor({timeout: 20000});
     await crear.click();
@@ -585,7 +590,8 @@ test('G · «Aceptar doctores sin clínica» apagado: el alta exige una clínica
     assert.equal(no.body.code, 'OPCION_NO_DISPONIBLE');
     assert.equal((await q('SELECT count(*)::int AS n FROM dentists WHERE display_name=$1', [nombre]))[0].n, 0);
     await abrirModulo(rec.page, /Dentistas/);
-    await rec.page.getByRole('tablist').first().getByRole('tab', {name: /^Doctores/}).click();
+    // SPEC-DENTISTAS: las vistas llevan data-testid dent-tab-<clave>.
+    await rec.page.getByTestId('dent-tab-doctores').click();
     await rec.page.getByRole('button', {name: 'Nuevo doctor'}).click();
     const dlg = rec.page.getByRole('dialog', {name: 'Nuevo doctor'});
     await dlg.getByLabel(/^Nombre( \*)?$/).fill(nombre);
@@ -623,6 +629,7 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
     body.parametros.restricciones = null;
     for (const station of body.model.stations) station.constraintScore = null;
     body.model.sla.prediccion = {...body.model.sla.prediccion, predichas: null, total: null, probabilidad: null, umbral: null};
+    body.model.capacity = {...body.model.capacity, total: 0};
     await route.fulfill({response: r, json: body});
   });
   await coord.page.route('**/api/v1/produccion/tablero*', async (route) => {
@@ -630,6 +637,7 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
     const body = await r.json();
     for (const station of body.model.stations) station.constraintScore = null;
     body.model.sla.prediccion = {...body.model.sla.prediccion, predichas: null, total: null, probabilidad: null, umbral: null};
+    body.model.capacity = {...body.model.capacity, total: 0};
     await route.fulfill({response: r, json: body});
   });
   await recargar(coord.page);
@@ -649,6 +657,13 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
   await estacion.locator('dt', {hasText: 'Índice de cuello de botella'}).locator('xpath=following-sibling::dd[1]').filter({hasText: /^—$/}).waitFor();
   await abrirVistaProduccion(coord.page, 'riesgo-sla');
   await coord.page.getByText('falta configurar').first().waitFor();
+  // Auditoría de UX (A1): cada cifra que depende de un ajuste vacío dice qué falta, en lugar de un porcentaje inventado.
+  const comprometida = coord.page.getByTestId('sla-comprometida-falta-configurar');
+  await comprometida.waitFor();
+  await coord.page.getByTestId('sla-probabilidad-falta-configurar').waitFor();
+  assert.doesNotMatch(await comprometida.innerText(), /%/, 'sin capacidad no hay porcentaje de capacidad comprometida');
+  await abrirVistaProduccion(coord.page, 'capacidad');
+  await coord.page.getByTestId('capacidad-falta-configurar').waitFor();
   // Con la configuración real vuelven los valores calculados.
   await coord.page.unroute('**/api/v1/produccion/resumen');
   await coord.page.unroute('**/api/v1/produccion/tablero*');
@@ -666,6 +681,17 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
   const est2 = coord.page.locator('section[aria-label^="Estación"]').first();
   await est2.getByRole('button', {name: 'Ver indicadores'}).click();
   assert.match(await est2.locator('dt', {hasText: 'Índice de cuello de botella'}).locator('xpath=following-sibling::dd[1]').innerText(), /^\d+$/);
+  // Columnas plegables (David, 2026-12-05): la persona pliega una estación, sigue plegada al recargar y un clic la despliega.
+  const nombreEst = (await est2.getAttribute('aria-label')).replace(/^Estación /, '');
+  await est2.getByRole('button', {name: `Plegar estación ${nombreEst}`}).click();
+  const plegada = coord.page.locator(`section[aria-label="Estación ${nombreEst}"][data-plegada="true"]`);
+  await plegada.waitFor();
+  assert.equal(await plegada.getByRole('button', {name: 'Ver indicadores'}).count(), 0, 'plegada no muestra sus tarjetas ni indicadores');
+  await recargar(coord.page);
+  await abrirModulo(coord.page, 'Producción');
+  await plegada.waitFor();
+  await plegada.getByRole('button', {name: `Desplegar estación ${nombreEst}`}).click();
+  await coord.page.locator(`section[aria-label="Estación ${nombreEst}"]`).getByRole('button', {name: 'Ver indicadores'}).waitFor();
   assert.deepEqual(coord.errores, []);
   await coord.context.close();
 });

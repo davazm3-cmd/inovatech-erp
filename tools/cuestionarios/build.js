@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path');
 const D = __dirname;
 fs.mkdirSync(path.join(D, 'html'), { recursive: true });
-// Sin «Ya resuelto» (David, 2026-11-27): el laboratorio solo ve lo que le falta contestar; el registro completo sigue en
+// Sin lo ya contestado (David, 2026-11-27): el laboratorio solo ve lo que le falta contestar; el registro completo sigue en
 // docs/PREGUNTAS-LABORATORIO.md. Tampoco ve ids de otras preguntas, archivos, letras de opción ni estados internos.
 const CSS = `
 /* Layout: una columna de lectura con lo que falta contestar; cada pregunta es una ficha con opciones y campo libre. */
@@ -82,13 +82,28 @@ textarea:focus-visible,button:focus-visible,input:focus-visible,a:focus-visible{
 .entrega .ck .cab{display:grid;gap:2px;min-width:0}
 .entrega .ck .cab b{font-variant-numeric:tabular-nums}
 .entrega .ck .cab span{overflow-wrap:anywhere}
+.duda{border:1px dashed var(--accent);border-radius:var(--r);padding:0;background:var(--accent-soft)}
+.duda>summary{cursor:pointer;padding:12px 14px;font-weight:700;color:var(--ink);list-style-position:inside;min-height:44px}
+.duda[open]>summary{border-bottom:1px solid var(--line)}
+.duda .cuerpo{padding:12px 14px;display:grid;gap:10px}
+.duda .nota{margin:0;font-size:.85rem;color:var(--muted)}
+.duda .hilo{display:grid;gap:10px}
+.duda .msg{border-radius:8px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.95rem}
+.duda .msg.yo{background:var(--panel);border:1px solid var(--line)}
+.duda .msg.claude{background:var(--bg)}
+.duda .msg small{display:block;font-size:.75rem;color:var(--muted);margin-bottom:2px;white-space:normal}
+.duda .acciones{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.duda button{font:inherit;min-height:44px;padding:8px 16px;border-radius:8px;border:1.5px solid var(--accent);cursor:pointer}
+.duda button.prim{background:var(--accent);color:var(--accent-ink)}
+.duda button.sec{background:transparent;color:var(--ink)}
+.duda button[disabled]{opacity:.55;cursor:default}
 footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);padding-top:14px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 `;
 const JS = `
 (function(){
   const DATA = JSON.parse(document.getElementById('datos').textContent);
-  const ROL = 'laboratorio';
+  const ROL = DATA.rol || 'laboratorio';
   const $ = s => document.querySelector(s);
   const el = (tag, attrs = {}, ...hijos) => {
     const n = document.createElement(tag);
@@ -128,6 +143,81 @@ const JS = `
     });
   }
 
+  // ---------- Dudas con Claude (David, 2026-12-08) ----------
+  // Claude explica la pregunta con el expediente que viene en la página (no lee el repositorio); cada duda y su respuesta
+  // se guardan en la colección «dudas» para que David las vea. Si la página no puede preguntar a Claude, el recuadro no aparece.
+  const DUDAS = DATA.dudas || null;
+  const hilos = {};       // key -> {pintar, cajas}
+  const dudasDocs = {};   // id -> datos
+  let sample = null;
+  function cajaDuda(key, titulo, texto, expediente, tipo){
+    if (!DUDAS || !expediente) return null;
+    const hilo = el('div', {class: 'hilo', 'aria-live': 'polite'});
+    const id = 'd-' + key;
+    const ta = el('textarea', {id, placeholder: 'Escriba su duda sobre esta ' + (tipo === 'entrega' ? 'entrega' : 'pregunta') + '.', maxlength: '1500'});
+    const btn = el('button', {type: 'button', class: 'prim', text: 'Preguntar a Claude'});
+    const stop = el('button', {type: 'button', class: 'sec', text: 'Detener', hidden: ''});
+    const msg = el('span', {class: 'nota'});
+    const det = el('details', {class: 'duda', hidden: ''},
+      el('summary', {text: '¿Tiene dudas de esta ' + (tipo === 'entrega' ? 'entrega' : 'pregunta') + '? Pregúntele a Claude'}),
+      el('div', {class: 'cuerpo'},
+        el('p', {class: 'nota', text: 'Claude le explica qué se pide y por qué, con lo que sabemos de este punto. No contesta por ustedes: ' + (tipo === 'entrega' ? 'lo que se pide lo mandan ustedes.' : 'la respuesta la escriben ustedes arriba.') + ' Su duda y la respuesta se guardan para que David las vea. Usa su propia cuenta de Claude.'}),
+        hilo,
+        el('label', {for: id, class: 'nota', text: 'Su duda'}), ta,
+        el('div', {class: 'acciones'}, btn, stop, msg)));
+    const propias = () => Object.values(dudasDocs).filter(d => d.tema === key).sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''));
+    const burbuja = (cls, quien, txt) => el('div', {class: 'msg ' + cls}, el('small', {text: quien}), document.createTextNode(txt));
+    let enCurso = false;
+    const pintar = () => {
+      if (enCurso) return;
+      hilo.replaceChildren();
+      for (const d of propias()){
+        hilo.append(burbuja('yo', 'Su duda', d.duda));
+        hilo.append(burbuja('claude', d.estado === 'para-david' ? 'Claude · pasa a David' : 'Claude', d.respuesta));
+      }
+    };
+    let ctl = null;
+    stop.addEventListener('click', () => ctl && ctl.abort());
+    btn.addEventListener('click', async () => {
+      const duda = ta.value.trim(); if (!duda || !sample) return;
+      enCurso = true; btn.disabled = true; stop.hidden = false; msg.textContent = '';
+      const yo = burbuja('yo', 'Su duda', duda); const resp = burbuja('claude', 'Claude', 'Pensando…');
+      hilo.append(yo, resp);
+      const previas = propias().slice(-4);
+      const turnos = [{role: 'user', content: DUDAS.reglas + '\\n\\nCONTEXTO GENERAL:\\n' + DUDAS.contexto + '\\n\\n' + (tipo === 'entrega' ? 'ENTREGA' : 'PREGUNTA') + ': ' + titulo + '\\n' + texto + '\\n\\nEXPEDIENTE DE ESTE PUNTO:\\n' + expediente}];
+      for (const p of previas) turnos.push({role: 'user', content: 'DUDA DEL LABORATORIO: ' + p.duda}, {role: 'assistant', content: p.respuesta});
+      turnos.push({role: 'user', content: 'DUDA DEL LABORATORIO: ' + duda});
+      ctl = new AbortController();
+      const limpiar = t => t.replace(/\\s*ESTADO:\\s*(RESUELTA|PARA DAVID)\\s*$/i, '').trim();
+      const nodoTxt = resp.lastChild;
+      try {
+        const r = await sample(turnos, {cache: false, signal: ctl.signal, onText: ({text}) => { nodoTxt.textContent = limpiar(text); }});
+        const paraDavid = /ESTADO:\\s*PARA DAVID\\s*$/i.test(r.text.trim());
+        const respuesta = limpiar(r.text);
+        nodoTxt.textContent = respuesta;
+        if (paraDavid) resp.firstChild.textContent = 'Claude · pasa a David';
+        ta.value = '';
+        const datos = {tema: key, rol: ROL, area: DATA.slug, tipo, duda, respuesta, estado: paraDavid ? 'para-david' : 'resuelta', recortada: !!r.truncated, fecha: new Date().toISOString()};
+        if (db && puedeEscribir){
+          try { const did = key + '--' + ROL + '--' + Date.now().toString(36); await db.collection('dudas').doc(did).set(datos); dudasDocs[did] = datos; msg.textContent = 'Guardada para David.'; }
+          catch (e) { msg.textContent = 'La respuesta no se guardó; copie su duda en el recuadro de respuesta.'; }
+        } else msg.textContent = 'La respuesta no se guardó: esta cuenta no puede guardar.';
+      } catch (e) {
+        const c = e && e.code;
+        if (c === 'not_granted' || c === 'sampling_disabled' || c === 'not_declared' || c === 'capability_disabled' || c === 'capability_removed'){
+          for (const h of Object.values(hilos)) h.det.hidden = true; sample = null; return;
+        }
+        nodoTxt.textContent = (e && e.text) || '';
+        if (c !== 'cancelled') msg.textContent = c === 'rate_limited' ? 'Claude está ocupado o se llegó al límite de uso. Intente más tarde.' : 'Claude no pudo responder. Intente de nuevo en un momento.';
+        if (!nodoTxt.textContent) resp.remove();
+        ta.value = duda;
+      } finally { enCurso = false; btn.disabled = false; stop.hidden = true; }
+    });
+    hilos[key] = {det, pintar};
+    return det;
+  }
+  function pintarDudas(){ for (const h of Object.values(hilos)) h.pintar(); }
+
   // ---------- Fichas de preguntas ----------
   function fichaPregunta(q){
     const key = q.docId;
@@ -145,7 +235,7 @@ const JS = `
     const programar = () => { sucio = true; estado.className = 'estado'; estado.textContent = 'Escribiendo…'; clearTimeout(temp); temp = setTimeout(guardar, 900); pintarCuenta(); };
 
     const art = el('article', {class: 'ficha', id: 'p-' + key});
-    art.append(el('div', {class: 'meta'}, el('span', {class: 'chip', text: q.id}), el('span', {class: 'chip', text: 'Prioridad ' + q.prioridad})));
+    art.append(el('div', {class: 'meta'}, el('span', {class: 'chip', text: q.id}), DATA.grupos ? (q.ficha ? el('span', {class: 'chip', text: 'Ficha: ' + q.ficha}) : null) : el('span', {class: 'chip', text: 'Prioridad ' + q.prioridad})));
     art.append(el('h3', {text: q.titulo}));
     if (q.explica && q.explica.length) art.append(el('div', {class: 'explica'}, el('h4', {text: 'Para entender la pregunta'}), ...q.explica.map(t => { const m = t.match(/^\\*\\*(.+?)\\*\\*\\s*/); return m ? el('p', {}, el('b', {text: m[1]}), ' ' + t.slice(m[0].length)) : el('p', {text: t}); })));
     if (q.pregunta) art.append(el('p', {class: 'pregunta', text: q.pregunta}));
@@ -166,7 +256,7 @@ const JS = `
     const botones = [];
     if (q.opciones.length){
       const cont = el('div', {class: 'opciones', role: 'radiogroup', 'aria-label': 'Opciones para ' + q.id});
-      cont.append(el('h4', {text: 'Elija una opción'}));
+      cont.append(el('h4', {text: DATA.rol === 'david' ? 'Elige una' : 'Elija una opción'}));
       for (const o of q.opciones){
         const b = el('button', {type: 'button', class: 'op', role: 'radio', 'aria-checked': 'false', 'data-k': o.clave},
           el('span', {class: 'letra', 'aria-hidden': 'true'}),
@@ -179,11 +269,13 @@ const JS = `
     }
     const marcar = () => botones.forEach(b => b.setAttribute('aria-checked', String(b.dataset.k === est.opcion)));
     const cid = 'c-' + key;
-    const com = el('textarea', {id: cid, placeholder: 'Escriba aquí su propia respuesta, excepciones o lo que falte.'});
+    const com = el('textarea', {id: cid, placeholder: DATA.rol === 'david' ? 'Tu propia opción, o lo que quieras agregar.' : 'Escriba aquí su propia respuesta, excepciones o lo que falte.'});
     com.addEventListener('input', () => { est.comentario = com.value; programar(); });
     com.addEventListener('blur', () => { if (sucio) guardar(); });
-    art.append(el('div', {class: 'comentario'}, el('label', {for: cid, text: 'Otra / comentario'}), com));
+    art.append(el('div', {class: 'comentario'}, el('label', {for: cid, text: DATA.rol === 'david' ? 'Otra opción / comentario' : 'Otra / comentario'}), com));
     art.append(el('div', {class: 'pie-ficha'}, estado));
+    const vista = [].concat(q.explica && q.explica.length ? ['Para entender la pregunta: ' + q.explica.join(' ')] : [], q.pregunta ? [q.pregunta] : [], q.incisos.map(i => 'Inciso (' + i.k + '): ' + i.texto), q.hoy ? ['Hoy el sistema: ' + q.hoy] : [], q.opciones.length ? ['Opciones para elegir: ' + q.opciones.map(o => '«' + o.titulo + '»' + (o.sugerida ? ' (marcada «Sugerida»)' : '')).join('; ')] : []);
+    const cd = cajaDuda(key, q.titulo, vista.join('\\n'), q.expediente, 'pregunta'); if (cd) art.append(cd);
 
     const contada = () => !!(est.opcion || est.comentario.trim() || Object.values(est.incisos).some(v => v.trim()));
     const aplicar = d => {
@@ -212,6 +304,7 @@ const JS = `
     nota.addEventListener('blur', () => { if (temp) guardar(); });
     caja.append(el('label', {class: 'ck', for: 'k-' + key}, ck, el('span', {class: 'cab'}, e.id ? el('b', {text: e.id}) : null, el('span', {text: e.texto}))),
       nota, el('div', {class: 'pie-ficha'}, estado, el('span', {class: 'rel', text: 'Marque «Ya lo mandé» cuando lo envíe.'})));
+    const cd = cajaDuda(key, e.texto, e.texto, e.expediente, 'entrega'); if (cd) caja.append(cd);
     entregas[key] = {enviado: () => est.enviado, aplicar: d => {
       if (temp || (document.activeElement === nota)) { pintarCuenta(); return; }
       est.enviado = !!(d && d.enviado); est.nota = d ? d.nota || '' : ''; ck.checked = est.enviado; nota.value = est.nota; caja.classList.toggle('listo', est.enviado);
@@ -234,13 +327,13 @@ const JS = `
   }
 
   // ---------- Pintar ----------
-  const GRUPOS = [['P1', 'Necesarias para arrancar', 'Sin estas respuestas el sistema no puede arrancar.'],
+  const GRUPOS = DATA.grupos ? DATA.grupos.map(g => [g.clave, g.titulo, g.explica]) : [['P1', 'Necesarias para arrancar', 'Sin estas respuestas el sistema no puede arrancar.'],
                   ['P2', 'Después del arranque', 'Mejoras que se pueden contestar con más calma.'],
                   ['P3', 'Si da tiempo', 'Deseables; no detienen nada.']];
   const porContestar = $('#panel-contestar');
   for (const [p, tit, expl] of GRUPOS){
     const qs = DATA.abiertas.filter(q => q.prioridad === p); if (!qs.length) continue;
-    const g = el('section', {class: 'grupo', 'aria-label': tit}, el('div', {class: 'rotulo'}, el('h2', {text: tit}), el('p', {text: expl + ' (' + qs.length + ')'})));
+    const g = el('section', {class: 'grupo', 'aria-label': tit}, el('div', {class: 'rotulo'}, el('h2', {text: tit}), el('p', {text: (expl ? expl + ' ' : '') + '(' + qs.length + ')'})));
     for (const q of qs) g.append(fichaPregunta(q));
     porContestar.append(g);
   }
@@ -256,12 +349,18 @@ const JS = `
 
   // ---------- Base ----------
   const aviso = $('#aviso');
+  if (DUDAS && window.claude) window.claude.use('sample').then(s => { sample = s; if (s) for (const h of Object.values(hilos)) h.det.hidden = false; });
   (async () => {
     db = window.claude ? await window.claude.use('db') : null;
     if (!db){ aviso.hidden = false; aviso.textContent = 'Para guardar sus respuestas abra esta página con su cuenta de Claude. Mientras tanto puede leer las preguntas.'; return; }
     const user = await window.claude.use('user');
     const p = user && user.can ? await user.can('data.write') : null;
     if (p === false){ puedeEscribir = false; aviso.hidden = false; aviso.textContent = 'Esta cuenta solo puede leer. Para guardar respuestas pida a David acceso de edición.'; }
+    db.collection('dudas').onSnapshot(snap => {
+      for (const k of Object.keys(dudasDocs)) delete dudasDocs[k];
+      snap.docs.forEach(d => { if (d.exists) dudasDocs[d.id] = d.data(); });
+      pintarDudas();
+    }, () => {});
     db.collection('respuestas').onSnapshot(snap => {
       for (const k of Object.keys(docs)) delete docs[k];
       snap.docs.forEach(d => { if (d.exists) docs[d.id] = d.data(); });
@@ -318,6 +417,8 @@ const REEMPLAZOS = [
   ['Decidida (ver ActualizadoHace.jsx; el valor de 15 minutos del informe no se encontró en el código, parcial)', 'Decidida (parcial: el valor de 15 minutos del informe no está en el sistema)'],
   [' (lista única, C1)', ' (lista única)'],
   ['«Pago semanal», C11)', '«Pago semanal»)'],
+  ['Hoy el sistema resta (d) y (e). La especificación de Producción (RP-24) pedía restar (a), (b) y (c). David eligió preguntarlo (2026-11-28); mientras tanto se muestra lo que hace hoy el sistema.', 'Hoy el sistema resta solo (d) y (e).'],
+  ['Grupo «Pago semanal» decidido (C11) y no construido;', 'El grupo «Pago semanal» todavía no está en el sistema;'],
   [' costo (N3)', ' costo'],
   // Sin ids de otras preguntas (David, 2026-11-27): las referencias se dicen con palabras.
   ['(la respuesta de INV-12 b hablaba de caducidad)', '(su respuesta anterior hablaba de caducidad)'],
@@ -337,10 +438,18 @@ const REEMPLAZOS = [
   ['La ruta de Barras no está publicada; la de prueba no tiene esa prueba.', 'El recorrido de Barras todavía no está en el sistema y no incluye esa prueba.'],
   ['Barras tiene su plazo en Configuración, sin valor de fábrica.', 'El plazo de Barras todavía no está fijado en el sistema.'],
   [' efectivas (N9)', ' efectivas'],
+  // Captura (2026-12-06): sin ids, archivos ni decisiones internas.
+  [' (g2)', ''],
+  [', más allá de lo ya dicho en BAR-01, BAR-07 y la «prueba de CI» (BAR-13)?', ', más allá de lo que ya nos dijeron (prueba de rodillo en la removible, prueba según el acabado en PF2/PF3 y la «prueba de CI»)?'],
+  ['BAR-01 y BAR-07 fijan pruebas solo para las barras', 'Lo que ya nos dijeron fija pruebas solo para las barras'],
+  ['; el PLAN ya las daba como pendientes (PLAN-CAPTURA-SIMPLIFICADA.md:102).', '.'],
+  ['f8 da una revisión del diseño al diseño diagnóstico, pero la ruta corta de o2 (recepción', 'Nos dijeron que el diseño diagnóstico lleva una revisión del diseño, pero la ruta corta que nos dieron (recepción'],
+  [' Ya está decidido y no se pregunta: MXP no existe (David, 2026-10-31), las guardas se quitaron del catálogo (David, 2026-11-10) y en r8 el laboratorio dijo que no maneja estampados.', ' No preguntamos por guardas ni estampados: ya nos dijeron que no los manejan.'],
+  ['Rutas por construir con las de Fija y Removible;', 'Las rutas se arman con las de Fija y Removible;'],
 ];
 function limpia(s){
   for (const [a, b] of REEMPLAZOS) s = s.split(a).join(b);
-  return s.replace(/ \((?:N\d|C\d|D\d+|HR-\d)\)/g, '').replace(/ \((?:[A-Z]-)?[A-Z]{2,4}-\d+[a-z]?(?: [a-f])?\)/g, '').replace(/\s{2,}/g, ' ').trim();
+  return s.replace(/ \((?:N\d|C\d+|D\d+|HR-\d)\)/g, '').replace(/ \((?:[A-Z]-)?[A-Z]{2,4}-\d+[a-z]?(?: [a-f])?\)/g, '').replace(/\s{2,}/g, ' ').trim();
 }
 const SIN_LIMPIAR = new Set(['id', 'docId', 'key', 'k', 'clave', 'prioridad', 'slug', 'generado', 'area']);
 function limpiaTodo(o, k) {
@@ -350,6 +459,7 @@ function limpiaTodo(o, k) {
   return o;
 }
 function ajustes(d) {
+  if (d.tecnico) return d; // La página de David conserva ids y fichas: él sí los usa.
   for (const q of d.abiertas) { delete q.nota; delete q.relacionadas; }
   delete d.resueltas;
   // Entregas: sin rótulo de ids (son ids del registro); la clave de guardado (key) no cambia.
@@ -381,10 +491,29 @@ function pagina(d) {
 <script>${JS}</script>
 `;
 }
+// Recuadro de dudas (David, 2026-12-08): cada pregunta o entrega con expediente lo lleva; Claude solo usa ese texto.
+const EXP = JSON.parse(fs.readFileSync(path.join(D, 'expedientes.json'), 'utf8'));
+const REGLAS_DUDA = [
+  'Eres el asistente de un cuestionario que el equipo de David manda al laboratorio dental Inovatech. Quien te escribe es personal del laboratorio y tiene una duda sobre una pregunta o una entrega del cuestionario.',
+  'Reglas:',
+  '1. Responde en español de México, de usted, claro y breve (de 60 a 180 palabras), sin tecnicismos ni formato Markdown.',
+  '2. Usa solo la información del CONTEXTO GENERAL y del EXPEDIENTE DE ESTE PUNTO. No inventes reglas, precios, plazos, fechas, formatos ni cómo funciona el sistema, no agregues requisitos o condiciones que el expediente no pide, y no anuncies qué se hará en el sistema con lo que el laboratorio ya mandó si el expediente no lo dice. Puedes explicar con palabras sencillas un término de uso común (por ejemplo, qué es la razón social). No menciones claves internas, archivos ni documentos.',
+  '3. Explica qué se pregunta o qué se pide, por qué se necesita y qué tipo de respuesta sirve; si hay opciones, explica en qué se distingue cada una. No contestes la pregunta por el laboratorio, no elijas ni recomiendes una opción y no supongas datos del laboratorio: la respuesta es de ellos. Si una opción viene marcada «Sugerida» y preguntan por ella, di la verdad: es la que propone el equipo de David, pero no es obligatoria; manda lo que el laboratorio elija o escriba.',
+  '4. Distingue quién decide. Si lo que preguntan lo decide el propio laboratorio (cómo acomodan a sus clientes, qué correo usan, a quién ponen de contacto), dilo con claridad: es decisión de ustedes y cualquier opción que cumpla lo que se pide sirve. Si la duda pide información que no está en el expediente, una regla del sistema que no conoces, o algo que el expediente dice que revisa David, dilo con honestidad: explica lo que sí sabes y di que David la verá y les responderá.',
+  '5. Termina indicando dónde va su respuesta. Si es una PREGUNTA: si tiene opciones, elegir una o escribir la suya en «Otra / comentario»; si tiene incisos, en el recuadro de cada inciso; si no, en «Otra / comentario». Si es una ENTREGA: lo que se pide se manda y se marca la casilla «Ya lo mandé»; un dato corto también puede escribirse en el campo «fecha de envío o comentario» de esa entrega. No menciones recuadros que la entrega no tiene. No pidas que escriban datos personales en la duda.',
+  '6. La última línea de tu mensaje debe ser exactamente «ESTADO: PARA DAVID» solo si en tu respuesta dijiste que David la verá y les responderá; en cualquier otro caso, «ESTADO: RESUELTA».',
+].join('\n');
 for (const f of fs.readdirSync(path.join(D, 'json'))) {
-  const d = ajustes(JSON.parse(fs.readFileSync(path.join(D, 'json', f), 'utf8')));
+  const base = JSON.parse(fs.readFileSync(path.join(D, 'json', f), 'utf8'));
+  if (!base.tecnico) {
+    for (const q of base.abiertas) if (EXP[q.docId]) q.expediente = EXP[q.docId];
+    for (const e of base.entregas) if (EXP[e.key]) e.expediente = EXP[e.key];
+    if (base.abiertas.some(q => q.expediente) || base.entregas.some(e => e.expediente)) base.dudas = {contexto: EXP._general};
+  }
+  const d = ajustes(base);
   // Solo el texto que ve el laboratorio: el id propio de cada pregunta y las claves internas no cuentan.
-  const rest = JSON.stringify(d, (k, v) => SIN_LIMPIAR.has(k) ? undefined : v).match(TECNICO); if (rest) console.log('AVISO resto técnico en', d.slug, rest[0]);
+  const rest = !d.tecnico && JSON.stringify(d, (k, v) => SIN_LIMPIAR.has(k) ? undefined : v).match(TECNICO); if (rest) console.log('AVISO resto técnico en', d.slug, rest[0]);
+  if (d.dudas) d.dudas.reglas = REGLAS_DUDA;
   fs.writeFileSync(path.join(D, 'html', d.slug + '.html'), pagina(d));
   console.log('ok', d.slug);
 }

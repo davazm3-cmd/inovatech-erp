@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaInventarios} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -62,8 +62,8 @@ test('Bloque 1 en pantalla: nota del costeo, recuadros de datos del laboratorio,
   await nota.waitFor();
   const texto = await nota.innerText();
   assert.match(texto, /Elige el método antes de empezar a capturar/);
-  assert.match(texto, /Promedio ponderado: cada artículo tiene un solo costo promedio/);
-  assert.match(texto, /Identificado por lote/);
+  // B5 (David, 2026-12-05): ninguna nota explica cómo se calcula cada método; solo queda la línea de uso.
+  assert.doesNotMatch(texto, /cada artículo tiene un solo costo promedio|existencia ×|Ejemplo:/);
   for (const id of ['caducidad', 'reutilizacion', 'motivos-merma', 'almacenes']) await s.page.getByTestId(`aviso-datos-${id}`).waitFor();
   await s.page.getByRole('region', {name: 'Caducidad de lotes'}).getByText('Categorías que no caducan').waitFor();
   await categoria(s.page, 'Calidad y checklist');
@@ -87,7 +87,7 @@ test('Bloque 1 en pantalla: nota del costeo, recuadros de datos del laboratorio,
   const csv = `articulo,almacen,lote,caducidad,cantidad,costo_unitario,documento\r\n${codigos[0]},ALMACEN-PRINCIPAL,L-${sufijo}-1,${fecha},12,,FAC-${sufijo}\r\n`
     + `${codigos[1]},ALMACEN-PRINCIPAL,L-${sufijo}-2,,4,,\r\n`;
   await abrirModulo(s.page, 'Inventarios');
-  await s.page.getByTestId('inv-tab-carga-inicial').click();
+  await abrirVistaInventarios(s.page, 'carga-inicial');
   assert.match(await s.page.getByTestId('aviso-datos-carga-inicial').innerText(), /lo da el laboratorio/);
   await s.page.getByTestId('inv-carga-referencia').fill(`Inventario físico ${sufijo}`);
   await s.page.getByTestId('inv-carga-archivo').setInputFiles({name: 'existencias.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'utf8')});
@@ -106,8 +106,8 @@ test('Bloque 1 en pantalla: nota del costeo, recuadros de datos del laboratorio,
   await s.page.getByTestId('inv-carga-historial-fila').first().waitFor();
 
   // 3. Corrección (D15): se cargaron 12 g de más 2; desde Movimientos se corrigen 2 con su motivo.
-  await s.page.getByTestId('inv-tab-movimientos').click();
-  await s.page.getByPlaceholder('Buscar artículo, lote, orden, UP, responsable…').fill(`L-${sufijo}-1`);
+  await abrirVistaInventarios(s.page, 'movimientos');
+  await s.page.getByPlaceholder('Buscar artículo, lote u orden…').fill(`L-${sufijo}-1`);
   const fila = s.page.getByTestId('inv-mov-fila').filter({hasText: `L-${sufijo}-1`}).first();
   await fila.waitFor();
   assert.match(await fila.innerText(), /\+\s*Carga inicial[\s\S]*CI-\d{5} · carga inicial/);

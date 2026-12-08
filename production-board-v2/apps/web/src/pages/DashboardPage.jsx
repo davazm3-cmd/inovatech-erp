@@ -4,8 +4,9 @@ import { Navigate, useLocation, useNavigate, useNavigationType } from 'react-rou
 import { Helmet } from 'react-helmet';
 import { toast } from 'sonner';
 import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
-import { MODULES, canSeeModule, pantallaInicio, puedeAbrir, botonVolver } from '@/lib/orderConfig';
-import Sidebar, { SidebarContent } from '@/components/layout/Sidebar';
+import { MODULES, canSeeModule, pantallaInicio, puedeAbrir } from '@/lib/orderConfig';
+import Sidebar from '@/components/layout/Sidebar';
+import MenuNavegacion from '@/components/layout/MenuNavegacion';
 import TopBar from '@/components/layout/TopBar';
 import { salirConGuarda } from '@/lib/guardaSalida';
 import ExecutiveBar from '@/components/layout/ExecutiveBar';
@@ -28,7 +29,7 @@ import { useOperacion } from '@/lib/operacion';
 import { describeError } from '@/lib/api';
 import { useCommand } from '@/lib/useApi';
 import { stationLabel } from '@/lib/flow';
-import { anotarPestana, destinoSinModulos, direccionDe, leerDireccion, pantallaPedida, pestanaRestaurable } from '@/lib/navegacion';
+import { anotarPestana, destinoDe, destinoSinModulos, escribirDireccion, leerDireccion, pantallaPedida, pestanaRestaurable } from '@/lib/navegacion';
 import { useContextosCaptura } from '@/lib/contextosCaptura';
 import ForzarBloqueoDialog from '@/components/produccion/ForzarBloqueoDialog';
 // Hoja de ruta, fila 28: cada módulo se descarga la primera vez que se abre.
@@ -156,7 +157,7 @@ const DashboardPage = () => {
     if (mismo && !pestanaRestaurable(destino, tab, can)) { alIr?.(); return; }
     const ir = () => {
       if (!mismo) setModuloPedido(destino);
-      navigate({ pathname: location.pathname, search: direccionDe(destino, tab, can) }, { replace: mismo });
+      escribirDireccion(navigate, location, { modulo: destino, pestana: pestanaRestaurable(destino, tab, can) ? tab : null }, { nueva: !mismo, reiniciar: !mismo });
       alIr?.();
     };
     if (mismo) ir();
@@ -205,9 +206,10 @@ const DashboardPage = () => {
   // captura (H-47) y no se queda en «Mi cuenta» como si la hubiera pedido.
   useEffect(() => {
     if (!pedida && new URLSearchParams(location.search).has('modulo')) {
-      navigate({ pathname: location.pathname, search: modules.length ? direccionDe(inicio.module, inicio.tab, can) : '' }, { replace: true });
+      escribirDireccion(navigate, location, modules.length
+        ? { modulo: inicio.module, pestana: pestanaRestaurable(inicio.module, inicio.tab, can) ? inicio.tab : null } : {}, { reiniciar: true });
     }
-  }, [pedida, location.search, location.pathname, navigate, inicio, can, modules.length]);
+  }, [pedida, location, navigate, inicio, can, modules.length]);
 
   // H-47: quien no ve ningún módulo del laboratorio y tiene un contexto de captura (dentista o cuenta de cliente) va a su captura
   // de órdenes, no a un tablero interno vacío; sin contexto, su inicio es «Mi cuenta».
@@ -279,7 +281,9 @@ const DashboardPage = () => {
   // la pestaña `key` mediante quickNav (cada página la aplica con setTab). `extra` lleva datos de contexto, como
   // `{customerId}` para abrir el estado de cuenta de un cliente concreto. AUD-65: cada botón se muestra solo si la sesión puede
   // abrir su destino (puedeAbrir); si alguno se escapara, no lleva a otra pantalla: no hace nada.
-  const navegarA = (module, key, extra = null) => {
+  const navegarA = (modulo, clave, extra = null) => {
+    // Una clave que cambió de módulo (Finanzas › inventario → Inventarios › valor) se traduce antes de validar.
+    const { modulo: module, clave: key } = destinoDe(modulo, clave);
     if (!puedeAbrir(module, key, can)) return;
     setActiveModule(module, key ? () => setQuickNav({ module, key, nonce: Date.now(), ...(extra || {}) }) : null);
     setMobileNavOpen(false);
@@ -298,15 +302,13 @@ const DashboardPage = () => {
     irA(module, tab, tab ? () => setQuickNav({ module, key: tab, nonce: Date.now() }) : null);
     setMobileNavOpen(false);
   };
-  // AUD-66: botón de volver de cada módulo. Cada página lo pide con su pestaña actual: `volver(pestaña)` da `{ etiqueta, ir }`
-  // («Órdenes» para quien ve Órdenes; «Inicio» para quien no) o null en su pantalla de inicio (botonVolver en lib/orderConfig.js).
-  // H-45: como cada página lo pide al dibujarse con su pestaña actual, aquí también se anota esa pestaña en la dirección (después
-  // del dibujo, sin entrada nueva en el historial y sin volver a dibujar): «Recargar» la conserva sin tocar cada página.
+  // H-45: cada página llama `volver(pestaña)` al dibujarse con su pestaña actual y aquí se anota esa pestaña en la dirección (después
+  // del dibujo, sin entrada nueva en el historial y sin volver a dibujar): «Recargar» la conserva sin tocar cada página. Desde
+  // 2026-12-05 (A5) ya no hay botón «← Órdenes» (AUD-66 anulada): no devuelve nada; el logotipo lleva a la pantalla de inicio.
   const volverDesde = (modulo) => (pestana) => {
     queueMicrotask(() => anotarPestana(modulo, pestana, can, inicio.module));
-    const b = botonVolver(modulo, pestana, can);
-    return b && { etiqueta: b.etiqueta, ir: () => abrir(b.destino) };
   };
+  const irAlInicio = () => abrir(inicio);
 
   const handleSummaryFilter = (key) => {
     setActiveModule('ordenes', () => setSummaryFilter(key));
@@ -317,13 +319,13 @@ const DashboardPage = () => {
   const verFlujo = op.permisos.verProduccion;
   // Rediseño de Órdenes (maqueta v2 aprobada por David, 2026-11-27): Órdenes no lleva panel lateral (su resumen se abre con el
   // botón «Resumen») y la franja de indicadores y el aviso de ajustes pendientes solo se muestran en Producción.
-  // Producción tampoco lleva panel lateral (SPEC-PRODUCCION D-P1): sus indicadores van en la franja de arriba. Equipos tampoco
-  // (SPEC-EQUIPOS, 2026-12-03): su resumen se abre con el botón «Resumen» de su barra de vistas.
-  const sinPanel = ['ordenes', 'produccion', 'equipos'].includes(activeModule);
+  // Producción tampoco lleva panel lateral (SPEC-PRODUCCION D-P1): sus indicadores van en la franja de arriba. Equipos, Logística, Inventarios y Finanzas
+  // tampoco (SPEC-EQUIPOS, SPEC-LOGISTICA, SPEC-INVENTARIOS y SPEC-FINANZAS, 2026-12-03): su resumen se abre con el botón «Resumen» de su barra de vistas.
+  const sinPanel = ['ordenes', 'produccion', 'equipos', 'logistica', 'inventarios', 'finanzas', 'inteligencia-negocios', 'dentistas'].includes(activeModule);
   const enProduccion = activeModule === 'produccion';
-  // H-108: Órdenes, Producción y Equipos no tienen título propio en pantalla (su nombre ya está en la barra de módulos): se da uno para
+  // H-108: Órdenes, Producción, Equipos, Logística e Inventarios no tienen título propio en pantalla (su nombre ya está en la barra de módulos): se da uno para
   // lectores de pantalla. Los demás módulos ya tienen su h1.
-  const tituloOculto = ['ordenes', 'produccion', 'equipos'].includes(activeModule) ? activeModuleData?.label : null;
+  const tituloOculto = ['ordenes', 'produccion', 'equipos', 'logistica', 'inventarios', 'finanzas', 'inteligencia-negocios', 'dentistas'].includes(activeModule) ? activeModuleData?.label : null;
   // H-108: «Saltar al contenido» lleva el foco a la zona principal sin cambiar la dirección (un #ancla agregaría una entrada al
   // historial). Es un botón y no un enlace: Firefox en macOS, de fábrica, solo enfoca controles con Tab (no enlaces).
   const saltarAlContenido = () => document.getElementById('contenido')?.focus();
@@ -338,10 +340,10 @@ const DashboardPage = () => {
         Saltar al contenido
       </button>
       <Helmet>
-        <title>LABDEN 2.0 · Sistema Operativo de Flujo · LAB INOVATECH</title>
+        <title>Mancilla InovvaTech</title>
         <meta
           name="description"
-          content="LABDEN 2.0: sistema operativo de flujo para laboratorios dentales. Órdenes, Producción (Tablero de flujo, Capacidad y cuellos de botella, Riesgo de entrega, Calidad), Equipos, Logística, Inventarios, Finanzas, Inteligencia Operacional, Dentistas y Configuración."
+          content="Mancilla InovvaTech: sistema operativo de flujo para laboratorios dentales. Órdenes, Producción (Tablero de flujo, Capacidad y cuellos de botella, Riesgo de entrega, Calidad), Logística, Inventarios, Equipos, Finanzas, Inteligencia de negocios, Dentistas y Configuración."
         />
       </Helmet>
 
@@ -355,24 +357,19 @@ const DashboardPage = () => {
         onSummaryFilter={handleSummaryFilter}
         onQuickNav={handleQuickNav}
         quickNav={quickNav}
+        onInicio={irAlInicio}
       />}
 
       <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
         <SheetContent side="left" className="w-72 p-0">
           <SheetHeader className="sr-only">
-            <SheetTitle>Panel del laboratorio</SheetTitle>
-            <SheetDescription>Identidad y resumen operativo del laboratorio dental</SheetDescription>
+            <SheetTitle>Menú de navegación</SheetTitle>
+            <SheetDescription>Módulos del laboratorio disponibles para tu sesión</SheetDescription>
           </SheetHeader>
-          <SidebarContent
+          <MenuNavegacion
+            modules={modules}
             activeModule={activeModule}
-            orders={orders}
-            ordersSummary={op.ordersSummary}
-            flowModel={flowModel}
-            calculadoEn={op.calculadoEn}
-            summaryFilter={summaryFilter}
-            onSummaryFilter={handleSummaryFilter}
-            onQuickNav={handleQuickNav}
-            quickNav={quickNav}
+            onSelect={(id) => { setMobileNavOpen(false); setActiveModule(id); }}
           />
         </SheetContent>
       </Sheet>
@@ -386,6 +383,7 @@ const DashboardPage = () => {
           onModuleChange={(id) => setActiveModule(id)}
           onOpenMobileNav={() => setMobileNavOpen(true)}
           onOpenCuenta={() => irA('cuenta')}
+          onInicio={irAlInicio}
           conMarca={sinPanel}
         />
         {verFlujo && enProduccion && (
@@ -461,11 +459,11 @@ const DashboardPage = () => {
             onConfigurar={puedeAbrir('configuracion', null, can) ? (categoria) => abrir({ module: 'configuracion', tab: categoria }) : undefined}
           />
         ) : activeModule === 'inventarios' ? (
-          <InventariosPage volver={volverDesde('inventarios')} quickNav={quickNav} flowModel={flowModel} />
+          <InventariosPage volver={volverDesde('inventarios')} onNavigateModule={navegarA} quickNav={quickNav} flowModel={flowModel} />
         ) : activeModule === 'finanzas' ? (
           <FinanzasPage volver={volverDesde('finanzas')} onNavigateModule={navegarA} quickNav={quickNav} flowModel={flowModel} />
         ) : activeModule === 'logistica' ? (
-          <LogisticaPage volver={volverDesde('logistica')} quickNav={quickNav} />
+          <LogisticaPage volver={volverDesde('logistica')} onNavigateModule={navegarA} quickNav={quickNav} />
         ) : activeModule === 'inteligencia-negocios' ? (
           <InteligenciaPage volver={volverDesde('inteligencia-negocios')} quickNav={quickNav} flowModel={flowModel} onNavigateModule={navegarA} />
         ) : activeModule === 'equipos' ? (

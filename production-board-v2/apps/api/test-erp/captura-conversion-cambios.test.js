@@ -20,8 +20,8 @@ async function fixture(c){
  await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,dentition)
   VALUES($1,$2::uuid,1,'Paciente105SINTÉTICO '||$2::uuid::text,$3,'adulta')`,[lab,order,dentist]);
  await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,1)',[lab,work,order]);
- await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details,urgent)
-  VALUES($1,$2,1,$3,1,1,'pieza','sin-detalles-v1','{}',false)`,[lab,work,item]);
+ await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details)
+  VALUES($1,$2,1,$3,1,1,'pieza','sin-detalles-v1','{}')`,[lab,work,item]);
  await c.query(`INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,line_key,catalog_item_id,catalog_item_version,arch)
   VALUES($1,$2,1,$3,1,1,$4,$5,1,'superior')`,[lab,order,work,line,item]);
  await c.query("INSERT INTO work_line_teeth(laboratory_id,work_id,work_revision,line_no,tooth,role) VALUES($1,$2,1,1,11,'unidad')",[lab,work]);
@@ -35,8 +35,8 @@ async function quote(c,f,{total='100.00',lineAmount='100.00'}={}){
  await c.query(`INSERT INTO order_quotes(laboratory_id,order_id,quote_revision,kind,base_order_revision,priced_customer_id,priced_dentist_id,
   pricing_settings_revision,total,missing_count,created_by,context_id,operation_id)
   VALUES($1,$2,1,'guardada',1,$3,$4,1,$5,0,$6,$7,$8)`,[f.lab,f.order,f.customer,f.dentist,total,USERS.admin,f.context,f.operation]);
- await c.query(`INSERT INTO order_quote_works(laboratory_id,order_id,quote_revision,work_id,work_revision,subtotal,urgency_requested,total)
-  VALUES($1,$2,1,$3,1,$4,false,$4)`,[f.lab,f.order,f.work,lineAmount]);
+ await c.query(`INSERT INTO order_quote_works(laboratory_id,order_id,quote_revision,work_id,work_revision,subtotal,total)
+  VALUES($1,$2,1,$3,1,$4,$4)`,[f.lab,f.order,f.work,lineAmount]);
  await c.query(`INSERT INTO order_price_lines(laboratory_id,order_id,quote_revision,line_no,work_id,work_revision,catalog_item_id,catalog_item_version,
   work_line_key,line_kind,price_key,quantity,unit_price,line_amount,price_status)
   VALUES($1,$2,1,1,$3,1,$4,1,$5,'concepto','unico',1,$6,$6,'con_precio')`,[f.lab,f.order,f.work,f.item,f.line,lineAmount]);
@@ -99,7 +99,7 @@ test('CA-167: la clínica convierte sin cambios y conserva la cotización public
 });
 function edit(f,context){return{contract_version:'2',context_id:context,customer_id:f.customer,expected_revision:f.revision,reason:'Cambios SINTÉTICOS al convertir',
  header:{patient_reference:'Paciente105SINTÉTICO '+f.order,requesting_dentist_id:f.dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},tooth_states:[],
- works:[{client_work_key:f.work,work_id:f.work,catalog_item_id:f.item,catalog_item_version:'1',quantity:'1',description:null,instructions:null,urgent:false,requested_due_date:null,
+ works:[{client_work_key:f.work,work_id:f.work,catalog_item_id:f.item,catalog_item_version:'1',quantity:'1',description:null,instructions:null,requested_due_date:null,
  lines:[{line_no:1,line_key:f.line,catalog_item_id:f.item,catalog_item_version:'1',restoration_kind:'definitiva',teeth:[{tooth:11,role:'unidad'},{tooth:12,role:'unidad'}],connectors:[]}]}]};}
 function editWithAnotherWork(f,context){
  const candidate=edit(f,context);candidate.works[0].lines[0].teeth=[{tooth:11,role:'unidad'}];
@@ -131,7 +131,8 @@ test('CA-167: personal agrega un trabajo, no ve importes y laboratorio cotiza de
  const converted=await http.post(portal,`${path}/convertir`,{context_id:staffContext,expected_revision:f.revision,quote_revision:'1',confirmed:true,edit:candidate,quote_reference:null},{extraHeaders:headers});
  return{preview,converted};});
  assert.equal(converted.status,200,JSON.stringify(converted.body));assert.equal(converted.body.initial_quote_revision,null);assert.ok(!('total'in converted.body));
- const state=(await owner.query('SELECT current_quote_revision,amount FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0];assert.deepEqual(state,{current_quote_revision:null,amount:null});
+ // R-113 (David, 2026-12-07): al convertir, el sistema deja la cotización automática; el personal no la ve (403 abajo).
+ const state=(await owner.query('SELECT current_quote_revision,amount FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0];assert.deepEqual(state,{current_quote_revision:'2',amount:'2200.00'});
  const staffRead=await http.raw(portal,{url:`/api/v1/captura/ordenes/${f.order}`,headers});assert.equal(staffRead.status,200,JSON.stringify(staffRead.body));assert.equal(staffRead.body.works.length,2);assert.equal(staffRead.body.commercial_access,false);
  const staffQuote=await http.raw(portal,{url:`/api/v1/captura/ordenes/${f.order}/cotizacion`,headers});assert.equal(staffQuote.status,403,JSON.stringify(staffQuote.body));
  const labHeaders={'x-order-context':f.context},labRead=await http.raw(admin,{url:`/api/v1/captura/ordenes/${f.order}`,headers:labHeaders});assert.equal(labRead.status,200,JSON.stringify(labRead.body));
@@ -165,6 +166,6 @@ test('R167: staff edited preview/conversion never receives prices or financial r
  const preview=await http.post(portal,`${path}/conversion-preview`,{context_id:staffContext,expected_revision:f.revision,edit:candidate},{extraHeaders:headers});assert.equal(preview.status,200,JSON.stringify(preview.body));assert.equal(preview.body.canReadAmounts,false);assert.equal(preview.body.quote_reference,null);assert.ok(!('quote'in preview.body));
  const converted=await http.post(portal,`${path}/convertir`,{context_id:staffContext,expected_revision:f.revision,quote_revision:'1',confirmed:true,edit:candidate,quote_reference:null},{extraHeaders:headers});assert.equal(converted.status,200,JSON.stringify(converted.body));assert.equal(converted.body.initial_quote_revision,null);assert.ok(!('total'in converted.body));
  return{preview,converted};});
- const state=(await owner.query('SELECT current_quote_revision,amount FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0];assert.deepEqual(state,{current_quote_revision:null,amount:null});
- assert.equal((await owner.query('SELECT count(*)::int n FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0].n,1);
+ const state=(await owner.query('SELECT current_quote_revision,amount FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0];assert.deepEqual(state,{current_quote_revision:'2',amount:'300.00'});
+ assert.equal((await owner.query('SELECT count(*)::int n FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0].n,2);
 });

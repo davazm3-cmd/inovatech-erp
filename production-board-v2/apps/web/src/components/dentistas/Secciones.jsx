@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { useApiQuery } from '@/lib/useApi';
 import { describeError, download } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { fechaHora, Badge } from './shared';
+import { fechaHora, Badge, Plegable } from './shared';
 import { useEnvio, NotaDialog, SubirArchivoDialog, RetirarArchivoDialog, ConfirmarDialog } from './Dialogos';
 
 const SEVERIDAD = { info: { label: 'Informativa', tone: 'blue', dot: 'bg-blue-500' }, advertencia: { label: 'Advertencia', tone: 'amber', dot: 'bg-amber-500' },
@@ -18,7 +18,7 @@ export function useResolverAlerta(onDone) {
   const [alerta, setAlerta] = useState(null);
   const dialog = (
     <ConfirmarDialog open={Boolean(alerta)} onClose={() => setAlerta(null)} title="Resolver alerta" confirmar="Marcar como resuelta" busy={envio.busy} error={envio.error}
-      description={alerta ? `«${alerta.texto.slice(0, 160)}» quedará resuelta con tu usuario y la hora del servidor. No se puede reabrir.` : ''}
+      description={alerta ? `«${alerta.texto.slice(0, 160)}» quedará resuelta a tu nombre, con la hora. No se puede reabrir.` : ''}
       onConfirm={async () => {
         const r = await envio.enviar(`/dentistas/notas/${alerta.id}/resolucion`, {});
         if (r) { toast.success('Alerta resuelta'); setAlerta(null); onDone?.(r); }
@@ -28,30 +28,25 @@ export function useResolverAlerta(onDone) {
 }
 
 // Notas internas y alertas de una clínica o doctor (lectura con dentistas.leer; alta y resolución con dentistas.notas).
-export function SeccionNotas({ entidad, entidadId, nombre, perms, opciones, version = 0, onChanged }) {
+export function SeccionNotas({ entidad, entidadId, nombre, perms, opciones, version = 0, onChanged, plano = false }) {
   const q = useApiQuery(`/dentistas/notas?entidad=${entidad}&entidad_id=${entidadId}&limit=100`);
   const [nueva, setNueva] = useState(false);
   const { resolver, dialog } = useResolverAlerta(() => { q.reload(); onChanged?.(); });
   useEffect(() => { if (version) q.reload(); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
   const items = q.data?.items ?? [];
+  const abiertas = items.filter((n) => n.tipo === 'alerta' && !n.resuelta).length;
+  const resumen = !q.data ? null : items.length === 0 ? 'Sin notas'
+    : `${items.length} ${items.length === 1 ? 'nota' : 'notas'}${abiertas ? ` · ${abiertas} ${abiertas === 1 ? 'alerta abierta' : 'alertas abiertas'}` : ''}`;
   return (
-    <section>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <StickyNote className="h-3.5 w-3.5 text-muted-foreground" />
-          <h4 className="text-sm font-semibold">Notas internas privadas</h4>
-          <Lock className="h-3 w-3 text-muted-foreground" />
-        </div>
-        {perms.notas && (
-          <button type="button" onClick={() => setNueva(true)} className="text-[11px] text-primary hover:underline">Agregar nota</button>
-        )}
-      </div>
+    <Plegable titulo="Notas internas" icono={StickyNote} resumen={resumen} plano={plano} testId="ficha-seccion-notas"
+      acciones={perms.notas && <button type="button" onClick={() => setNueva(true)} className="text-xs text-primary hover:underline">Agregar nota</button>}>
+      <p className="flex items-center gap-1 text-xs text-muted-foreground"><Lock className="h-3 w-3" /> Solo las ve el laboratorio.</p>
       {q.error && !q.data ? (
-        <p className="mt-2 text-[11px] text-red-700">{describeError(q.error)}</p>
+        <p className="mt-2 text-xs text-red-700">{describeError(q.error)}</p>
       ) : !q.data ? (
-        <p className="mt-2 text-[11px] text-muted-foreground">Cargando notas…</p>
+        <p className="mt-2 text-xs text-muted-foreground">Cargando notas…</p>
       ) : items.length === 0 ? (
-        <p className="mt-2 text-[11px] text-muted-foreground">Sin notas internas.</p>
+        <p className="mt-2 text-xs text-muted-foreground">Sin notas internas.</p>
       ) : (
         <ul className="mt-2 space-y-2">
           {items.map((n) => {
@@ -67,10 +62,10 @@ export function SeccionNotas({ entidad, entidadId, nombre, perms, opciones, vers
                       </div>
                     )}
                     <p className="whitespace-pre-line text-[12px] text-foreground">{n.texto}</p>
-                    <p className="mt-1 text-[10px] text-muted-foreground">{n.autor} · {fechaHora(n.creada, perms.zona)}{n.resuelta ? ` · resuelta por ${n.resuelta_por} el ${fechaHora(n.resuelta, perms.zona)}` : ''}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{n.autor} · {fechaHora(n.creada, perms.zona)}{n.resuelta ? ` · resuelta por ${n.resuelta_por} el ${fechaHora(n.resuelta, perms.zona)}` : ''}</p>
                   </div>
                   {sev && !n.resuelta && perms.notas && (
-                    <Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1 px-2 text-[11px] text-primary" onClick={() => resolver(n)}>
+                    <Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1 px-2 text-xs text-primary" onClick={() => resolver(n)}>
                       <CheckCircle2 className="h-3 w-3" /> Resolver
                     </Button>
                   )}
@@ -83,7 +78,7 @@ export function SeccionNotas({ entidad, entidadId, nombre, perms, opciones, vers
       <NotaDialog open={nueva} onClose={() => setNueva(false)} entidadFija={{ entidad, id: entidadId, nombre }} opciones={opciones}
         onSaved={() => { q.reload(); onChanged?.(); }} />
       {dialog}
-    </section>
+    </Plegable>
   );
 }
 
@@ -102,47 +97,42 @@ export async function abrirArchivo(a, ver = false) {
 export const AccionesArchivo = ({ archivo, puedeRetirar, onRetirar }) => (
   <div className="flex shrink-0 items-center gap-1">
     {VISIBLES_EN_LINEA.has(archivo.media_type) && !archivo.retirado && (
-      <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px] text-primary" onClick={() => abrirArchivo(archivo, true)}><Eye className="h-3 w-3" /> Ver</Button>
+      <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs text-primary" onClick={() => abrirArchivo(archivo, true)}><Eye className="h-3 w-3" /> Ver</Button>
     )}
     {!archivo.retirado && (
-      <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px] text-primary" onClick={() => abrirArchivo(archivo)}><Download className="h-3 w-3" /> Descargar</Button>
+      <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs text-primary" onClick={() => abrirArchivo(archivo)}><Download className="h-3 w-3" /> Descargar</Button>
     )}
     {puedeRetirar && !archivo.retirado && (
-      <Button variant="ghost" size="sm" className="h-7 px-1.5 text-[11px] text-red-700" onClick={() => onRetirar(archivo)} aria-label={`Retirar ${archivo.nombre}`}><Trash2 className="h-3 w-3" /></Button>
+      <Button variant="ghost" size="sm" className="h-7 px-1.5 text-xs text-red-700" onClick={() => onRetirar(archivo)} aria-label={`Retirar ${archivo.nombre}`}><Trash2 className="h-3 w-3" /></Button>
     )}
   </div>
 );
 
 // Archivos de una clínica o doctor. Subir y retirar exigen dentistas.gestionar; los comerciales, permiso de economía.
-export function SeccionArchivos({ entidad, entidadId, nombre, perms, opciones, onChanged }) {
+export function SeccionArchivos({ entidad, entidadId, nombre, perms, opciones, onChanged, plano = false }) {
   const q = useApiQuery(`/dentistas/archivos?entidad=${entidad}&entidad_id=${entidadId}&limit=100`);
   const [subir, setSubir] = useState(false);
   const [retirar, setRetirar] = useState(null);
   const items = q.data?.items ?? [];
+  const resumen = !q.data ? null : items.length === 0 ? 'Sin archivos' : `${items.length} ${items.length === 1 ? 'archivo' : 'archivos'}`;
   return (
-    <section>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <FileText className="h-3.5 w-3.5 text-muted-foreground" />
-          <h4 className="text-sm font-semibold">Archivos relacionados</h4>
-        </div>
-        {perms.gestionar && (
-          <button type="button" onClick={() => setSubir(true)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"><Upload className="h-3 w-3" /> Subir archivo</button>
-        )}
-      </div>
+    <Plegable titulo="Archivos" icono={FileText} resumen={resumen} plano={plano} testId="ficha-seccion-archivos"
+      acciones={perms.gestionar && (
+        <button type="button" onClick={() => setSubir(true)} className="inline-flex items-center gap-1 text-xs text-primary hover:underline"><Upload className="h-3 w-3" /> Subir archivo</button>
+      )}>
       {q.error && !q.data ? (
-        <p className="mt-2 text-[11px] text-red-700">{describeError(q.error)}</p>
+        <p className="text-xs text-red-700">{describeError(q.error)}</p>
       ) : !q.data ? (
-        <p className="mt-2 text-[11px] text-muted-foreground">Cargando archivos…</p>
+        <p className="text-xs text-muted-foreground">Cargando archivos…</p>
       ) : items.length === 0 ? (
-        <p className="mt-2 text-[11px] text-muted-foreground">Sin archivos.</p>
+        <p className="text-xs text-muted-foreground">Sin archivos.</p>
       ) : (
-        <div className="mt-2 divide-y rounded-lg border">
+        <div className="divide-y rounded-lg border">
           {items.map((f) => (
             <div key={f.id} className="flex items-center justify-between gap-2 px-3 py-2">
               <div className="min-w-0">
-                <p className="truncate font-mono text-[11px] text-foreground">{f.nombre}</p>
-                <p className="text-[10px] text-muted-foreground">{f.categoria_label || 'Sin clasificar'} · {fechaHora(f.subido, perms.zona)} · {tamano(f.byte_size)} · {f.visibilidad}</p>
+                <p className="truncate font-mono text-xs text-foreground">{f.nombre}</p>
+                <p className="text-xs text-muted-foreground">{f.categoria_label || 'Sin clasificar'} · {fechaHora(f.subido, perms.zona)} · {tamano(f.byte_size)} · {f.visibilidad}</p>
               </div>
               <AccionesArchivo archivo={f} puedeRetirar={perms.gestionar} onRetirar={setRetirar} />
             </div>
@@ -152,7 +142,7 @@ export function SeccionArchivos({ entidad, entidadId, nombre, perms, opciones, o
       <SubirArchivoDialog open={subir} onClose={() => setSubir(false)} entidadFija={{ entidad, id: entidadId, nombre }} opciones={opciones} economia={perms.economia}
         onSaved={() => { q.reload(); onChanged?.(); }} />
       <RetirarArchivoDialog archivo={retirar} onClose={() => setRetirar(null)} onSaved={() => { q.reload(); onChanged?.(); }} />
-    </section>
+    </Plegable>
   );
 }
 

@@ -37,8 +37,8 @@ before(async()=>{
       'servicio-l9-sintetico','cantidad','no_aplica','no_aplica',0)`,[lab,item]);
     await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,1)',[lab,work,orderId]);
     await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,
-      quantity,unit,details_schema_version,details,urgent)
-      VALUES($1,$2,1,$3,1,1,'conjunto','sin-detalles-v1','{}',false)`,[lab,work,item]);
+      quantity,unit,details_schema_version,details)
+      VALUES($1,$2,1,$3,1,1,'conjunto','sin-detalles-v1','{}')`,[lab,work,item]);
     await c.query(`INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,
       line_key,catalog_item_id,catalog_item_version,quantity) VALUES($1,$2,1,$3,1,1,$4,$5,1,1)`,
       [lab,orderId,work,line,item]);
@@ -61,20 +61,19 @@ const payload=async role=>({context_id:contexts[role],expected_revision:(await o
   'SELECT revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',
   [config.labId,orderId])).rows[0].revision,reason_code:'l9-sintetico',reason_text:'Motivo L9 SINTÉTICO'});
 
-test('CA-015/016 L9: Recepción ve la orden sin Cancelar; Coordinación cancela',async()=>{
+test('CA-015/016 L9 (Recepción cancela desde 2026-12-08, ACC-01): Recepción y Coordinación ven Cancelar; el estado, no el permiso, decide',async()=>{
   const beforeReception=await state('recepcion'),beforeCoordinator=await state('coordinacion');
   assert.equal(beforeReception.status,200,JSON.stringify(beforeReception.body));
   assert.equal(beforeCoordinator.status,200,JSON.stringify(beforeCoordinator.body));
-  assert.equal(beforeReception.body.capabilities.cancelar.allowed,false);
-  assert.equal(beforeReception.body.capabilities.cancelar.reason,'NO_AUTORIZADO');
+  assert.equal(beforeReception.body.capabilities.cancelar.allowed,true);
   assert.equal(beforeCoordinator.body.capabilities.cancelar.allowed,true);
-  const denied=await http.post(recepcion,`/api/v1/captura/ordenes/${orderId}/cancelacion`,await payload('recepcion'));
-  assert.equal(denied.status,403,JSON.stringify(denied.body));
-  assert.ok(!('order_id' in denied.body));
   assert.equal((await owner.query('SELECT cancelled_at FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',
     [config.labId,orderId])).rows[0].cancelled_at,null);
   const allowed=await http.post(coordinacion,`/api/v1/captura/ordenes/${orderId}/cancelacion`,await payload('coordinacion'));
   assert.equal(allowed.status,200,JSON.stringify(allowed.body));
   assert.ok((await owner.query('SELECT cancelled_at FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',
     [config.labId,orderId])).rows[0].cancelled_at);
+  // Recepción está autorizada: ya cancelada, el rechazo es de estado (409), no de permiso (403).
+  const again=await http.post(recepcion,`/api/v1/captura/ordenes/${orderId}/cancelacion`,await payload('recepcion'));
+  assert.equal(again.status,409,JSON.stringify(again.body));assert.equal(again.body.code,'ORDEN_CANCELADA');
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {alternarId, conRetardo, consultaLimpia, guardaDeSecuencia, opcionesConSeleccion, RETARDO_BUSQUEDA_MS, LIMITE_BUSQUEDA} from '../apps/web/src/components/shared/selector-busqueda.mjs';
+import {compararDentistas, sinTituloProfesional, alternarId, conRetardo, consultaLimpia, guardaDeSecuencia, opcionesConSeleccion, RETARDO_BUSQUEDA_MS, LIMITE_BUSQUEDA} from '../apps/web/src/components/shared/selector-busqueda.mjs';
 
 test('ARR-06 · la consulta se limpia y el vacío pide la primera página', () => {
   assert.equal(consultaLimpia('  Ana   López '), 'Ana López');
@@ -45,4 +45,22 @@ test('ARR-06 · alternar un id lo agrega o lo quita sin mutar', () => {
   assert.deepEqual(alternarId(base, 'c'), ['a', 'b', 'c']);
   assert.deepEqual(alternarId(base, 'a'), ['b']);
   assert.deepEqual(base, ['a', 'b']);
+});
+
+test('David 2026-12-08 · doctores en orden alfabético sin título, sin acentos ni mayúsculas, empate por cliente', () => {
+  assert.equal(sinTituloProfesional('Dra. Adriana Zúñiga'), 'Adriana Zúñiga');
+  assert.equal(sinTituloProfesional('Dr Carlos Mendoza'), 'Carlos Mendoza');
+  assert.equal(sinTituloProfesional('C.D. Beatriz Ruiz'), 'Beatriz Ruiz');
+  assert.equal(sinTituloProfesional('Lic. Dra. Ana Paz'), 'Ana Paz');
+  assert.equal(sinTituloProfesional('Drake Soto'), 'Drake Soto', 'un nombre que empieza con «Dr…» pero no es título no se recorta');
+  const nombres = ['Dra. Claudia Bernal', 'Dr. Álvaro Díaz', 'Dra. Adriana Zúñiga', 'Dr. Carlos Mendoza', 'lic. alicia Ruiz'].map((nombre) => ({nombre}));
+  assert.deepEqual(nombres.sort(compararDentistas).map((x) => x.nombre), ['Dra. Adriana Zúñiga', 'lic. alicia Ruiz', 'Dr. Álvaro Díaz', 'Dr. Carlos Mendoza', 'Dra. Claudia Bernal']);
+  const igual = [{nombre: 'Dr. Ana Paz', cliente: 'Clínica B'}, {nombre: 'Dra. Ana Paz', cliente: 'Clínica A'}];
+  assert.deepEqual(igual.sort(compararDentistas).map((x) => x.cliente), ['Clínica A', 'Clínica B']);
+});
+
+test('orden con «ñ»: va después de «n» y antes de «o», con o sin mayúscula, y el servidor solo decide la primera página (la lista se reordena en el cliente)', () => {
+  const nombres = ['Dr. Óscar Díaz', 'Dra. ÑANDÚ Soto', 'Dr. Nicolás Paz', 'Dr. zeta', 'Dra. ñoño Ruiz', 'Dra. Nora Vega'].map((nombre) => ({nombre}));
+  assert.deepEqual(nombres.sort(compararDentistas).map((x) => x.nombre),
+    ['Dr. Nicolás Paz', 'Dra. Nora Vega', 'Dra. ÑANDÚ Soto', 'Dra. ñoño Ruiz', 'Dr. Óscar Díaz', 'Dr. zeta']);
 });

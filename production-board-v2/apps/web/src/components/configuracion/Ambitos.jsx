@@ -220,7 +220,7 @@ export function erroresDeApagado(bloqueos, form, errores) {
   }
 }
 const tieneErrores = (errores, prefijo) => Object.keys(errores).some((k) => k === prefijo || k.startsWith(`${prefijo}.`) || k.startsWith(`${prefijo}[`));
-const Error_ = ({ texto }) => (texto ? <p role="alert" className="mt-0.5 text-[10px] text-red-700">{texto}</p> : null);
+const Error_ = ({ texto }) => (texto ? <p role="alert" className="mt-0.5 text-xs text-red-700">{texto}</p> : null);
 
 // ── Controles simples ───────────────────────────────────────────────────────────────────────────────────────────────
 function Control({ field, valor, onChange, disabled, error, compacto, ctx }) {
@@ -273,14 +273,14 @@ function Control({ field, valor, onChange, disabled, error, compacto, ctx }) {
                 )}
               </span>
             ))}
-            {field.sufijo && <span className="text-[11px] text-muted-foreground">{field.sufijo}</span>}
+            {field.sufijo && <span className="text-xs text-muted-foreground">{field.sufijo}</span>}
             {!disabled && (!field.maxItems || lista.length < field.maxItems) && (
-              <Button type="button" size="sm" variant="outline" className="h-7 gap-1 text-[11px]" onClick={() => onChange([...lista, ''])}>
+              <Button type="button" size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => onChange([...lista, ''])}>
                 <Plus className="h-3 w-3" /> {field.agregar ?? 'Agregar'}
               </Button>
             )}
           </div>
-          {field.resumen && completos && <p className="text-[10px] text-muted-foreground">{field.resumen(lista.map(Number))}</p>}
+          {field.resumen && completos && <p className="text-xs text-muted-foreground">{field.resumen(lista.map(Number))}</p>}
         </div>
       );
     }
@@ -300,7 +300,7 @@ function Control({ field, valor, onChange, disabled, error, compacto, ctx }) {
               maxLength={7} placeholder="#RRGGBB" className={cn('h-8 w-[110px] font-mono text-xs', invalid && 'border-red-400')} />
           </div>
           {ratio !== null && ratio < 4.5 && (
-            <p className="max-w-xl text-[11px] leading-snug text-amber-800" data-testid={`contraste-${field.id}`}>
+            <p className="max-w-xl text-xs leading-snug text-amber-800" data-testid={`contraste-${field.id}`}>
               {field.contraste === 'blanco' ? 'Con este color, el texto de los botones y los enlaces queda' : 'Con este color, los títulos quedan'} en{' '}
               {ratio.toFixed(2)}:1 de contraste; para leerse bien hace falta 4.5:1 o más (un tono más oscuro). Se puede guardar igual.
             </p>
@@ -316,11 +316,11 @@ function Control({ field, valor, onChange, disabled, error, compacto, ctx }) {
     case 'int': case 'decimal': case 'texto-num':
       return (
         <div className="flex items-center gap-1.5">
-          {field.prefijo && <span className="text-[11px] text-muted-foreground">{field.prefijo}</span>}
+          {field.prefijo && <span className="text-xs text-muted-foreground">{field.prefijo}</span>}
           <Input value={valor} onChange={(e) => onChange(e.target.value)} disabled={disabled} inputMode={field.type === 'int' ? 'numeric' : 'decimal'}
             placeholder={field.nullable ? (field.nullLabel ?? '—') : undefined}
             aria-label={field.label} aria-invalid={invalid} className={cn('h-8 font-mono text-xs', compacto && !field.nullable ? 'w-20' : 'w-24', invalid && 'border-red-400')} />
-          {field.sufijo && <span className="text-[11px] text-muted-foreground">{field.sufijo}</span>}
+          {field.sufijo && <span className="text-xs text-muted-foreground">{field.sufijo}</span>}
         </div>
       );
     case 'text':
@@ -341,7 +341,7 @@ function SubCampo({ f, valor, onChange, disabled, errores, ruta, ctx, etiqueta }
   if (!f.opcional) {
     return (
       <div className={cn('space-y-1', f.type === 'grupo' && 'col-span-full')}>
-        <span className="block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{f.label}</span>
+        <span className="block text-xs font-medium uppercase tracking-wide text-muted-foreground">{f.label}</span>
         {cuerpo(valor, onChange, disabled)}
         <Error_ texto={f.type === 'grupo' ? null : errores[ruta]} />
       </div>
@@ -349,7 +349,7 @@ function SubCampo({ f, valor, onChange, disabled, errores, ruta, ctx, etiqueta }
   }
   return (
     <div className={cn('space-y-1', f.type === 'grupo' && 'col-span-full')}>
-      <label className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+      <label className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
         <Checkbox checked={valor.presente} disabled={disabled} aria-label={`Definir ${label}`}
           onCheckedChange={(v) => onChange({ ...valor, presente: Boolean(v) })} />
         {f.label}
@@ -415,10 +415,10 @@ function EditorLista({ field, valor, onChange, disabled, errores, ruta, ctx }) {
         <div role="tablist" aria-label={field.tabs.etiqueta} className="flex flex-wrap gap-1.5">
           {tabs.map((t) => (
             <button key={t.value} type="button" role="tab" aria-selected={t.value === activa} onClick={() => setTab(t.value)}
-              className={cn('rounded-full border px-3 py-1 text-[11px] font-medium transition-colors',
+              className={cn('whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors',
                 t.value === activa ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-background text-muted-foreground hover:text-foreground')}>
               {t.label}
-              <span className="ml-1.5 text-[10px] opacity-70">{valor.filter((f) => f[field.tabs.campo] === t.value).length}</span>
+              <span className="ml-1.5 text-xs opacity-70">{valor.filter((f) => f[field.tabs.campo] === t.value).length}</span>
             </button>
           ))}
         </div>
@@ -435,7 +435,7 @@ function EditorLista({ field, valor, onChange, disabled, errores, ruta, ctx }) {
               <div className="grid gap-2 sm:grid-cols-2">
                 {columnas.map((c) => (
                   <label key={c.id} className={cn('space-y-1', (c.type === 'multi' || c.ancho) && 'sm:col-span-2')}>
-                    <span className="block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{c.label}</span>
+                    <span className="block text-xs font-medium uppercase tracking-wide text-muted-foreground">{c.label}</span>
                     <Control field={{ ...c, label: etiquetaCelda(c, fila, i) }} valor={fila[c.id]} onChange={(v) => set(i, { ...fila, [c.id]: v })}
                       disabled={disabled} error={errores[`${ruta}[${i}].${c.id}`]} compacto ctx={{ ...ctx, fila }} />
                     <Error_ texto={errores[`${ruta}[${i}].${c.id}`]} />
@@ -449,7 +449,7 @@ function EditorLista({ field, valor, onChange, disabled, errores, ruta, ctx }) {
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-[12px]">
             <thead>
-              <tr className="border-b text-[10px] uppercase tracking-wide text-muted-foreground">
+              <tr className="border-b text-xs uppercase tracking-wide text-muted-foreground">
                 {columnas.map((c) => <th key={c.id} className="px-2 py-1.5 font-semibold">{c.label}</th>)}
                 {!disabled && <th className="w-20" />}
               </tr>
@@ -471,10 +471,10 @@ function EditorLista({ field, valor, onChange, disabled, errores, ruta, ctx }) {
           </table>
         </div>
       )}
-      {!visibles.length && <p className="text-[11px] text-muted-foreground">{field.vacio ?? 'Sin elementos.'}</p>}
+      {!visibles.length && <p className="text-xs text-muted-foreground">{field.vacio ?? 'Sin elementos.'}</p>}
       <Error_ texto={errores[ruta]} />
       {!disabled && (
-        <Button type="button" size="sm" variant="outline" className="h-7 gap-1.5 text-[11px]"
+        <Button type="button" size="sm" variant="outline" className="h-7 gap-1.5 text-xs"
           onClick={() => onChange([...valor, filaNueva(field, activa !== null ? { [field.tabs.campo]: activa } : {})])}>
           <Plus className="h-3 w-3" /> {field.agregar ?? 'Agregar'}
         </Button>
@@ -513,7 +513,7 @@ function EditorRegistro({ field, valor, onChange, disabled, errores, ruta, ctx }
   // Con claves de catálogo, no se agrega una fila si ya no queda ninguna opción libre.
   const libres = field.keyOptions ? field.keyOptions(ctx).filter((o) => !o.disabled && !valor.some((f) => f.clave === o.value)).length : null;
   const agregar = !disabled && (
-    <Button type="button" size="sm" variant="outline" className="h-7 gap-1.5 text-[11px]" disabled={libres === 0}
+    <Button type="button" size="sm" variant="outline" className="h-7 gap-1.5 text-xs" disabled={libres === 0}
       title={libres === 0 ? `Todas las opciones de ${field.keyLabel.toLowerCase()} ya tienen valor` : undefined}
       onClick={() => onChange([...valor, { clave: '', valor: aFormulario(field.value, undefined) }])}>
       <Plus className="h-3 w-3" /> Agregar {field.keyLabel.toLowerCase()}
@@ -526,7 +526,7 @@ function EditorRegistro({ field, valor, onChange, disabled, errores, ruta, ctx }
           <div key={i} className="rounded-lg border bg-background/60 p-2.5">
             <div className="mb-2 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{field.keyLabel}</span>
+                <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{field.keyLabel}</span>
                 <SelectorClave field={field} fila={fila} i={i} valor={valor} ctx={ctx} disabled={disabled} error={errores[`${ruta}[${i}].clave`]}
                   onChange={(clave) => setFila(i, { ...fila, clave })} />
               </div>
@@ -539,10 +539,10 @@ function EditorRegistro({ field, valor, onChange, disabled, errores, ruta, ctx }
                 etiqueta={etiquetaClave(fila.clave)} />}
           </div>
         ))}
-        {!valor.length && <p className="text-[11px] text-muted-foreground">{field.vacio ?? 'Sin elementos.'}</p>}
+        {!valor.length && <p className="text-xs text-muted-foreground">{field.vacio ?? 'Sin elementos.'}</p>}
         <Error_ texto={errores[ruta]} />
         {agregar}
-        {field.keyHint && <p className="text-[10px] text-muted-foreground">{field.keyHint}</p>}
+        {field.keyHint && <p className="text-xs text-muted-foreground">{field.keyHint}</p>}
       </div>
     );
   }
@@ -552,7 +552,7 @@ function EditorRegistro({ field, valor, onChange, disabled, errores, ruta, ctx }
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-[12px]">
           <thead>
-            <tr className="border-b text-[10px] uppercase tracking-wide text-muted-foreground">
+            <tr className="border-b text-xs uppercase tracking-wide text-muted-foreground">
               <th className="px-2 py-1.5 font-semibold">{field.keyLabel}</th>
               {columnas.map((c) => <th key={c.id} className="px-2 py-1.5 font-semibold">{c.label}</th>)}
               <th className="w-8" />
@@ -583,10 +583,10 @@ function EditorRegistro({ field, valor, onChange, disabled, errores, ruta, ctx }
           </tbody>
         </table>
       </div>
-      {!valor.length && <p className="text-[11px] text-muted-foreground">{field.vacio ?? 'Sin elementos.'}</p>}
+      {!valor.length && <p className="text-xs text-muted-foreground">{field.vacio ?? 'Sin elementos.'}</p>}
       <Error_ texto={errores[ruta]} />
       {agregar}
-      {field.keyHint && <p className="text-[10px] text-muted-foreground">{field.keyHint}</p>}
+      {field.keyHint && <p className="text-xs text-muted-foreground">{field.keyHint}</p>}
     </div>
   );
 }
@@ -601,7 +601,7 @@ function CampoAmbito({ field, valor, onChange, disabled, errores, ctx, onNavigat
         <div className="flex flex-col items-start gap-1 sm:items-end">
           <Control field={field} valor={valor} onChange={onChange} disabled={disabled || fija} error={errores[ruta]} ctx={ctx} />
           {fija && (
-            <p className="flex max-w-[16rem] items-start gap-1 text-[10px] leading-snug text-amber-700 sm:text-right" data-bloqueo={field.id}>
+            <p className="flex max-w-[16rem] items-start gap-1 text-xs leading-snug text-amber-700 sm:text-right" data-bloqueo={field.id}>
               <Lock className="mt-0.5 h-2.5 w-2.5 shrink-0" aria-hidden /> {textoBloqueo(bloqueo)}
             </p>
           )}
@@ -612,7 +612,7 @@ function CampoAmbito({ field, valor, onChange, disabled, errores, ctx, onNavigat
   if (field.type === 'info') {
     return (
       <SettingRow field={field} onNavigateModule={onNavigateModule}>
-        <div className="flex max-w-xs items-center gap-1.5 rounded-md border bg-muted/30 px-2.5 py-1.5 text-[11px] text-muted-foreground">
+        <div className="flex max-w-xs items-center gap-1.5 rounded-md border bg-muted/30 px-2.5 py-1.5 text-xs text-muted-foreground">
           <Info className="h-3.5 w-3.5 shrink-0" /><span>{field.valor(ctx)}</span>
         </div>
       </SettingRow>
@@ -645,7 +645,7 @@ function Tarjetas({ fields, form, setCampo, disabled, errores, ctx }) {
             const ruta = `${g.id}.${f.id}`;
             const set = (v) => setCampo(g.id, { ...form[g.id], [f.id]: v });
             return f.type === 'toggle' ? (
-              <label key={f.id} className="flex items-center justify-between gap-3 text-[11px] text-foreground/80">
+              <label key={f.id} className="flex items-center justify-between gap-3 text-xs text-foreground/80">
                 <span>{f.label}</span>
                 <Control field={{ ...f, label: `${g.label}: ${f.label}` }} valor={form[g.id][f.id]} onChange={set} disabled={disabled} ctx={ctx} />
               </label>
@@ -656,7 +656,6 @@ function Tarjetas({ fields, form, setCampo, disabled, errores, ctx }) {
               </div>
             );
           })}
-          {g.fields.find((f) => f.aplica) && <p className="text-[10px] text-emerald-700">{g.fields.find((f) => f.aplica).aplica}</p>}
         </div>
       ))}
     </div>
@@ -675,23 +674,23 @@ function Historial({ scope, data, puedeEditar, onRestaurar }) {
   };
   return (
     <div className="space-y-2 border-t py-3">
-      <p className="text-[11px] font-semibold text-foreground">Historial de versiones</p>
+      <p className="text-xs font-semibold text-foreground">Historial de versiones</p>
       {error && <Aviso tono="rojo" role="alert">{error}</Aviso>}
       <ol className="space-y-1.5">
         {data.versiones.map((v) => (
-          <li key={v.revision} className="rounded-md border bg-background px-2.5 py-1.5 text-[11px]">
+          <li key={v.revision} className="rounded-md border bg-background px-2.5 py-1.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span>
                 <span className="font-mono font-semibold">v{v.revision}</span>
-                {v.revision === data.revision && <span className="ml-1.5 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">vigente</span>}
+                {v.revision === data.revision && <span className="ml-1.5 whitespace-nowrap rounded-full bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary">vigente</span>}
                 <span className="ml-2 text-muted-foreground">{fechaHora(v.created_at)} · {v.actor}</span>
               </span>
               <span className="flex gap-1">
-                <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-[10px]" onClick={() => ver(v.revision)}>
+                <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => ver(v.revision)}>
                   {abierta?.revision === v.revision ? 'Ocultar' : 'Ver'}
                 </Button>
                 {puedeEditar && v.revision !== data.revision && (
-                  <Button type="button" size="sm" variant="outline" className="h-6 gap-1 px-2 text-[10px]"
+                  <Button type="button" size="sm" variant="outline" className="h-6 gap-1 px-2 text-xs"
                     onClick={async () => { try { onRestaurar((await api(`/configuracion/ambitos/${scope}/versiones/${v.revision}`)).payload); } catch (e) { setError(mensajeError(e)); } }}>
                     <RotateCcw className="h-3 w-3" /> Restaurar en el formulario
                   </Button>
@@ -700,12 +699,12 @@ function Historial({ scope, data, puedeEditar, onRestaurar }) {
             </div>
             <p className="mt-0.5 text-muted-foreground">Motivo: {v.reason || '—'}</p>
             {abierta?.revision === v.revision && (
-              <pre className="mt-1.5 max-h-48 overflow-auto rounded bg-muted/50 p-2 font-mono text-[10px] leading-relaxed">{JSON.stringify(abierta.payload, null, 2)}</pre>
+              <pre className="mt-1.5 max-h-48 overflow-auto rounded bg-muted/50 p-2 font-mono text-xs leading-relaxed">{JSON.stringify(abierta.payload, null, 2)}</pre>
             )}
           </li>
         ))}
       </ol>
-      <p className="text-[10px] text-muted-foreground">Restaurar copia los valores en el formulario; al guardar se crea una versión nueva y la historia no se modifica.</p>
+      <p className="text-xs text-muted-foreground">Restaurar copia los valores en el formulario; al guardar se crea una versión nueva y la historia no se modifica.</p>
     </div>
   );
 }
@@ -864,7 +863,7 @@ export function AmbitoSection({ section, onNavigateModule }) {
   const ctx = { session, catalogos, form };
   const setCampo = (id, v) => setForm((prev) => ({ ...prev, [id]: v }));
   const meta = data && (
-    <span className="hidden items-center gap-1.5 text-[10px] text-muted-foreground sm:inline-flex">
+    <span className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:inline-flex">
       {!puedeEditar && <Lock className="h-3 w-3 text-amber-700" aria-label="Solo lectura" />}
       {data.configurado ? `Revisión ${data.revision}` : 'Pendiente de configurar'}
       {dirty && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 font-medium text-amber-700">modificado</span>}
@@ -873,10 +872,10 @@ export function AmbitoSection({ section, onNavigateModule }) {
 
   if (sinAmbito || (pendiente && query.error?.status === 403 && can('configuracion.leer'))) {
     return (
-      <ConfigSection section={section} meta={<span className="hidden rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 sm:inline">Pendiente de integración</span>}>
+      <ConfigSection section={section} meta={<span className="hidden whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs font-medium text-slate-600 sm:inline">Pendiente de integración</span>}>
         <Aviso tono="ambar" className="my-3">
-          Esta configuración pertenece al módulo {MODULOS_PENDIENTES[section.pendienteIntegracion] ?? section.pendienteIntegracion}, que todavía no está integrado en
-          este servidor. El formulario queda listo y se activará cuando el módulo registre su configuración; mientras tanto no se puede guardar.
+          Esta configuración pertenece al módulo {MODULOS_PENDIENTES[section.pendienteIntegracion] ?? section.pendienteIntegracion}, que todavía no está integrado.
+          El formulario queda listo y se activará cuando el módulo registre su configuración; mientras tanto no se puede guardar.
         </Aviso>
       </ConfigSection>
     );
@@ -904,7 +903,7 @@ export function AmbitoSection({ section, onNavigateModule }) {
             {conflicto && (
               <Aviso tono="rojo" className="mt-3">
                 <p>{conflicto}</p>
-                <Button size="sm" variant="outline" className="mt-1.5 h-7 bg-card text-[11px]"
+                <Button size="sm" variant="outline" className="mt-1.5 h-7 bg-card text-xs"
                   onClick={() => { setConflicto(''); query.reload(); }}>Cargar la versión vigente (descarta tus cambios)</Button>
               </Aviso>
             )}
@@ -918,7 +917,7 @@ export function AmbitoSection({ section, onNavigateModule }) {
                 ))}
               </div>
             )}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t py-2 text-[10px] text-muted-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t py-2 text-xs text-muted-foreground">
               <span>
                 {d.configurado
                   ? `Versión vigente ${d.revision}${d.versiones[0] ? ` · ${fechaHora(d.versiones[0].created_at)} · ${d.versiones[0].actor}` : ''}`
@@ -926,7 +925,7 @@ export function AmbitoSection({ section, onNavigateModule }) {
                 {!puedeEditar && ' · solo lectura para tu perfil'}
               </span>
               {d.versiones.length > 0 && (
-                <Button type="button" size="sm" variant="ghost" className="h-6 gap-1 px-2 text-[10px]" onClick={() => setHistorial((v) => !v)} aria-expanded={historial}>
+                <Button type="button" size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => setHistorial((v) => !v)} aria-expanded={historial}>
                   <History className="h-3 w-3" /> {historial ? 'Ocultar historial' : 'Historial'}
                 </Button>
               )}

@@ -12,7 +12,7 @@
 //    CJ-… reabierta» con el motivo y quién la reabrió, sin montos; quien la reabrió no lo recibe.
 // Inicia sesión real en Keycloak. MODIFICA datos: registra efectivo y pagos SINTÉTICOS de CLN-004 con los comandos reales (app en
 // proceso sobre la misma base) y deja la regla encendida al terminar. Solo corre con el arnés aislado. Uso (desde production-board-v2):
-//   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
+//   env ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
 //     --web 3024 --api 3124 -- node --test --test-concurrency=1 tests/erp-caja-dinero.e2e.mjs
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David); con DINERO_CAPTURAS=<carpeta> guarda una captura de cada vista.
 import {test, before, after} from 'node:test';
@@ -20,7 +20,7 @@ import assert from 'node:assert/strict';
 import {mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, abrirVistaLogistica} from './_modulos.mjs';
 import {nuevaApp, cliente, sesion, owner, config, USERS} from '../apps/api/test-erp/helpers.js';
 
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
@@ -74,12 +74,11 @@ const toast = (page, text) => page.locator('[data-sonner-toast]').filter({hasTex
 const texto = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ');
 async function irACaja(page) {
   await modulo(page, 'Logística');
-  await page.getByTestId('tab-caja').click();
+  await abrirVistaLogistica(page, 'caja');
 }
 async function irAPagos(page, folio) {
   await abrirModulo(page, 'Finanzas');
-  await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
-  await page.getByRole('tab', {name: /Pagos y aplicaciones/}).first().click();
+  await abrirVistaFinanzas(page, 'pagos', 'pagos');
   await page.getByLabel('Buscar pagos').fill(folio);
   const f = page.getByTestId(`fin-pago-${folio}`);
   await f.waitFor();
@@ -157,16 +156,25 @@ test('AUD-02: Pagos no deja reversar un pago que concilia efectivo; Caja reabre 
   await fin.context.close();
 });
 
-test('AUD-15: la ayuda de Notas de crédito y cargo explica el prefijo NCR- y los huecos de los folios internos', async () => {
+// AUD-15 (David, 2026-10-06) con B5 (David, 2026-11-28): la pantalla ya no explica el prefijo con una nota; se comprueba que la
+// nota de crédito registrada aparece en la lista con su folio NCR- (el prefijo y los huecos los cubre finanzas-folios-aplicaciones).
+test('AUD-15: la nota de crédito registrada aparece en Notas con folio NCR-, distinto del NC- de Calidad', async () => {
+  const c = await cuenta();
+  const cargo = (c.cargos_abiertos || []).find(x => Number(x.balance) >= 1);
+  assert.ok(cargo, 'la semilla tiene un cargo con saldo de CLN-004');
+  const nota = ok(await http.post(S.finanzas, '/api/v1/finanzas/notas-credito', {charge_id: cargo.id, amount: '0.50',
+    reason: 'Prueba AUD-15 en pantalla · SINTÉTICO', expected_account_revision: c.revision}), 201);
+  assert.match(nota.folio, /^NCR-\d{5}$/);
   const fin = await login('finanzas');
   const {page} = fin;
   await abrirModulo(page, 'Finanzas');
-  await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
-  await page.getByRole('tab', {name: /Notas de crédito y cargo/}).first().click();
-  const ayuda = page.getByText(/Las notas de crédito llevan el folio NCR-/);
-  await ayuda.waitFor();
-  assert.match(await texto(ayuda), /pueden saltarse números cuando una operación se rechaza o se reintenta: son internos, no fiscales/);
-  await captura(page, '04-notas-ayuda');
+  await abrirVistaFinanzas(page, 'notas');
+  await page.getByLabel('Buscar notas').fill(nota.folio);
+  const filaNota = page.getByTestId(`fin-nota-${nota.folio}`);
+  await filaNota.waitFor();
+  assert.match(await texto(filaNota), new RegExp(`^${nota.folio}`));
+  assert.ok(!/\bNC-\d/.test(await texto(filaNota)), 'el folio no usa el prefijo NC- de Calidad');
+  await captura(page, '04-notas-folio');
   assert.deepEqual(fin.errores, []);
   await fin.context.close();
 });
@@ -183,7 +191,7 @@ test('AUD-09: la fila propia no ofrece cambiar la facultad mientras la regla est
     await section.waitFor();
     const regla = section.getByTestId('regla-autoconcesion');
     await regla.getByText('Encendida', {exact: true}).waitFor();
-    assert.match(await texto(regla), /Nadie se concede ni se retira a sí mismo la facultad de pago manual/);
+    assert.match(await texto(regla), /Autoconcesión de la facultad: Encendida/);
     await section.getByLabel('Contexto administrativo', {exact: true}).selectOption(CTX_ADMIN);
     const propia = section.getByTestId(`manual-grant-${CTX_ADMIN}`);
     await propia.getByTestId('concesion-propia').waitFor();

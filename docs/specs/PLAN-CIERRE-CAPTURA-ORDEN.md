@@ -58,7 +58,7 @@ S2 se concretó en el corte operativo de `CAPTURA-ACTIVA.md` antes de editar pru
 
 ## S2 · Permisos de revisión y estado de la orden
 
-**Resultado funcional:** con una orden sintética, Recepción puede leerla pero no aceptar, devolver, cancelar ni administrar su estado; Coordinación puede aceptar, devolver y cancelar, pero no administrar; Administración puede administrar. La pantalla y la ayuda muestran esas mismas facultades. Este sprint cubre las filas **L4, L5, L9 y L10** de §3.4 como recorte de CA-015/016. Las demás filas siguen pendientes y CA-015/016 solo se marcarán verificadas si se demuestra toda su matriz.
+**Resultado funcional:** con una orden sintética, Recepción puede leerla pero no aceptar, devolver, cancelar ni administrar su estado; Coordinación puede aceptar, devolver y cancelar, pero no administrar; Administración puede administrar. La pantalla y la ayuda muestran esas mismas facultades. Este sprint cubre las filas **L4, L5, L9 y L10** de §3.4 como recorte de CA-015/016. Las demás filas siguen pendientes y CA-015/016 solo se marcarán verificadas si se demuestra toda su matriz. (Cambió el 2026-12-08, David, ACC-01: Recepción también cancela; esto es el estado de S2-A.)
 
 | Orden | Tarea | Prueba enfocada y condición de cierre |
 |---|---|---|
@@ -70,7 +70,7 @@ S2 se concretó en el corte operativo de `CAPTURA-ACTIVA.md` antes de editar pru
 
 ## Cierre S2 · 2026-10-13
 
-**3/3 tareas comprometidas y terminadas.** L4/L5: la API comprueba lectura de Recepción seguida de 403 para aceptación y devolución, sin `order_id` ni escritura; Administración completa ambos recorridos. L9/L10: Recepción no cancela, Coordinación cancela y no administra, Administración descancela; reabrir y anular devolución tienen éxitos existentes en `captura-incorporacion-circuito.test.js` y la focal S2 comprueba el 403 de Coordinación para las tres rutas. El navegador sintético comprueba revisión/cancelación por actor y descancelación visible solo para Administración tras cancelar. La coherencia entre SPEC, guarda, capacidad, interfaz y ayuda pasa 2/2. No hubo cambio funcional de producto: el comportamiento existente se certificó con pruebas más precisas.
+**3/3 tareas comprometidas y terminadas.** L4/L5: la API comprueba lectura de Recepción seguida de 403 para aceptación y devolución, sin `order_id` ni escritura; Administración completa ambos recorridos. L9/L10: Recepción no cancela, Coordinación cancela y no administra, Administración descancela; reabrir y anular devolución tienen éxitos existentes en `captura-incorporacion-circuito.test.js` y la focal S2 comprueba el 403 de Coordinación para las tres rutas. El navegador sintético comprueba revisión/cancelación por actor y descancelación visible solo para Administración tras cancelar. La coherencia entre SPEC, guarda, capacidad, interfaz y ayuda pasa 2/2. No hubo cambio funcional de producto: el comportamiento existente se certificó con pruebas más precisas. (Cambió el 2026-12-08, David, ACC-01: Recepción también cancela.)
 
 Pruebas con Node 22 y arnés aislado: API focal de revisión 6/6; estado 4/4; navegador 1/1; coherencia 2/2; unitarias 493/493; build y lint salida 0; API global 1504/1504 en 26 grupos, principal 1363/1363, cero fallas/omitidas/canceladas. Logs globales: `/private/tmp/captura-s2-{build,lint,unit,api}.log`. La primera focal de revisión falló por un identificador duplicado en la prueba y la primera ampliación de navegador por selector ambiguo; se corrigieron y repitieron hasta verde. Las bases del arnés se eliminaron. Sin esquema nuevo: `test:db-isolation` e instalación sin semillas no se ejecutaron. [CA-015/016](CONCILIACION-CAPTURA-ORDEN.md) permanecen pendientes porque §3.3–3.5 requiere el resto de las filas. Sin commit, push, merge, PR ni despliegue.
 
@@ -810,7 +810,7 @@ la demanda de material al aceptar (R-178), el barrido de estado derivado y la tr
   §10.21), 165 (V-312 como configuración), 169 (tope de 500 y reenvío), 171 (urgente sin % y removible sin celda), 176
   (sin modo de incorporación), 177 (los cuatro tipos juntos), 180 (los 70 casos).
 - Producto: V-311 y V-312 en presupuestos; `RUTA_NO_PUBLICADA`/`RUTA_NO_ASIGNADA` nombran el concepto; edición nativa
-  responde 422 `CAMPO_OBLIGATORIO`/`MOTIVO_REQUERIDO` (V-259, V-260); lista de faltantes en la revisión (incluye
+  responde 422 `CAMPO_OBLIGATORIO` (V-259) y 422 `MOTIVO_REQUERIDO` solo a la clínica (V-260); el motivo del laboratorio es opcional y vacío queda «Completada por el laboratorio al revisar» (David, 2026-12-07); lista de faltantes en la revisión (incluye
   `SOLICITUD_ABIERTA`, `COTIZACION_REQUERIDA` y la configuración pendiente sin fallar la vista) y bandeja «Por aceptar».
   Sin migración (siguiente libre: 176).
 - Grupos aislados nuevos: `api_s36_presupuestos`, `api_s36_disparadores`, `api_s36_bandeja`, `api_s36_alta`.
@@ -848,7 +848,7 @@ política de importes de la clínica (CA-190).
 - Grupos aislados nuevos: `api_s37_impresion`, `_cancelacion`, `_duplicados`, `_casos_b`, `_repeticion`, `_matrices`.
 - Regresión (`/private/tmp/captura-s37`): build y lint verdes; unitarias 747 aprobadas, 0 fallidas, 1 todo; e2e 9/9;
   API 86 grupos, 1 947 aprobadas, 0 fallidas, 5 omitidas, 12 todo (6 nuevos de las matrices).
-- Decisiones nuevas para David: SPEC línea 24 `ORDEN_ENTREGADA` frente a CA-186; fecha en cerrada y cotizar entregada
+- Decisiones nuevas para David: el pasaje de la SPEC sobre `ORDEN_ENTREGADA` frente a CA-186; fecha en cerrada y cotizar entregada
   sin `ORDEN_CERRADA`; presupuesto impreso con política `designada`; CA-194 frente a D28 con pago aplicado; V-043
   `DENTISTA_NO_VINCULADO` (hoy 403); `CLIENTE_DISTINTO` en la repetición (inferido); orden de validaciones con portal
   sin confirmar (409 antes que 403); etiqueta de repetición y métrica de Calidad inexistentes; texto de confirmación de

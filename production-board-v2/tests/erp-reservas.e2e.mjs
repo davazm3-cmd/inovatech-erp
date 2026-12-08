@@ -14,7 +14,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 
 import {BUSCAR_ORDENES} from './_produccion.mjs';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaInventarios} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -114,7 +114,7 @@ test('Bloque 3 en pantalla: demanda por reservar, cancelación de una orden, ór
   // 4. D3: Almacén revisa las reservas contra la existencia utilizable.
   s = await login('almacen');
   await abrirModulo(s.page, 'Inventarios');
-  await s.page.getByTestId('inv-tab-reservas').click();
+  await abrirVistaInventarios(s.page, 'reservas');
   await s.page.getByTestId('inv-reservas-revisar').click();
   await s.page.locator('[data-sonner-toast]').getByText(/Se revisaron \d+ clave\(s\)|pasaron a faltante/).first().waitFor({timeout: 15000});
   assert.equal((await q("SELECT count(*)::int AS n FROM audit_entries WHERE action='reservas_revisadas'"))[0].n, 1);

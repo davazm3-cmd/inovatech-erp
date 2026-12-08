@@ -132,7 +132,7 @@ test('AUD-47: el único aviso que escribe la base es el de cuarentena del destaj
     const sql = await readFile(join(dir, f), 'utf8');
     for (const m of sql.matchAll(/INSERT INTO public\.notifications\b[\s\S]*?;/g)) conAvisos.push({f, sql: m[0]});
   }
-  assert.deepEqual(conAvisos.map(x => x.f), ['025_destajo.sql', '180_captura_destajo_urgencia_trabajo.sql', '227_prioridad_normal_alta.sql'], 'migraciones que escriben avisos (173, 180 y 227 redefinen la función de 025 con el mismo aviso) (una nueva exige declararla en el catálogo y aquí)');
+  assert.deepEqual(conAvisos.map(x => x.f), ['025_destajo.sql', '180_captura_destajo_urgencia_trabajo.sql', '227_prioridad_normal_alta.sql', '257_retiro_urgencia.sql'], 'migraciones que escriben avisos (173, 180, 227 y 257 redefinen la función de 025 con el mismo aviso) (una nueva exige declararla en el catálogo y aquí)');
   const [{sql}] = conAvisos;
   assert.match(sql, /'destajo\.cuarentena'/);
   assert.match(sql, /'destajo\.registrar'\s*\n?\s*WHERE NOT EXISTS\(SELECT 1 FROM public\.notification_rules r WHERE r\.laboratory_id=NEW\.laboratory_id AND r\.kind='destajo\.cuarentena' AND NOT r\.panel\)/);
@@ -158,7 +158,7 @@ test('AUD-47: forma del catálogo y reglas de fábrica (panel encendido, correo 
   }
   // Dirigidos: la regla de fábrica no fija ninguna (la audiencia de una regla no redirige un aviso dirigido). Desde AUD-61 ningún tipo
   // usa varias audiencias: «Compra por aprobar» fija la de quien aprueba compras y «OC aprobada», la de quien compra.
-  assert.deepEqual(reglas.filter(r => r.audience_permission === null).map(r => r.kind), ['captura.cambio_clinica','captura.mensaje_clinica','captura.pedido_aceptado','captura.prueba_enviada','captura.solicitud_cambio_aplicada','captura.solicitud_cambio_rechazada','captura.solicitud_cambio_retirada','nomina.ajustes_descartados','nomina.cancelacion_rechazada']);
+  assert.deepEqual(reglas.filter(r => r.audience_permission === null).map(r => r.kind), ['captura.cambio_clinica','captura.compromiso_recorrido','captura.mensaje_clinica','captura.pedido_aceptado','captura.prueba_enviada','captura.solicitud_cambio_aplicada','captura.solicitud_cambio_rechazada','captura.solicitud_cambio_retirada','nomina.ajustes_descartados','nomina.cancelacion_rechazada']);
   assert.deepEqual(['inventario.compra', 'inventario.oc_aprobada'].map(k => reglas.find(r => r.kind === k)?.audience_permission),
     ['inventario.aprobar_compras', 'inventario.comprar']);
   assert.throws(() => audienciaDeFabrica('no.existe'), /fuera del catálogo/);

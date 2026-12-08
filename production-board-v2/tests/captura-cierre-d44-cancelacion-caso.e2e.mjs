@@ -63,7 +63,7 @@ async function entrar(browser,usuario){
 async function ordenEnviada(s,ctx,dentistId,paciente,diente){
  const api=s.api(ctx),hdr={'X-CSRF-Token':s.csrf,'X-Order-Context':ctx,Origin:base};
  const linea={line_no:1,line_key:randomUUID(),catalog_item_id:f.item,catalog_item_version:'1',teeth:[{tooth:diente,role:'unidad'}],connectors:[]};
- const trabajo={client_work_key:randomUUID(),catalog_item_id:f.item,catalog_item_version:'1',quantity:'1',description:null,instructions:null,urgent:false,requested_due_date:null,lines:[linea]};
+ const trabajo={client_work_key:randomUUID(),catalog_item_id:f.item,catalog_item_version:'1',quantity:'1',description:null,instructions:null,requested_due_date:null,lines:[linea]};
  const creada=await api.post('/captura/ordenes',{contract_version:'2',context_id:ctx,customer_id:f.customer_id,header:{patient_reference:paciente,requesting_dentist_id:dentistId,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:[],tooth_states:[],works:[trabajo]});
  assert.equal(creada.status,201,JSON.stringify(creada.body));
  const id=creada.body.order_id,leer=async()=>(await api.get(`/captura/ordenes/${id}`)).body;

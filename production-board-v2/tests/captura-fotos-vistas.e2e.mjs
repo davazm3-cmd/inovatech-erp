@@ -47,7 +47,7 @@ test('CA-146: Orientation=6 queda derecha en miniatura, visor, impresión y desc
   const original=await sharp(pixels,{raw:{width:64,height:32,channels:3}}).jpeg({quality:100,chromaSubsampling:'4:4:4'}).withMetadata({orientation:6}).toBuffer();
   const panel=page.getByRole('region',{name:'Archivos y escaneos'}),name='Foto orientación SINTÉTICA.jpg',photoReads=[];
   page.on('request',request=>{if(request.method()==='GET'&&new URL(request.url()).pathname.startsWith('/api/v1/archivos/')&&new URL(request.url()).pathname.endsWith('/contenido'))photoReads.push(request);});
-  await panel.getByRole('combobox',{name:/Clase de los archivos a agregar/}).selectOption('compartida');
+
   await panel.getByLabel('Elegir archivos').setInputFiles({name,mimeType:'image/jpeg',buffer:original});
   const uploadResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/archivos');
   await panel.getByRole('button',{name:'Subir archivo',exact:true}).click();

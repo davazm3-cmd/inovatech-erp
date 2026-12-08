@@ -3,12 +3,10 @@ import {authFor} from '../security.js';
 import {parseCaptura} from '../captura-errors.js';
 import {uuid,motivoCaptura} from '../contracts.js';
 import {commandRoute,receiptFrom,readOnly} from '../comun.js';
-import {autorizarCotizacionCaptura} from '../dominio/captura-cotizacion-registro.js';
-import {guardarComercial,guardarUrgencia,permisosComerciales} from '../dominio/captura-comercial.js';
-import {textoPorcentajeUrgenciaInvalido} from '../../../../shared/captura-textos-cotizacion.mjs';
-const rev=z.string().regex(/^(0|[1-9][0-9]*)$/),text=motivoCaptura().min(1);
+import {guardarComercial,permisosComerciales} from '../dominio/captura-comercial.js';
+import {guardarCargoManual,guardarPrecioRubro} from '../dominio/captura-asientos-comerciales.js';
+const rev=z.string().regex(/^(0|[1-9][0-9]*)$/);
 const amount=z.string().regex(/^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,2})?$/);
-const pct=decimals=>z.string().regex(new RegExp(`^(?:0|[1-9][0-9]?|100)(?:\\.[0-9]{1,${decimals}})?$`)).refine(v=>!/^100\.[0-9]*[1-9]/.test(v));
 const identity={context_id:uuid,expected_revision:rev,work_line_key:uuid,line_kind:z.enum(['concepto','material']),price_key:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,79}$/)};
 const schema=z.discriminatedUnion('action',[
  z.strictObject({...identity,action:z.literal('ajuste'),amount,sign:z.literal('+'),reason:motivoCaptura().optional()}),
@@ -16,13 +14,20 @@ const schema=z.discriminatedUnion('action',[
  z.strictObject({...identity,action:z.literal('retirar_ajuste')})]);
 // V-086: un campo no declarado (p. ej. `total`) es 400 DATOS_INVALIDOS con field_errors[].codigo CAMPO_NO_PERMITIDO.
 // S-43: el subcódigo y el texto V-089 se añaden al 400 DATOS_INVALIDOS sin recortar el valor.
-const conDetalle=(esquema,{urgencia=false}={})=>z.unknown().transform(valor=>{
+const conDetalle=esquema=>z.unknown().transform(valor=>{
  try{return parseCaptura(esquema,valor);}catch(error){
   const campos=error.field_errors??[];
   if(campos.some(f=>f.codigo==='TEXTO_DEMASIADO_LARGO'))error.subcode='TEXTO_DEMASIADO_LARGO';
-  if(urgencia)for(const f of campos)if(f.campo==='pct'&&f.codigo==='FORMATO_INVALIDO'){f.mensaje=textoPorcentajeUrgenciaInvalido();error.subcode='FORMATO_INVALIDO';}
   throw error;}
 });
+// David, 2026-12-07: cargo manual como renglón libre de la orden y precio de un rubro escrito al aceptar.
+// Tope razonable (menos de cien millones): un cargo o un precio mayor es casi seguro un error de captura y no debe acercarse al límite numeric(14,2).
+const montoPositivo=z.string().regex(/^(?:0|[1-9][0-9]{0,7})(?:\.[0-9]{1,2})?$/,'El monto debe ser menor de 100 000 000.00 y tener a lo sumo dos decimales.').refine(v=>Number(v)>0,'El monto debe ser mayor que cero.');
+const schemaCargo=z.discriminatedUnion('action',[
+ z.strictObject({context_id:uuid,expected_revision:rev,action:z.literal('agregar'),amount:montoPositivo,reason:motivoCaptura().optional()}),
+ z.strictObject({context_id:uuid,expected_revision:rev,action:z.literal('quitar'),entry_id:uuid})]);
+const schemaPrecio=z.union([z.strictObject({...identity,action:z.literal('guardar').optional(),amount:montoPositivo,reason:motivoCaptura().optional()}),
+ z.strictObject({...identity,action:z.literal('quitar')})]);
 export async function registrar({app,pool,config}){
  const secured={post:(path,opts,handler)=>app.post(path,opts,async(req,reply)=>{
   await readOnly(pool,async c=>permisosComerciales(await authFor(c,config,req.cookies.innovatech_session)));
@@ -32,9 +37,8 @@ export async function registrar({app,pool,config}){
   authorize:async({auth})=>permisosComerciales(auth),receipt:receiptFrom({operation_id:uuid,revision:rev})};
  route('/api/v1/captura/ordenes/:id/comercial',{...common,name:'guardarComercialCaptura',schema:conDetalle(schema),
   execute:async({client,auth,key,params,body})=>({status:200,result:await guardarComercial(client,config,{auth,key,orderId:params.id,contextId:body.context_id,body})})});
- route('/api/v1/captura/ordenes/:id/urgencia',{...common,name:'guardarUrgenciaCaptura',
-  schema:conDetalle(z.strictObject({context_id:uuid,expected_revision:rev,work_id:uuid,pct:pct(2),reason:text}),{urgencia:true}),
-  // El aviso a la clínica (avisarCambioCaptura) exige la operación con orden y contexto, como en la cotización.
-  record:async({client,auth,params,body})=>{const {order}=await autorizarCotizacionCaptura(client,config,auth,{orderId:params.id,contextId:body.context_id,write:true});return {contract_version:2,capture_schema:order.capture_schema,order_id:params.id,customer_id:order.customer_id,context_id:body.context_id,requesting_dentist_id:order.requesting_dentist_id};},
-  execute:async({client,auth,key,params,body})=>({status:200,result:await guardarUrgencia(client,config,{auth,key,orderId:params.id,contextId:body.context_id,body})})});
+ route('/api/v1/captura/ordenes/:id/cargo-manual',{...common,name:'guardarCargoManualCaptura',schema:conDetalle(schemaCargo),receipt:receiptFrom({operation_id:uuid,revision:rev,entry_id:uuid,quote_revision:rev.nullish()}),
+  execute:async({client,auth,key,params,body})=>({status:200,result:await guardarCargoManual(client,config,{auth,key,orderId:params.id,contextId:body.context_id,body})})});
+ route('/api/v1/captura/ordenes/:id/precio-rubro',{...common,name:'guardarPrecioRubroCaptura',schema:conDetalle(schemaPrecio),receipt:receiptFrom({operation_id:uuid,revision:rev,entry_id:uuid,quote_revision:rev.nullish()}),
+  execute:async({client,auth,key,params,body})=>({status:200,result:await guardarPrecioRubro(client,config,{auth,key,orderId:params.id,contextId:body.context_id,body})})});
 }

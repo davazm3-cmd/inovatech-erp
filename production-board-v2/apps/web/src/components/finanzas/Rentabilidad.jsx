@@ -10,7 +10,9 @@ import { cn } from '@/lib/utils';
 import { useApiQuery, useLecturaConFoto } from '@/lib/useApi';
 import ActualizadoHace from '@/components/layout/ActualizadoHace';
 import { money, ApiEstado, EmptyState, DotBadge, Badge, useAlCambiarFinanzas } from './shared';
+import { FaltaConfigurar, SinAcceso } from '@/components/ui/falta-configurar';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 // Rentabilidad por orden (fase 2): ingreso = cargo congelado de la orden − notas de crédito registradas en el periodo (el
 // cálculo único de ingreso, AUD-25: cada orden en el periodo de su cargo y cada nota en el suyo; las notas posteriores y las
 // notas de cargo son ajustes aparte del periodo en que se registran, y órdenes + ajustes = el ingreso neto de Inteligencia y
@@ -63,11 +65,25 @@ function rango(id, hoy) {
   const fin = new Date(Date.UTC(h.getUTCFullYear(), h.getUTCMonth(), 0));
   return { desde: iso(ini), hasta: iso(fin) };
 }
+// Nombre del permiso como lo dice Configuración › Usuarios (DEC-5).
+const ACCESO_COSTOS = 'Pagos y costos';
+// Por qué no hay costo (A1 de la auditoría de UX): falta el permiso («Requiere acceso») o el método de costeo («Falta configurar»).
+const faltaDeMaterial = (motivo) => (motivo === 'sin_metodo' ? 'configurar' : 'acceso');
+function AvisoCosto({ falta, onConfigurarCosteo, testId }) {
+  return falta === 'configurar'
+    ? <FaltaConfigurar variante="tarjeta" que="Método de costeo" onConfigurar={onConfigurarCosteo} testId={testId} />
+    : <SinAcceso variante="tarjeta" acceso={ACCESO_COSTOS} testId={testId} />;
+}
+const textoFalta = (falta) => (falta === 'configurar' ? 'falta configurar el método de costeo' : `requiere acceso a ${ACCESO_COSTOS}`);
+// Celda de la tabla sin costo visible: dice por qué en lugar de «—».
+const CeldaSinCosto = ({ falta }) => (
+  <span className="whitespace-nowrap font-sans text-[12px] text-muted-foreground">{falta === 'configurar' ? 'Sin configurar' : 'Sin acceso'}</span>
+);
 const pctTexto = (p) => (p === null || p === undefined ? '—' : `${p}%`);
 
 // Desglose de la orden en el periodo de la vista: su ingreso resta solo las notas de crédito de ese periodo; las de otro
 // periodo se informan aparte (cuentan en el suyo, AUD-25).
-function DetalleOrdenSheet({ orden, onClose }) {
+function DetalleOrdenSheet({ orden, onClose, onConfigurarCosteo }) {
   const open = Boolean(orden);
   const ventana = orden?.periodo ? `?${new URLSearchParams({ desde: orden.periodo.desde, hasta: orden.periodo.hasta })}` : '';
   const det = useApiQuery(open ? `/finanzas/rentabilidad/ordenes/${orden.order_id}${ventana}` : null, { keepPrevious: false });
@@ -77,8 +93,8 @@ function DetalleOrdenSheet({ orden, onClose }) {
         <SheetHeader>
           <SheetTitle className="text-base">Rentabilidad de {orden?.folio}</SheetTitle>
           <SheetDescription className="text-xs">
-            {orden?.customer_name} · cargo {orden?.charge_folio} del {orden?.issued_on}{orden?.periodo ? ` · periodo del ${orden.periodo.desde} al ${orden.periodo.hasta}` : ''}
-            {orden?.cancelada_el ? ` · cancelada en producción el ${orden.cancelada_el}: cuenta como venta por lo que no se acredite; su fila lleva el costo que se conocía al cancelarse` : ''}
+            {orden?.customer_name} · cargo {orden?.charge_folio} del {fechaLab(orden?.issued_on)}{orden?.periodo ? ` · periodo del ${fechaLab(orden.periodo.desde)} al ${fechaLab(orden.periodo.hasta)}` : ''}
+            {orden?.cancelada_el ? ` · cancelada en producción el ${fechaLab(orden.cancelada_el)}` : ''}
           </SheetDescription>
         </SheetHeader>
         <div className="grid min-w-0 grid-cols-1 gap-4 px-4 py-4 text-[12px]">
@@ -87,44 +103,41 @@ function DetalleOrdenSheet({ orden, onClose }) {
               <>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {[
-                    ['Ingreso', d.orden.ingreso, `cargo ${money(d.orden.cargo)} − notas del periodo ${money(d.orden.notas_credito)}`],
+                    ['Ingreso', d.orden.ingreso, `cargo ${money(d.orden.cargo)} · notas del periodo ${money(d.orden.notas_credito)}`],
                     ['Material', d.orden.material, d.orden.material_completo ? 'completo' : d.orden.movimientos ? 'incompleto' : 'sin consumos'],
                     ['Mano de obra', d.orden.mano_obra, ESTADO_MO[d.orden.mano_obra_estado]?.label],
                     ['Margen', d.orden.margen, d.orden.margen_pct !== null ? `${d.orden.margen_pct}% del ingreso` : 'no calculable'],
                   ].map(([l, val, sub]) => (
                     <div key={l} className="rounded-lg border bg-card p-2.5">
-                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{l}</p>
+                      <p className="text-xs uppercase tracking-wide text-muted-foreground">{l}</p>
                       <p className={cn('font-mono text-[14px] font-semibold tabular-nums', l === 'Margen' && val !== null && Number(val) < 0 && 'text-red-700')}>{money(val)}</p>
-                      <p className="text-[10px] leading-tight text-muted-foreground">{sub}</p>
+                      <p className="text-xs leading-tight text-muted-foreground">{sub}</p>
                     </div>
                   ))}
                 </div>
                 {d.notas_fuera_del_periodo?.notas > 0 && (
-                  <p className="rounded-md border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground" data-testid="rent-notas-fuera">
+                  <p className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground" data-testid="rent-notas-fuera">
                     Notas de crédito de esta orden registradas fuera de este periodo: {d.notas_fuera_del_periodo.notas} · {money(d.notas_fuera_del_periodo.importe)}.
-                    Cuentan en el periodo en que se registraron y no cambian este.
                   </p>
                 )}
                 {d.orden.motivos.length > 0 && (
-                  <ul className="list-disc space-y-0.5 rounded-md border border-amber-200 bg-amber-50 py-2 pl-6 pr-3 text-[11px] text-amber-900">
+                  <ul className="list-disc space-y-0.5 rounded-md border border-amber-200 bg-amber-50 py-2 pl-6 pr-3 text-xs text-amber-900">
                     {d.orden.motivos.map((m) => <li key={m}>{m}</li>)}
                   </ul>
                 )}
                 {/* AUD-70: lo registrado o conocido después de la cancelación no está en la fila: es costo posterior, en el periodo en que se conoce. */}
                 {d.orden.cancelada_el && (
-                  <p className="rounded-md border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground" data-testid="rent-fila-al-cancelar">
-                    Cancelada en producción el {d.orden.cancelada_el}: la fila cuenta el material registrado hasta la cancelación, lo entregado que seguía en custodia y el destajo
-                    que se conocía entonces. Lo marcado «después de cancelar» y el destajo calculado después cuentan como costo posterior de órdenes canceladas en producción, en
-                    el periodo en que se conocen; este periodo no cambia.
+                  <p className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground" data-testid="rent-fila-al-cancelar">
+                    Cancelada en producción el {fechaLab(d.orden.cancelada_el)}.
                   </p>
                 )}
                 <div>
-                  <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold"><Package className="h-3.5 w-3.5 text-primary" /> Material cargado a la orden (Inventarios, valorado con {d.visibilidad.metodo || 'el método vigente'})</p>
-                  {d.materiales === null ? <p className="text-[11px] text-muted-foreground">Sin «Pagos y costos» o sin método de costeo configurado.</p>
-                    : d.materiales.length === 0 ? <p className="text-[11px] text-muted-foreground">Sin consumos de material registrados para esta orden.</p> : (
+                  <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold"><Package className="h-3.5 w-3.5 text-primary" /> Material cargado a la orden (Inventarios, valorado con {d.visibilidad.metodo || 'el método vigente'})</p>
+                  {d.materiales === null ? <AvisoCosto falta={faltaDeMaterial(d.visibilidad?.material_motivo)} onConfigurarCosteo={onConfigurarCosteo} testId="rent-detalle-material-falta" />
+                    : d.materiales.length === 0 ? <p className="text-xs text-muted-foreground">Sin consumos de material registrados para esta orden.</p> : (
                       <div className="overflow-x-auto rounded-md border">
-                        <table className="w-full text-[11px]">
-                          <thead className="bg-muted/30 text-[10px] uppercase text-muted-foreground"><tr><th className="px-2 py-1.5 text-left">Tipo</th><th className="px-2 py-1.5 text-left">Artículo · lote</th><th className="px-2 py-1.5 text-left">UP</th><th className="px-2 py-1.5 text-right">Cantidad</th><th className="px-2 py-1.5 text-right">Costo unit.</th><th className="px-2 py-1.5 text-right">Costo</th></tr></thead>
+                        <table className="w-full text-xs">
+                          <thead className="bg-muted/30 text-xs uppercase text-muted-foreground"><tr><th className="px-2 py-1.5 text-left">Tipo</th><th className="px-2 py-1.5 text-left">Artículo · lote</th><th className="px-2 py-1.5 text-left">Trabajo</th><th className="px-2 py-1.5 text-right">Cantidad</th><th className="px-2 py-1.5 text-right">Costo unit.</th><th className="px-2 py-1.5 text-right">Costo</th></tr></thead>
                           <tbody className="divide-y">
                             {d.materiales.map((m, i) => (
                               <tr key={`${m.id}-${i}`} className={cn(m.posterior_a_cancelacion && 'text-muted-foreground')}>
@@ -142,7 +155,7 @@ function DetalleOrdenSheet({ orden, onClose }) {
                       </div>
                     )}
                   {d.custodia?.length > 0 && (
-                    <div className="mt-2 rounded-md border border-violet-200 bg-violet-50/50 p-2 text-[11px]" data-testid="rent-custodia">
+                    <div className="mt-2 rounded-md border border-violet-200 bg-violet-50/50 p-2 text-xs" data-testid="rent-custodia">
                       <p className="font-semibold text-violet-800">En custodia de producción (aún no es costo de la orden)</p>
                       <ul className="mt-1 space-y-0.5">
                         {d.custodia.map((k) => (
@@ -154,12 +167,12 @@ function DetalleOrdenSheet({ orden, onClose }) {
                   )}
                 </div>
                 <div>
-                  <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold"><Users className="h-3.5 w-3.5 text-primary" /> Mano de obra (participaciones de destajo)</p>
-                  {d.participaciones === null ? <p className="text-[11px] text-muted-foreground">Sin «Pagos y costos».</p>
-                    : d.participaciones.length === 0 ? <p className="text-[11px] text-muted-foreground">Sin participaciones de destajo registradas para esta orden.</p> : (
+                  <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold"><Users className="h-3.5 w-3.5 text-primary" /> Mano de obra (participaciones de destajo)</p>
+                  {d.participaciones === null ? <AvisoCosto falta="acceso" testId="rent-detalle-mano-falta" />
+                    : d.participaciones.length === 0 ? <p className="text-xs text-muted-foreground">Sin participaciones de destajo registradas para esta orden.</p> : (
                       <div className="overflow-x-auto rounded-md border">
-                        <table className="w-full text-[11px]">
-                          <thead className="bg-muted/30 text-[10px] uppercase text-muted-foreground"><tr><th className="px-2 py-1.5 text-left">Participación</th><th className="px-2 py-1.5 text-left">UP · estación</th><th className="px-2 py-1.5 text-left">Periodo</th><th className="px-2 py-1.5 text-left">Estado</th><th className="px-2 py-1.5 text-right">Monto</th></tr></thead>
+                        <table className="w-full text-xs">
+                          <thead className="bg-muted/30 text-xs uppercase text-muted-foreground"><tr><th className="px-2 py-1.5 text-left">Participación</th><th className="px-2 py-1.5 text-left">Trabajo · estación</th><th className="px-2 py-1.5 text-left">Periodo</th><th className="px-2 py-1.5 text-left">Estado</th><th className="px-2 py-1.5 text-right">Monto</th></tr></thead>
                           <tbody className="divide-y">
                             {d.participaciones.map((p) => (
                               <tr key={p.id}>
@@ -169,7 +182,7 @@ function DetalleOrdenSheet({ orden, onClose }) {
                                 <td className="px-2 py-1.5">{ESTADO_PART[p.estado] || p.estado}</td>
                                 <td className="px-2 py-1.5 text-right font-mono">{money(p.monto)}
                                   {d.cancelada_at && p.monto_al_cancelar !== p.monto && (
-                                    <span className="block text-[10px] text-amber-700">al cancelarse: {p.monto_al_cancelar === null ? 'sin cálculo' : money(p.monto_al_cancelar)}</span>
+                                    <span className="block text-xs text-amber-700">al cancelarse: {p.monto_al_cancelar === null ? 'sin cálculo' : money(p.monto_al_cancelar)}</span>
                                   )}</td>
                               </tr>
                             ))}
@@ -187,7 +200,7 @@ function DetalleOrdenSheet({ orden, onClose }) {
   );
 }
 
-const Rentabilidad = ({ hoy }) => {
+const Rentabilidad = ({ hoy, onConfigurarCosteo }) => {
   const [periodo, setPeriodo] = useState('ultimos30');
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
@@ -209,10 +222,12 @@ const Rentabilidad = ({ hoy }) => {
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar orden, cargo o cliente…" className="h-8 pl-8 text-xs" aria-label="Buscar órdenes" />
         </div>
+        <span className="text-xs text-muted-foreground">Periodo:</span>
         <Select value={periodo} onValueChange={setPeriodo}>
           <SelectTrigger className="h-8 w-[170px] text-xs" aria-label="Periodo de rentabilidad"><SelectValue /></SelectTrigger>
           <SelectContent>{PERIODOS.map((p) => <SelectItem key={p.id} value={p.id}>{p.label}</SelectItem>)}</SelectContent>
         </Select>
+        <span className="text-xs text-muted-foreground">Mostrar:</span>
         <Select value={filtro} onValueChange={setFiltro}>
           <SelectTrigger className="h-8 w-[200px] text-xs" aria-label="Filtro de rentabilidad"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -222,14 +237,14 @@ const Rentabilidad = ({ hoy }) => {
             <SelectItem value="negativo">Margen negativo</SelectItem>
           </SelectContent>
         </Select>
-        <ActualizadoHace iso={datos.data?.calculado_en} className="text-[11px] text-muted-foreground" />
+        <ActualizadoHace iso={datos.data?.calculado_en} className="text-xs text-muted-foreground" />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <ApiEstado query={datos} loadingLabel="Calculando rentabilidad por orden…" restrictedTitle="Rentabilidad restringida">
-          {(d) => <Contenido d={d} filtro={filtro} onDetalle={setDetalle} />}
+          {(d) => <Contenido d={d} filtro={filtro} onDetalle={setDetalle} onConfigurarCosteo={onConfigurarCosteo} />}
         </ApiEstado>
       </div>
-      <DetalleOrdenSheet orden={detalle} onClose={() => setDetalle(null)} />
+      <DetalleOrdenSheet orden={detalle} onClose={() => setDetalle(null)} onConfigurarCosteo={onConfigurarCosteo} />
     </div>
   );
 };
@@ -237,7 +252,7 @@ const Rentabilidad = ({ hoy }) => {
 // Una línea del ingreso neto del periodo (importe con signo).
 const LineaNeto = ({ label, valor, total = false, testid }) => (
   <div className={cn('flex items-baseline justify-between gap-3', total && 'mt-1 border-t pt-1.5 font-semibold text-foreground')} data-testid={testid}>
-    <dt className={cn('text-[11px]', !total && 'text-muted-foreground')}>{label}</dt>
+    <dt className={cn('text-xs', !total && 'text-muted-foreground')}>{label}</dt>
     <dd className="shrink-0 font-mono text-[12px] tabular-nums">{money(valor)}</dd>
   </div>
 );
@@ -256,7 +271,7 @@ const conteoSeCobra = (s) => [`${s.decisiones ?? 0} decisión(es)`, s.reversione
   s.notas_credito ? `${s.notas_credito} nota(s) de crédito posteriores` : null, s.reversos_pago ? `${s.reversos_pago} reverso(s) de pago posteriores` : null]
   .filter(Boolean).join(' · ');
 
-function IngresoNeto({ d }) {
+function IngresoNeto({ d, onConfigurarCosteo }) {
   const t = d.totales, a = d.ajustes, k = d.canceladas, p = d.canceladas_en_produccion, sc = d.canceladas_se_cobra, busqueda = d.busqueda;
   return (
     <div className="mt-4 grid gap-3 lg:grid-cols-2 lg:items-start">
@@ -273,75 +288,60 @@ function IngresoNeto({ d }) {
           {a.se_cobra && (sc?.movimientos > 0 || Number(a.se_cobra.importe) !== 0) && (
             <LineaNeto label={`${a.se_cobra.etiqueta} (${conteoSeCobra(sc ?? a.se_cobra)})`} valor={a.se_cobra.importe} testid="rent-se-cobra" />
           )}
-          <LineaNeto total label={busqueda ? 'Ingreso neto de lo buscado' : 'Ingreso neto (el mismo de Inteligencia y Dentistas)'} valor={d.ingreso_neto} testid="rent-ingreso-neto" />
+          <LineaNeto total label={busqueda ? 'Ingreso neto de lo buscado' : 'Ingreso neto'} valor={d.ingreso_neto} testid="rent-ingreso-neto" />
         </dl>
-        <p className="mt-2 text-[10px] text-muted-foreground">
-          Cada nota de crédito cuenta en su propia fecha: una nota registrada después del periodo de su orden no cambia ese periodo; resta aquí, en el suyo.
-          {busqueda ? ' Con la búsqueda, el ingreso y las canceladas son solo de lo que coincide; sin ella, el ingreso neto es el mismo de Inteligencia y Dentistas.' : ''}
-        </p>
+        {busqueda && <p className="mt-2 text-xs text-muted-foreground">Con la búsqueda, el ingreso y las canceladas son solo de lo que coincide.</p>}
       </div>
       <div className="flex min-w-0 flex-col gap-3">
         <div className="rounded-xl border bg-card p-4" data-testid="rent-canceladas">
           <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Ban className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> Canceladas antes de producción en el periodo: {k.ordenes} orden(es) · {money(k.importe)}</p>
-          <p className="mt-1 text-[10px] text-muted-foreground">
-            Una orden cancelada antes de producción no cuenta en el ingreso ni en la rentabilidad de ningún periodo, ni su cargo ni sus notas de crédito. Aparece aquí en el periodo de su cancelación.
-          </p>
           {k.items.length > 0 && (
-            <ul className="mt-2 divide-y rounded-md border text-[11px]">
+            <ul className="mt-2 divide-y rounded-md border text-xs">
               {k.items.map((i) => (
                 <li key={i.order_id} className="flex items-center justify-between gap-3 px-2.5 py-1.5" data-testid={`rent-cancelada-${i.folio}`}>
-                  <span className="min-w-0 truncate">{i.folio} · {i.customer_name}<span className="block text-[10px] text-muted-foreground">cargo {i.charge_folio} · cancelada el {i.cancelada_el}</span></span>
+                  <span className="min-w-0 truncate">{i.folio} · {i.customer_name}<span className="block text-xs text-muted-foreground">cargo {i.charge_folio} · cancelada el {fechaLab(i.cancelada_el)}</span></span>
                   <span className="shrink-0 font-mono tabular-nums">{money(i.importe)}</span>
                 </li>
               ))}
             </ul>
           )}
-          {k.truncado && <p className="mt-1 text-[10px] text-amber-700">Se muestran las primeras {k.items.length}; el total incluye todas.</p>}
+          {k.truncado && <p className="mt-1 text-xs text-amber-700">Se muestran las primeras {k.items.length}; el total incluye todas.</p>}
         </div>
         <div className="rounded-xl border bg-card p-4" data-testid="rent-canceladas-produccion">
           <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Factory className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> Canceladas en producción en el periodo: {p.ordenes} orden(es) · {money(p.neto)} neto</p>
-          <p className="mt-1 text-[10px] text-muted-foreground">
-            Una orden cancelada en producción cuenta como venta por lo que Finanzas no acredite: su cargo es una fila del periodo de su emisión y cada nota de crédito resta en el suyo.
-            Neto = cargos {money(p.importe)} − notas de crédito {money(p.notas_credito)} a la fecha. Aparece aquí en el periodo de su cancelación.
-          </p>
           {p.items.length > 0 && (
-            <ul className="mt-2 divide-y rounded-md border text-[11px]">
+            <ul className="mt-2 divide-y rounded-md border text-xs">
               {p.items.map((i) => (
                 <li key={i.order_id} className="flex items-center justify-between gap-3 px-2.5 py-1.5" data-testid={`rent-cancelada-produccion-${i.folio}`}>
                   <span className="min-w-0 truncate">{i.folio} · {i.customer_name}
-                    <span className="block text-[10px] text-muted-foreground">cargo {i.charge_folio} {money(i.importe)} · notas {money(i.notas_credito)} · cancelada el {i.cancelada_el}</span></span>
+                    <span className="block text-xs text-muted-foreground">cargo {i.charge_folio} {money(i.importe)} · notas {money(i.notas_credito)} · cancelada el {fechaLab(i.cancelada_el)}</span></span>
                   <span className="shrink-0 font-mono tabular-nums">{money(i.neto)}</span>
                 </li>
               ))}
             </ul>
           )}
-          {p.truncado && <p className="mt-1 text-[10px] text-amber-700">Se muestran las primeras {p.items.length}; el total incluye todas.</p>}
+          {p.truncado && <p className="mt-1 text-xs text-amber-700">Se muestran las primeras {p.items.length}; el total incluye todas.</p>}
         </div>
         {sc && sc.movimientos > 0 && (
           <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-4" data-testid="rent-canceladas-se-cobra">
             <p className="flex items-center gap-1.5 text-[12px] font-semibold"><BadgeDollarSign className="h-3.5 w-3.5 shrink-0 text-sky-700" /> {sc.etiqueta} en el periodo: {money(sc.importe)}</p>
-            <p className="mt-1 text-[10px] text-muted-foreground">
-              Lo que cobranza decidió cobrar de órdenes canceladas antes de producción es venta desde el día de la decisión; una reversión lo resta desde el suyo, sin
-              cambiar el periodo de la decisión. Con la decisión vigente, una nota de crédito posterior resta en su fecha y un pago revertido después suma en la suya.
-              Ya está en el ingreso neto, como ajuste aparte; la orden no es una fila.
-            </p>
-            <p className="mt-1 text-[10px] text-muted-foreground" data-testid="rent-se-cobra-conteo">{conteoSeCobra(sc)}</p>
+            <p className="mt-1 text-xs text-muted-foreground" data-testid="rent-se-cobra-conteo">{conteoSeCobra(sc)}</p>
             {sc.items.length > 0 && (
-              <ul className="mt-2 divide-y rounded-md border text-[11px]">
+              <ul className="mt-2 divide-y rounded-md border text-xs">
                 {sc.items.map((i, n) => (
                   <li key={`${i.decision_id}-${i.tipo}-${n}`} className="flex items-center justify-between gap-3 px-2.5 py-1.5" data-testid={`rent-se-cobra-${i.folio}-${i.tipo}`}>
                     <span className="min-w-0 truncate">{i.folio} · {i.customer_name}
-                      <span className="block text-[10px] text-muted-foreground">cargo {i.charge_folio} · {TIPO_SE_COBRA[i.tipo] ?? i.tipo} del {i.fecha}</span></span>
+                      <span className="block text-xs text-muted-foreground">cargo {i.charge_folio} · {TIPO_SE_COBRA[i.tipo] ?? i.tipo} del {fechaLab(i.fecha)}</span></span>
                     <span className="shrink-0 font-mono tabular-nums">{money(i.importe)}</span>
                   </li>
                 ))}
               </ul>
             )}
-            {sc.truncado && <p className="mt-1 text-[10px] text-amber-700">Se muestran los primeros {sc.items.length}; el total incluye todos.</p>}
+            {sc.truncado && <p className="mt-1 text-xs text-amber-700">Se muestran los primeros {sc.items.length}; el total incluye todos.</p>}
           </div>
         )}
-        <CostoCanceladas c={d.costo_canceladas} />
-        {d.costo_posterior_canceladas_en_produccion && <CostoPosterior c={d.costo_posterior_canceladas_en_produccion} />}
+        <CostoCanceladas c={d.costo_canceladas} onConfigurarCosteo={onConfigurarCosteo} />
+        {d.costo_posterior_canceladas_en_produccion && <CostoPosterior c={d.costo_posterior_canceladas_en_produccion} onConfigurarCosteo={onConfigurarCosteo} />}
       </div>
     </div>
   );
@@ -351,41 +351,37 @@ function IngresoNeto({ d }) {
 // cargo con el costo que se conocía al cancelarse; lo que se le registra o se conoce después (lo entregado que se pierde, el destajo
 // que se calcula o se recalcula) cuenta aquí, en el periodo en que se conoce, sin cambiar su fila ni el periodo ya informado. Cada
 // parte solo con su permiso, como las columnas de las filas (DEC-5).
-function CostoPosterior({ c }) {
+function CostoPosterior({ c, onConfigurarCosteo }) {
   if (!c.visible) {
     return (
       <div className="rounded-xl border bg-card p-4" data-testid="rent-costo-posterior">
-        <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Factory className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> Costo posterior de órdenes canceladas en producción: —</p>
-        <p className="mt-1 text-[10px] text-muted-foreground">Lo ve quien tiene «Pagos y costos» con el método de costeo configurado (material) o el permiso de nómina (destajo).</p>
+        <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Factory className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> Costo posterior de órdenes canceladas en producción</p>
+        <AvisoCosto falta="acceso" testId="rent-costo-posterior-sin-acceso" />
+        {c.material_motivo === 'sin_metodo' && <AvisoCosto falta="configurar" onConfigurarCosteo={onConfigurarCosteo} testId="rent-costo-posterior-falta-configurar" />}
       </div>
     );
   }
-  const partes = [c.visibilidad.material ? `material ${money(c.material)}` : 'material: sin «Pagos y costos» o sin método de costeo',
-    c.visibilidad.mano_obra ? `destajo ${money(c.mano_obra)}` : 'destajo: sin permiso de nómina'];
+  const partes = [c.visibilidad.material ? `material ${money(c.material)}` : `material: ${textoFalta(faltaDeMaterial(c.material_motivo))}`,
+    c.visibilidad.mano_obra ? `destajo ${money(c.mano_obra)}` : `destajo: ${textoFalta('acceso')}`];
   return (
     <div className="rounded-xl border bg-card p-4" data-testid="rent-costo-posterior">
       <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Factory className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         Costo posterior de órdenes canceladas en producción: {c.total !== null ? money(c.total) : '—'} · {c.ordenes} orden(es)</p>
-      <p className="mt-0.5 text-[11px] text-muted-foreground">{partes.join(' · ')}</p>
-      <p className="mt-1 text-[10px] text-muted-foreground">
-        Lo que se registró o se conoció en este periodo de órdenes canceladas en producción después de su cancelación: lo entregado que se perdió o se dio de baja y el
-        destajo que se calculó o se recalculó después. Su fila, en el periodo de su cargo, conserva el costo que se conocía al cancelarse y no cambia. No entra al margen
-        de las órdenes del periodo.
-      </p>
+      <p className="mt-0.5 text-xs text-muted-foreground">{partes.join(' · ')}</p>
       {(c.ordenes_con_material_en_custodia > 0 || c.movimientos_sin_costo > 0 || c.participaciones_pendientes > 0) && (
-        <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[10px] text-amber-700">
+        <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-xs text-amber-700">
           {c.ordenes_con_material_en_custodia > 0 && <li>{c.ordenes_con_material_en_custodia} orden(es) cancelada(s) en producción en este periodo con material entregado aún sin resolver: lo que se resuelva contará en el periodo en que se registre.</li>}
           {c.movimientos_sin_costo > 0 && <li>{c.movimientos_sin_costo} movimiento(s) de material sin costo conocido: no suman.</li>}
           {c.participaciones_pendientes > 0 && <li>{c.participaciones_pendientes} participación(es) de destajo sin cálculo de nómina: no suman.</li>}
         </ul>
       )}
       {c.items.length > 0 && (
-        <ul className="mt-2 divide-y rounded-md border text-[11px]">
+        <ul className="mt-2 divide-y rounded-md border text-xs">
           {c.items.map((i) => (
             <li key={i.order_id} className="flex items-center justify-between gap-3 px-2.5 py-1.5" data-testid={`rent-costo-posterior-${i.folio}`}>
               <span className="min-w-0 truncate">{i.folio} · {i.customer_name ?? 'sin cliente'}
-                <span className="block whitespace-normal text-[10px] text-muted-foreground">
-                  cargo {i.charge_folio} del {i.cargo_emitido} · cancelada en producción el {i.cancelada_el}{i.material_en_custodia > 0 ? ' · material entregado sin resolver' : ''}
+                <span className="block whitespace-normal text-xs text-muted-foreground">
+                  cargo {i.charge_folio} del {fechaLab(i.cargo_emitido)} · cancelada en producción el {fechaLab(i.cancelada_el)}{i.material_en_custodia > 0 ? ' · material entregado sin resolver' : ''}
                 </span></span>
               <span className="shrink-0 text-right font-mono tabular-nums">
                 {c.visibilidad.material && <span className="block">material {money(i.material)}</span>}
@@ -395,7 +391,7 @@ function CostoPosterior({ c }) {
           ))}
         </ul>
       )}
-      {c.truncado && <p className="mt-1 text-[10px] text-amber-700">Se muestran las primeras {c.items.length}; el total incluye todas.</p>}
+      {c.truncado && <p className="mt-1 text-xs text-amber-700">Se muestran las primeras {c.items.length}; el total incluye todas.</p>}
     </div>
   );
 }
@@ -404,48 +400,43 @@ function CostoPosterior({ c }) {
 // cargo). AUD-57 y AUD-70: cada costo en la fecha en que se conoce (el destajo, cuando la nómina lo calcula); lo conocido hasta la
 // cancelación, en la de la cancelación, así que una orden cancelada en un periodo anterior puede aparecer aquí con lo que se
 // conoció en este. Cada parte solo con su permiso, como las columnas de las filas (DEC-5).
-function CostoCanceladas({ c }) {
+function CostoCanceladas({ c, onConfigurarCosteo }) {
   if (!c.visible) {
     return (
       <div className="rounded-xl border bg-card p-4" data-testid="rent-costo-canceladas">
-        <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Receipt className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> Costo de órdenes canceladas: —</p>
-        <p className="mt-1 text-[10px] text-muted-foreground">Lo ve quien tiene «Pagos y costos» con el método de costeo configurado (material) o el permiso de nómina (destajo).</p>
+        <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Receipt className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> Costo de órdenes canceladas</p>
+        <AvisoCosto falta="acceso" testId="rent-costo-canceladas-sin-acceso" />
+        {c.material_motivo === 'sin_metodo' && <AvisoCosto falta="configurar" onConfigurarCosteo={onConfigurarCosteo} testId="rent-costo-canceladas-falta-configurar" />}
       </div>
     );
   }
-  const partes = [c.visibilidad.material ? `material ${money(c.material)}` : 'material: sin «Pagos y costos» o sin método de costeo',
-    c.visibilidad.mano_obra ? `destajo ${money(c.mano_obra)}` : 'destajo: sin permiso de nómina'];
+  const partes = [c.visibilidad.material ? `material ${money(c.material)}` : `material: ${textoFalta(faltaDeMaterial(c.material_motivo))}`,
+    c.visibilidad.mano_obra ? `destajo ${money(c.mano_obra)}` : `destajo: ${textoFalta('acceso')}`];
   return (
     <div className="rounded-xl border bg-card p-4" data-testid="rent-costo-canceladas">
       <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Receipt className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         Costo de órdenes canceladas en el periodo: {c.total !== null ? money(c.total) : '—'} · {c.ordenes} orden(es)</p>
-      <p className="mt-0.5 text-[11px] text-muted-foreground">{partes.join(' · ')}</p>
-      <p className="mt-1 text-[10px] text-muted-foreground">
-        Material cargado (consumido, perdido o dado de baja) y destajo de las órdenes canceladas que no cuentan como venta: las canceladas antes de producción y las que no
-        tenían cargo. Cada costo cuenta en la fecha en que se conoce: lo conocido hasta la cancelación, en el periodo de la cancelación; lo de después (un consumo, una
-        pérdida, el destajo cuando la nómina lo calcula o lo recalcula), en el periodo en que se conoce, sin cambiar un periodo ya informado. La cancelada en producción con
-        cargo lleva en su fila el costo que se conocía al cancelarse; lo de después va en el costo posterior. Este costo no entra al margen de las órdenes del periodo.
-      </p>
+      <p className="mt-0.5 text-xs text-muted-foreground">{partes.join(' · ')}</p>
       {c.canceladas_antes_del_periodo?.ordenes > 0 && (
-        <p className="mt-1 text-[10px] text-muted-foreground" data-testid="rent-costo-canceladas-antes">
+        <p className="mt-1 text-xs text-muted-foreground" data-testid="rent-costo-canceladas-antes">
           Incluye lo conocido en este periodo de {c.canceladas_antes_del_periodo.ordenes} orden(es) canceladas en periodos anteriores
           {c.visibilidad.material ? ` · material ${money(c.canceladas_antes_del_periodo.material)}` : ''}{c.visibilidad.mano_obra ? ` · destajo ${money(c.canceladas_antes_del_periodo.mano_obra)}` : ''}.
         </p>
       )}
       {(c.ordenes_con_material_en_custodia > 0 || c.movimientos_sin_costo > 0 || c.participaciones_pendientes > 0) && (
-        <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[10px] text-amber-700">
+        <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-xs text-amber-700">
           {c.ordenes_con_material_en_custodia > 0 && <li>{c.ordenes_con_material_en_custodia} orden(es) cancelada(s) en este periodo con material entregado aún sin resolver: lo que se resuelva contará en el periodo en que se registre.</li>}
           {c.movimientos_sin_costo > 0 && <li>{c.movimientos_sin_costo} movimiento(s) de material sin costo conocido: no suman.</li>}
           {c.participaciones_pendientes > 0 && <li>{c.participaciones_pendientes} participación(es) de destajo sin cálculo de nómina: no suman.</li>}
         </ul>
       )}
       {c.items.length > 0 && (
-        <ul className="mt-2 divide-y rounded-md border text-[11px]">
+        <ul className="mt-2 divide-y rounded-md border text-xs">
           {c.items.map((i) => (
             <li key={i.order_id} className="flex items-center justify-between gap-3 px-2.5 py-1.5" data-testid={`rent-costo-cancelada-${i.folio}`}>
               <span className="min-w-0 truncate">{i.folio} · {i.customer_name ?? 'sin cliente'}
-                <span className="block whitespace-normal text-[10px] text-muted-foreground">
-                  {i.en_produccion ? 'cancelada en producción, sin cargo,' : 'cancelada antes de producción'} el {i.cancelada_el}{i.cancelada_antes_del_periodo ? ' · costo conocido después de su cancelación' : ''}{i.material_en_custodia > 0 ? ' · material entregado sin resolver' : ''}
+                <span className="block whitespace-normal text-xs text-muted-foreground">
+                  {i.en_produccion ? 'cancelada en producción, sin cargo,' : 'cancelada antes de producción'} el {fechaLab(i.cancelada_el)}{i.cancelada_antes_del_periodo ? ' · costo conocido después de su cancelación' : ''}{i.material_en_custodia > 0 ? ' · material entregado sin resolver' : ''}
                 </span></span>
               <span className="shrink-0 text-right font-mono tabular-nums">
                 {c.visibilidad.material && <span className="block">material {money(i.material)}</span>}
@@ -455,12 +446,17 @@ function CostoCanceladas({ c }) {
           ))}
         </ul>
       )}
-      {c.truncado && <p className="mt-1 text-[10px] text-amber-700">Se muestran las primeras {c.items.length}; el total incluye todas.</p>}
+      {c.truncado && <p className="mt-1 text-xs text-amber-700">Se muestran las primeras {c.items.length}; el total incluye todas.</p>}
     </div>
   );
 }
 
-function Contenido({ d, filtro, onDetalle }) {
+function Contenido({ d, filtro, onDetalle, onConfigurarCosteo }) {
+  // A1 de la auditoría de UX (2026-12-05): sin el dato no se muestra la cifra. Si falta el permiso, «Requiere acceso»; si falta el
+  // método de costeo, «Falta configurar» con su botón. El margen necesita los dos costos.
+  const faltaMaterial = d.visibilidad.material ? null : d.visibilidad.material_motivo === 'sin_metodo' ? 'configurar' : 'acceso';
+  const faltaMano = d.visibilidad.mano_obra ? null : 'acceso';
+  const faltaMargen = faltaMaterial === 'acceso' || faltaMano ? 'acceso' : faltaMaterial;
   const t = d.totales;
   const items = useMemo(() => d.items.filter((i) => (filtro === 'con_margen' ? i.margen !== null : filtro === 'sin_costo' ? i.margen === null
     : filtro === 'negativo' ? i.margen !== null && Number(i.margen) < 0 : true)), [d.items, filtro]);
@@ -469,28 +465,32 @@ function Contenido({ d, filtro, onDetalle }) {
     <div className="px-4 py-4 sm:px-6">
       <div className="flex items-start gap-2 rounded-lg border bg-muted/30 px-3 py-2">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-        <p className="text-[11px] text-muted-foreground">
-          Órdenes con cargo emitido del {d.periodo.desde} al {d.periodo.hasta} ({d.periodo.criterio}). Ingreso = cargo congelado − notas de crédito del periodo; las órdenes
-          canceladas antes de producción no cuentan y las canceladas en producción sí, con su marca. Material valorado con el método de Inventarios ({d.visibilidad.metodo || 'sin acceso a costos'}); mano de obra = líneas de nómina de destajo.
-          Margen directo, sin costos indirectos; «—» cuando falta un costo.
+        <p className="text-xs text-muted-foreground">
+          Órdenes con cargo emitido del {fechaLab(d.periodo.desde)} al {fechaLab(d.periodo.hasta)}.
         </p>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
         {[
           ['ingreso', Coins, 'Ingreso de las órdenes del periodo', money(t.ingreso), `${t.ordenes} orden(es) con cargo`],
-          ['material', Package, 'Material registrado', d.visibilidad.material ? money(t.material_registrado) : '—', d.visibilidad.material ? `${t.sin_consumos} sin consumos · ${t.material_incompleto} incompleta(s)` : 'Sin «Pagos y costos» o sin método'],
-          ['mano', Users, 'Mano de obra registrada', d.visibilidad.mano_obra ? money(t.mano_obra_registrada) : '—', d.visibilidad.mano_obra ? `${t.mano_obra_pendiente} orden(es) pendientes` : 'Sin «Pagos y costos»'],
-          ['margen', TrendingUp, 'Margen directo', money(t.margen), `Sobre ${money(t.ingreso_con_margen)} de ingreso con costos completos`],
-          ['cobertura', Percent, 'Margen % · cobertura', pctTexto(t.margen_pct), `${t.con_margen} de ${t.ordenes} orden(es) con margen calculable`],
-        ].map(([id, Icon, label, value, sub]) => (
+          ['material', Package, 'Material registrado', money(t.material_registrado), `${t.sin_consumos} sin consumos · ${t.material_incompleto} incompleta(s)`, faltaMaterial],
+          ['mano', Users, 'Mano de obra registrada', money(t.mano_obra_registrada), `${t.mano_obra_pendiente} orden(es) pendientes`, faltaMano],
+          ['margen', TrendingUp, 'Margen directo', money(t.margen), `Sobre ${money(t.ingreso_con_margen)} de ingreso con costos completos`, faltaMargen],
+          ['cobertura', Percent, 'Margen % · cobertura', pctTexto(t.margen_pct), `${t.con_margen} de ${t.ordenes} orden(es) con margen calculable`, faltaMargen],
+        ].map(([id, Icon, label, value, sub, falta]) => (
           <div key={id} className="rounded-xl border bg-card p-4" data-testid={`rent-${id}`}>
-            <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Icon className="h-3.5 w-3.5" />{label}</p>
-            <p className="mt-1 font-mono text-xl font-bold tabular-nums">{value}</p>
-            <p className="text-[11px] text-muted-foreground">{sub}</p>
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Icon className="h-3.5 w-3.5" />{label}</p>
+            {falta === 'acceso' && <SinAcceso variante="tarjeta" acceso={ACCESO_COSTOS} testId={`rent-${id}-sin-acceso`} />}
+            {falta === 'configurar' && <FaltaConfigurar variante="tarjeta" que="Método de costeo" onConfigurar={onConfigurarCosteo} testId={`rent-${id}-falta-configurar`} />}
+            {!falta && (
+              <>
+                <p className="mt-1 font-mono text-xl font-bold tabular-nums">{value}</p>
+                <p className="text-xs text-muted-foreground">{sub}</p>
+              </>
+            )}
           </div>
         ))}
       </div>
-      <IngresoNeto d={d} />
+      <IngresoNeto d={d} onConfigurarCosteo={onConfigurarCosteo} />
       {grafica.length > 0 && (
         <div className="mt-4 rounded-xl border bg-card p-4">
           <h2 className="text-sm font-semibold">Margen % por orden (órdenes con costos completos)</h2>
@@ -498,8 +498,8 @@ function Contenido({ d, filtro, onDetalle }) {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={grafica} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
-                <XAxis dataKey="folio" tick={{ fontSize: 10 }} interval={0} angle={-35} textAnchor="end" height={42} />
-                <YAxis tick={{ fontSize: 10 }} unit="%" />
+                <XAxis dataKey="folio" tick={{ fontSize: 12 }} interval={0} angle={-35} textAnchor="end" height={42} />
+                <YAxis tick={{ fontSize: 12 }} unit="%" />
                 <Tooltip formatter={(v) => [`${v}%`, 'Margen']} />
                 <Bar dataKey="pct" radius={[3, 3, 0, 0]}>
                   {grafica.map((g) => <Cell key={g.folio} fill={g.pct < 0 ? '#dc2626' : g.pct < 30 ? '#f59e0b' : '#10b981'} />)}
@@ -510,6 +510,7 @@ function Contenido({ d, filtro, onDetalle }) {
         </div>
       )}
       <div className="mt-4 overflow-hidden rounded-xl border bg-card">
+        <p className="px-4 pt-2 text-xs text-muted-foreground sm:px-5" data-testid="fin-rent-mostrando">Mostrando {items.length} de {d.items.length} orden(es)</p>
         {items.length === 0 ? <EmptyState icon={TrendingUp} title="Sin órdenes en este filtro" description="Cambia el periodo o el filtro. Las órdenes aparecen al emitirse su cargo (al aprobarlas)." /> : (
           <Table>
             <TableHeader>
@@ -527,17 +528,17 @@ function Contenido({ d, filtro, onDetalle }) {
             <TableBody>
               {items.map((i) => (
                 <TableRow key={i.order_id} className="cursor-pointer" onClick={() => onDetalle({ ...i, periodo: d.periodo })} data-testid={`rent-orden-${i.folio}`}>
-                  <TableCell className="text-[12px] font-medium">{i.folio}<span className="block text-[10px] font-normal text-muted-foreground">{i.customer_name}{i.entregada ? ' · entregada' : ''}</span>
-                    {i.cancelada_el && <span className="mt-0.5 block" data-testid={`rent-orden-cancelada-${i.folio}`}><Badge tone="amber">cancelada en producción el {i.cancelada_el}</Badge></span>}
+                  <TableCell className="text-[12px] font-medium">{i.folio}<span className="block text-xs font-normal text-muted-foreground">{i.customer_name}{i.entregada ? ' · entregada' : ''}</span>
+                    {i.cancelada_el && <span className="mt-0.5 block" data-testid={`rent-orden-cancelada-${i.folio}`}><Badge tone="amber">cancelada en producción el {fechaLab(i.cancelada_el)}</Badge></span>}
                   </TableCell>
-                  <TableCell className="text-[11px]">{i.charge_folio}<span className="block text-[10px] text-muted-foreground">{i.issued_on}</span></TableCell>
-                  <TableCell className="text-right font-mono text-[12px] tabular-nums">{money(i.ingreso)}{Number(i.notas_credito) > 0 && <span className="block text-[10px] text-muted-foreground">− notas del periodo {money(i.notas_credito)}</span>}</TableCell>
+                  <TableCell className="text-xs">{i.charge_folio}<span className="block text-xs text-muted-foreground">{fechaLab(i.issued_on, { tabla: true })}</span></TableCell>
+                  <TableCell className="text-right font-mono text-[12px] tabular-nums">{money(i.ingreso)}{Number(i.notas_credito) > 0 && <span className="block text-xs text-muted-foreground">− notas del periodo {money(i.notas_credito)}</span>}</TableCell>
                   <TableCell className="text-right font-mono text-[12px] tabular-nums">
-                    {i.material === null ? '—' : money(i.material)}
+                    {i.material === null ? (faltaMaterial ? <CeldaSinCosto falta={faltaMaterial} /> : '—') : money(i.material)}
                     {d.visibilidad.material && !i.material_completo && <span className="block"><Badge tone="amber">{i.movimientos ? 'incompleto' : 'sin consumos'}</Badge></span>}
                   </TableCell>
                   <TableCell className="text-right font-mono text-[12px] tabular-nums">
-                    {i.mano_obra === null ? '—' : money(i.mano_obra)}
+                    {i.mano_obra === null ? (faltaMano ? <CeldaSinCosto falta={faltaMano} /> : '—') : money(i.mano_obra)}
                     {d.visibilidad.mano_obra && i.mano_obra_estado !== 'final' && <span className="block"><DotBadge tone={ESTADO_MO[i.mano_obra_estado]?.tone}>{ESTADO_MO[i.mano_obra_estado]?.label.split(' (')[0]}</DotBadge></span>}
                   </TableCell>
                   <TableCell className={cn('text-right font-mono text-[12px] font-semibold tabular-nums', i.margen !== null && Number(i.margen) < 0 && 'text-red-700')} title={i.motivos.join(' ')}>
@@ -550,7 +551,7 @@ function Contenido({ d, filtro, onDetalle }) {
             </TableBody>
           </Table>
         )}
-        {d.truncado && <p className="border-t px-4 py-2 text-[11px] text-amber-700">Se muestran las primeras 500 órdenes; acota el periodo o busca una orden. Los totales sí incluyen todas.</p>}
+        {d.truncado && <p className="border-t px-4 py-2 text-xs text-amber-700">Se muestran las primeras 500 órdenes; acota el periodo o busca una orden. Los totales sí incluyen todas.</p>}
       </div>
     </div>
   );

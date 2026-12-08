@@ -77,6 +77,8 @@ async function completadaOConConsumo(page, code) {
   if (await dialogo.isVisible()) await dialogo.getByRole('button', {name: 'Completar sin registrar'}).click();
   await page.waitForSelector(`text=${code} →`, {timeout: 15000});
 }
+// Causas de regreso activas, leídas de la base y ordenadas como la API (`ORDER BY ordinal NULLS LAST,label`).
+const causasActivas = async () => (await q(`SELECT label FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='causas_retorno' AND active ORDER BY ordinal NULLS LAST,label`, [LAB_ID])).map(r => r.label);
 async function irAProduccion(page) {
   await abrirModulo(page, 'Producción');
   // La pestaña activa se conserva en la URL al recargar: elegir el tablero
@@ -186,14 +188,14 @@ test('coordinación: notas internas, archivo adjunto y retirado, exportación CS
   await page.getByPlaceholder(BUSCAR_ORDENES).fill(o.folio);
   await page.locator('table tbody tr').first().click();
   await page.getByRole('button', {name: 'Detalle completo'}).click();
-  await page.getByRole('button', {name: /Notas internas/}).click();
+  await page.getByRole('tab', {name: /Notas internas/}).click();
   await page.getByRole('button', {name: 'Nueva nota'}).click();
   const texto = `Nota e2e ${Date.now()}`;
   await page.getByPlaceholder('Escribe la nota interna…').fill(texto);
   await page.getByRole('button', {name: 'Guardar nota'}).click();
   await page.waitForSelector('text=Nota registrada');
   assert.equal((await q('SELECT status FROM order_notes WHERE order_id=$1 AND body=$2', [o.order_id, texto]))[0].status, 'abierta');
-  await page.getByRole('button', {name: /^Archivos/}).click();
+  await page.getByRole('tab', {name: /^Archivos/}).click();
   // PNG de 1×1 válido (generado con sharp): la foto de una orden se reprocesa sin metadatos (procesarFotoCaptura) y una
   // imagen con datos dañados se rechaza con 422, como debe.
   const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000970485973000003e8000003e801b57b526b0000000c49444154089963f8ffff3f0005fe02fe58f26b0e0000000049454e44ae426082', 'hex');
@@ -207,7 +209,8 @@ test('coordinación: notas internas, archivo adjunto y retirado, exportación CS
   await page.waitForSelector('text=Archivo retirado');
   // Desde la Captura, el retiro de una foto de orden se anota en attachment_withdrawals (solo se agrega; ya no en attachments).
   assert.deepEqual((await q("SELECT kind, reason FROM attachment_withdrawals WHERE attachment_id=$1 ORDER BY seq DESC LIMIT 1", [archivo.id]))[0], {kind: 'retiro', reason: 'Prueba e2e'});
-  await page.reload();
+  // La página completa de la orden sobrevive a recargar (registro en la dirección): se vuelve a la lista antes de exportar.
+  await page.goto(`${BASE}/`);
   await page.waitForSelector('[data-testid="aviso-entorno"]');
   const [descarga] = await Promise.all([page.waitForEvent('download'), (async () => {
     await page.getByRole('button', {name: /Exportar/}).click();
@@ -232,10 +235,17 @@ test('coordinación: iniciar, regresar como retrabajo y adelantar con motivo', a
   await page.getByRole('menuitem', {name: /Regresar a estación/}).click();
   await page.locator('#ret-station').click(); await page.getByRole('option').first().click();
   await page.locator('#ret-type').click(); await page.getByRole('option', {name: 'Retrabajo'}).click();
-  await page.locator('#ret-cause').click(); await page.getByRole('option', {name: 'Error de diseño'}).click();
+  // CA-C07 (D-C6, David 2026-12-04): las causas del regreso son las activas del catálogo «causas_retorno» (mismo orden que la API) más «Otro».
+  await page.locator('#ret-cause').click();
+  const ofrecidas = await page.getByRole('option').allTextContents();
+  assert.deepEqual(ofrecidas, [...(await causasActivas()), 'Otro'], 'la lista de causas = catálogo activo + «Otro»');
+  const causaElegida = ofrecidas[0];
+  await page.getByRole('option', {name: causaElegida, exact: true}).click();
   await page.getByRole('button', {name: 'Confirmar regreso'}).click();
   await page.waitForSelector(`text=${u.code} regresada`);
   assert.equal((await q(`SELECT origin FROM reworks WHERE unit_id=$1 ORDER BY created_at DESC LIMIT 1`, [u.id]))[0].origin, 'regreso-tablero');
+  assert.equal((await q(`SELECT cause FROM production_unit_events WHERE unit_id=$1 AND type='regreso' ORDER BY seq DESC LIMIT 1`, [u.id]))[0].cause, causaElegida, 'la causa elegida queda en el evento del regreso');
+  assert.equal((await q(`SELECT reason FROM reworks WHERE unit_id=$1 ORDER BY created_at DESC LIMIT 1`, [u.id]))[0].reason, causaElegida, 'y en el retrabajo');
   const [u2] = await q(`SELECT pu.code,pu.id FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE pu.status='en_flujo' AND s.kind='operativa'
     AND pu.id<>$1 AND pu.node_ordinal+1<(SELECT min(n.ordinal) FROM route_nodes n JOIN stations s2 ON s2.id=n.station_id WHERE n.route_id=pu.route_id AND n.version=pu.route_version AND s2.kind='calidad')
     ORDER BY pu.unit_number LIMIT 1`, [u.id]);
@@ -248,6 +258,64 @@ test('coordinación: iniciar, regresar como retrabajo y adelantar con motivo', a
   await page.waitForSelector(`text=${u2.code} adelantada`);
   assert.equal((await q(`SELECT cause FROM production_unit_events WHERE unit_id=$1 AND type='excepcion' ORDER BY seq DESC LIMIT 1`, [u2.id]))[0].cause,
     'Prueba e2e de movimiento excepcional');
+  assert.deepEqual(errores, []);
+  await context.close();
+});
+
+test('CA-C07: una causa desactivada en Configuración deja de ofrecerse al regresar una unidad; al reactivarla vuelve', async () => {
+  const adm = await login('admin-lab');
+  const [c] = await q(`SELECT id,label,description,ordinal,revision::text AS revision FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='causas_retorno' AND active ORDER BY ordinal NULLS LAST,label LIMIT 1`, [LAB_ID]);
+  assert.ok(c, 'hay causas de regreso en el catálogo');
+  const cuerpo = (revision, active) => ({expected_revision: revision, label: c.label, description: c.description, ordinal: c.ordinal, active});
+  const abrirCausas = async page => {
+    await irAProduccion(page);
+    const [u] = await q(`SELECT pu.code FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE pu.status='en_flujo' AND s.kind='operativa' AND pu.node_ordinal>1 ORDER BY pu.unit_number LIMIT 1`);
+    const card = page.locator(`article[aria-label="Unidad de Producción ${u.code}"]`);
+    await card.getByRole('button', {name: `Más acciones para ${u.code}`}).click();
+    await page.getByRole('menuitem', {name: /Regresar a estación/}).click();
+    await page.locator('#ret-cause').click();
+    const opciones = await page.getByRole('option').allTextContents();
+    await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+    return opciones;
+  };
+  let desactivada = false;
+  try {
+    const r = await comando(adm.page, `/configuracion/catalogos/causas_retorno/${c.id}`, cuerpo(c.revision, false));
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    desactivada = true;
+    const coord = await login('coordinador');
+    const sin = await abrirCausas(coord.page);
+    assert.ok(!sin.includes(c.label), `«${c.label}» desactivada ya no se ofrece`);
+    assert.deepEqual(sin, [...(await causasActivas()), 'Otro']);
+    assert.deepEqual(coord.errores, []);
+    await coord.context.close();
+  } finally {
+    if (desactivada) {
+      const [{revision}] = await q(`SELECT revision::text AS revision FROM tech_catalog_items WHERE laboratory_id=$1 AND id=$2`, [LAB_ID, c.id]);
+      const r = await comando(adm.page, `/configuracion/catalogos/causas_retorno/${c.id}`, cuerpo(revision, true));
+      assert.equal(r.status, 200, `restaurar la causa: ${JSON.stringify(r.body)}`);
+    }
+    await adm.context.close();
+  }
+  assert.equal((await q(`SELECT active FROM tech_catalog_items WHERE laboratory_id=$1 AND id=$2`, [LAB_ID, c.id]))[0].active, true, 'causa restaurada');
+  const coord2 = await login('coordinador');
+  assert.ok((await abrirCausas(coord2.page)).includes(c.label), 'reactivada, vuelve a ofrecerse');
+  await coord2.context.close();
+});
+
+test('CA-C07: si el catálogo de causas no carga (500), la ventana avisa y solo ofrece «Otro»', async () => {
+  const {context, page, errores} = await login('coordinador');
+  await page.route('**/api/v1/catalogos-tecnicos/causas_retorno', route => route.fulfill({status: 500, contentType: 'application/json', body: JSON.stringify({error: 'ERROR_INTERNO'})}));
+  await irAProduccion(page);
+  const [u] = await q(`SELECT pu.code FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE pu.status='en_flujo' AND s.kind='operativa' AND pu.node_ordinal>1 ORDER BY pu.unit_number LIMIT 1`);
+  const card = page.locator(`article[aria-label="Unidad de Producción ${u.code}"]`);
+  await card.getByRole('button', {name: `Más acciones para ${u.code}`}).click();
+  await page.getByRole('menuitem', {name: /Regresar a estación/}).click();
+  await page.getByText('No se pudieron cargar las causas; elige «Otro» y escribe la causa.').waitFor({timeout: 20000});
+  await page.locator('#ret-cause').click();
+  assert.deepEqual(await page.getByRole('option').allTextContents(), ['Otro'], 'con el catálogo caído solo se ofrece «Otro»');
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  // Los errores de consola por el 500 forzado no son fallos de la página.
   assert.deepEqual(errores, []);
   await context.close();
 });
@@ -366,7 +434,7 @@ async function ordenDeCaptura(page, contexto) {
     const {order_id: id} = await llamar('POST', '/captura/ordenes', {contract_version: '2', context_id: contexto, customer_id: cliente,
       header: {patient_reference: paciente, requesting_dentist_id: dentista, dentition: 'adulta', received_at: null, requested_due_date: null, instructions: null},
       tooth_states: [], sent_items: [], works: [{client_work_key: crypto.randomUUID(), catalog_item_id: item, catalog_item_version: '1', quantity: '1',
-        description: null, instructions: 'Instrucciones Duplicar SINTÉTICAS', urgent: false, requested_due_date: null,
+        description: null, instructions: 'Instrucciones Duplicar SINTÉTICAS', requested_due_date: null,
         lines: [{line_no: 1, line_key: crypto.randomUUID(), catalog_item_id: item, catalog_item_version: '1', restoration_kind: 'definitiva',
           clinical_data: {}, teeth: [{tooth: 11, role: 'unidad'}], connectors: []}]}]});
     await llamar('POST', `/captura/ordenes/${id}/escaneos`, {context_id: contexto, url: 'https://example.com/escaneo-duplicar-sintetico', replaces_link_id: null});
@@ -589,7 +657,7 @@ test('producción → inventarios: «Ver en Inventarios» del detalle de la unid
   const detalle = page.getByRole('dialog');
   await detalle.getByRole('heading', {name: 'Materiales'}).waitFor();
   await detalle.getByRole('button', {name: 'Ver en Inventarios'}).click();
-  const busqueda = page.getByPlaceholder('Buscar UP, orden o trabajo…');
+  const busqueda = page.getByPlaceholder('Buscar orden o trabajo…');
   await busqueda.waitFor({timeout: 15000});
   assert.equal(await busqueda.inputValue(), codigo);
   await page.locator('[data-testid="inv-consumo-up-fila"]').first().waitFor({timeout: 15000});

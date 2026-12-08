@@ -1,10 +1,12 @@
+import pg from 'pg';
 import {leerTrazabilidad} from './produccion.js';
+import {vigilarConexiones,dbConLaboratorio} from '../conexiones.js';
 import {z} from 'zod';
 import {parse,uuid} from '../contracts.js';
 import {readRoute,commandRoute,receiptFrom,cursorParam,limitParam,fail} from '../comun.js';
 import {guardarConsulta,paginaConsulta} from '../consultas-lectura.js';
 import {crearLecturaTablero,resumenTablero,coincideUnidad,unidadesBajoDemanda,ordenarUnidades,facetasDe} from '../dominio/tablero-produccion.js';
-import {autorReciente} from '../dominio/marca-autor.js';
+import {opcionesLista} from '../dominio/marca-autor.js';
 import {compactarCorteProduccion,expandirCorteProduccion} from '../dominio/corte-produccion.js';
 import {compactarBloqueOrdenesAsync,expandirBloqueOrdenes} from '../dominio/corte-ordenes.js';
 import {crearTrazaFases} from '../dominio/p7-phase-trace.js';
@@ -28,11 +30,16 @@ const filtros = z.strictObject({q: z.string().trim().max(200).default(''),
 export async function registrar({app,pool,config}) {
   const read=readRoute(app,pool,config), command=commandRoute(app,pool,config);
   const calcularTablero=crearLecturaTablero(config);
+  // Etapa C de LIS-30: una conexión auxiliar para leer el historial del tablero en paralelo con las unidades, con la misma
+  // instantánea (como Salud en inteligencia.js). Fuera del pool de las peticiones.
+  const auxiliarTablero=vigilarConexiones(new pg.Pool({...dbConLaboratorio(config.db,config.labId),max:1,min:0,idleTimeoutMillis:60_000,keepAlive:true}));
+  const soltarAuxiliar=calcularTablero.usarAuxiliar(auxiliarTablero);
+  app.addHook('onClose',async()=>{soltarAuxiliar();await auxiliarTablero.end();});
   // Resumen del panel (P7 frescura, decisión de David 2026-10-17): una foto compartida por facetas, con atraso de hasta
   // 1 minuto. Depende del reloj (SLA, hora, día), así que cada foto vale como mucho ese minuto aunque nada cambie, y nunca
   // más allá de la vigencia de la preparación del tablero de la que salió; el refrescador de lecturas la renueva antes.
   // El tablero y sus cortes siguen exactos.
-  const leerResumen=crearCacheLectura({nombre:'resumen_produccion',limite:8,frescuraMs:config.frescura.panelMs,
+  const leerResumen=crearCacheLectura({nombre:'resumen_produccion',limite:8,recientesMax:8,frescuraMs:config.frescura.panelMs,
     vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms,refrescables:app.lecturasRefrescables??null,
     calcular:async(c,{facetas})=>{
       const {resumen,vence_ms,desde_ms}=await calcularTablero.resumenFacetas(c,facetas,{conVigencia:true});
@@ -59,7 +66,7 @@ export async function registrar({app,pool,config}) {
         // LIS-30: `calculado_en` es la hora de la instantánea de la preparación (hasta 30 s antes; exacta para su autor).
         const meta={};
         let data=await calcularTablero(c,auth,{detalleEntregadas:body.entregadas,version:!CORTE_BLOQUES,compartirSegundo:!CORTE_BLOQUES,
-          foto:!autorReciente(config,auth.user_id),meta});
+          ...opcionesLista(config,auth.user_id),meta});
         const calculado_en=meta.calculado_en??new Date().toISOString();
         trace?.mark('calcular_tablero');
         let items=ordenarUnidades(data.model.units.filter(u=>coincideUnidad(u,body,data.hoy,data.motor,config.laboratoryTimezone)),

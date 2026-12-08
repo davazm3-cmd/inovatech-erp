@@ -31,6 +31,7 @@ import { useContextosCaptura } from '@/lib/contextosCaptura';
 import { RutasTrabajos, ajustesValidos, rutasParaEnviar, tieneAlternas } from './RutasTrabajos';
 import { longitudTexto } from '../../../../../shared/captura-textos.mjs';
 import { textoPreciosFaltantes } from '../../../../../shared/captura-textos-cotizacion.mjs';
+import { fecha as fechaLab } from '@/lib/fechas';
 
 // Ámbitos de configuración sin los que la orden no se aprueba (H-26): el servidor los informa en la cotización.
 const AJUSTES_PENDIENTES = { 'comercial.precios': 'Reglas de precio', 'clientes.estados': 'Estados de clínica', 'finanzas.credito': 'Política de crédito' };
@@ -176,7 +177,7 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
               <button type="button" onClick={() => setModo('observar')} className={`flex-1 rounded-md px-3 py-1.5 font-medium ${modo === 'observar' ? 'bg-amber-600 text-white' : 'text-muted-foreground'}`}>Requiere corrección</button>
             </div>
             {deCaptura && (
-              <p className="flex items-start gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] text-sky-900" data-testid="revision-en-captura">
+              <p className="flex items-start gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900" data-testid="revision-en-captura">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>
                   Esta orden se capturó en la Captura de orden: se acepta o se devuelve desde su revisión, con la fecha compromiso de cada trabajo.
@@ -187,10 +188,10 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
               </p>
             )}
             {c.customer && (
-              <div className="rounded-lg border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground" data-testid="aprobacion-cliente">
+              <div className="rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground" data-testid="aprobacion-cliente">
                 Cliente en estado <b className="text-foreground">{c.customer.status}</b> · {c.customer.credit_days ?? '—'} días de crédito
                 {c.customer.balance != null && <> · saldo {formatCurrency(Number(c.customer.balance))}</>}
-                {c.customer.overdue_charges > 0 && <span className="ml-1 font-semibold text-red-700">· {c.customer.overdue_charges} cargo(s) vencido(s)</span>}
+                {c.customer.overdue_charges > 0 && <span className="ml-1 font-semibold text-orange-700">· {c.customer.overdue_charges} cargo(s) vencido(s)</span>}
                 {/* AUD-88 (David, 2026-10-08): el saldo por decidir (orden cancelada antes de producción sin «se cobra») en gris; no
                     bloquea ni cambia la política de crédito. El servidor solo lo manda a quien ve importes. */}
                 {Number(c.customer.por_decidir) > 0 && (
@@ -209,7 +210,7 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
             ) : (
               <>
                 {pendientes.length > 0 && (
-                  <p className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900" data-testid="aprobacion-configuracion-pendiente">
+                  <p className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="aprobacion-configuracion-pendiente">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <span>No se puede aprobar: falta configurar {pendientes.map((p) => `${AJUSTES_PENDIENTES[p] ?? p} (${p})`).join(' y ')}. Nada se aplica por omisión: Administración lo define en Configuración.</span>
                   </p>
@@ -225,7 +226,7 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
                   <div className="grid gap-1.5">
                     <Label className="text-xs">Fecha compromiso</Label>
                     <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-9" />
-                    <span className="text-[10px] text-muted-foreground">Sugerida: {c.suggested_committed_due_date || '—'} (plazos configurados)</span>
+                    <span className="text-xs text-muted-foreground">Sugerida: {c.suggested_committed_due_date ? fechaLab(c.suggested_committed_due_date) : '—'} (plazos configurados)</span>
                   </div>
                 </div>
                 {economia ? (
@@ -234,10 +235,13 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
                     {(c.pricing?.lines || []).map((l, i) => (
                       <p key={`${l.work_id}:${i}`} className="mt-1 flex justify-between text-muted-foreground"><span>{l.display_name} × {l.quantity}</span><span className="font-mono">{l.line_amount != null ? formatCurrency(Number(l.line_amount)) : 'sin precio'}</span></p>
                     ))}
+                    {Number(c.pricing?.manual_charges_total) > 0 && (
+                      <p className="mt-1 flex justify-between text-muted-foreground" data-testid="aprobacion-cargos-manuales"><span>Cargos manuales de la orden</span><span className="font-mono">{formatCurrency(Number(c.pricing.manual_charges_total))}</span></p>
+                    )}
                     <p className="mt-1.5 flex justify-between border-t pt-1.5 font-semibold"><span>Total{c.pricing?.discount_pct && Number(c.pricing.discount_pct) > 0 ? ` (desc. ${c.pricing.discount_pct}%)` : ''}</span><span className="font-mono">{c.pricing?.total != null ? formatCurrency(Number(c.pricing.total)) : '—'}</span></p>
                     {/* AUD-28: qué concepto no tiene precio, junto al importe manual (que solo se acepta entonces). */}
                     {sinPrecio.length > 0 && (
-                      <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-900" data-testid="aprobacion-sin-precio">
+                      <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-900" data-testid="aprobacion-sin-precio">
                         <p className="font-medium">Sin precio: {sinPrecio.map(conceptoSinPrecio).join(', ')}</p>
                         {can('ordenes.economia', 'finanzas.leer') && manualPermitido && (
                           <label className="mt-2 flex items-center gap-2" data-testid="aprobacion-importe-manual"><Checkbox checked={manual} onCheckedChange={(v) => setManual(!!v)} /> Fijar importe manual porque falta un precio (con motivo)</label>
@@ -247,18 +251,18 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
                             <Input value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="Importe (MXN, hasta 2 decimales)" aria-label="Importe manual" className="h-8 bg-background text-xs text-foreground" inputMode="decimal" />
                             <Input value={motivo} aria-invalid={longitudTexto(motivo)>500} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo" aria-label="Motivo del importe manual" className="h-8 bg-background text-xs text-foreground" />
                             <small className={longitudTexto(motivo)>500?'text-red-700':'text-muted-foreground'}>{longitudTexto(motivo)} / 500 caracteres{longitudTexto(motivo)>500?' · Acorte el motivo para guardar.':''}</small>
-                            {monto.trim() !== '' && !importeValido(monto.trim()) && <span className="text-[10px] text-red-700 sm:col-span-2">Importe de 0 o más, sin signo y con hasta 2 decimales.</span>}
-                            {importeValido(monto.trim()) && Number(monto.trim()) === 0 && <span className="text-[10px] sm:col-span-2" data-testid="aprobacion-sin-cargo">Con importe 0 la orden se aprueba sin cargo.</span>}
+                            {monto.trim() !== '' && !importeValido(monto.trim()) && <span className="text-xs text-red-700 sm:col-span-2">Importe de 0 o más, sin signo y con hasta 2 decimales.</span>}
+                            {importeValido(monto.trim()) && Number(monto.trim()) === 0 && <span className="text-xs sm:col-span-2" data-testid="aprobacion-sin-cargo">Con importe 0 la orden se aprueba sin cargo.</span>}
                           </div>
                         )}
                       </div>
                     )}
                   </div>
                 ) : (
-                  <p className="rounded-lg border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">El importe se congela con la lista de precios del cliente al aprobar (no tienes permiso para ver importes).</p>
+                  <p className="rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">El importe se congela con la lista de precios del cliente al aprobar (no tienes permiso para ver importes).</p>
                 )}
                 {avisoCredito && (
-                  <p className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900" data-testid="aviso-tope-credito"
+                  <p className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="aviso-tope-credito"
                     data-saldo={avisoCredito.saldo} data-importe={avisoCredito.importe ?? ''} data-total={avisoCredito.total} data-limite={avisoCredito.limite}>
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <span>
@@ -269,14 +273,14 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
                   </p>
                 )}
                 {sinRuta.length > 0 && (
-                  <p className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {sinRuta.length} trabajo(s) sin ruta publicada: no se podrán incorporar a producción hasta asignarla.</p>
+                  <p className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {sinRuta.length} trabajo(s) sin ruta publicada: no se podrán incorporar a producción hasta asignarla.</p>
                 )}
                 <label className="flex items-center gap-2 text-xs"><Checkbox checked={incorporar} onCheckedChange={(v) => setIncorporar(!!v)} /> Incorporar a producción al aprobar (una UP por trabajo)</label>
                 {incorporar && tieneAlternas(rutasQ.data?.works) && (
                   <RutasTrabajos works={rutasQ.data.works} eleccion={eleccion} onChange={(id, v) => setEleccion((p) => ({ ...p, [id]: v }))} />
                 )}
                 {faltaPrecio && (
-                  <p id="aprobacion-falta-precio" className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900" data-testid="aprobacion-sin-precio">
+                  <p id="aprobacion-falta-precio" className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="aprobacion-sin-precio">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <span>{faltaPrecio}</span>
                   </p>
@@ -452,7 +456,7 @@ export function RegresarRevisionDialog({ order, open, onOpenChange, onDone }) {
           <Label htmlFor="motivo-regreso-revision">Motivo</Label>
           <Textarea id="motivo-regreso-revision" value={motivo} aria-invalid={longitudTexto(motivo)>500} onChange={(e) => setMotivo(e.target.value)}
             placeholder="Por qué se anula la devolución (p. ej., se devolvió la orden equivocada)" />
-          <span className={longitudTexto(motivo)>500?'text-[11px] text-red-700':'text-[11px] text-muted-foreground'}>{longitudTexto(motivo)} / 500 caracteres{longitudTexto(motivo)>500?' · Acorte el motivo para guardar.':''}</span>
+          <span className={longitudTexto(motivo)>500?'text-xs text-red-700':'text-xs text-muted-foreground'}>{longitudTexto(motivo)} / 500 caracteres{longitudTexto(motivo)>500?' · Acorte el motivo para guardar.':''}</span>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Volver</Button>
@@ -544,7 +548,7 @@ export function CambiarFechasDialog({ order, open, onOpenChange, onDone }) {
             <Textarea value={justificacion} aria-invalid={longitudTexto(justificacion)>1000} onChange={(e) => setJustificacion(e.target.value)} className="min-h-[56px] text-sm"
               placeholder="Por qué el cambio no afecta lo que se fabrica" aria-label="Justificación del impacto" />
             <small className={longitudTexto(justificacion)>1000?'text-red-700':'text-muted-foreground'}>{longitudTexto(justificacion)} / 1,000 caracteres{longitudTexto(justificacion)>1000?' · Acorte la justificación para guardar.':''}</small>
-            <p className="text-[11px] text-muted-foreground">Si el cambio afecta la fabricación, no se registra aquí: su evaluación está pendiente de definir.</p>
+            <p className="text-xs text-muted-foreground">Si el cambio afecta la fabricación, no se registra aquí: su evaluación está pendiente de definir.</p>
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="fechas-motivo" className="text-xs">Motivo</Label>
@@ -624,7 +628,7 @@ export function CancelarOrdenDialog({ order, open, onOpenChange, onDone }) {
           <Label htmlFor="motivo-cancelacion">Motivo</Label>
           <Textarea id="motivo-cancelacion" value={motivo} aria-invalid={longitudTexto(motivo)>MOTIVO_CANCELACION_MAX} onChange={(e) => setMotivo(e.target.value)}
             placeholder="Por qué se cancela (p. ej., el dentista no volvió con el caso)" />
-          <span className={longitudTexto(motivo)>MOTIVO_CANCELACION_MAX?'text-[11px] text-red-700':'text-[11px] text-muted-foreground'} data-testid="motivo-cancelacion-contador">{longitudTexto(motivo)} / {MOTIVO_CANCELACION_MAX} caracteres{longitudTexto(motivo)>MOTIVO_CANCELACION_MAX?' · Acorte el motivo para guardar.':''}</span>
+          <span className={longitudTexto(motivo)>MOTIVO_CANCELACION_MAX?'text-xs text-red-700':'text-xs text-muted-foreground'} data-testid="motivo-cancelacion-contador">{longitudTexto(motivo)} / {MOTIVO_CANCELACION_MAX} caracteres{longitudTexto(motivo)>MOTIVO_CANCELACION_MAX?' · Acorte el motivo para guardar.':''}</span>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Volver</Button>

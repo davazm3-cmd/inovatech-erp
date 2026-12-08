@@ -4,6 +4,7 @@ import {currentSettings, fail, audit, notify} from '../comun.js';
 import {demandSnapshot} from '../inventory.js';
 import {MODULO, bloquearClaves, calcula, compara, folio, fechaLaboratorio} from './inventarios.js';
 import {excesoDeConsumo, motivoDeExceso, constanciaDeCobertura, lineaDemanda, aplicarCierre, requisitosAplicables, CAUSAS, RAZONES_REVISION} from './diferencias.js';
+import {fechaDiaTexto} from '../../../../shared/fechas-texto.js';
 
 // Custodia de producción (migraciones 040 y 041; decisiones de David del 2026-10-04, docs/ERP-PENDIENTES.md §9–§11). El
 // surtido entrega el material al trabajo: una custodia por entrega (movimiento 'surtido') cuyas cantidades se reparten en
@@ -115,7 +116,7 @@ export async function restriccionesDeLotes(c, config, lotIds, fecha) {
     if (!r) return [];
     const out = [];
     if (r.sin_caducidad) out.push({code: 'INFORMACION_INSUFICIENTE', detail: `el lote ${r.code} no tiene fecha de caducidad registrada`});
-    if (r.vencido) out.push({code: 'LOTE_VENCIDO', detail: `el lote ${r.code} venció el ${r.expires_at}`});
+    if (r.vencido) out.push({code: 'LOTE_VENCIDO', detail: `el lote ${r.code} venció el ${fechaDiaTexto(r.expires_at)}`});
     const holds = r.holds.filter(h => h.warehouse_id === null || h.kind === 'recall' || almacenes.includes(h.warehouse_id));
     if (holds.length) out.push({code: 'LOTE_RETENIDO', detail: `el lote ${r.code} tiene retención activa (${[...new Set(holds.map(h => RETENCION[h.kind] ?? h.kind))].join(', ')})`});
     return out;

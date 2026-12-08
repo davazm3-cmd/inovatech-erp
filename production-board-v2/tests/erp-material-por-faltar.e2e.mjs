@@ -12,7 +12,7 @@ import {owner, sesion, nuevaApp, cliente, capturarOrden, config, ALMACEN_PRINCIP
 import {materialPorFaltarSql} from '../apps/api/src/modulos/inventarios/abastecimiento-sql.js';
 import {fechaLaboratorio} from '../apps/api/src/dominio/inventarios.js';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaInventarios} from './_modulos.mjs';
 const env = process.env;
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME || '')) {
   throw new Error('Esta suite modifica datos: exige ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');
@@ -77,11 +77,11 @@ test('Almacén ve en Reorden el material que no alcanza, con necesidad, disponib
 
   const {context, page, errores} = await login('almacen');
   await abrirModulo(page, 'Inventarios');
-  await page.getByTestId('inv-tab-reorden').click();
+  await abrirVistaInventarios(page, 'reorden');
   const seccion = page.getByTestId('inv-mpf');
   await seccion.waitFor();
   await page.getByTestId('inv-mpf-fila').first().waitFor();
-  assert.match(await page.getByTestId('inv-mpf-recuadro').innerText(), /órdenes enviadas que aún no se aprueban[\s\S]*OC en borrador, enviadas o parciales/);
+  assert.equal(await page.getByTestId('inv-mpf-recuadro').count(), 0, 'sin nota explicativa de fórmulas (B5)');
   assert.equal(await page.getByTestId('inv-mpf-fila').count(), r.items.length, 'una fila por artículo y almacén de la lectura');
   assert.equal(await page.getByTestId('inv-mpf-total').innerText(), `${r.items.length} artículo(s)`);
   assert.equal(await page.getByTestId('inv-mpf-sin-dato').count(), r.lineas_sin_dato > 0 ? 1 : 0);

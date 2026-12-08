@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config, USERS, ALMACEN_PRINCIPAL, esperarBloqueadas, afirmarEsperaEn} from './helpers.js';
+import {pagosYCostos, owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config, USERS, ALMACEN_PRINCIPAL, esperarBloqueadas, afirmarEsperaEn} from './helpers.js';
 import {poolRuntime} from '../src/conexiones.js';
 
 // Núcleo de la recepción de materiales (fase 3.3) en el perfil erp, sobre PostgreSQL real. Reúne las suites heredadas
@@ -51,6 +51,8 @@ before(async () => {
   http = cliente(app);
   runtime = poolRuntime(config);
   for (const u of ['admin', 'almacen', 'tecnico', 'recepcion', 'coordinador', 'logistica']) S[u] = await sesion(u);
+  // Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+  await pagosYCostos(http, S.admin, ['recepcion']);
   // rec: recibe, lee y surte (Almacén). bob: segundo receptor (Administración). reader: solo lee inventario (Técnico).
   S.rec = {...S.almacen, name: await nombreDe(USERS.almacen)};
   // Otra sesión del mismo usuario para las carreras (TRX-04): dos peticiones de una misma sesión corren en serie.
@@ -85,6 +87,7 @@ before(async () => {
   }
 });
 after(async () => {
+  await pagosYCostos(http, S.admin, ['recepcion'], false);
   try {
     // Restaura la receta de la variante de ensayo: versión nueva con las mismas líneas y el MISMO origen que tenía (la semilla la
     // deja «sintética», que el runtime no puede publicar; la restaura el propietario con la función controlada, como
@@ -325,7 +328,7 @@ test('R04 cantidades inválidas y campos no admitidos se rechazan antes de escri
 test('R05 vencimiento: solo lotes vigentes con fecha; reutilización del código y rechazo de un vencimiento distinto', async () => {
   const s = await articulo();
   const expired = await loteSinExistencia(s.skuId, '2020-01-01'), undated = await loteSinExistencia(s.skuId, null);
-  for (const [lot, re] of [[expired, /vencido el 2020-01-01/], [undated, /sin fecha de vencimiento/]]) {
+  for (const [lot, re] of [[expired, /vencido el 1 ene 2020/], [undated, /sin fecha de vencimiento/]]) {
     const r = await recibir(S.rec, randomUUID(), {lines: [oldLot(s, lot, '1')]});
     assert.equal(r.statusCode, 409, r.body); assert.equal(r.json().code, 'LOTE_NO_ELEGIBLE'); assert.match(r.json().message, re); assert.equal(await onHand(lot.id), 'none');
   }
@@ -346,7 +349,7 @@ test('R05 vencimiento: solo lotes vigentes con fecha; reutilización del código
   const reuse = await recibir(S.rec, randomUUID(), {lines: [newLot(s, 'REUSO-1', '2099-01-01', '3')]});
   assert.equal(reuse.statusCode, 201); assert.equal(reuse.json().lines[0].lot_created, false);
   const clash = await recibir(S.rec, randomUUID(), {lines: [newLot(s, 'REUSO-1', '2098-01-01', '4')]});
-  assert.equal(clash.statusCode, 409); assert.equal(clash.json().code, 'LOTE_INCOMPATIBLE'); assert.match(clash.json().message, /2099-01-01/);
+  assert.equal(clash.statusCode, 409); assert.equal(clash.json().code, 'LOTE_INCOMPATIBLE'); assert.match(clash.json().message, /vencimiento 1 ene 2099, no 1 ene 2098/);
   const lots = await lotByCode(s.skuId, 'REUSO-1');
   assert.equal(lots.length, 1); assert.equal(lots[0].expires_at, '2099-01-01'); assert.equal(await onHand(lots[0].id), '5.0000');
 });
@@ -419,7 +422,7 @@ test('R11 recepciones concurrentes al mismo lote y almacén con saldo previo, y 
   assert.equal(x.statusCode, 201, x.body); assert.equal(y.statusCode, 201, y.body); assert.equal(await onHand(a.id), '16.0000'); assert.equal(await onHand(b.id), '13.0000');
 });
 
-test('R12 y R18 recepción concurrente con surtido: resultados según el orden de confirmación; la faltante sigue faltante', async () => {
+test('R12 y R18 recepción concurrente con surtido: resultados según el orden de confirmación; la faltante cubierta por la recepción pasa a reservada', async () => {
   // A) La recepción confirma primero: la faltante puede surtirse después con la existencia libre nueva.
   const s = await articulo();
   const lot = await loteSinExistencia(s.skuId);
@@ -437,12 +440,12 @@ test('R12 y R18 recepción concurrente con surtido: resultados según el orden d
   const [si, sr] = await race('issue', () => surtir(randomUUID(), {order_id: o2.order_id, lines: [{reservation_id: o2.rs[0].id, lot_id: lot2.id, quantity: '5'}]}),
     () => recibir(S.rec2, randomUUID(), {lines: [oldLot(t, lot2, '10')]}), EN_CLAVE_INVENTARIO);
   assert.equal(si.statusCode, 201, si.body); assert.equal(sr.statusCode, 201, sr.body); assert.equal(await onHand(lot2.id), '10.0000');
-  // R18: una recepción sin surtido no convierte la faltante en reservada.
+  // R18 (cambiada por David, 2026-12-07): una recepción sin surtido que cubre la faltante la pasa sola a reservada.
   const u = await articulo();
   const o3 = await reservar(u, '5');
   assert.equal(o3.rs[0].status, 'faltante');
   assert.equal((await recibir(S.rec, randomUUID(), {lines: [newLot(u, 'R18-' + o3.order_id.slice(0, 8), '2099-12-31', '50')]})).statusCode, 201);
-  assert.deepEqual(await reservaDe(o3.rs[0].id), {status: 'faltante', f: '0.0000'});
+  assert.deepEqual(await reservaDe(o3.rs[0].id), {status: 'reservada', f: '0.0000'}, 'sin surtir, pero ya protegida por la entrada');
 });
 
 test('R13 creación concurrente del mismo lote en almacenes distintos: una identidad; un vencimiento discrepante se rechaza', async () => {
@@ -572,7 +575,7 @@ test('Q1-Q5 consultas: autorización, filtros estrictos, lotes recibibles, lista
   assert.equal(lots.statusCode, 200, lots.body);
   const by = Object.fromEntries(lots.json().lots.map(l => [l.lot_id, l]));
   assert.deepEqual([by[good.id].receivable, by[good.id].on_hand, by[old.id].receivable, by[old.id].not_receivable_reason, by[nodate.id].receivable, by[nodate.id].not_receivable_reason],
-    [true, '6.0000', false, 'vencido el 2020-01-01', false, 'sin fecha de vencimiento']);
+    [true, '6.0000', false, 'vencido el 1 ene 2020', false, 'sin fecha de vencimiento']);
   assert.equal(lots.json().timezone, 'America/Mexico_City');
   assert.equal((await get(S.rec, `/api/v1/inventario/recepcion/lotes?sku_id=${s.skuId}&warehouse_id=${randomUUID()}`)).statusCode, 422);
   assert.equal((await get(S.rec, `/api/v1/inventario/recepcion/lotes?sku_id=${s.skuId}&warehouse_id=${W}&laboratory_id=${lab}`)).statusCode, 400);
@@ -699,7 +702,7 @@ test('H4 lotes paginados y estables: 200 vencidos no ocultan el vigente; el curs
   } while (cursor);
   const byId = Object.fromEntries(all.map(l => [l.lot_id, l]));
   assert.deepEqual([byId[valid].receivable, byId[undated].receivable, byId[undated].not_receivable_reason, all[0].receivable, all[0].not_receivable_reason],
-    [true, false, 'sin fecha de vencimiento', false, 'vencido el 2000-01-02']);
+    [true, false, 'sin fecha de vencimiento', false, 'vencido el 2 ene 2000']);
   const cur = first.json().next_cursor;
   for (const q of [`sku_id=${s.skuId}&warehouse_id=${w2}`, `sku_id=${other.skuId}&warehouse_id=${W}`]) {
     const r = await get(S.rec, `/api/v1/inventario/recepcion/lotes?${q}&cursor=${cur}`);

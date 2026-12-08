@@ -22,7 +22,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { REORDER_STATUS, fmtQty, isQty } from './meta';
+import { REORDER_STATUS, reorderMeta, fmtQty, isQty } from './meta';
 import { toneBadge, toneDot } from './shared';
 import { AvisoConteoCiego, QueryState, Vacio, CampoSelect, CampoTexto } from './ui';
 import { useDebounced, useInvCommand, useInvQuery, usePermisos } from './useInventario';
@@ -53,7 +53,7 @@ function PuntoDialog({ punto, onOpenChange }) {
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-base">Punto de reorden · {punto?.sku_code}</DialogTitle>
-          <DialogDescription className="text-xs">{punto?.sku_name}. Mínimo y máximo en {punto?.unit}; el estado se calcula con la existencia libre más lo pedido.</DialogDescription>
+          <DialogDescription className="text-xs">{punto?.sku_name}. Mínimo y máximo en {punto?.unit}.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
           <CampoSelect label="Almacén" value={warehouse} onChange={setWarehouse} disabled={!!punto?.warehouse_id}
@@ -87,22 +87,17 @@ function MaterialPorFaltar({ q, warehouse, onSelectSku }) {
       <div className="flex items-center gap-2 px-4 pt-3 sm:px-5">
         <PackageX className="h-3.5 w-3.5 text-amber-700" />
         <h3 className="text-[12px] font-semibold text-foreground">Material por faltar</h3>
-        {x && <span className="text-[11px] text-muted-foreground" data-testid="inv-mpf-total">{x.items.length} artículo(s)</span>}
+        {x && <span className="text-xs text-muted-foreground" data-testid="inv-mpf-total">{x.items.length} artículo(s)</span>}
       </div>
-      <p className="mx-4 mt-2 rounded-md border bg-muted/30 px-2.5 py-1.5 text-[11px] text-muted-foreground sm:mx-5" data-testid="inv-mpf-recuadro">
-        Necesidad: material de las órdenes enviadas que aún no se aprueban (su receta) más las reservas en faltante de las ya aprobadas.
-        Disponible: existencia libre (vigente, sin retenciones, menos reservas) más lo pendiente de recibir en OC en borrador, enviadas o parciales.
-        Los pedidos de Captura en revisión cuentan con la receta vigente de sus trabajos, en el almacén predeterminado. No usa fechas: no dice cuándo se consumirá ni cuándo llegará la compra.
-      </p>
       {x?.lineas_sin_dato > 0 && (
-        <p className="mx-4 mt-2 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 sm:mx-5" data-testid="inv-mpf-sin-dato">
-          {x.lineas_sin_dato} línea(s) de receta de órdenes sin aprobar no tienen artículo, cantidad o almacén: no se suman. Revisa sus recetas.
+        <p className="mx-4 mt-2 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 sm:mx-5" data-testid="inv-mpf-sin-dato">
+          {x.lineas_sin_dato} línea(s) de receta de órdenes sin aprobar no tienen artículo, cantidad o almacén. Revisa sus recetas.
         </p>
       )}
       <div className="pb-2 pt-1">
         <QueryState query={query} loadingLabel="Calculando material por faltar…">
           {(d) => d.items.length === 0 ? (
-            <p className="px-4 py-2 text-[11px] text-muted-foreground sm:px-5" data-testid="inv-mpf-vacio">Lo disponible cubre la necesidad de todos los artículos{q || warehouse !== 'all' ? ' filtrados' : ''}.</p>
+            <p className="px-4 py-2 text-xs text-muted-foreground sm:px-5" data-testid="inv-mpf-vacio">Lo disponible cubre la necesidad de todos los artículos{q || warehouse !== 'all' ? ' filtrados' : ''}.</p>
           ) : (
             <Table>
               <TableHeader>
@@ -118,11 +113,11 @@ function MaterialPorFaltar({ q, warehouse, onSelectSku }) {
               <TableBody>
                 {d.items.map((r) => (
                   <TableRow key={`${r.sku_id}|${r.warehouse_id}`} data-testid="inv-mpf-fila">
-                    <TableCell className="cursor-pointer" onClick={() => onSelectSku && onSelectSku(r.sku_id)}>
-                      <div className="font-mono text-[11px] text-muted-foreground">{r.sku_code}</div>
+                    <TableCell className="cursor-pointer" onClick={() => onSelectSku && onSelectSku(r.sku_id, r.sku_code)}>
+                      <div className="font-mono text-xs text-muted-foreground">{r.sku_code}</div>
                       <div className="truncate text-[12px] font-medium text-foreground">{r.sku_name}</div>
                     </TableCell>
-                    <TableCell className="text-[11px] text-foreground/80">{r.warehouse_code}</TableCell>
+                    <TableCell className="text-xs text-foreground/80">{r.warehouse_code}</TableCell>
                     <TableCell className="text-right font-mono text-[12px] tabular-nums" title={`Órdenes sin aprobar ${fmtQty(r.demand)}${Number(r.review_demand) > 0 ? ` (pedidos de Captura en revisión ${fmtQty(r.review_demand)})` : ''} + faltantes ${fmtQty(r.shortages)}`}>
                       {fmtQty(r.need)} <span className="text-muted-foreground">{r.unit}</span>
                     </TableCell>
@@ -130,7 +125,7 @@ function MaterialPorFaltar({ q, warehouse, onSelectSku }) {
                       {fmtQty(r.available)} <span className="text-muted-foreground">{r.unit}</span>
                     </TableCell>
                     <TableCell className="text-right font-mono text-[12px] font-medium tabular-nums text-amber-800" data-testid="inv-mpf-falta">{fmtQty(r.missing, r.unit)}</TableCell>
-                    <TableCell className="max-w-[240px] text-[11px] text-foreground/80">{r.folios.join(', ') || '—'}</TableCell>
+                    <TableCell className="max-w-[240px] text-xs text-foreground/80">{r.folios.join(', ') || '—'}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -187,28 +182,25 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
             {(catalogos.data?.almacenes ?? []).map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
           </SelectContent>
         </Select>
-        <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Switch checked={inactivos} onCheckedChange={setInactivos} /> Inactivos</label>
+        <label className="flex items-center gap-1.5 text-xs text-muted-foreground"><Switch checked={inactivos} onCheckedChange={setInactivos} /> Inactivos</label>
         {hasFilters && (
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Limpiar</Button>
+          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>
         )}
       </div>
 
       {d?.counts?.critico > 0 && (
-        <div className="flex shrink-0 items-center gap-2 border-b border-red-200 bg-red-50 px-4 py-2 sm:px-5">
-          <AlertTriangle className="h-3.5 w-3.5 text-red-700" />
-          <p className="text-[11px] text-red-700">{d.counts.critico} artículo(s) con existencia libre crítica. Revisa las sugerencias de compra urgentes.</p>
+        <div className="flex shrink-0 items-center gap-2 border-b border-orange-200 bg-orange-50 px-4 py-2 sm:px-5">
+          <AlertTriangle className="h-3.5 w-3.5 text-orange-700" />
+          <p className="text-xs text-orange-700">{d.counts.critico} artículo(s) con existencia libre crítica. Revisa las sugerencias de compra urgentes.</p>
         </div>
       )}
 
-      <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
-        <RefreshCw className="h-3.5 w-3.5 text-muted-foreground" />
-        <p className="text-[11px] text-muted-foreground">
-          {d && !d.configurado
-            ? 'Configuración pendiente (inventario.reorden): sin ella no se clasifica «crítico» ni se calcula la cobertura en días. '
-            : d?.settings ? `Crítico: libre ≤ ${d.settings.critico_pct_minimo} % del mínimo · cobertura con el consumo de los últimos ${d.settings.dias_historial_consumo} días. ` : ''}
-          Estado con existencia libre (vigente, sin retenciones, menos reservas) más lo pedido en OC enviadas. La cobertura del artículo suma todos los almacenes y se compara con el tiempo de entrega del proveedor habitual (solo informa; no cambia la sugerencia). La compra se gestiona en Compras.
-        </p>
-      </div>
+      {d && !d.configurado && (
+        <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
+          <RefreshCw className="h-3.5 w-3.5 text-muted-foreground" />
+          <p className="text-xs text-muted-foreground">Configuración pendiente: sin ella no se clasifica «crítico» ni se calcula la cobertura en días.</p>
+        </div>
+      )}
 
       <div className="min-h-0 flex-1 overflow-auto">
         <AvisoConteoCiego aviso={query.data?.blind_count} />
@@ -219,7 +211,7 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
               {x.items.length === 0 ? (
                 <Vacio icon={RefreshCw} title={hasFilters ? 'Ningún punto de reorden coincide con los filtros' : 'Sin puntos de reorden'}
                   description="Define mínimos y máximos por artículo y almacén para calcular sugerencias de compra."
-                  action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button> : null} />
+                  action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Quitar filtros</Button> : null} />
               ) : (
                 <Table>
                   <TableHeader className="sticky top-0 bg-card">
@@ -238,31 +230,30 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
                   </TableHeader>
                   <TableBody>
                     {x.items.map((r) => {
-                      const meta = REORDER_STATUS[r.status] ?? REORDER_STATUS.ok;
+                      const meta = reorderMeta(r.status, r.l);
                       const pct = Number(r.max) > 0 ? Math.min(100, Math.round((Number(r.l) / Number(r.max)) * 100)) : 0;
                       const puedeSugerir = permisos.comprar && ['critico', 'reorden'].includes(r.status) && Number(r.suggestion) > 0 && r.open_requests === 0;
                       return (
                         <TableRow key={`${r.sku_id}|${r.warehouse_id}`} data-testid="inv-reorden-fila">
-                          <TableCell className="cursor-pointer" onClick={() => onSelectSku && onSelectSku(r.sku_id)}>
-                            <div className="font-mono text-[11px] text-muted-foreground">{r.sku_code}</div>
+                          <TableCell className="cursor-pointer" onClick={() => onSelectSku && onSelectSku(r.sku_id, r.sku_code)}>
+                            <div className="font-mono text-xs text-muted-foreground">{r.sku_code}</div>
                             <div className="truncate text-[12px] font-medium text-foreground">{r.sku_name}</div>
-                            {r.default_supplier && <div className="text-[10px] text-muted-foreground">Proveedor: {r.default_supplier}</div>}
+                            {r.default_supplier && <div className="text-xs text-muted-foreground">Proveedor: {r.default_supplier}</div>}
                           </TableCell>
-                          <TableCell className="text-[11px] text-foreground/80">{r.warehouse_code}</TableCell>
-                          <TableCell className="text-right font-mono text-[12px] tabular-nums" title={`Existencia elegible ${fmtQty(r.e)} − comprometida ${fmtQty(r.c)}`}>
+                          <TableCell className="text-xs text-foreground/80">{r.warehouse_code}</TableCell>
+                          <TableCell className="text-right font-mono text-[12px] tabular-nums">
                             {fmtQty(r.l)} <span className="text-muted-foreground">{r.unit}</span>
                           </TableCell>
-                          <TableCell className="text-right font-mono text-[11px] tabular-nums text-foreground/80">{Number(r.on_order) > 0 ? fmtQty(r.on_order) : '—'}</TableCell>
-                          <TableCell className="text-right font-mono text-[11px] tabular-nums text-muted-foreground">{fmtQty(r.min)}</TableCell>
-                          <TableCell className="text-right font-mono text-[11px] tabular-nums text-muted-foreground">{fmtQty(r.max)}</TableCell>
+                          <TableCell className="text-right font-mono text-xs tabular-nums text-foreground/80">{Number(r.on_order) > 0 ? fmtQty(r.on_order) : '—'}</TableCell>
+                          <TableCell className="text-right font-mono text-xs tabular-nums text-muted-foreground">{fmtQty(r.min)}</TableCell>
+                          <TableCell className="text-right font-mono text-xs tabular-nums text-muted-foreground">{fmtQty(r.max)}</TableCell>
                           <TableCell className="text-right font-mono text-[12px] tabular-nums" data-testid="inv-reorden-cobertura">
                             {r.coverage_days ? <>{fmtQty(r.coverage_days)} <span className="text-muted-foreground">días</span></> : '—'}
                             {r.article_coverage_days && r.article_coverage_days !== r.coverage_days && (
-                              <div className="text-[10px] text-muted-foreground" title="Existencia libre y consumo del artículo en todos los almacenes">Artículo: {fmtQty(r.article_coverage_days)} días</div>
+                              <div className="text-xs text-muted-foreground">Artículo: {fmtQty(r.article_coverage_days)} días</div>
                             )}
                             {r.lead_time_days !== null && r.lead_time_days !== undefined && (
-                              <div className={cn('text-[10px]', r.coverage_below_lead_time ? 'font-medium text-amber-700' : 'text-muted-foreground')}
-                                title={r.coverage_below_lead_time ? 'La existencia libre del artículo cubre menos días que el tiempo de entrega del proveedor habitual' : 'Tiempo de entrega del proveedor habitual'}>
+                              <div className={cn('text-xs', r.coverage_below_lead_time ? 'font-medium text-amber-700' : 'text-muted-foreground')}>
                                 Entrega: {r.lead_time_days} días{r.coverage_below_lead_time ? ' · no alcanza' : ''}
                               </div>
                             )}
@@ -272,23 +263,23 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
                               <div className="hidden h-2 w-16 overflow-hidden rounded-full bg-muted sm:block">
                                 <div className={cn('h-full rounded-full', toneDot(meta.tone))} style={{ width: `${pct}%` }} />
                               </div>
-                              <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(meta.tone))}>{meta.label}</span>
+                              <span className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium', toneBadge(meta.tone))}>{meta.label}</span>
                             </div>
                           </TableCell>
                           <TableCell className="text-right font-mono text-[12px] tabular-nums">
                             {Number(r.suggestion) > 0 ? (
-                              <span className="text-primary">{fmtQty(r.suggestion, r.unit)}{r.suggestion_purchase_units && r.purchase_unit ? <div className="text-[10px] text-muted-foreground">{r.suggestion_purchase_units} {r.purchase_unit}</div> : null}</span>
+                              <span className="text-primary">{fmtQty(r.suggestion, r.unit)}{r.suggestion_purchase_units && r.purchase_unit ? <div className="text-xs text-muted-foreground">{r.suggestion_purchase_units} {r.purchase_unit}</div> : null}</span>
                             ) : '—'}
-                            {r.open_requests > 0 && <div className="text-[10px] text-amber-700">solicitud en proceso</div>}
+                            {r.open_requests > 0 && <div className="text-xs text-amber-700">solicitud en proceso</div>}
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-right">
                             {puedeSugerir && (
-                              <Button variant="outline" size="sm" className="h-7 gap-1.5 text-[11px]" disabled={busy} onClick={() => sugerir(r)} data-testid="inv-reorden-sugerir">
+                              <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs" disabled={busy} onClick={() => sugerir(r)} data-testid="inv-reorden-sugerir">
                                 <ShoppingCart className="h-3 w-3" /> Sugerir compra
                               </Button>
                             )}
                             {r.open_requests > 0 && puedeIr('compras') && onNavigate && (
-                              <Button variant="ghost" size="sm" className="h-7 px-2 text-[11px]" onClick={() => onNavigate('compras')}>Ver compras</Button>
+                              <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => onNavigate('compras')}>Ver compras</Button>
                             )}
                             {permisos.planificar && (
                               <Button variant="ghost" size="sm" className="h-7 px-2" title="Editar punto de reorden" onClick={() => setPunto(r)}><Pencil className="h-3 w-3" /></Button>
@@ -302,10 +293,10 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
               )}
               {permisos.planificar && x.skus_sin_punto.length > 0 && (
                 <div className="border-t bg-muted/10 px-4 py-3 sm:px-5">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Artículos activos sin punto de reorden</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Artículos activos sin punto de reorden</p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {x.skus_sin_punto.map((s) => (
-                      <Button key={s.id} variant="outline" size="sm" className="h-7 gap-1 text-[11px]" onClick={() => setPunto({ sku_id: s.id, sku_code: s.code, sku_name: s.name, unit: s.unit })}>
+                      <Button key={s.id} variant="outline" size="sm" className="h-7 gap-1 text-xs" onClick={() => setPunto({ sku_id: s.id, sku_code: s.code, sku_name: s.name, unit: s.unit })}>
                         <Plus className="h-3 w-3" /> {s.code}
                       </Button>
                     ))}
@@ -318,7 +309,7 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
       </div>
 
       <div className="shrink-0 border-t bg-card px-4 py-2 sm:px-5">
-        <p className="text-[11px] text-muted-foreground">{d?.items?.length ?? 0} punto(s) · críticos {d?.counts?.critico ?? 0} · por reordenar {d?.counts?.reorden ?? 0} · cubiertos {d?.counts?.ok ?? 0}</p>
+        <p className="text-xs text-muted-foreground">{d?.items?.length ?? 0} punto(s) · críticos {d?.counts?.critico ?? 0} · por reordenar {d?.counts?.reorden ?? 0} · cubiertos {d?.counts?.ok ?? 0}</p>
       </div>
       <PuntoDialog punto={punto} onOpenChange={(o) => !o && setPunto(null)} />
     </div>

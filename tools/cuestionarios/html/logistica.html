@@ -81,6 +81,21 @@ textarea:focus-visible,button:focus-visible,input:focus-visible,a:focus-visible{
 .entrega .ck .cab{display:grid;gap:2px;min-width:0}
 .entrega .ck .cab b{font-variant-numeric:tabular-nums}
 .entrega .ck .cab span{overflow-wrap:anywhere}
+.duda{border:1px dashed var(--accent);border-radius:var(--r);padding:0;background:var(--accent-soft)}
+.duda>summary{cursor:pointer;padding:12px 14px;font-weight:700;color:var(--ink);list-style-position:inside;min-height:44px}
+.duda[open]>summary{border-bottom:1px solid var(--line)}
+.duda .cuerpo{padding:12px 14px;display:grid;gap:10px}
+.duda .nota{margin:0;font-size:.85rem;color:var(--muted)}
+.duda .hilo{display:grid;gap:10px}
+.duda .msg{border-radius:8px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.95rem}
+.duda .msg.yo{background:var(--panel);border:1px solid var(--line)}
+.duda .msg.claude{background:var(--bg)}
+.duda .msg small{display:block;font-size:.75rem;color:var(--muted);margin-bottom:2px;white-space:normal}
+.duda .acciones{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.duda button{font:inherit;min-height:44px;padding:8px 16px;border-radius:8px;border:1.5px solid var(--accent);cursor:pointer}
+.duda button.prim{background:var(--accent);color:var(--accent-ink)}
+.duda button.sec{background:transparent;color:var(--ink)}
+.duda button[disabled]{opacity:.55;cursor:default}
 footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);padding-top:14px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -92,13 +107,13 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
   <div class="progreso"><b id="cuenta">…</b><div class="barra" aria-hidden="true"><i id="barra"></i></div><span class="guardado" id="guardado" aria-live="polite">Se guarda solo</span></div>
   <div class="aviso" id="aviso" hidden></div>
   <div id="panel-contestar" style="display:flex;flex-direction:column;gap:22px"></div>
-  <footer class="pie">Actualizado el 2026-11-27</footer>
+  <footer class="pie">Actualizado el 2026-12-06</footer>
 </div>
-<script id="datos" type="application/json">{"slug":"logistica","area":"Logística","intro":"Devoluciones y avisos de paquetes. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.","generado":"2026-11-27","abiertas":[],"entregas":[]}</script>
+<script id="datos" type="application/json">{"slug":"logistica","area":"Logística","intro":"Devoluciones y avisos de paquetes. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.","generado":"2026-12-06","abiertas":[],"entregas":[]}</script>
 <script>
 (function(){
   const DATA = JSON.parse(document.getElementById('datos').textContent);
-  const ROL = 'laboratorio';
+  const ROL = DATA.rol || 'laboratorio';
   const $ = s => document.querySelector(s);
   const el = (tag, attrs = {}, ...hijos) => {
     const n = document.createElement(tag);
@@ -138,6 +153,81 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     });
   }
 
+  // ---------- Dudas con Claude (David, 2026-12-08) ----------
+  // Claude explica la pregunta con el expediente que viene en la página (no lee el repositorio); cada duda y su respuesta
+  // se guardan en la colección «dudas» para que David las vea. Si la página no puede preguntar a Claude, el recuadro no aparece.
+  const DUDAS = DATA.dudas || null;
+  const hilos = {};       // key -> {pintar, cajas}
+  const dudasDocs = {};   // id -> datos
+  let sample = null;
+  function cajaDuda(key, titulo, texto, expediente, tipo){
+    if (!DUDAS || !expediente) return null;
+    const hilo = el('div', {class: 'hilo', 'aria-live': 'polite'});
+    const id = 'd-' + key;
+    const ta = el('textarea', {id, placeholder: 'Escriba su duda sobre esta ' + (tipo === 'entrega' ? 'entrega' : 'pregunta') + '.', maxlength: '1500'});
+    const btn = el('button', {type: 'button', class: 'prim', text: 'Preguntar a Claude'});
+    const stop = el('button', {type: 'button', class: 'sec', text: 'Detener', hidden: ''});
+    const msg = el('span', {class: 'nota'});
+    const det = el('details', {class: 'duda', hidden: ''},
+      el('summary', {text: '¿Tiene dudas de esta ' + (tipo === 'entrega' ? 'entrega' : 'pregunta') + '? Pregúntele a Claude'}),
+      el('div', {class: 'cuerpo'},
+        el('p', {class: 'nota', text: 'Claude le explica qué se pide y por qué, con lo que sabemos de este punto. No contesta por ustedes: ' + (tipo === 'entrega' ? 'lo que se pide lo mandan ustedes.' : 'la respuesta la escriben ustedes arriba.') + ' Su duda y la respuesta se guardan para que David las vea. Usa su propia cuenta de Claude.'}),
+        hilo,
+        el('label', {for: id, class: 'nota', text: 'Su duda'}), ta,
+        el('div', {class: 'acciones'}, btn, stop, msg)));
+    const propias = () => Object.values(dudasDocs).filter(d => d.tema === key).sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''));
+    const burbuja = (cls, quien, txt) => el('div', {class: 'msg ' + cls}, el('small', {text: quien}), document.createTextNode(txt));
+    let enCurso = false;
+    const pintar = () => {
+      if (enCurso) return;
+      hilo.replaceChildren();
+      for (const d of propias()){
+        hilo.append(burbuja('yo', 'Su duda', d.duda));
+        hilo.append(burbuja('claude', d.estado === 'para-david' ? 'Claude · pasa a David' : 'Claude', d.respuesta));
+      }
+    };
+    let ctl = null;
+    stop.addEventListener('click', () => ctl && ctl.abort());
+    btn.addEventListener('click', async () => {
+      const duda = ta.value.trim(); if (!duda || !sample) return;
+      enCurso = true; btn.disabled = true; stop.hidden = false; msg.textContent = '';
+      const yo = burbuja('yo', 'Su duda', duda); const resp = burbuja('claude', 'Claude', 'Pensando…');
+      hilo.append(yo, resp);
+      const previas = propias().slice(-4);
+      const turnos = [{role: 'user', content: DUDAS.reglas + '\n\nCONTEXTO GENERAL:\n' + DUDAS.contexto + '\n\n' + (tipo === 'entrega' ? 'ENTREGA' : 'PREGUNTA') + ': ' + titulo + '\n' + texto + '\n\nEXPEDIENTE DE ESTE PUNTO:\n' + expediente}];
+      for (const p of previas) turnos.push({role: 'user', content: 'DUDA DEL LABORATORIO: ' + p.duda}, {role: 'assistant', content: p.respuesta});
+      turnos.push({role: 'user', content: 'DUDA DEL LABORATORIO: ' + duda});
+      ctl = new AbortController();
+      const limpiar = t => t.replace(/\s*ESTADO:\s*(RESUELTA|PARA DAVID)\s*$/i, '').trim();
+      const nodoTxt = resp.lastChild;
+      try {
+        const r = await sample(turnos, {cache: false, signal: ctl.signal, onText: ({text}) => { nodoTxt.textContent = limpiar(text); }});
+        const paraDavid = /ESTADO:\s*PARA DAVID\s*$/i.test(r.text.trim());
+        const respuesta = limpiar(r.text);
+        nodoTxt.textContent = respuesta;
+        if (paraDavid) resp.firstChild.textContent = 'Claude · pasa a David';
+        ta.value = '';
+        const datos = {tema: key, rol: ROL, area: DATA.slug, tipo, duda, respuesta, estado: paraDavid ? 'para-david' : 'resuelta', recortada: !!r.truncated, fecha: new Date().toISOString()};
+        if (db && puedeEscribir){
+          try { const did = key + '--' + ROL + '--' + Date.now().toString(36); await db.collection('dudas').doc(did).set(datos); dudasDocs[did] = datos; msg.textContent = 'Guardada para David.'; }
+          catch (e) { msg.textContent = 'La respuesta no se guardó; copie su duda en el recuadro de respuesta.'; }
+        } else msg.textContent = 'La respuesta no se guardó: esta cuenta no puede guardar.';
+      } catch (e) {
+        const c = e && e.code;
+        if (c === 'not_granted' || c === 'sampling_disabled' || c === 'not_declared' || c === 'capability_disabled' || c === 'capability_removed'){
+          for (const h of Object.values(hilos)) h.det.hidden = true; sample = null; return;
+        }
+        nodoTxt.textContent = (e && e.text) || '';
+        if (c !== 'cancelled') msg.textContent = c === 'rate_limited' ? 'Claude está ocupado o se llegó al límite de uso. Intente más tarde.' : 'Claude no pudo responder. Intente de nuevo en un momento.';
+        if (!nodoTxt.textContent) resp.remove();
+        ta.value = duda;
+      } finally { enCurso = false; btn.disabled = false; stop.hidden = true; }
+    });
+    hilos[key] = {det, pintar};
+    return det;
+  }
+  function pintarDudas(){ for (const h of Object.values(hilos)) h.pintar(); }
+
   // ---------- Fichas de preguntas ----------
   function fichaPregunta(q){
     const key = q.docId;
@@ -155,7 +245,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     const programar = () => { sucio = true; estado.className = 'estado'; estado.textContent = 'Escribiendo…'; clearTimeout(temp); temp = setTimeout(guardar, 900); pintarCuenta(); };
 
     const art = el('article', {class: 'ficha', id: 'p-' + key});
-    art.append(el('div', {class: 'meta'}, el('span', {class: 'chip', text: q.id}), el('span', {class: 'chip', text: 'Prioridad ' + q.prioridad})));
+    art.append(el('div', {class: 'meta'}, el('span', {class: 'chip', text: q.id}), DATA.grupos ? (q.ficha ? el('span', {class: 'chip', text: 'Ficha: ' + q.ficha}) : null) : el('span', {class: 'chip', text: 'Prioridad ' + q.prioridad})));
     art.append(el('h3', {text: q.titulo}));
     if (q.explica && q.explica.length) art.append(el('div', {class: 'explica'}, el('h4', {text: 'Para entender la pregunta'}), ...q.explica.map(t => { const m = t.match(/^\*\*(.+?)\*\*\s*/); return m ? el('p', {}, el('b', {text: m[1]}), ' ' + t.slice(m[0].length)) : el('p', {text: t}); })));
     if (q.pregunta) art.append(el('p', {class: 'pregunta', text: q.pregunta}));
@@ -176,7 +266,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     const botones = [];
     if (q.opciones.length){
       const cont = el('div', {class: 'opciones', role: 'radiogroup', 'aria-label': 'Opciones para ' + q.id});
-      cont.append(el('h4', {text: 'Elija una opción'}));
+      cont.append(el('h4', {text: DATA.rol === 'david' ? 'Elige una' : 'Elija una opción'}));
       for (const o of q.opciones){
         const b = el('button', {type: 'button', class: 'op', role: 'radio', 'aria-checked': 'false', 'data-k': o.clave},
           el('span', {class: 'letra', 'aria-hidden': 'true'}),
@@ -189,11 +279,13 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     }
     const marcar = () => botones.forEach(b => b.setAttribute('aria-checked', String(b.dataset.k === est.opcion)));
     const cid = 'c-' + key;
-    const com = el('textarea', {id: cid, placeholder: 'Escriba aquí su propia respuesta, excepciones o lo que falte.'});
+    const com = el('textarea', {id: cid, placeholder: DATA.rol === 'david' ? 'Tu propia opción, o lo que quieras agregar.' : 'Escriba aquí su propia respuesta, excepciones o lo que falte.'});
     com.addEventListener('input', () => { est.comentario = com.value; programar(); });
     com.addEventListener('blur', () => { if (sucio) guardar(); });
-    art.append(el('div', {class: 'comentario'}, el('label', {for: cid, text: 'Otra / comentario'}), com));
+    art.append(el('div', {class: 'comentario'}, el('label', {for: cid, text: DATA.rol === 'david' ? 'Otra opción / comentario' : 'Otra / comentario'}), com));
     art.append(el('div', {class: 'pie-ficha'}, estado));
+    const vista = [].concat(q.explica && q.explica.length ? ['Para entender la pregunta: ' + q.explica.join(' ')] : [], q.pregunta ? [q.pregunta] : [], q.incisos.map(i => 'Inciso (' + i.k + '): ' + i.texto), q.hoy ? ['Hoy el sistema: ' + q.hoy] : [], q.opciones.length ? ['Opciones para elegir: ' + q.opciones.map(o => '«' + o.titulo + '»' + (o.sugerida ? ' (marcada «Sugerida»)' : '')).join('; ')] : []);
+    const cd = cajaDuda(key, q.titulo, vista.join('\n'), q.expediente, 'pregunta'); if (cd) art.append(cd);
 
     const contada = () => !!(est.opcion || est.comentario.trim() || Object.values(est.incisos).some(v => v.trim()));
     const aplicar = d => {
@@ -222,6 +314,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     nota.addEventListener('blur', () => { if (temp) guardar(); });
     caja.append(el('label', {class: 'ck', for: 'k-' + key}, ck, el('span', {class: 'cab'}, e.id ? el('b', {text: e.id}) : null, el('span', {text: e.texto}))),
       nota, el('div', {class: 'pie-ficha'}, estado, el('span', {class: 'rel', text: 'Marque «Ya lo mandé» cuando lo envíe.'})));
+    const cd = cajaDuda(key, e.texto, e.texto, e.expediente, 'entrega'); if (cd) caja.append(cd);
     entregas[key] = {enviado: () => est.enviado, aplicar: d => {
       if (temp || (document.activeElement === nota)) { pintarCuenta(); return; }
       est.enviado = !!(d && d.enviado); est.nota = d ? d.nota || '' : ''; ck.checked = est.enviado; nota.value = est.nota; caja.classList.toggle('listo', est.enviado);
@@ -244,13 +337,13 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
   }
 
   // ---------- Pintar ----------
-  const GRUPOS = [['P1', 'Necesarias para arrancar', 'Sin estas respuestas el sistema no puede arrancar.'],
+  const GRUPOS = DATA.grupos ? DATA.grupos.map(g => [g.clave, g.titulo, g.explica]) : [['P1', 'Necesarias para arrancar', 'Sin estas respuestas el sistema no puede arrancar.'],
                   ['P2', 'Después del arranque', 'Mejoras que se pueden contestar con más calma.'],
                   ['P3', 'Si da tiempo', 'Deseables; no detienen nada.']];
   const porContestar = $('#panel-contestar');
   for (const [p, tit, expl] of GRUPOS){
     const qs = DATA.abiertas.filter(q => q.prioridad === p); if (!qs.length) continue;
-    const g = el('section', {class: 'grupo', 'aria-label': tit}, el('div', {class: 'rotulo'}, el('h2', {text: tit}), el('p', {text: expl + ' (' + qs.length + ')'})));
+    const g = el('section', {class: 'grupo', 'aria-label': tit}, el('div', {class: 'rotulo'}, el('h2', {text: tit}), el('p', {text: (expl ? expl + ' ' : '') + '(' + qs.length + ')'})));
     for (const q of qs) g.append(fichaPregunta(q));
     porContestar.append(g);
   }
@@ -266,12 +359,18 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
 
   // ---------- Base ----------
   const aviso = $('#aviso');
+  if (DUDAS && window.claude) window.claude.use('sample').then(s => { sample = s; if (s) for (const h of Object.values(hilos)) h.det.hidden = false; });
   (async () => {
     db = window.claude ? await window.claude.use('db') : null;
     if (!db){ aviso.hidden = false; aviso.textContent = 'Para guardar sus respuestas abra esta página con su cuenta de Claude. Mientras tanto puede leer las preguntas.'; return; }
     const user = await window.claude.use('user');
     const p = user && user.can ? await user.can('data.write') : null;
     if (p === false){ puedeEscribir = false; aviso.hidden = false; aviso.textContent = 'Esta cuenta solo puede leer. Para guardar respuestas pida a David acceso de edición.'; }
+    db.collection('dudas').onSnapshot(snap => {
+      for (const k of Object.keys(dudasDocs)) delete dudasDocs[k];
+      snap.docs.forEach(d => { if (d.exists) dudasDocs[d.id] = d.data(); });
+      pintarDudas();
+    }, () => {});
     db.collection('respuestas').onSnapshot(snap => {
       for (const k of Object.keys(docs)) delete docs[k];
       snap.docs.forEach(d => { if (d.exists) docs[d.id] = d.data(); });

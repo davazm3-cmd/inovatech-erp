@@ -1,4 +1,5 @@
 import {fechaLargaCaptura} from './captura-formato.mjs';
+import {fechaDiaTexto} from './fechas-texto.js';
 // SPEC R-121 a R-127: fechas civiles sin hora y calendario explícito. La zona del
 // laboratorio se aplica al convertir instantes en el backend, no con Date local.
 import {longitudTexto,mensajeMotivoLargo} from './captura-textos.mjs';
@@ -58,10 +59,10 @@ export function diasHabilesAtrasoCaptura({vencimiento,hoy,calendar}) {
   return n;
 }
 // Textos literales de la SPEC (§8.3): V-054, V-055, V-056, V-057, V-061, V-325, V-326, V-327 y V-034.
-export const mensajeCompromisoPasado=hoy=>`La fecha compromiso no puede ser anterior a hoy (${hoy}).`;
-export const mensajeCompromisoAntesDeRecepcion=(fecha,recepcion)=>`La fecha compromiso (${fecha}) es anterior a la recepción (${recepcion}). Revisa las dos fechas.`;
-export const mensajeCompromisoMasCorto=(fecha,propuesta,dias,concepto)=>`La fecha compromiso (${fecha}) es más corta que la propuesta (${propuesta}: ${dias} días hábiles de «${concepto}» desde la recepción). Elige el motivo.`;
-export const mensajeCompromisoPosterior=(fecha,propuesta)=>`La fecha compromiso (${fecha}) es posterior a la propuesta (${propuesta}). Elige el motivo.`;
+export const mensajeCompromisoPasado=hoy=>`La fecha compromiso no puede ser anterior a hoy (${fechaDiaTexto(hoy)}).`;
+export const mensajeCompromisoAntesDeRecepcion=(fecha,recepcion)=>`La fecha compromiso (${fechaDiaTexto(fecha)}) es anterior a la recepción (${fechaDiaTexto(recepcion)}). Revisa las dos fechas.`;
+export const mensajeCompromisoMasCorto=(fecha,propuesta,dias,concepto)=>`La fecha compromiso (${fechaDiaTexto(fecha)}) es más corta que la propuesta (${fechaDiaTexto(propuesta)}: ${dias} días hábiles de «${concepto}» desde la recepción). Elige el motivo.`;
+export const mensajeCompromisoPosterior=(fecha,propuesta)=>`La fecha compromiso (${fechaDiaTexto(fecha)}) es posterior a la propuesta (${fechaDiaTexto(propuesta)}). Elige el motivo.`;
 export const MENSAJE_CAMBIO_COMPROMISO_SIN_MOTIVO='Elige el motivo del cambio de fecha compromiso.';
 export const MENSAJE_CAMBIO_RECEPCION_SIN_MOTIVO='Escribe el motivo del cambio de la fecha de recepción. La fecha compromiso no cambia sola: revísala.';
 export const mensajeCompromisoSinPropuesta=n=>`Aún no hay propuesta para el trabajo ${n}: falta registrar la recepción. Elige el motivo de la fecha compromiso que escribió.`;
@@ -106,11 +107,11 @@ export const ETIQUETAS_FECHAS_CAPTURA=Object.freeze({deseada:'Fecha deseada',rec
 export const TEXTO_SIN_FECHA_CAPTURA='Sin fecha';
 export const VENTANA_FECHA_DESEADA_TRABAJO='Fecha deseada por trabajo';
 // En pantalla y en la hoja, como en los mensajes (decisión 16 de David, 2026-10-21, extendida por las observaciones de
-// Captura del 2026-11-12): «20 de noviembre de 2026». Solo fechas civiles AAAA-MM-DD: un instante (con hora) se pasa antes
+// Captura del 2026-11-12): «20 nov 2026» (formato único B1, David 2026-12-05). Solo fechas civiles AAAA-MM-DD: un instante (con hora) se pasa antes
 // a su día en la zona del laboratorio en el servidor; aquí se devuelve tal cual para no adelantar ni atrasar el día.
 export const textoFechaCaptura=v=>v==null||v===''?TEXTO_SIN_FECHA_CAPTURA:/^\d{4}-\d{2}-\d{2}$/.test(String(v))?fechaLargaCaptura(v):String(v);
 // V-050 (422 FECHA_DESEADA_PASADA), V-328 (400 FORMATO_INVALIDO) y V-329 (400 CAMPO_NO_PERMITIDO): textos literales de la SPEC.
-export const mensajeFechaDeseadaPasada=fecha=>`La fecha deseada (${fecha}) ya pasó. Elige hoy o una fecha posterior.`;
+export const mensajeFechaDeseadaPasada=fecha=>`La fecha deseada (${fechaDiaTexto(fecha)}) ya pasó. Elige hoy o una fecha posterior.`;
 export const mensajeFechaConHora=nombre=>`La ${nombre} lleva solo el día, sin hora.`;
 export const MENSAJE_FECHA_TRABAJO_UNICO='La orden tiene un solo trabajo: su fecha deseada es la de la orden.';
 export const traeHoraFechaCaptura=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}[T ]\d/.test(v);

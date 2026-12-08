@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {diferenciasHistoriaCaptura} from '../apps/api/src/dominio/captura-historia.js';
 // S38-T2 · CA-215: antes y después por versión (R-215), datos SINTÉTICOS.
-const w=(id,over={})=>({work_id:id,description:'Corona SINTÉTICA',quantity:'1',instructions:null,urgent:false,urgent_marked_by:null,requested_due_date:null,lines:[],...over});
+const w=(id,over={})=>({work_id:id,description:'Corona SINTÉTICA',quantity:'1',instructions:null,requested_due_date:null,lines:[],...over});
 const v=(header,works=[],extra={})=>({header:{patient_reference:'Paciente SINTÉTICO',dentition:'adulta',instructions:null,...header},works,sent_items:[],tooth_states:[],...extra});
 test('CA215: sin versión anterior o posterior no hay diferencias',()=>{
  assert.deepEqual(diferenciasHistoriaCaptura(null,v({})),[]);assert.deepEqual(diferenciasHistoriaCaptura(v({}),undefined),[]);});

@@ -56,6 +56,8 @@ test('Producción: pendiente de 400 días, dos páginas y totales globales tras 
     const cards=page.locator('article[aria-label^="Unidad de Producción"]');await page.waitForFunction(()=>document.querySelectorAll('article[aria-label^="Unidad de Producción"]').length===50);
     const first=await cards.evaluateAll(xs=>xs.map(x=>x.getAttribute('aria-label')));
     await pager.getByRole('button',{name:'Siguiente',exact:true}).click();await pager.getByText('60 registros · Página 2',{exact:true}).waitFor();
+    // B8 (David, 2026-12-05): la paginación va abajo del tablero, no arriba.
+    {const pg=await pager.boundingBox(),card=await cards.first().boundingBox();assert.ok(pg&&card&&pg.y>card.y,`paginación abajo: ${pg?.y} > ${card?.y}`);}
     const second=await cards.evaluateAll(xs=>xs.map(x=>x.getAttribute('aria-label')));assert.equal(second.length,10);assert.equal(new Set([...first,...second]).size,60);
     assert.ok((await page.locator('body').innerText()).includes(folio));
     await pager.getByRole('button',{name:'Anterior',exact:true}).click();await pager.getByText('60 registros · Página 1',{exact:true}).waitFor();

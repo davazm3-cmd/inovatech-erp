@@ -30,7 +30,7 @@ const ESTADO_DEV = {
 const ENTRADA = {
   por_resolver: 'Pendiente de evaluación', conservado: 'Conservado (apto)', no_apto: 'No apto', baja: 'Dado de baja', consumido: 'Consumido', perdido: 'Perdido',
   devolucion_registrada: 'Devolución registrada', devolucion_recibida: 'Devolución recibida', devolucion_faltante: 'No llegó: vuelve a pendiente',
-  devuelto_up: 'Devuelto al almacén por UP', consumo_corregido: 'Consumo corregido',
+  devuelto_up: 'Devuelto al almacén por trabajo', consumo_corregido: 'Consumo corregido',
 };
 // A dónde volvió un consumo corregido (D15, 051).
 const DESTINO_CORRECCION = { asignado: 'vuelve a lo asignado', pendiente: 'queda por resolver' };
@@ -78,7 +78,7 @@ export default function MaterialEntregado({ onSelectLot }) {
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
         <PackageCheck className="h-4 w-4 text-primary" />
         <h2 className="text-sm font-semibold">Material entregado y en evaluación</h2>
-        <span className="text-[11px] text-muted-foreground">· custodia de producción, trabajos corregidos o retirados, devoluciones y cuarentena</span>
+        <span className="text-xs text-muted-foreground">· custodia de producción, trabajos corregidos o retirados, devoluciones y cuarentena</span>
         <div className="ml-auto w-[160px]">
           <Select value={estado} onValueChange={setEstado}>
             <SelectTrigger aria-label="Filtrar por estado" className="h-8 text-xs" data-testid="mat-estado"><SelectValue /></SelectTrigger>
@@ -115,7 +115,7 @@ export default function MaterialEntregado({ onSelectLot }) {
 
                 <Seccion titulo="Material entregado a trabajos (custodia de producción)" vacio={d.deliveries.length === 0 ? 'Sin material entregado pendiente.' : null}>
                   <div className="overflow-x-auto">
-                    <table className="w-full text-[11px]">
+                    <table className="w-full text-xs">
                       <thead className="bg-muted/40 text-left text-muted-foreground">
                         <tr>
                           <th className="px-3 py-2 font-medium">Orden · trabajo</th><th className="px-3 py-2 font-medium">Artículo · lote</th>
@@ -144,7 +144,7 @@ export default function MaterialEntregado({ onSelectLot }) {
                 <Seccion titulo="Devoluciones" vacio={d.returns.length === 0 ? 'Sin devoluciones.' : null}>
                   <div className="divide-y">
                     {d.returns.map((r) => (
-                      <div key={r.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-3 py-2 text-[11px]" data-testid="mat-devolucion" data-folio={r.folio} data-estado={r.status}>
+                      <div key={r.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-3 py-2 text-xs" data-testid="mat-devolucion" data-folio={r.folio} data-estado={r.status}>
                         <span className="font-mono font-semibold">{r.folio}</span>
                         <Pill meta={ESTADO_DEV[r.status]} />
                         <span>{r.order_folio} · trabajo {r.position}{r.retired && <span className="ml-1 text-amber-700">(retirado)</span>}</span>
@@ -158,18 +158,18 @@ export default function MaterialEntregado({ onSelectLot }) {
                         <span className="text-muted-foreground">{fmtDateTime(r.registered_at)} · {r.registered_by}</span>
                         <span className="ml-auto flex gap-1.5">
                           {r.status === 'registrada' && permisos.recibir && (
-                            <Button size="sm" variant="outline" className="h-6 px-2 text-[10px]" onClick={() => setDialogo({ tipo: 'recibir', r })} data-testid="mat-recibir">
+                            <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => setDialogo({ tipo: 'recibir', r })} data-testid="mat-recibir">
                               <Inbox className="mr-1 h-3 w-3" />Recibir
                             </Button>
                           )}
                           {r.status === 'sin_cuantificar' && permisos.recibir && (
-                            <Button size="sm" variant="outline" className="h-6 px-2 text-[10px]" onClick={() => setDialogo({ tipo: 'cuantificar', r })} data-testid="mat-cuantificar">
+                            <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => setDialogo({ tipo: 'cuantificar', r })} data-testid="mat-cuantificar">
                               <Ruler className="mr-1 h-3 w-3" />Cuantificar
                             </Button>
                           )}
                         </span>
                         {(r.received_at || r.measured_quantity) && (
-                          <div className="w-full space-y-0.5 pl-1 text-[10px] text-muted-foreground">
+                          <div className="w-full space-y-0.5 pl-1 text-xs text-muted-foreground">
                             {r.received_at && <p>Recepción física {fmtDateTime(r.received_at)} por {r.received_by}{r.reception_note ? ` · ${r.reception_note}` : ''}</p>}
                             {r.status === 'sin_cuantificar' && (
                               <p className="text-orange-700">Sin cuantificar: no genera existencia ni disponible. Criterio vigente: {criterioTexto(r.criterion_now) ?? 'sin criterio (evaluación manual)'}</p>
@@ -186,12 +186,12 @@ export default function MaterialEntregado({ onSelectLot }) {
                 <Seccion titulo="Cuarentena" vacio={d.quarantine.length === 0 ? 'Sin material en cuarentena.' : null}>
                   <div className="divide-y">
                     {d.quarantine.map((q) => (
-                      <div key={q.id} className="space-y-1 px-3 py-2 text-[11px]" data-testid="mat-cuarentena" data-folio={q.folio}>
+                      <div key={q.id} className="space-y-1 px-3 py-2 text-xs" data-testid="mat-cuarentena" data-folio={q.folio}>
                         <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
                           <span className="font-mono font-semibold">{q.folio}</span>
                           <Pill meta={{ label: ORIGEN_CU[q.origin] ?? q.origin, tone: 'slate' }} />
                           <span>{q.sku_code} · {q.sku_name}</span>
-                          <button className="font-mono text-[10px] text-primary hover:underline" onClick={() => onSelectLot?.(q.lot_id)}>lote {q.lot_code} · {q.warehouse_code}</button>
+                          <button className="font-mono text-xs text-primary hover:underline" onClick={() => onSelectLot?.(q.lot_id)}>lote {q.lot_code} · {q.warehouse_code}</button>
                           <span>Ingresó {fmtQty(q.quantity, q.unit)}</span>
                           <span className={cn(!cero(q.pending) && 'font-semibold text-red-700')} data-testid="mat-cu-pendiente">En evaluación {fmtQty(q.pending, q.unit)}</span>
                           {!cero(q.released) && <span>Liberado {fmtQty(q.released, q.unit)}</span>}
@@ -199,13 +199,13 @@ export default function MaterialEntregado({ onSelectLot }) {
                           {!cero(q.written_off) && <span>Dado de baja {fmtQty(q.written_off, q.unit)}</span>}
                           <span className="ml-auto">
                             {!cero(q.pending) && permisos.liberarMaterial && (
-                              <Button size="sm" variant="outline" className="h-6 px-2 text-[10px]" onClick={() => setDialogo({ tipo: 'evaluar', sujeto: 'cuarentena', x: q })} data-testid="mat-cu-evaluar">
+                              <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => setDialogo({ tipo: 'evaluar', sujeto: 'cuarentena', x: q })} data-testid="mat-cu-evaluar">
                                 <ClipboardCheck className="mr-1 h-3 w-3" />Evaluar
                               </Button>
                             )}
                           </span>
                         </div>
-                        <p className="text-[10px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           {q.return_folio ? `Devolución ${q.return_folio} de ${q.order_folio} · trabajo ${q.work_position}`
                             : q.transfer_folio ? `Traspaso ${q.transfer_folio} desde ${q.from_warehouse_code}` : q.movement_reason ?? ''}
                           {' '}· {fmtDateTime(q.entered_at)} · {q.entered_by} · criterio: {criterioTexto(q.criterion) ?? 'sin criterio (evaluación manual de Calidad)'}
@@ -219,7 +219,7 @@ export default function MaterialEntregado({ onSelectLot }) {
                 <Seccion titulo="No apto pendiente de baja" vacio={noAptos.length === 0 ? 'Nada pendiente de baja.' : null}>
                   <div className="divide-y">
                     {noAptos.map(({ ev, entrega, item, unit, sku, lot }) => (
-                      <div key={ev.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-3 py-2 text-[11px]" data-testid="mat-no-apto" data-folio={ev.folio}>
+                      <div key={ev.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-3 py-2 text-xs" data-testid="mat-no-apto" data-folio={ev.folio}>
                         <span className="font-mono font-semibold">{ev.folio}</span>
                         <span>{entrega ? `${entrega.order_folio} · trabajo ${entrega.position} (entregado)` : `${item.folio} en ${item.warehouse_code}`}</span>
                         <span className="text-muted-foreground">{sku} · lote {lot}</span>
@@ -227,12 +227,12 @@ export default function MaterialEntregado({ onSelectLot }) {
                         <span className="text-muted-foreground">{fmtDateTime(ev.evaluated_at)} · {ev.evaluated_by}</span>
                         <span className="ml-auto">
                           {permisos.ajustar && (
-                            <Button size="sm" variant="outline" className="h-6 px-2 text-[10px]" onClick={() => setDialogo({ tipo: 'baja', ev, entrega, item, unit })} data-testid="mat-baja">
+                            <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => setDialogo({ tipo: 'baja', ev, entrega, item, unit })} data-testid="mat-baja">
                               <Trash2 className="mr-1 h-3 w-3" />Dar de baja
                             </Button>
                           )}
                         </span>
-                        <p className="w-full pl-1 text-[10px] text-muted-foreground">Dictamen: {ev.justification}</p>
+                        <p className="w-full pl-1 text-xs text-muted-foreground">Dictamen: {ev.justification}</p>
                       </div>
                     ))}
                   </div>
@@ -255,7 +255,7 @@ export default function MaterialEntregado({ onSelectLot }) {
 
 const Seccion = ({ titulo, vacio, children }) => (
   <section className="rounded-xl border bg-card">
-    <h3 className="border-b px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{titulo}</h3>
+    <h3 className="border-b px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{titulo}</h3>
     {vacio ? <p className="px-3 py-6 text-center text-xs text-muted-foreground">{vacio}</p> : children}
   </section>
 );
@@ -263,7 +263,7 @@ const Seccion = ({ titulo, vacio, children }) => (
 function Evaluaciones({ evaluaciones, unit }) {
   if (!evaluaciones.length) return null;
   return (
-    <ul className="space-y-0.5 pl-1 text-[10px]">
+    <ul className="space-y-0.5 pl-1 text-xs">
       {evaluaciones.map((ev) => (
         <li key={ev.id} data-testid="mat-evaluacion" data-folio={ev.folio} data-resultado={ev.result}>
           <span className="font-mono">{ev.folio}</span> · <Pill meta={RESULTADO[ev.result]} className="px-1.5 py-0" /> {fmtQty(ev.quantity, unit)}
@@ -289,13 +289,13 @@ function FilaEntrega({ e, costos, abierta, onHistoria, onResolver, onEvaluar, on
       <tr className={cn(!cero(e.pending) && 'bg-amber-50/40')} data-testid="mat-entrega" data-orden={e.order_folio} data-trabajo={e.position}>
         <td className="px-3 py-2">
           <div className="font-medium">{e.order_folio} · trabajo {e.position}</div>
-          <div className="text-[10px] text-muted-foreground">{e.work_name}{e.retired ? '' : ` · versión ${e.work_revision}`}</div>
+          <div className="text-xs text-muted-foreground">{e.work_name}{e.retired ? '' : ` · versión ${e.work_revision}`}</div>
           {e.retired && <Pill meta={{ label: 'Trabajo retirado', tone: 'amber' }} className="mt-0.5" />}
           {!e.retired && e.work_delivered && !cero(e.assigned) && <Pill meta={{ label: 'Trabajo entregado: sobrante', tone: 'amber' }} className="mt-0.5" />}
         </td>
         <td className="px-3 py-2">
           <div>{e.sku_code} · {e.sku_name}</div>
-          <button className="font-mono text-[10px] text-primary hover:underline" onClick={() => onSelectLot?.(e.lot_id)}>lote {e.lot_code} · {e.warehouse_code}</button>
+          <button className="font-mono text-xs text-primary hover:underline" onClick={() => onSelectLot?.(e.lot_id)}>lote {e.lot_code} · {e.warehouse_code}</button>
         </td>
         <td className="px-3 py-2 text-right tabular-nums">{fmtQty(e.delivered, e.unit)}</td>
         <td className="px-3 py-2 text-right font-semibold tabular-nums" data-testid="mat-pendiente">{q(e.pending)}</td>
@@ -308,17 +308,17 @@ function FilaEntrega({ e, costos, abierta, onHistoria, onResolver, onEvaluar, on
         <td className="px-3 py-2 text-right tabular-nums" data-testid="mat-baja-total">{q(e.written_off)}</td>
         {costos && <td className="px-3 py-2 text-right tabular-nums">{e.unit_cost ? `$${e.unit_cost}` : '—'}</td>}
         <td className="whitespace-nowrap px-3 py-2 text-right">
-          <Button size="sm" variant="ghost" className="h-6 px-2 text-[10px]" onClick={onHistoria} data-testid="mat-historia"><History className="mr-1 h-3 w-3" />Historia</Button>
-          {onEvaluar && <Button size="sm" variant="outline" className="h-6 px-2 text-[10px]" onClick={onEvaluar} data-testid="mat-evaluar"><ClipboardCheck className="mr-1 h-3 w-3" />Evaluar</Button>}
-          {onResolver && <Button size="sm" variant="outline" className="ml-1 h-6 px-2 text-[10px]" onClick={onResolver} data-testid="mat-resolver">Resolver</Button>}
-          {onResolverAsignado && <Button size="sm" variant="outline" className="ml-1 h-6 px-2 text-[10px]" onClick={onResolverAsignado} data-testid="mat-resolver-asignado">Resolver asignado</Button>}
-          {onNoApto && <Button size="sm" variant="outline" className="ml-1 h-6 px-2 text-[10px] text-red-700" onClick={onNoApto} data-testid="mat-no-apto-asignado">No apto</Button>}
+          <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={onHistoria} data-testid="mat-historia"><History className="mr-1 h-3 w-3" />Historia</Button>
+          {onEvaluar && <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={onEvaluar} data-testid="mat-evaluar"><ClipboardCheck className="mr-1 h-3 w-3" />Evaluar</Button>}
+          {onResolver && <Button size="sm" variant="outline" className="ml-1 h-6 px-2 text-xs" onClick={onResolver} data-testid="mat-resolver">Resolver</Button>}
+          {onResolverAsignado && <Button size="sm" variant="outline" className="ml-1 h-6 px-2 text-xs" onClick={onResolverAsignado} data-testid="mat-resolver-asignado">Resolver asignado</Button>}
+          {onNoApto && <Button size="sm" variant="outline" className="ml-1 h-6 px-2 text-xs text-red-700" onClick={onNoApto} data-testid="mat-no-apto-asignado">No apto</Button>}
         </td>
       </tr>
       {abierta && (
         <tr>
           <td colSpan={costos ? 14 : 13} className="space-y-1 bg-muted/20 px-3 py-2">
-            <ul className="space-y-0.5 text-[10px]" data-testid="mat-bitacora">
+            <ul className="space-y-0.5 text-xs" data-testid="mat-bitacora">
               {e.entries.map((x) => (
                 <li key={x.folio}>
                   <span className="font-mono">{x.folio}</span> · {ENTRADA[x.kind] ?? x.kind} {fmtQty(x.quantity, e.unit)}{x.target ? ` (${DESTINO_CORRECCION[x.target]})` : ''}
@@ -338,7 +338,7 @@ function FilaEntrega({ e, costos, abierta, onHistoria, onResolver, onEvaluar, on
 
 // Rendimiento por pieza (discos): es una estimación del catálogo, no una medición de lo que queda.
 const Rendimiento = ({ units }) => (units?.yield_per_unit ? (
-  <p className="rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-[11px] text-sky-900" data-testid="mat-rendimiento">
+  <p className="rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs text-sky-900" data-testid="mat-rendimiento">
     Rendimiento estimado del catálogo: {fmtQty(units.yield_per_unit)} {units.yield_label || 'piezas'} por {units.unit}. Es una estimación: las piezas fabricadas
     {' '}no se convierten en una medición física. Mide solo el remanente realmente aprovechable con un método soportado; si no puede medirse, déjalo pendiente.
   </p>
@@ -361,7 +361,7 @@ function Medicion({ value: m, onChange, units, criterio, personas }) {
   const eq = equivalente(m, units);
   return (
     <fieldset className="grid gap-2 rounded-md border p-2.5">
-      <legend className="px-1 text-[11px] font-medium">Medición</legend>
+      <legend className="px-1 text-xs font-medium">Medición</legend>
       <div className="grid grid-cols-2 gap-2">
         <Campo label="Cantidad medida">
           <Input value={m.quantity} onChange={(x) => set('quantity', x.target.value)} placeholder="Cantidad" className="h-8 text-xs" data-testid="mat-medida" />
@@ -374,7 +374,7 @@ function Medicion({ value: m, onChange, units, criterio, personas }) {
         <CampoSelect label="Responsable de la medición" value={m.by} onChange={(x) => set('by', x)} ninguno="Quien registra" testId="mat-medida-responsable"
           options={personas.map((p) => ({ value: p.id, label: p.display_name }))} />
       </div>
-      <p className="text-[10px] text-muted-foreground" data-testid="mat-medida-equivale">
+      <p className="text-xs text-muted-foreground" data-testid="mat-medida-equivale">
         {eq && unidad !== units.unit ? `= ${fmtQty(eq, units.unit)} (conversión fija del catálogo)` : `Solo unidades con conversión fija; otra unidad no se acepta (no se inventa una cantidad).`}
       </p>
     </fieldset>
@@ -431,7 +431,7 @@ function ResolverDialog({ e, origen = 'pendiente', motivos, motivosExceso = [], 
           {v.perdido && (
             <>
               <CampoSelect label="Motivo de la pérdida" value={v.motivo} onChange={(x) => set('motivo', x)} options={motivos.map((m) => ({ value: m.code, label: m.label }))} testId="mat-perdido-motivo" />
-              {motivos.length === 0 && <p className="text-[11px] text-amber-700" data-testid="mat-perdido-sin-motivos">Faltan motivos de merma: los define el laboratorio en Configuración → Inventarios y almacenes → Motivos de merma.</p>}
+              {motivos.length === 0 && <p className="text-xs text-amber-700" data-testid="mat-perdido-sin-motivos">Faltan motivos de merma: los define el laboratorio en Configuración → Inventarios y almacenes → Motivos de merma.</p>}
             </>
           )}
           {v.consumido && asignado && (
@@ -447,10 +447,10 @@ function ResolverDialog({ e, origen = 'pendiente', motivos, motivosExceso = [], 
           )}
           {v.devolucion && <Input value={v.notaDevolucion ?? ''} onChange={(x) => set('notaDevolucion', x.target.value)} placeholder="Observación de la devolución (opcional)" className="h-8 text-xs" />}
           <Campo label="Nota general (opcional)"><Textarea value={v.nota ?? ''} onChange={(x) => set('nota', x.target.value)} className="min-h-[48px] text-xs" /></Campo>
-          <p className="text-[11px] text-muted-foreground" data-testid="mat-quedan">
+          <p className="text-xs text-muted-foreground" data-testid="mat-quedan">
             {lineas.length && !malas.length && suma <= pendiente ? `Quedarán ${fmtQty(deDiez(pendiente - suma), e.unit)} ${asignado ? 'asignados al trabajo' : 'pendientes de evaluación'}.` : ' '}
           </p>
-          {errores.length > 0 && <ul className="space-y-0.5 text-[11px] text-red-700">{errores.map((x) => <li key={x}>{x}</li>)}</ul>}
+          {errores.length > 0 && <ul className="space-y-0.5 text-xs text-red-700">{errores.map((x) => <li key={x}>{x}</li>)}</ul>}
         </div>
         <DialogFooter>
           <Button variant="outline" size="sm" onClick={onClose}>Cancelar</Button>
@@ -522,12 +522,12 @@ function EvaluarDialog({ sujeto, origen = 'pendiente', x, almacenes, personas, o
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 text-xs">
-          <p className={cn('rounded-md border px-2.5 py-1.5 text-[11px]', c ? 'border-slate-200 bg-slate-50' : 'border-amber-200 bg-amber-50 text-amber-900')} data-testid="mat-evaluar-criterio">
+          <p className={cn('rounded-md border px-2.5 py-1.5 text-xs', c ? 'border-slate-200 bg-slate-50' : 'border-amber-200 bg-amber-50 text-amber-900')} data-testid="mat-evaluar-criterio">
             {c ? `Criterio: ${criterioTexto(c)}` : 'Sin criterio definido para este material ni su familia: evaluación manual de Calidad. El resultado y la justificación son obligatorios; el sistema no determina la aptitud.'}
           </p>
           <Rendimiento units={x.units} />
           {sinMetodo(c) ? (
-            <p className="rounded-md border border-orange-200 bg-orange-50 px-2.5 py-2 text-[11px] text-orange-900" data-testid="mat-evaluar-sin-metodo">
+            <p className="rounded-md border border-orange-200 bg-orange-50 px-2.5 py-2 text-xs text-orange-900" data-testid="mat-evaluar-sin-metodo">
               Este material requiere un método de medición aún no soportado: no puede cuantificarse ni evaluarse aquí. Queda pendiente de evaluación y no disponible para uso.
             </p>
           ) : (
@@ -538,7 +538,7 @@ function EvaluarDialog({ sujeto, origen = 'pendiente', x, almacenes, personas, o
                 <Button type="button" variant={resultado === 'no_apto' ? 'destructive' : 'outline'} size="sm" className="h-8 text-xs"
                   onClick={() => setResultado('no_apto')} data-testid="mat-resultado-no-apto">No apto</Button>
               </div>
-              <p className="text-[11px] text-muted-foreground" data-testid="mat-evaluar-aviso">
+              <p className="text-xs text-muted-foreground" data-testid="mat-evaluar-aviso">
                 {aptoBloqueo ? `${aptoBloqueo} ` : ''}
                 {resultado === 'apto' && entrega && `Apto: sigue asignado al trabajo corregido (hasta ${fmtQty(x.max_conservable, x.unit)} según su demanda). No hay devolución ni salida.`}
                 {resultado === 'apto' && !entrega && 'Apto: se libera con un traspaso de cuarentena al almacén elegido.'}
@@ -553,7 +553,7 @@ function EvaluarDialog({ sujeto, origen = 'pendiente', x, almacenes, personas, o
               <Campo label="Justificación (dictamen)">
                 <Textarea value={justificacion} onChange={(y) => setJustificacion(y.target.value)} className="min-h-[60px] text-xs" placeholder="Qué se verificó y por qué…" data-testid="mat-justificacion" />
               </Campo>
-              {errores.length > 0 && resultado && <ul className="space-y-0.5 text-[11px] text-red-700">{errores.map((y) => <li key={y}>{y}</li>)}</ul>}
+              {errores.length > 0 && resultado && <ul className="space-y-0.5 text-xs text-red-700">{errores.map((y) => <li key={y}>{y}</li>)}</ul>}
             </>
           )}
         </div>
@@ -622,17 +622,17 @@ function RecibirDialog({ modo, r, almacenes, personas, onClose }) {
             </div>
           )}
           {sinCuantificar ? (
-            <p className="rounded-md border border-orange-200 bg-orange-50 px-2.5 py-1.5 text-[11px] text-orange-900" data-testid="mat-recibir-aviso">
+            <p className="rounded-md border border-orange-200 bg-orange-50 px-2.5 py-1.5 text-xs text-orange-900" data-testid="mat-recibir-aviso">
               Recepción física sin cantidad{sinMetodo(c) ? ': el criterio del material indica un método de medición aún no soportado' : ''}. No genera existencia ni
               {' '}disponible; queda identificada como devolución pendiente de cuantificar. Anota qué se recibió.
             </p>
           ) : sinMetodo(c) ? (
-            <p className="rounded-md border border-orange-200 bg-orange-50 px-2.5 py-1.5 text-[11px] text-orange-900" data-testid="mat-recibir-aviso">
+            <p className="rounded-md border border-orange-200 bg-orange-50 px-2.5 py-1.5 text-xs text-orange-900" data-testid="mat-recibir-aviso">
               El criterio del material indica un método de medición aún no soportado: no puede cuantificarse todavía.
             </p>
           ) : (
             <>
-              <p className={cn('rounded-md border px-2.5 py-1.5 text-[11px]', retiene ? 'border-red-200 bg-red-50 text-red-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800')} data-testid="mat-recibir-aviso">
+              <p className={cn('rounded-md border px-2.5 py-1.5 text-xs', retiene ? 'border-red-200 bg-red-50 text-red-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800')} data-testid="mat-recibir-aviso">
                 {!c ? 'Sin criterio de reutilización: entra a cuarentena, fuera del disponible, hasta que Calidad la evalúe manualmente.'
                   : c.requiere_evaluacion ? `El criterio exige evaluación: entra a cuarentena hasta que Calidad la evalúe (${c.criterio}).`
                     : `El criterio no exige evaluación: entra disponible al almacén elegido (${c.criterio}).`}
@@ -640,12 +640,12 @@ function RecibirDialog({ modo, r, almacenes, personas, onClose }) {
               <Rendimiento units={r.units} />
               <Medicion value={m} onChange={setM} units={r.units} criterio={c} personas={personas} />
               {modo === 'cuantificar' && (
-                <label className="flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-[11px]">
+                <label className="flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-xs">
                   <input type="checkbox" checked={parcial} onChange={(e) => setParcial(e.target.checked)} className="mt-0.5" data-testid="mat-cuantificar-parcial" />
                   <span>Cuantificación parcial: lo medido entra a existencia y el resto sigue identificado <b>sin cuantificar</b>, fuera de existencias, para medirlo después.</span>
                 </label>
               )}
-              <p className="text-[10px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 {modo === 'cuantificar' && parcial ? 'Nada se incorpora dos veces: esta devolución queda cerrada con lo medido y el resto conserva la misma recepción física.'
                   : 'Lo que no llegó vuelve a «pendiente de evaluación»: no desaparece ni se libera solo.'}
               </p>
@@ -659,7 +659,7 @@ function RecibirDialog({ modo, r, almacenes, personas, onClose }) {
               <Textarea value={nota} onChange={(x) => setNota(x.target.value)} className="min-h-[48px] text-xs" data-testid="mat-recibir-nota" />
             </Campo>
           )}
-          {errores.length > 0 && m.quantity && <ul className="space-y-0.5 text-[11px] text-red-700">{errores.map((x) => <li key={x}>{x}</li>)}</ul>}
+          {errores.length > 0 && m.quantity && <ul className="space-y-0.5 text-xs text-red-700">{errores.map((x) => <li key={x}>{x}</li>)}</ul>}
         </div>
         <DialogFooter>
           <Button variant="outline" size="sm" onClick={onClose}>Cancelar</Button>
@@ -701,9 +701,9 @@ function BajaDialog({ ev, entrega, item, unit, motivos, onClose }) {
         <div className="grid gap-3 text-xs">
           <Campo label="Cantidad"><Input value={q} onChange={(x) => setCantidad(x.target.value)} className="h-8 text-xs" data-testid="mat-baja-cantidad" /></Campo>
           <CampoSelect label="Motivo" value={motivo} onChange={setMotivo} options={motivos.map((m) => ({ value: m.code, label: m.label }))} testId="mat-baja-motivo" />
-          {motivos.length === 0 && <p className="text-[11px] text-amber-700" data-testid="mat-baja-sin-motivos">Faltan motivos de merma: los define el laboratorio en Configuración → Inventarios y almacenes → Motivos de merma.</p>}
+          {motivos.length === 0 && <p className="text-xs text-amber-700" data-testid="mat-baja-sin-motivos">Faltan motivos de merma: los define el laboratorio en Configuración → Inventarios y almacenes → Motivos de merma.</p>}
           <Campo label="Nota (opcional)"><Textarea value={nota} onChange={(x) => setNota(x.target.value)} className="min-h-[48px] text-xs" data-testid="mat-baja-nota" /></Campo>
-          {!valida && <p className="text-[11px] text-red-700">La cantidad debe ser mayor que cero y no exceder lo pendiente de baja.</p>}
+          {!valida && <p className="text-xs text-red-700">La cantidad debe ser mayor que cero y no exceder lo pendiente de baja.</p>}
         </div>
         <DialogFooter>
           <Button variant="outline" size="sm" onClick={onClose}>Cancelar</Button>

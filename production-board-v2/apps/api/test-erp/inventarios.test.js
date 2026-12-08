@@ -533,6 +533,11 @@ test('D6 (c) conteo ciego real: mientras el conteo está abierto, quien cuenta n
   const visible = {existencias: true, lotes: true, kardex: true, saldos: true, lote: 200, articulo: 200, catalogo: '7.0000', csv: true, kardexCsv: true, recepcion: '7.0000'};
   const oculto = {existencias: false, lotes: false, kardex: false, saldos: false, lote: 409, articulo: 409, catalogo: null, csv: false, kardexCsv: false, recepcion: null};
   assert.deepEqual(await loVe(S.almacen), visible, 'sin conteo, Almacén lo ve');
+  const filaLista = async s => (await http.get(s, `/api/v1/inventario/articulos?q=${a.code}`)).body.items.find(i => i.id === a.sku_id);
+  const antes = await filaLista(S.almacen);
+  assert.equal(antes.stock_hidden, undefined);
+  assert.equal(antes.available, '7.0000');
+  assert.ok(antes.by_state && antes.by_state.disponible === '7.0000', 'sin conteo, la lista trae el desglose');
 
   // Conteo ciego abierto por Almacén (el ajuste se fija al crear el conteo).
   const previo = await ajuste('inventario.conteos', {conteo_ciego: true});
@@ -542,6 +547,8 @@ test('D6 (c) conteo ciego real: mientras el conteo está abierto, quien cuenta n
     assert.equal(k.status, 201, JSON.stringify(k.body));
   } finally {await ajuste('inventario.conteos', previo);}
   assert.deepEqual(await loVe(S.almacen), oculto, 'quien abrió el conteo ciego no ve la existencia');
+  const ciega = await filaLista(S.almacen);
+  assert.deepEqual([ciega.available, ciega.by_state, ciega.reorder_status, ciega.stock_hidden], [null, null, null, true], 'conteo ciego: disponible, desglose y reorden van en null');
   const aviso = (await http.get(S.almacen, listas.existencias)).body.blind_count;
   assert.deepEqual([aviso.hidden_skus, aviso.counts], [1, [k.body.folio]]);
   const detalle = await http.get(S.almacen, `/api/v1/inventario/lotes/${lot}`);
@@ -560,6 +567,22 @@ test('D6 (c) conteo ciego real: mientras el conteo está abierto, quien cuenta n
   assert.equal(envio.status, 200, JSON.stringify(envio.body));
   assert.deepEqual(await loVe(S.almacen), visible, 'enviado, Almacén lo vuelve a ver');
   assert.deepEqual(await loVe(S.admin), visible);
+});
+
+test('lista de artículos: available, by_state y reorder_status coinciden con la ficha del artículo', async () => {
+  const a = await nuevoArticulo();
+  await recibir(a.code, '12');
+  await loteVencido(a.code, '3');
+  const fila = (await http.get(S.almacen, `/api/v1/inventario/articulos?q=${a.code}`)).body.items.find(i => i.id === a.sku_id);
+  const ficha = (await http.get(S.almacen, `/api/v1/inventario/articulos/${a.sku_id}`)).body;
+  assert.ok(fila.by_state && Array.isArray(ficha.by_state), 'lista y ficha traen by_state');
+  // La ficha lo entrega como lista [{state, qty, valor}]; la lista de artículos, como objeto estado → cantidad.
+  assert.deepEqual(fila.by_state, Object.fromEntries(ficha.by_state.map(e => [e.state, e.qty])), 'el desglose de la lista es el de la ficha');
+  assert.deepEqual(Object.keys(fila.by_state).sort(), ['bloqueado', 'caducado', 'cuarentena', 'danado', 'disponible', 'reservado']);
+  assert.equal(fila.available, fila.by_state.disponible);
+  assert.equal(fila.available, '12.0000');
+  assert.equal(fila.by_state.caducado, '3.0000');
+  assert.ok(['critico', 'reorden', 'ok', null].includes(fila.reorder_status), `reorder_status inesperado: ${fila.reorder_status}`);
 });
 
 test('reorden: punto configurable, clasificación crítica y sugerencia que crea la solicitud de compra', async () => {
@@ -752,9 +775,10 @@ test('reservas: cancelación con motivo y protección de faltantes cuando ya hay
   let r = await http.post(S.almacen, '/api/v1/inventario/reservas/proteccion', {sku_id: a.sku_id});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.protected, 0, 'sin existencia libre la faltante sigue sin protección');
+  // David (2026-12-07): al entrar el material la faltante pasa sola a reservada; la protección manual ya no encuentra nada que hacer.
   await recibir(a.code, '5');
   r = await http.post(S.almacen, '/api/v1/inventario/reservas/proteccion', {sku_id: a.sku_id});
-  assert.deepEqual([r.body.evaluated, r.body.protected], [1, 1]);
+  assert.deepEqual([r.body.evaluated, r.body.protected], [0, 0]);
   const lista = (await http.get(S.tecnico, `/api/v1/inventario/reservas?q=${encodeURIComponent(a.code)}`)).body.items;
   assert.equal(lista[0].status, 'reservada');
   assert.equal(lista[0].last_action.action, 'protegida');
@@ -762,6 +786,12 @@ test('reservas: cancelación con motivo y protección de faltantes cuando ya hay
   r = await http.post(S.almacen, `/api/v1/inventario/reservas/${rid}/cancelacion`, {reason: 'El trabajo cambió de material (prueba)'});
   assert.deepEqual([r.status, r.body.status, r.body.previous_status], [200, 'cancelada', 'reservada']);
   assert.equal((await http.post(S.almacen, `/api/v1/inventario/reservas/${rid}/cancelacion`, {reason: 'otra vez'})).body.code, 'TRANSICION_INVALIDA');
+  // La protección manual conserva su efecto sobre una faltante que no pasó por la entrada de material (insertada con existencia ya libre).
+  const rid2 = randomUUID();
+  await owner.query(`INSERT INTO stock_reservations(laboratory_id,id,order_id,work_id,sku_id,warehouse_id,quantity,unit,status,source_event_id)
+    VALUES($1,$2,$3,$4,$5,$6,2,'unidad','faltante',$7)`, [lab, rid2, o.orderId, o.workId, a.sku_id, W.principal, o.eventId]);
+  r = await http.post(S.almacen, '/api/v1/inventario/reservas/proteccion', {sku_id: a.sku_id});
+  assert.deepEqual([r.body.evaluated, r.body.protected, r.body.reservations], [1, 1, [rid2]]);
 });
 
 test('valor e informes: método de costeo configurable, totales exactos y economía solo con permiso', async () => {
@@ -1132,4 +1162,41 @@ test('DEF-INV-08: la compuerta de Calidad reconoce la reserva atendida por una u
   assert.equal(tras.status, 'cancelada');
   assert.equal((await owner.query("SELECT count(*)::int AS n FROM inventory_reservation_actions WHERE laboratory_id=$1 AND reservation_id=$2 AND action='cancelada'",
     [lab, tras.id])).rows[0].n, 1);
+});
+
+test('B3: el aviso de reorden crítico es advertencia con existencia y crítico sin existencia', async () => {
+  const a = await nuevoArticulo();
+  const r = await http.post(S.almacen, '/api/v1/inventario/reorden', {sku_id: a.sku_id, warehouse_id: W.principal, min_qty: '10', max_qty: '45', expected_revision: '0'});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const pct = Number((await http.get(S.admin, '/api/v1/configuracion/ajustes/inventario.reorden')).body.payload.critico_pct_minimo);
+  const critico = 10 * pct / 100;   // «crítico» si libre <= mínimo × pct/100
+  assert.ok(critico >= 2, `el umbral crítico (${critico}) debe dejar margen para dos mermas`);
+  const avisos = async () => (await owner.query("SELECT severity FROM notifications WHERE laboratory_id=$1 AND kind='inventario.reorden' AND entity='articulo' AND entity_id=$2 ORDER BY created_at,id",
+    [lab, a.sku_id])).rows.map(x => x.severity);
+  const estado = async () => (await http.get(S.tecnico, '/api/v1/inventario/reorden')).body.items.find(i => i.sku_id === a.sku_id);
+  // Existencia = umbral crítico + 1: por encima del umbral, en reorden (libre 10 no, 'reorden' es libre <= mínimo) → advertencia.
+  const inicial = critico + 1;
+  const lot = await recibir(a.code, String(inicial));
+  let p = await estado();
+  assert.deepEqual([p.status, Number(p.l)], ['reorden', inicial]);
+  const mermar = async q => {
+    const m = await http.post(S.almacen, '/api/v1/inventario/mermas', {kind: 'merma', lot_id: lot, warehouse_id: W.principal, quantity: String(q), reason_code: 'manipulacion'});
+    assert.equal(m.status, 201, JSON.stringify(m.body));
+  };
+  // Crítico con libre > 0: advertencia (naranja).
+  await mermar(1);
+  p = await estado();
+  assert.deepEqual([p.status, Number(p.l)], ['critico', critico]);
+  assert.ok(Number(p.l) > 0);
+  let sev = await avisos();
+  assert.deepEqual(sev.slice(-1), ['advertencia'], `avisos: ${sev}`);
+  // Crítico sin existencia (libre 0): crítica (roja), aviso nuevo.
+  const antes = sev.length;
+  await mermar(critico);
+  p = await estado();
+  assert.deepEqual([p.status, Number(p.l)], ['critico', 0]);
+  sev = await avisos();
+  assert.equal(sev.length, antes + 1, 'el aviso no se deduplica: cada comando emite el suyo');
+  assert.deepEqual(sev.slice(-1), ['critica'], `avisos: ${sev}`);
+  assert.ok(sev.slice(0, antes).every(s => s === 'advertencia'), `solo el último es crítico: ${sev}`);
 });

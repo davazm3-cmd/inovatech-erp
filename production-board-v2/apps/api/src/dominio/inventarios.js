@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
+import {reintentarFaltantes} from './espera-material.js';
 import {labScope, currentSettings, requireSettings, fail, notify, marcarLeidoParaTodos} from '../comun.js';
 
 // Dominio del módulo Inventarios (migración 026). Reglas comunes:
@@ -205,11 +206,11 @@ export async function calcula(c, expr, params) {
 // Las restricciones conocidas se convierten en rechazos de negocio terminales.
 export async function insertarMovimiento(c, config, {type, sku_id, lot_id, warehouse_id, quantity, unit, order_id = null, work_id = null, actor, operation, reason}) {
   const id = randomUUID();
+  let q;
   try {
-    const q = (await c.query(`INSERT INTO stock_movements(laboratory_id,id,sku_id,lot_id,warehouse_id,movement_type,quantity,unit,order_id,work_id,actor_id,operation_id,reason,created_at)
+    q = (await c.query(`INSERT INTO stock_movements(laboratory_id,id,sku_id,lot_id,warehouse_id,movement_type,quantity,unit,order_id,work_id,actor_id,operation_id,reason,created_at)
       VALUES($1,$2,$3,$4,$5,$6,$7::numeric,$8,$9,$10,$11,$12,$13,clock_timestamp()) RETURNING quantity::text AS q`,
     [config.labId, id, sku_id, lot_id, warehouse_id, type, quantity, unit, order_id, work_id, actor, operation, reason])).rows[0].q;
-    return {id, quantity: q};
   } catch (e) {
     if (e?.code === 'P0I01') throw new ApiError(409, 'LOTE_RETENIDO', 'LOTE_RETENIDO: el lote tiene una retención activa en este almacén');
     // 041: material en cuarentena, en evaluación o pendiente de baja (solo sale por la evaluación de Calidad o la baja).
@@ -220,6 +221,9 @@ export async function insertarMovimiento(c, config, {type, sku_id, lot_id, wareh
     if (e?.code === '22003') throw new ApiError(409, 'CAPACIDAD_EXCEDIDA', 'CAPACIDAD_EXCEDIDA: el saldo resultante excede la capacidad numérica');
     throw e;
   }
+  // David (2026-12-07): el material que entra reintenta las reservas «faltante» de la clave y libera lo que quedó cubierto.
+  if (!q.startsWith('-') && !/^0+(\.0+)?$/.test(q)) await reintentarFaltantes(c, config, {sku_id, warehouse_id, actor, operation});
+  return {id, quantity: q};
 }
 
 // Errores de las funciones controladas (RAISE EXCEPTION 'CODIGO: detalle') → rechazo de negocio.
@@ -310,7 +314,9 @@ export async function avisarReorden(c, config, claves, fecha) {
     const [p] = (await reordenSql(c, config, fecha, {skuId: k.sku_id, warehouseId: k.warehouse_id})).items;
     if (!p || !['reorden', 'critico'].includes(p.status)) continue;
     const critico = p.status === 'critico';
-    await notify(c, config, {kind: 'inventario.reorden', severity: critico ? 'critica' : 'advertencia', module: MODULO,
+    // B3 (David, 2026-12-05): el reorden crítico es advertencia (naranja); solo es crítico (rojo) si lo libre llegó a 0.
+    const sinExistencia = critico && Number(p.l) <= 0;
+    await notify(c, config, {kind: 'inventario.reorden', severity: sinExistencia ? 'critica' : 'advertencia', module: MODULO,
       title: `${p.sku_code} ${critico ? 'en nivel crítico' : 'bajo punto de reorden'} (${p.warehouse_code})`,
       body: `${p.sku_name}: libre ${p.l} · en pedido ${p.on_order} · faltantes ${p.shortages} · mínimo ${p.min}`, entity: 'articulo', entityId: k.sku_id,
       audience: 'inventario.leer'});

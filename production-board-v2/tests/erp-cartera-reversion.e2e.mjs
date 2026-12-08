@@ -9,7 +9,7 @@
 // decide su saldo con los comandos reales (app en proceso sobre la misma base); a la cuenta de Técnico le asigna, con SQL de dueño
 // en la base del arnés, un rol de prueba con el permiso de cobranza (sin facturar). Solo corre con el arnés aislado. Uso (desde
 // production-board-v2):
-//   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
+//   env ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
 //     --web 3023 --api 3123 -- node --test --test-concurrency=1 tests/erp-cartera-reversion.e2e.mjs
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David); con CARTERA_CAPTURAS=<carpeta> guarda una captura de cada vista.
 import {test, before, after} from 'node:test';
@@ -20,7 +20,9 @@ import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config, USERS} from '../apps/api/test-erp/helpers.js';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, barraFinanzas, esperarVistaFinanzas, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
+// B1 (David, 2026-12-05): las fechas se ven con el formato único del ERP.
+import {fecha} from '../apps/web/src/lib/fechas.js';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -102,12 +104,12 @@ const api = (page, url) => page.evaluate(async (u) => (await fetch(`/api/v1${u}`
 const texto = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ');
 async function irAFinanzas(page) {
   await abrirModulo(page, 'Finanzas');
-  await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
+  await barraFinanzas(page).waitFor({timeout: 15000});
 }
 // Cuentas por cobrar con el filtro de estado, buscando el folio del cargo, y el cargo de CLN-008 a la vista (cliente → dentista →
 // cargo).
 async function cargoEnCuentas(page, folio, estado) {
-  await page.getByRole('tab', {name: /Cuentas por cobrar/}).first().click();
+  await abrirVistaFinanzas(page, 'cxc', 'por-cliente');
   await page.getByLabel('Estado del cargo').click();
   await page.getByRole('option', {name: estado, exact: true}).click();
   await page.getByLabel('Buscar en cuentas por cobrar').fill(folio);
@@ -126,7 +128,7 @@ test('AUD-74: cobranza sin facturar ve «Se acredita» deshabilitada, con la exp
   const a = await api(page, '/finanzas/aging');
   assert.deepEqual([a.puede_decidir, a.puede_acreditar], [true, false], 'el servidor: decide, no acredita');
   await irAFinanzas(page);
-  await page.getByRole('tab', {name: /Antigüedad de saldos/}).first().click();
+  await abrirVistaFinanzas(page, 'aging');
   const linea = page.getByTestId(`fin-por-decidir-${porDecidir.orden}`);
   await linea.waitFor({timeout: 20000});
   await linea.getByRole('button', {name: `Decidir el saldo de ${porDecidir.orden}`}).click();
@@ -140,13 +142,11 @@ test('AUD-74: cobranza sin facturar ve «Se acredita» deshabilitada, con la exp
   await captura(page, '1-aging-se-acredita-deshabilitada');
   await dialogo.getByRole('button', {name: 'Cancelar'}).click();
   await dialogo.waitFor({state: 'detached', timeout: 20000});
-  // Cuentas por cobrar: el mismo diálogo con la misma regla.
+  // Cuentas por cobrar ya no decide (RF-50): el cargo por decidir solo lleva a Antigüedad, donde vive el diálogo.
   const cargo = await cargoEnCuentas(page, porDecidir.folio, 'Orden cancelada · por decidir');
-  await cargo.getByRole('button', {name: `Decidir el saldo de ${porDecidir.orden}`}).click();
-  dialogo = page.getByTestId('fin-decision-por-decidir');
-  await dialogo.waitFor({timeout: 20000});
-  assert.equal(await dialogo.getByRole('radio', {name: /^Se acredita/}).isDisabled(), true, 'también desde Cuentas por cobrar');
-  await dialogo.getByRole('button', {name: 'Cancelar'}).click();
+  assert.equal(await cargo.getByRole('button', {name: `Decidir el saldo de ${porDecidir.orden}`}).count(), 0, 'Cuentas por cobrar ya no ofrece «Decidir»');
+  await cargo.getByRole('button', {name: 'Ver en Antigüedad'}).click();
+  await esperarVistaFinanzas(page, 'aging');
   assert.deepEqual(errores, []);
   await context.close();
 });
@@ -154,11 +154,11 @@ test('AUD-74: cobranza sin facturar ve «Se acredita» deshabilitada, con la exp
 test('AUD-81: «Revertir decisión» desde la línea de la orden decidida en Aging, con motivo obligatorio: vuelve a «por decidir»', async () => {
   const {context, page, errores} = await login('finanzas');
   await irAFinanzas(page);
-  await page.getByRole('tab', {name: /Antigüedad de saldos/}).first().click();
+  await abrirVistaFinanzas(page, 'aging');
   const linea = page.getByTestId(`fin-se-cobra-${enAging.orden}`);
   await linea.waitFor({timeout: 20000});
   const t = await texto(linea);
-  assert.ok(t.includes(`cobranza decidió cobrarla el ${await hoy()} por ${dinero(enAging.saldo)}`) && t.includes(dinero(enAging.saldo)), t);
+  assert.ok(t.includes(`cobranza decidió cobrarla el ${fecha(await hoy())} por ${dinero(enAging.saldo)}`) && t.includes(dinero(enAging.saldo)), t);
   await captura(page, '2-aging-se-cobra');
   await linea.getByRole('button', {name: `Revertir la decisión de ${enAging.orden}`}).click();
   const dialogo = page.getByTestId('fin-revertir-decision');
@@ -176,7 +176,7 @@ test('AUD-81: «Revertir decisión» desde la línea de la orden decidida en Agi
   await linea.waitFor({state: 'detached', timeout: 20000});
   const pd = page.getByTestId(`fin-por-decidir-${enAging.orden}`);
   await pd.waitFor({timeout: 20000});
-  assert.ok((await texto(pd)).includes(`«se cobra» revertida el ${await hoy()}`), 'otra vez por decidir, y lo dice');
+  assert.ok((await texto(pd)).includes(`«se cobra» revertida el ${fecha(await hoy())}`), 'otra vez por decidir, y lo dice');
   const rv = await uno(`SELECT r.reason,r.reversed_by FROM collection_decision_reversals r WHERE r.laboratory_id=$1 AND r.decision_id=$2`, [lab, enAging.decision.decision_id]);
   assert.deepEqual(rv, {reason: 'Recorrido AUD-81: se decidió cobrar por error · SINTÉTICO', reversed_by: USERS.finanzas});
   await captura(page, '4-aging-revertida');
@@ -184,22 +184,30 @@ test('AUD-81: «Revertir decisión» desde la línea de la orden decidida en Agi
   await context.close();
 });
 
-test('AUD-81: en Cuentas por cobrar el cargo decidido lo dice y lleva «Revertir decisión»', async () => {
+test('AUD-81: en Cuentas por cobrar el cargo decidido lo dice; «Revertir decisión» solo se ofrece en Antigüedad', async () => {
   const {context, page, errores} = await login('finanzas');
   await irAFinanzas(page);
   let cargo = await cargoEnCuentas(page, enCuentas.folio, 'Con saldo (abiertos)');
-  assert.ok((await texto(cargo)).includes(`Cancelada · se cobra (decisión de cobranza) · decidido el ${await hoy()}`), await texto(cargo));
-  await cargo.getByRole('button', {name: `Revertir la decisión de ${enCuentas.orden}`}).click();
+  assert.ok((await texto(cargo)).includes(`Cancelada · se cobra (decisión de cobranza) · decidido el ${fecha(await hoy())}`), await texto(cargo));
+  assert.equal(await cargo.getByRole('button', {name: `Revertir la decisión de ${enCuentas.orden}`}).count(), 0, 'Cuentas por cobrar ya no ofrece «Revertir»');
+  await abrirVistaFinanzas(page, 'aging');
+  const lineaAging = page.getByTestId(`fin-se-cobra-${enCuentas.orden}`);
+  await lineaAging.waitFor({timeout: 20000});
+  await lineaAging.getByRole('button', {name: `Revertir la decisión de ${enCuentas.orden}`}).click();
   const dialogo = page.getByTestId('fin-revertir-decision');
   await dialogo.waitFor({timeout: 20000});
   await dialogo.getByLabel('Motivo').fill('Recorrido AUD-81: la decisión era «se acredita» · SINTÉTICO');
   await dialogo.getByRole('button', {name: 'Revertir decisión'}).click();
   await dialogo.waitFor({state: 'detached', timeout: 20000});
-  cargo = page.getByTestId(`fin-cargo-${enCuentas.folio}`);
+  cargo = await cargoEnCuentas(page, enCuentas.folio, 'Con saldo (abiertos)');
   await cargo.filter({hasText: 'Orden cancelada · por decidir'}).waitFor({timeout: 20000});
   const t = await texto(cargo);
-  assert.ok(t.includes(`«se cobra» revertida el ${await hoy()}`) && !t.includes('decidido el'), t);
-  assert.equal(await cargo.getByRole('button', {name: `Decidir el saldo de ${enCuentas.orden}`}).count(), 1, 'cobranza decide otra vez');
+  assert.ok(t.includes(`«se cobra» revertida el ${fecha(await hoy())}`) && !t.includes('decidido el'), t);
+  assert.equal(await cargo.getByRole('button', {name: 'Ver en Antigüedad'}).count(), 1, 'cobranza decide otra vez, desde Antigüedad');
+  await abrirVistaFinanzas(page, 'aging');
+  const decidirOtraVez = page.getByTestId(`fin-por-decidir-${enCuentas.orden}`).getByRole('button', {name: `Decidir el saldo de ${enCuentas.orden}`});
+  await decidirOtraVez.waitFor({timeout: 20000});
+  assert.equal(await decidirOtraVez.count(), 1, 'cobranza decide otra vez');
   await captura(page, '5-cuentas-revertida');
   assert.deepEqual(errores, []);
   await context.close();
@@ -214,13 +222,16 @@ test('AUD-71: Inteligencia › Rentabilidad muestra aparte lo decidido «se cobr
   const sc = bi.canceladas_se_cobra;
   assert.deepEqual([sc.decisiones >= 3, sc.reversiones >= 2], [true, true], 'las decisiones y reversiones del recorrido');
   await abrirModulo(page, 'Inteligencia de Negocios');
-  await page.getByRole('tab', {name: 'Rentabilidad', exact: true}).click();
+  await abrirVistaInteligencia(page, 'rentabilidad');
+  await esperarVistaInteligencia(page, 'rentabilidad');
   const recuadro = page.locator('[data-seccion="canceladas-se-cobra"]');
   await recuadro.waitFor({timeout: 20000});
   const t = await texto(recuadro);
   assert.ok(t.includes(`Cancelada · se cobra (decisión de cobranza) en el periodo: ${dinero(sc.importe)} · ${sc.decisiones} decisión(es) · ${sc.reversiones} reversión(es)`), t);
-  const sede = bi.por_sede.find(f => f.id === 'cancelada_se_cobra');
-  assert.ok(sede, 'por sede, en su propio renglón');
+  const sede = bi.por_linea.find(f => f.id === 'cancelada_se_cobra');
+  assert.ok(sede, 'por línea, en su propio renglón');
+  assert.equal(await page.getByText('Ingreso cargado por sede').count(), 0, 'sedes apagadas: no hay desglose por sede');
+  assert.equal(await page.getByText('va en su propio renglón').count(), 0, 'B5: sin nota explicativa en los títulos de ingreso');
   const renglon = page.locator('[data-dimension="cancelada_se_cobra"]').first();
   assert.ok((await texto(renglon)).includes(dinero(sede.ingreso)) && (await texto(renglon)).includes('Aparte de las ventas normales'), await texto(renglon));
   const k = bi.kpis.find(x => x.id === 'rentabilidad.ingreso_cargado');
@@ -230,7 +241,7 @@ test('AUD-71: Inteligencia › Rentabilidad muestra aparte lo decidido «se cobr
   // Finanzas › Rentabilidad por orden: la línea del ingreso neto y el recuadro aparte; las líneas suman el ingreso neto.
   const rent = await api(page, '/finanzas/rentabilidad/ordenes');
   await abrirModulo(page, 'Finanzas');
-  await page.getByRole('tab', {name: /Rentabilidad por orden/}).first().click();
+  await abrirVistaFinanzas(page, 'rentabilidad', 'por-orden');
   const linea = page.getByTestId('rent-se-cobra');
   await linea.waitFor({timeout: 20000});
   assert.ok((await texto(linea)).includes(dinero(rent.ajustes.se_cobra.importe)), await texto(linea));

@@ -62,10 +62,10 @@ const Reservas = ({ onSelectSku }) => {
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
         <div className="relative min-w-[180px] flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar artículo, orden, UP o dentista…" className="h-8 pl-8 text-xs" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar artículo, orden, trabajo o dentista…" className="h-8 pl-8 text-xs" />
         </div>
         <Select value={estado} onValueChange={setEstado}>
-          <SelectTrigger aria-label="Filtrar por estado" className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por estado" className="h-8 w-auto min-w-[150px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los estados</SelectItem>
             {Object.entries(RESERVATION_STATUS).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
@@ -79,17 +79,14 @@ const Reservas = ({ onSelectSku }) => {
           </SelectContent>
         </Select>
         {hasFilters && (
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Limpiar</Button>
+          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>
         )}
       </div>
 
       <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-b bg-muted/20 px-4 py-2 sm:px-5">
         <BookmarkCheck className="h-3.5 w-3.5 text-muted-foreground" />
-        <span className="text-[11px] text-muted-foreground">
-          Reservas ligadas a orden y trabajo (nacen al aprobar la orden). Una reserva vigente compromete existencia sin consumirla; el surtido la cumple entregando el material a la custodia de producción del trabajo (todavía no es consumo).
-        </span>
         {Object.entries(RESERVATION_STATUS).map(([k, v]) => (
-          <span key={k} className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(v.tone))}>{v.label}: {d?.counts?.[k] ?? 0}</span>
+          <span key={k} className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium', toneBadge(v.tone))}>{v.label}: {d?.counts?.[k] ?? 0}</span>
         ))}
       </div>
 
@@ -98,7 +95,7 @@ const Reservas = ({ onSelectSku }) => {
           {() => (lista.items.length === 0 ? (
             <Vacio icon={BookmarkCheck} title={hasFilters ? 'Ninguna reserva coincide con los filtros' : 'Sin reservas'}
               description="Las reservas se generan al aprobar una orden con receta de materiales."
-              action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button> : null} />
+              action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Quitar filtros</Button> : null} />
           ) : (
             <Table>
               <TableHeader className="sticky top-0 bg-card">
@@ -108,7 +105,7 @@ const Reservas = ({ onSelectSku }) => {
                   <TableHead className="text-right text-xs">Reservado</TableHead>
                   <TableHead className="text-right text-xs">Surtido</TableHead>
                   <TableHead className="text-right text-xs">Pendiente</TableHead>
-                  <TableHead className="text-xs">Orden / UP</TableHead>
+                  <TableHead className="text-xs">Orden / trabajo</TableHead>
                   <TableHead className="text-xs">{d.patients_visible ? 'Paciente · dentista' : 'Dentista'}</TableHead>
                   <TableHead className="text-xs">Estado</TableHead>
                   <TableHead className="text-xs">Fecha</TableHead>
@@ -119,25 +116,25 @@ const Reservas = ({ onSelectSku }) => {
                 {lista.items.map((r) => {
                   const meta = RESERVATION_STATUS[r.status] ?? { label: r.status, tone: 'slate' };
                   return (
-                    <TableRow key={r.id} data-testid="inv-reserva-fila" className="cursor-pointer hover:bg-muted/40" onClick={() => onSelectSku && onSelectSku(r.sku_id)}>
+                    <TableRow key={r.id} data-testid="inv-reserva-fila" className="cursor-pointer hover:bg-muted/40" onClick={() => onSelectSku && onSelectSku(r.sku_id, r.sku_code)}>
                       <TableCell>
                         <div className="truncate text-[12px] font-medium text-foreground">{r.sku_name}</div>
-                        <div className="font-mono text-[10px] text-muted-foreground">{r.sku_code}</div>
+                        <div className="font-mono text-xs text-muted-foreground">{r.sku_code}</div>
                       </TableCell>
-                      <TableCell className="text-[11px] text-foreground/80">{r.warehouse_code}</TableCell>
+                      <TableCell className="text-xs text-foreground/80">{r.warehouse_code}</TableCell>
                       <TableCell className="text-right font-mono text-[12px] tabular-nums text-foreground">{fmtQty(r.quantity)} <span className="text-muted-foreground">{r.unit}</span></TableCell>
                       <TableCell className="text-right font-mono text-[12px] tabular-nums text-foreground/80">{fmtQty(r.fulfilled)}</TableCell>
                       <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', Number(r.pending) > 0 && r.status !== 'cancelada' ? 'text-amber-700' : 'text-muted-foreground')}>{fmtQty(r.pending)}</TableCell>
                       <TableCell>
-                        <div className="font-mono text-[11px] text-foreground">{r.folio}</div>
-                        <div className="font-mono text-[10px] text-muted-foreground">{r.unit_code ?? `trabajo ${r.work_position}`}</div>
+                        <div className="font-mono text-xs text-foreground">{r.folio}</div>
+                        <div className="whitespace-nowrap font-mono text-xs text-muted-foreground">{r.unit_code ?? `trabajo ${r.work_position}`}</div>
                       </TableCell>
-                      <TableCell className="text-[11px] text-foreground/80">{d.patients_visible && r.patient ? <>{r.patient}<div className="text-[10px] text-muted-foreground">{r.dentist}</div></> : r.dentist}</TableCell>
+                      <TableCell className="text-xs text-foreground/80">{d.patients_visible && r.patient ? <>{r.patient}<div className="text-xs text-muted-foreground">{r.dentist}</div></> : r.dentist}</TableCell>
                       <TableCell>
-                        <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(meta.tone))}>{meta.label}</span>
-                        {r.last_action && <div className="mt-0.5 max-w-[180px] truncate text-[10px] text-muted-foreground" title={r.last_action.reason ?? ''}>{ACCION[r.last_action.action] ?? r.last_action.action} · {r.last_action.actor}</div>}
+                        <span className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium', toneBadge(meta.tone))}>{meta.label}</span>
+                        {r.last_action && <div className="mt-0.5 max-w-[260px] text-xs text-muted-foreground" title={r.last_action.reason ?? ''}>{ACCION[r.last_action.action] ?? r.last_action.action} · {r.last_action.actor}</div>}
                       </TableCell>
-                      <TableCell className="whitespace-nowrap text-[11px] text-muted-foreground">{fmtDateTime(r.created_at)}</TableCell>
+                      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{fmtDateTime(r.created_at)}</TableCell>
                       {permisos.ajustar && (
                         <TableCell onClick={(e) => e.stopPropagation()}>
                           {['reservada', 'faltante'].includes(r.status) && (
@@ -156,7 +153,7 @@ const Reservas = ({ onSelectSku }) => {
       </div>
 
       <div className="flex shrink-0 items-center justify-between border-t bg-card px-4 py-2 sm:px-5">
-        <p className="text-[11px] text-muted-foreground">{lista.items.length} reserva(s) cargada(s) · una reserva vigente resta disponibilidad sin consumir existencia.</p>
+        <p className="text-xs text-muted-foreground">{lista.items.length} reserva(s) cargada(s).</p>
         {(permisos.surtir || permisos.ajustar) && (
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" className="h-8 gap-1.5" disabled={busy} onClick={revisar} data-testid="inv-reservas-revisar"

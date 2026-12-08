@@ -25,7 +25,7 @@ import {crearLineaBarrasDeFabrica} from './lineas-fabrica.js';
 //  · AUD-47 (David, 2026-10-07): una regla por cada tipo de aviso que emite el código (avisos-catalogo.js), con el comportamiento
 //    de hoy: panel encendido, correo apagado y la audiencia de fábrica. No es un dato del laboratorio: solo hace visible y
 //    ajustable en Configuración › Avisos lo que ya pasa;
-//  · 219 (David, 2026-10-30): las terminaciones cervicales de fábrica (hombro, chaflán, filo de cuchillo), editables;
+//  · 219/254 (David, 2026-10-30 y 2026-12-06): las terminaciones cervicales de fábrica (terminaciones-fabrica.js), editables;
 //  · ESC-C4 (David, 2026-11-19): las zonas de reparto del laboratorio con su color y sus días (zonas-fabrica.js), editables;
 //  · CAP-04 (David, 2026-11-27): estados de clientes, sus transiciones y la política de crédito con sus valores iniciales
 //    (ajustes-fabrica.js), editables en Configuración;
@@ -109,7 +109,7 @@ export async function instalar(config, {adminNombre, adminSubject, adminCorreo =
     // AUD-47: reglas de aviso de fábrica (las mismas que crean las semillas de desarrollo, sin la preferencia de correo de ejemplo).
     // crearReglasDeFabrica devuelve los tipos creados (AUD-64 los anota al actualizar); aquí basta cuántas.
     const reglasAviso = (await crearReglasDeFabrica(c, lab)).length;
-    // 219: terminaciones cervicales de fábrica (hombro, chaflán, filo de cuchillo; David, 2026-10-30), editables en Configuración.
+    // 219/254: terminaciones cervicales de fábrica (terminaciones-fabrica.js; David, 2026-10-30 y 2026-12-06), editables en Configuración.
     const terminaciones = await crearTerminacionesDeFabrica(c, lab);
     // ESC-C4: zonas de reparto del laboratorio (color y días de su calendario), editables en Configuración.
     const zonas = await crearZonasDeFabrica(c, lab);

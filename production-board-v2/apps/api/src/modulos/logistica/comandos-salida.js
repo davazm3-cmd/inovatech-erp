@@ -8,6 +8,7 @@ import {eventoOrden} from '../../dominio/ordenes.js';
 import {OPERAR, CAJA, MENSAJERO, puede, exigirEnvioPropio, CONFIGURAR, hora, idParam, tipoIncidencia, ajuste, hoy, mensajeroValido, personalDelMensajero, saldoEsperadoDeOrden, catalogoValido, sedeValida,
   rutaBloqueada, exigirDevolucionLiberada, envioBloqueado, envioConRutaBloqueada, bultoBloqueado, eventoCustodia, eventoEfectivo, recetaVigente, cargarEnvios, preparacion, efectivoPositivo,
   materialPendienteDelEnvio, materialPorOrden, exigirMaterialRegistrado, sinSalir, evidenciasSinUsar} from './base.js';
+import {fechaDiaTexto} from '../../../../../shared/fechas-texto.js';
 
 // Comandos de salida: consolidación → empaque → almacén de salida → despacho → mensajero → acuse. Cada comando vuelve a
 // validar en el servidor lo que la interfaz solo presenta; las restricciones de la base repiten las reglas.
@@ -515,7 +516,7 @@ export function registrarComandosSalida({command, config}) {
         if (despacho.exigir_ubicacion_antes_de_ruta && !p.ubicado) fail(409, 'UBICACION_PENDIENTE', 'ubique los bultos sellados en el almacén de salida');
         if (!p.ventana) fail(409, 'VENTANA_PENDIENTE', 'confirma la ventana de entrega del envío');
         const fechaRuta = nueva.route_date_text;
-        if (s.window_date !== fechaRuta) fail(422, 'FECHA_DISTINTA', `la ventana (${s.window_date}) no coincide con la fecha de la ruta (${fechaRuta})`);
+        if (s.window_date !== fechaRuta) fail(422, 'FECHA_DISTINTA', `la ventana (${fechaDiaTexto(s.window_date)}) no coincide con la fecha de la ruta (${fechaDiaTexto(fechaRuta)})`);
         const carga = await cargaRuta(c, nueva.id) + s.packages.length;
         if (carga > nueva.capacity_bultos) {
           if (despacho.exceder_capacidad === 'bloquear') fail(409, 'CAPACIDAD_EXCEDIDA', `la ruta ${nueva.code} llevaría ${carga} de ${nueva.capacity_bultos} bultos`);

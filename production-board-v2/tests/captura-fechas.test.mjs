@@ -25,10 +25,10 @@ test('R124: calendario sin semana recurrente usa solo aperturas declaradas',()=>
  assert.throws(()=>proponerFechaCaptura({received_date:'2026-09-20',business_days:1,calendar:c}),e=>e.code==='CONFIGURACION_PENDIENTE');
 });
 test('R127: compromiso nunca pasado/antesrecepción, distinto requieremotivo',()=>{
- const i={hoy:'2026-09-10',received_date:'2026-09-19',propuesta:'2026-09-29',nueva:'2026-09-14',motivos:['urgencia','otro']};
+ const i={hoy:'2026-09-10',received_date:'2026-09-19',propuesta:'2026-09-29',nueva:'2026-09-14',motivos:['peticion_clinica','otro']};
  assert.throws(()=>validarCompromisoCaptura(i),e=>e.code==='COMPROMISO_ANTES_DE_RECEPCION');
  i.nueva='2026-09-20';assert.throws(()=>validarCompromisoCaptura(i),e=>e.code==='AVISO_SIN_MOTIVO');
- i.motivo={code:'urgencia'};assert.equal(validarCompromisoCaptura(i).fecha,'2026-09-20');
+ i.motivo={code:'peticion_clinica'};assert.equal(validarCompromisoCaptura(i).fecha,'2026-09-20');
 });
 test('R236: motivo lista/otro/texto500, no inventar motivos propuestos[I]',()=>{
  const i={hoy:'2026-09-10',received_date:null,propuesta:null,nueva:'2026-09-20',motivos:['otro'],motivo:{code:'desconocido'}};

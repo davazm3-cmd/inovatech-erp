@@ -39,12 +39,12 @@ export default function PosicionSelect({ skuId, value, onChange, soloElegibles =
         disabled={!skuId || !opciones.length} testId={testId} required={required} />
       {!opciones.length && <AvisoConteoCiego aviso={query.data?.blind_count} />}
       {otraSugerida && (
-        <p className="text-[10px] text-amber-700" data-testid={testId ? `${testId}-fefo` : undefined}>
-          FEFO: {sugerida.lot.code} ({sugerida.warehouse.name}) vence antes, el {fmtDate(sugerida.lot.expires_at)}. Registra el lote que realmente usas.
+        <p className="text-xs text-amber-700" data-testid={testId ? `${testId}-fefo` : undefined}>
+          El lote {sugerida.lot.code} ({sugerida.warehouse.name}) vence antes, el {fmtDate(sugerida.lot.expires_at)}. Registra el lote que realmente usas.
         </p>
       )}
       {actual && (
-        <div className="grid grid-cols-3 gap-2 rounded-md border bg-muted/30 p-2 font-mono text-[10px] tabular-nums text-foreground/80">
+        <div className="grid grid-cols-3 gap-2 rounded-md border bg-muted/30 p-2 font-mono text-xs tabular-nums text-foreground/80">
           <span>Física: <b className="text-foreground">{fmtQty(actual.on_hand)}</b></span>
           <span>Reservado: <b className="text-blue-700">{fmtQty(actual.reserved)}</b></span>
           <span>Libre: <b className={actual.eligible ? 'text-emerald-700' : 'text-red-700'}>{actual.eligible ? fmtQty(actual.free) : 'no elegible'}</b></span>

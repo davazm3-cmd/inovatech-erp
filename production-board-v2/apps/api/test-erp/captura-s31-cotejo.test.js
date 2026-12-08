@@ -1,3 +1,4 @@
+import {fechaDiaTexto} from '../../../shared/fechas-texto.js';
 import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
 import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,USERS,nuevaApp,cliente,sesion}from'./helpers.js';
 let app,http,admin,context,customer,dentist,route,list;
@@ -25,9 +26,9 @@ after(async()=>{
 const post=(path,body,options={})=>http.post(admin,path,body,{...options,extraHeaders:{...options.extraHeaders,'x-order-context':context}});
 async function dto(id){const r=await http.raw(admin,{url:`/api/v1/captura/ordenes/${id}`,headers:{'x-order-context':context}});assert.equal(r.status,200,JSON.stringify(r.body));return r.body;}
 const OK=(r,s=200)=>{assert.equal(r.status,s,JSON.stringify(r.body));return r.body;};
-async function crear({prices=["100.00"],urgent=[],hook=null,quote=true,send=true,routing=true,sentItems=[],plans=null}={}){
+async function crear({prices=["100.00"],hook=null,quote=true,send=true,routing=true,sentItems=[],plans=null}={}){
  const c=await owner.connect();const items=[];try{await c.query('BEGIN');for(let i=0;i<prices.length;i++){const item=randomUUID();await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'fija')",[config.labId,item]);await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days)VALUES($1,$2,1,'Concepto S29 SINTÉTICO','pieza','sin-detalles-v1',true,true,'principal','s29-sintetico','pieza','no_aplica','definitiva',0)`,[config.labId,item]);await c.query("INSERT INTO catalog_item_version_roles(laboratory_id,item_id,version,role,admits_normal,admits_ausente,admits_implante)VALUES($1,$2,1,'unidad',true,false,false)",[config.labId,item]);await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price,zero_declared,zero_reason)VALUES($1,$2,$3,'unico',$4,false,NULL)",[config.labId,list,item,prices[i]]);if(routing)await c.query('INSERT INTO catalog_item_routing(laboratory_id,catalog_item_id,line_id,route_id)VALUES($1,$2,$3,$4)',[config.labId,item,route.line_id,route.id]);items.push(item);}await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
- const body={contract_version:'2',context_id:context,customer_id:customer,header:{patient_reference:'S29 SINTÉTICO '+randomUUID(),requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:sentItems,tooth_states:[],works:items.map((item,i)=>({client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo S29 '+i,instructions:null,urgent:Boolean(urgent[i]),...(plans?{planned_proofs:plans(i)}:{}),requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11+i,role:'unidad'}],connectors:[]}]}))};
+ const body={contract_version:'2',context_id:context,customer_id:customer,header:{patient_reference:'S29 SINTÉTICO '+randomUUID(),requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:sentItems,tooth_states:[],works:items.map((item,i)=>({client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo S29 '+i,instructions:null,...(plans?{planned_proofs:plans(i)}:{}),requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11+i,role:'unidad'}],connectors:[]}]}))};
  const made=OK(await post('/api/v1/captura/ordenes',body),201),id=made.order_id;const f={id,items,quoteRevision:null};
  if(hook)await hook(f);
  if(quote){f.quote=await cotizar(f);}
@@ -150,8 +151,104 @@ test('CA-142: en una orden cerrada el evento de prueba da ORDEN_CERRADA (409) y 
  assert.equal((await eventosOrden(f.id,'prueba_cerrada_por_cancelacion')).length,1);
  const r=await evento(f,p.proof_id,'aprobada','2',{on_behalf_dentist_id:dentist});assert.equal(r.status,409,JSON.stringify(r.body));assert.equal(r.body.code,'ORDEN_CERRADA');
 });
-test('CA-142: los eventos de prueba no cambian el estado de la orden ni su compromiso',async()=>{
+test('CA-142: enviar una prueba no cambia el estado de la orden ni su compromiso',async()=>{
  const f=await aceptada();const p=OK(await agregarPrueba(f,pruebaA),201);
  const foto=async()=>{const s=await dto(f.id);return{rev:s.revision,adm:s.admin_revision,due:s.works.map(w=>w.committed_due_date),c:(await owner.query('SELECT incorporation_status,approved_at,current_quote_revision::text q FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0]};};
  const antes=await foto();OK(await evento(f,p.proof_id,'enviada','0'));assert.deepEqual(await foto(),antes);
+});
+
+// ------------------------------------------------------------------ CAP-01 (David, 2026-11-10; R-142)
+// Al volver la prueba, la fecha compromiso del trabajo se recorre los días hábiles que estuvo con el dentista (calendario laboral),
+// con el motivo del sistema «Prueba con el dentista» en el historial; el mismo día no mueve nada; el motivo no se elige a mano.
+const calendarioVigente=async()=>(await owner.query("SELECT payload FROM settings_versions WHERE laboratory_id=$1 AND scope='laboratorio.calendario' AND payload->>'vigente_desde'<=((clock_timestamp() AT TIME ZONE $2)::date)::text ORDER BY revision DESC LIMIT 1",[config.labId,config.laboratoryTimezone])).rows[0].payload;
+const compromisoTrabajo=async(f,w=0)=>{const s=await dto(f.id);const work=s.works[w].work_id;return{work,fecha:(await owner.query('SELECT committed_due_date::text AS d FROM work_admin WHERE laboratory_id=$1 AND work_id=$2',[config.labId,work])).rows[0].d};};
+async function retrasarEnvio(proof,dias){const c=await owner.connect();try{await c.query('BEGIN');await c.query('SET LOCAL session_replication_role=replica');
+ await c.query("UPDATE order_proof_events SET at=at-make_interval(days=>$3) WHERE laboratory_id=$1 AND proof_id=$2 AND kind='enviada'",[config.labId,proof,dias]);await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}}
+test('CAP-01: la prueba que vuelve recorre la fecha compromiso los días hábiles que estuvo con el dentista',async()=>{
+ const {proponerFechaCaptura,diasHabilesAtrasoCaptura}=await import('../../../shared/captura-fechas.mjs');
+ const f=await aceptada();const p=OK(await agregarPrueba(f,pruebaA),201);OK(await evento(f,p.proof_id,'enviada','0'));
+ await retrasarEnvio(p.proof_id,10);
+ const antes=await compromisoTrabajo(f),calendar=await calendarioVigente();
+ const {salida,hoy}=(await owner.query("SELECT (at AT TIME ZONE $3)::date::text AS salida,((clock_timestamp() AT TIME ZONE $3)::date)::text AS hoy FROM order_proof_events WHERE laboratory_id=$1 AND proof_id=$2 AND kind='enviada'",[config.labId,p.proof_id,config.laboratoryTimezone])).rows[0];
+ const dias=diasHabilesAtrasoCaptura({vencimiento:salida,hoy,calendar});assert.ok(dias>0,'diez días naturales incluyen días hábiles');
+ const esperada=proponerFechaCaptura({received_date:antes.fecha,business_days:dias,calendar});
+ OK(await evento(f,p.proof_id,'de_regreso','1'));
+ const despues=await compromisoTrabajo(f);assert.equal(despues.fecha,esperada);
+ const cambio=(await owner.query("SELECT previous_date::text,new_date::text,reason_code,reason_label,reason FROM work_commitment_changes WHERE laboratory_id=$1 AND work_id=$2 AND reason_code='prueba'",[config.labId,antes.work])).rows;
+ assert.equal(cambio.length,1);assert.deepEqual([cambio[0].previous_date,cambio[0].new_date,cambio[0].reason_label],[antes.fecha,esperada,'Prueba con el dentista']);
+ assert.match(cambio[0].reason,/^Prueba de estructura S31 SINTÉTICA, intento 1: \d+ días? hábil(es)? con el dentista\.$/);
+ const orden=(await owner.query('SELECT committed_due_date::text AS d FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0].d;
+ const max=(await owner.query('SELECT max(wa.committed_due_date)::text AS d FROM work_admin wa JOIN works w ON(w.laboratory_id,w.id)=(wa.laboratory_id,wa.work_id) WHERE wa.laboratory_id=$1 AND wa.order_id=$2 AND w.retired_at IS NULL',[config.labId,f.id])).rows[0].d;
+ assert.equal(orden,max,'la fecha de la orden es la del trabajo más tardío');
+ // Otra prueba que sale y vuelve el mismo día no mueve la fecha; el estado de la orden no cambia.
+ const estado=(await owner.query('SELECT incorporation_status,approved_at FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0];
+ const q=OK(await agregarPrueba(f,pruebaB),201);OK(await evento(f,q.proof_id,'enviada','0'));OK(await evento(f,q.proof_id,'de_regreso','1'));
+ assert.equal((await compromisoTrabajo(f)).fecha,esperada,'el mismo día no mueve la fecha');
+ assert.equal((await owner.query("SELECT count(*)::int n FROM work_commitment_changes WHERE laboratory_id=$1 AND work_id=$2 AND reason_code='prueba'",[config.labId,antes.work])).rows[0].n,1);
+ assert.deepEqual((await owner.query('SELECT incorporation_status,approved_at FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0],estado);
+});
+test('CAP-01: dos pruebas del mismo trabajo fuera a la vez recorren la fecha una sola vez por día',async()=>{
+ const f=await aceptada();const a=OK(await agregarPrueba(f,pruebaA),201),b=OK(await agregarPrueba(f,pruebaB),201);
+ OK(await evento(f,a.proof_id,'enviada','0'));OK(await evento(f,b.proof_id,'enviada','0'));
+ await retrasarEnvio(a.proof_id,10);await retrasarEnvio(b.proof_id,10);
+ OK(await evento(f,a.proof_id,'de_regreso','1'));const tras=await compromisoTrabajo(f);
+ OK(await evento(f,b.proof_id,'de_regreso','1'));
+ assert.equal((await compromisoTrabajo(f)).fecha,tras.fecha,'los mismos días no se suman dos veces');
+ assert.equal((await owner.query("SELECT count(*)::int n FROM work_commitment_changes WHERE laboratory_id=$1 AND work_id=$2 AND reason_code='prueba'",[config.labId,tras.work])).rows[0].n,1);
+});
+test('CAP-01 (seguridad): la función de recorrido rechaza una operación que no es el evento de prueba en curso',async()=>{
+ const f=await aceptada();const p=OK(await agregarPrueba(f,pruebaA),201);OK(await evento(f,p.proof_id,'enviada','0'));await retrasarEnvio(p.proof_id,10);
+ OK(await evento(f,p.proof_id,'de_regreso','1'));
+ const ev=(await owner.query("SELECT actor_id,operation_id FROM order_proof_events WHERE laboratory_id=$1 AND proof_id=$2 AND kind='de_regreso'",[config.labId,p.proof_id])).rows[0];
+ const antes=await compromisoTrabajo(f),lejos=(await owner.query("SELECT ($1::date+5)::text AS d",[antes.fecha])).rows[0].d;
+ // La operación del evento ya terminó (status confirmado) y el evento es de otra transacción: no sirve para volver a mover la fecha.
+ await assert.rejects(owner.query('SELECT public.capture_shift_commitment_for_proof($1,$2,$3,$4,$5,$6)',[ev.actor_id,ev.operation_id,f.id,p.proof_id,lejos,'Reuso SINTÉTICO']),/NO_AUTORIZADO/);
+ await assert.rejects(owner.query('SELECT public.capture_shift_commitment_for_proof($1,$2,$3,$4,$5,$6)',[ev.actor_id,randomUUID(),f.id,p.proof_id,lejos,'Sin operación SINTÉTICA']),/NO_AUTORIZADO/);
+ assert.equal((await compromisoTrabajo(f)).fecha,antes.fecha);
+});
+test('CAP-01: el dentista responde por el portal y la clínica recibe el aviso del recorrido',async()=>{
+ const f=await aceptada();const p=OK(await agregarPrueba(f,pruebaA),201);OK(await evento(f,p.proof_id,'enviada','0'));await retrasarEnvio(p.proof_id,10);
+ const ctx=(await owner.query("SELECT c.id,c.user_id FROM order_contexts c JOIN order_context_grants g ON(g.laboratory_id,g.context_id)=(c.laboratory_id,c.id) AND g.permission='proofs.approve' WHERE c.laboratory_id=$1 AND c.customer_id=$2 AND c.dentist_id=$3 AND c.kind='clinic_dentist' AND c.active ORDER BY c.id LIMIT 1",[config.labId,customer,dentist])).rows[0];
+ assert.ok(ctx,'contexto del dentista creado por la prueba CA-141 de este archivo');
+ // Una persona de administración de la clínica con acceso a la orden recibe el aviso (SINTÉTICA).
+ const adminClinica=randomUUID(),adminCtx=randomUUID();await owner.query("INSERT INTO users(laboratory_id,id,display_name)VALUES($1,$2,'Administración de clínica CAP-01 SINTÉTICA')",[config.labId,adminClinica]);
+ await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,$3,'clinic_admin',$4)",[config.labId,adminCtx,adminClinica,customer]);
+ await owner.query("INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,'orders.read')",[config.labId,adminCtx]);
+ const antes=await compromisoTrabajo(f),portal=await sesion(ctx.user_id);
+ OK(await http.post(portal,`${U(f.id)}/pruebas/${p.proof_id}/eventos`,{context_id:ctx.id,expected_revision:'1',kind:'aprobada'}));
+ const despues=await compromisoTrabajo(f);assert.ok(despues.fecha>antes.fecha,'la respuesta del dentista también recorre la fecha');
+ const avisos=(await owner.query("SELECT title,body,audience_user_id FROM notifications WHERE laboratory_id=$1 AND kind='captura.compromiso_recorrido' AND entity_id=$2",[config.labId,f.id])).rows;
+ assert.ok(avisos.some(a=>a.audience_user_id===adminClinica),'avisa a la clínica');assert.ok(avisos.every(a=>a.audience_user_id&&a.audience_user_id!==ctx.user_id),'aviso dirigido, sin quien respondió');
+ assert.ok(avisos.every(a=>a.title==='Fecha compromiso recorrida por la prueba'&&a.body.includes(`del ${fechaDiaTexto(antes.fecha)} al ${fechaDiaTexto(despues.fecha)}`)));
+});
+test('CAP-01 (R-125; David, 2026-12-04): sin calendario laboral vigente la fecha no se recorre y se avisa a Configuración que falta',async()=>{
+ const f=await aceptada();const p=OK(await agregarPrueba(f,pruebaA),201);OK(await evento(f,p.proof_id,'enviada','0'));await retrasarEnvio(p.proof_id,10);
+ const antes=await compromisoTrabajo(f),calendar=await calendarioVigente();
+ // Sin calendario vigente: todas las revisiones pasan a regir dentro de 400 días (la base no admite un calendario inválido);
+ // se restauran al final. Mismo recurso que retrasarEnvio: solo en el arnés y sin disparadores.
+ const mover=async dias=>{const c=await owner.connect();try{await c.query('BEGIN');await c.query('SET LOCAL session_replication_role=replica');
+  await c.query("UPDATE settings_versions SET payload=jsonb_set(payload,'{vigente_desde}',to_jsonb(((payload->>'vigente_desde')::date+$2::int)::text)) WHERE laboratory_id=$1 AND scope='laboratorio.calendario'",[config.labId,dias]);
+  await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}};
+ assert.ok(calendar,'hay calendario antes de quitarlo');
+ await mover(400);
+ try{
+  OK(await evento(f,p.proof_id,'de_regreso','1'));
+  assert.equal((await compromisoTrabajo(f)).fecha,antes.fecha,'sin calendario la fecha compromiso no se mueve');
+  assert.equal((await owner.query("SELECT count(*)::int n FROM work_commitment_changes WHERE laboratory_id=$1 AND work_id=$2 AND reason_code='prueba'",[config.labId,antes.work])).rows[0].n,0);
+  const avisos=(await owner.query("SELECT title,body,audience_user_id,audience_permission FROM notifications WHERE laboratory_id=$1 AND kind='captura.compromiso_sin_calendario' AND entity_id=$2",[config.labId,f.id])).rows;
+  assert.equal(avisos.length,1);assert.equal(avisos[0].audience_user_id,null);assert.equal(avisos[0].audience_permission,'configuracion.gestionar');
+  assert.equal(avisos[0].title,'Falta el calendario laboral');
+  assert.match(avisos[0].body,/la fecha compromiso no se recorrió porque no hay calendario laboral\. Configúralo en Configuración › Captura de órdenes › Calendario laboral\.$/);
+  assert.equal((await owner.query("SELECT count(*)::int n FROM notifications WHERE laboratory_id=$1 AND kind='captura.compromiso_recorrido' AND entity_id=$2",[config.labId,f.id])).rows[0].n,0,'sin recorrido no se avisa a la clínica');
+ }finally{await mover(-400);}
+ assert.deepEqual(await calendarioVigente(),calendar,'el calendario queda como estaba');
+});
+test('CAP-01: «Prueba con el dentista» no se ofrece ni se acepta como motivo de un cambio manual de fecha',async()=>{
+ const f=await aceptada();
+ const meta=OK(await http.raw(admin,{url:`${U(f.id)}/ajustes-administrativos`,headers:{'x-order-context':context}}));
+ assert.ok(meta.date_reasons.length>0);assert.ok(!meta.date_reasons.some(r=>r.code==='prueba'));
+ const s=await dto(f.id),antes=await compromisoTrabajo(f);
+ const nueva=(await owner.query("SELECT ($1::date+30)::text AS d",[antes.fecha])).rows[0].d;
+ const r=await post(`${U(f.id)}/ajustes-administrativos`,{context_id:context,expected_revision:s.revision,expected_admin_revision:s.admin_revision,kind:'compromiso',work_id:antes.work,committed_due_date:nueva,reason_code:'prueba'});
+ assert.equal(r.status,422,JSON.stringify(r.body));assert.equal((await compromisoTrabajo(f)).fecha,antes.fecha);
 });

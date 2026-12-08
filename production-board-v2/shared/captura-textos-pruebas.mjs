@@ -1,3 +1,4 @@
+import {fechaDiaTexto} from './fechas-texto.js';
 // Textos literales de la SPEC de Captura de orden para las pruebas: V-230, V-231, V-233, V-235, V-331 a V-336 (R-136 a R-140),
 // más V-003 y V-013 que remiten a esas filas. Funciones puras: las usan el servidor y la pantalla. Un texto que la SPEC no da
 // no se inventa aquí (p. ej. el motivo al cancelar una prueba no tiene texto propio).
@@ -39,3 +40,10 @@ export const textoCanalRespuesta = ({dentista}) => `Elige por qué canal respond
 export const textoNoAutorizado = () => 'No tienes permiso para esta acción.';
 // V-013 · 409 ORDEN_CERRADA. `estado`: «entregada» o «cancelada».
 export const textoOrdenCerrada = ({estado}) => `La orden está ${estado}: ya no admite cambios ni mensajes.`;
+// CAP-01 (R-142): motivo del recorrido de la fecha compromiso por una prueba y aviso a la clínica.
+export const textoMotivoRecorridoPrueba=({prueba,intento,dias})=>`${prueba}, intento ${intento}: ${dias} ${dias===1?'día hábil':'días hábiles'} con el dentista.`;
+// R-125 (David, 2026-12-04): sin calendario laboral la fecha no se recorre y se avisa que falta configurarlo.
+export const TITULO_COMPROMISO_SIN_CALENDARIO='Falta el calendario laboral';
+export const textoCompromisoSinCalendario=({prueba})=>`Volvió «${prueba}», pero la fecha compromiso no se recorrió porque no hay calendario laboral. Configúralo en Configuración › Captura de órdenes › Calendario laboral.`;
+export const TITULO_COMPROMISO_RECORRIDO='Fecha compromiso recorrida por la prueba';
+export const textoCompromisoRecorrido=({n,antes,despues,motivo})=>`Trabajo ${n}: la fecha compromiso pasó del ${fechaDiaTexto(antes)} al ${fechaDiaTexto(despues)}. Motivo: ${motivo}`;

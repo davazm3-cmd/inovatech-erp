@@ -29,14 +29,16 @@ import {copiarElementosCaptura} from '../dominio/captura-elementos.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {materialPorOrden} from './logistica/base.js';
 import {estadoMaterialesSql} from '../dominio/inventarios.js';
+import {retenerPorMaterial} from '../dominio/espera-material.js';
 import {reservarAlAprobar, cancelarOrdenInventario, ordenesSinAvance} from '../dominio/reservas.js';
 import {demandSnapshot} from '../inventory.js';
 import {almacenPredeterminado} from '../almacen.js';
 import {SALDOS_CTE, bloquearCuenta, avanzarCuenta, comprobarSaldos} from '../dominio/finanzas.js';
 import {porDecidir} from '../dominio/ingreso-neto.js';
 import {crearCacheLectura,frescuraDeLista,congelarLectura} from '../dominio/salud-cache.js';
-import {autorReciente} from '../dominio/marca-autor.js';
+import {opcionesLista} from '../dominio/marca-autor.js';
 import {crearTrazaFases} from '../dominio/p7-phase-trace.js';
+import {fechaDiaTexto} from '../../../../shared/fechas-texto.js';
 
 // Órdenes en el tablero (personal del laboratorio, alcance laboratorio). La captura sigue en /ordenes (contrato v2,
 // contextos comerciales); aquí se revisa, aprueba, incorpora, entrega y gestiona. El detalle clínico (`details`,
@@ -154,7 +156,8 @@ async function cotizarOrden(c, config, order) {
   });
   return {customer_id: built.order.customer_id, price_list_id: built.order.customer_list ?? built.defaultList,
     price_source: built.order.customer_list ? 'cliente' : 'predeterminada', discount_pct: '0',
-    lines, missing_prices: missing, total: quote.estado === 'cotizada' ? quote.total : null, reglas_configuradas: true};
+    lines, missing_prices: missing, manual_charges_total: quote.cargos_manuales_total ?? '0.00',
+    total: quote.estado === 'cotizada' ? quote.total : null, reglas_configuradas: true};
 }
 // La base solo acepta o devuelve una orden de Captura con los comandos de Captura (capture_guard_review): compromiso por trabajo,
 // respuesta a la fecha deseada y cotización vigente. El tablero lo dice en vez de fallar dentro de la base.
@@ -382,7 +385,7 @@ export async function registrar({app, pool, config}) {
       try {
       // LIS-30: `calculado_en` es la hora de la instantánea del corte (hasta 30 s antes; exacta para quien acaba de escribir).
       const meta={};
-      const compact=await corteCompartido(c,auth,q,trace,{foto:!autorReciente(config,auth.user_id),meta});
+      const compact=await corteCompartido(c,auth,q,trace,{...opcionesLista(config,auth.user_id),meta});
       const calculado_en=meta.calculado_en??new Date().toISOString();
       trace?.mark('resolver_corte');
       let cut;
@@ -696,7 +699,7 @@ export async function registrar({app, pool, config}) {
       // D1 (David, 2026-10-04): la reserva de material nace al aprobar. Lo que Inventarios aún procesa lo reservará al procesarlo.
       const reservas = await reservarAlAprobar(c, config, {orderId: params.id});
       await eventoOrden(c, config, {orderId: params.id, actor: auth.user_id, type: 'orden_aprobada', title: 'Orden aprobada (revisión conforme)',
-        detail: `Compromiso ${body.committed_due_date} · prioridad ${body.priority}`, data: {amount_source: source, ...(cargo ? {charge: cargo.folio} : {}),
+        detail: `Compromiso ${fechaDiaTexto(body.committed_due_date)} · prioridad ${body.priority}`, data: {amount_source: source, ...(cargo ? {charge: cargo.folio} : {}),
           reservas: {reservadas: reservas.reservadas, faltantes: reservas.faltantes, en_curso: reservas.en_curso}}});
       // AUD-28: con importe manual, la bitácora guarda también su motivo y qué conceptos no tenían precio (el importe, `amount`,
       // solo lo ve quien tiene la economía de las órdenes; el motivo ya se lee en las revisiones de la orden).
@@ -704,7 +707,7 @@ export async function registrar({app, pool, config}) {
         data: {amount, amount_source: source, charge: cargo?.folio ?? null, priority: body.priority, committed_due_date: body.committed_due_date,
           ...(source === 'manual' ? {manual_reason: body.manual_reason, sin_precio: conceptosSinPrecio(quote.missing_prices)} : {}),
           reservas: {reservadas: String(reservas.reservadas), faltantes: String(reservas.faltantes), en_curso: String(reservas.en_curso)}}});
-      await notify(c, config, {kind: 'orden.aprobada', module: 'orden', title: `Orden ${order.folio} aprobada`, body: `Compromiso ${body.committed_due_date}`,
+      await notify(c, config, {kind: 'orden.aprobada', module: 'orden', title: `Orden ${order.folio} aprobada`, body: `Compromiso ${fechaDiaTexto(body.committed_due_date)}`,
         entity: 'orden', entityId: params.id, audience: 'produccion.leer'});
       await resolverRegresoARevision(c, params.id);
       let units = [];
@@ -954,6 +957,8 @@ export async function registrar({app, pool, config}) {
     }
     const created = await incorporarTrabajos(c, config, {orderId, auth, operation: key, works: lista});
     await registrarAjustesRuta(c, config, {orderId, auth, key, lista, created});
+    // David (2026-12-07): el material que falta no impide pasar a producción; las unidades esperan «Falta de material».
+    await retenerPorMaterial(c, config, {orderId});
     const restantes = pendientes.length - lista.length;
     await c.query(`UPDATE order_admin SET incorporation_status=$3,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2`,
       [config.labId, orderId, restantes ? 'parcial' : 'incorporada']);

@@ -94,6 +94,9 @@ test('inspección rechazada con NC: tampoco sale', async () => {
   const ins = await inspeccionar(unit, 'rechazada');
   assert.equal(ins.status, 200, JSON.stringify(ins.body));
   await afirmarSinSalida(orderId, unit, 'rechazada');
+  // B3 (David, 2026-12-05): el rechazo bloquea la unidad, así que su aviso es crítico aunque la NC sea «mayor».
+  const aviso = (await owner.query("SELECT severity FROM notifications WHERE laboratory_id=$1 AND kind='calidad.rechazo' AND entity_id=$2", [config.labId, unit.id])).rows;
+  assert.deepEqual(aviso.map(a => a.severity), ['critica']);
 });
 
 test('control positivo: aprobada → lista en Entrega → entrega por el tablero la cierra', async () => {

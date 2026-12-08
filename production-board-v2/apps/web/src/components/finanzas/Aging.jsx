@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
-import { Hourglass, ChevronRight, Building2, Lock, CircleHelp, Gavel, Undo2, BadgeDollarSign } from 'lucide-react';
+import { Hourglass, ChevronRight, Building2, Gavel, Undo2, BadgeDollarSign } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
@@ -9,6 +9,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { money, ApiEstado, toneDot, TONE_BAR, toneTramo, EmptyState, useAlCambiarFinanzas } from './shared';
 import { useComando } from './useComando';
 
+import { fecha as fechaLab } from '@/lib/fechas';
 // AUD-71: rótulo con que se muestra aparte lo que cobranza decide cobrar de una cancelada (el mismo del servidor).
 export const ETIQUETA_SE_COBRA = 'Cancelada · se cobra (decisión de cobranza)';
 // AUD-84 (David, 2026-10-08): por qué «Revertir decisión» está deshabilitado cuando el servidor dice que la decisión ya no se puede
@@ -22,11 +23,11 @@ export function BotonRevertirDecision({ cargo, onRevertir }) {
   const bloqueada = cargo.revertible === false;
   return (
     <span className="flex shrink-0 flex-col items-end gap-0.5">
-      <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-[11px]" disabled={bloqueada} onClick={() => onRevertir(cargo)}
+      <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-xs" disabled={bloqueada} onClick={() => onRevertir(cargo)}
         aria-label={`Revertir la decisión de ${cargo.order_folio}`} title={bloqueada ? TEXTO_NO_REVERTIBLE : undefined}>
         <Undo2 className="h-3.5 w-3.5" /> Revertir decisión
       </Button>
-      {bloqueada && <span className="max-w-[16rem] text-right text-[10px] text-amber-800" data-testid="fin-revertir-bloqueada">{TEXTO_NO_REVERTIBLE}</span>}
+      {bloqueada && <span className="max-w-[16rem] text-right text-xs text-amber-800" data-testid="fin-revertir-bloqueada">{TEXTO_NO_REVERTIBLE}</span>}
     </span>
   );
 }
@@ -39,8 +40,8 @@ const OpcionDecision = ({ valor, actual, onElegir, titulo, children, disabled = 
       className="mt-0.5 h-4 w-4 accent-primary" />
     <span>
       <span className="block font-semibold text-foreground">{titulo}</span>
-      <span className="block text-[11px] text-muted-foreground">{children}</span>
-      {aviso && <span className="mt-1 block text-[11px] font-medium text-amber-800">{aviso}</span>}
+      <span className="block text-xs text-muted-foreground">{children}</span>
+      {aviso && <span className="mt-1 block text-xs font-medium text-amber-800">{aviso}</span>}
     </span>
   </label>
 );
@@ -77,22 +78,22 @@ export function DecisionPorDecidirDialog({ cargo, onClose, puedeAcreditar = fals
         <DialogHeader>
           <DialogTitle>Decisión de cobranza</DialogTitle>
           <DialogDescription className="text-xs">
-            {cargo?.order_folio} · {cargo?.name}: orden cancelada el {cargo?.cancelada_el} antes de producción, con un pago aplicado. Su saldo está por decidir.
+            {cargo?.order_folio} · {cargo?.name}: orden cancelada el {fechaLab(cargo?.cancelada_el)} antes de producción, con un pago aplicado. Su saldo está por decidir.
           </DialogDescription>
         </DialogHeader>
         <div className="grid min-w-0 grid-cols-1 gap-3">
-          <p className="rounded-md border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
-            Cargo <span className="font-mono text-foreground">{cargo?.folio}</span> · vence {cargo?.due_date} · saldo vigente{' '}
+          <p className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+            Cargo <span className="font-mono text-foreground">{cargo?.folio}</span> · vence {fechaLab(cargo?.due_date)} · saldo vigente{' '}
             <span className="font-mono font-semibold text-foreground" data-testid="fin-decision-saldo">
               {/* Hasta leer la cuenta no hay saldo vigente que mostrar: el de la línea puede estar viejo (en el primer dibujo
                   `loading` aún es false porque la consulta arranca en el efecto). Si la lectura falla, no se inventa uno. */}
               {cuenta.error ? '—' : (cuenta.loading || !cuenta.data) ? '…' : money(vigente?.balance ?? cargo?.balance)}
             </span>
           </p>
-          {cuenta.data && !porDecidir && <p className="text-[11px] text-amber-700">Este cargo ya no está por decidir (se decidió o su saldo llegó a cero).</p>}
+          {cuenta.data && !porDecidir && <p className="text-xs text-amber-700">Este cargo ya no está por decidir (se decidió o su saldo llegó a cero).</p>}
           <div className="grid gap-2" role="radiogroup" aria-label="Decisión sobre el saldo">
             <OpcionDecision valor="se_cobra" actual={decision} onElegir={setDecision} titulo="Se cobra">
-              El saldo vuelve a los tramos de la antigüedad, a los vencidos y al DSO desde hoy, con el mismo vencimiento del cargo, y lo que se decide cobrar cuenta como
+              El saldo vuelve a los tramos de la antigüedad, y a los vencidos desde hoy, con el mismo vencimiento del cargo, y lo que se decide cobrar cuenta como
               venta desde hoy, aparte («{ETIQUETA_SE_COBRA.toLowerCase()}»).
             </OpcionDecision>
             <OpcionDecision valor="se_acredita" actual={decision} onElegir={setDecision} titulo="Se acredita" disabled={!puedeAcreditar}
@@ -105,8 +106,8 @@ export function DecisionPorDecidirDialog({ cargo, onClose, puedeAcreditar = fals
             <Textarea id="decision-motivo" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Por qué se decide así (obligatorio; queda en la bitácora)"
               className="min-h-[60px] text-xs" maxLength={500} />
           </div>
-          <p className="text-[11px] text-muted-foreground">El pago que se aplicó a esta orden queda como está: devolver dinero no se registra aquí.</p>
-          {conflicto && <p className="rounded-md border border-orange-200 bg-orange-50 px-3 py-2 text-[11px] text-orange-800">La cuenta cambió mientras decidías; se recargó el saldo. Revisa y confirma de nuevo.</p>}
+          <p className="text-xs text-muted-foreground">El pago que se aplicó a esta orden queda como está: devolver dinero no se registra aquí.</p>
+          {conflicto && <p className="rounded-md border border-orange-200 bg-orange-50 px-3 py-2 text-xs text-orange-800">La cuenta cambió mientras decidías; se recargó el saldo. Revisa y confirma de nuevo.</p>}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancelar</Button>
@@ -153,11 +154,11 @@ export function RevertirDecisionDialog({ cargo, onClose }) {
         <DialogHeader>
           <DialogTitle>Revertir decisión de cobranza</DialogTitle>
           <DialogDescription className="text-xs">
-            {cargo?.order_folio} · {cargo?.name}: orden cancelada antes de producción. Cobranza decidió cobrar su saldo el {cargo?.cobro_decidido_el}.
+            {cargo?.order_folio} · {cargo?.name}: orden cancelada antes de producción. Cobranza decidió cobrar su saldo el {fechaLab(cargo?.cobro_decidido_el)}.
           </DialogDescription>
         </DialogHeader>
         <div className="grid min-w-0 grid-cols-1 gap-3">
-          <p className="rounded-md border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
+          <p className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
             Cargo <span className="font-mono text-foreground">{cargo?.folio}</span> · decidido «se cobra» por{' '}
             <span className="font-mono font-semibold text-foreground" data-testid="fin-revertir-importe">{money(cargo?.decision_amount)}</span> · saldo vigente{' '}
             {/* Como en la decisión: «…» hasta leer la cuenta (en el primer dibujo `loading` aún es falso y no hay datos) y «—» si falla;
@@ -166,19 +167,15 @@ export function RevertirDecisionDialog({ cargo, onClose }) {
               {cuenta.error ? '—' : (cuenta.loading || !cuenta.data) ? '…' : money(abierto?.balance ?? cargo?.balance)}
             </span>
           </p>
-          {yaNoVigente && <p className="text-[11px] text-amber-700">Esa decisión ya no está vigente (se revirtió o el cargo se decidió otra vez).</p>}
-          {!yaNoVigente && bloqueada && <p className="text-[11px] font-medium text-amber-800" data-testid="fin-revertir-dialogo-bloqueada">{TEXTO_NO_REVERTIBLE}</p>}
-          <ul className="list-disc space-y-1 pl-4 text-[11px] text-muted-foreground">
-            <li>El saldo vuelve a «por decidir»: sale de los tramos, de los vencidos y del DSO desde hoy, y cobranza decide otra vez.</li>
-            <li>La venta de la decisión ({money(cargo?.decision_amount)}) deja de contar desde hoy; el periodo de la decisión no cambia.</li>
-            <li>La decisión original y esta reversión quedan en la bitácora, con quién, cuándo y por qué.</li>
-          </ul>
+          {yaNoVigente && <p className="text-xs text-amber-700">Esa decisión ya no está vigente (se revirtió o el cargo se decidió otra vez).</p>}
+          {!yaNoVigente && bloqueada && <p className="text-xs font-medium text-amber-800" data-testid="fin-revertir-dialogo-bloqueada">{TEXTO_NO_REVERTIBLE}</p>}
+          <p className="text-xs text-muted-foreground">El saldo vuelve a «por decidir» y cobranza decide otra vez. Queda en la bitácora.</p>
           <div className="grid gap-1.5">
             <Label className="text-xs" htmlFor="reversion-motivo">Motivo</Label>
             <Textarea id="reversion-motivo" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Por qué la decisión fue equivocada (obligatorio; queda en la bitácora)"
               className="min-h-[60px] text-xs" maxLength={500} />
           </div>
-          {conflicto && <p className="rounded-md border border-orange-200 bg-orange-50 px-3 py-2 text-[11px] text-orange-800">La cuenta cambió mientras revertías; se recargó. Revisa y confirma de nuevo.</p>}
+          {conflicto && <p className="rounded-md border border-orange-200 bg-orange-50 px-3 py-2 text-xs text-orange-800">La cuenta cambió mientras revertías; se recargó. Revisa y confirma de nuevo.</p>}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancelar</Button>
@@ -190,7 +187,7 @@ export function RevertirDecisionDialog({ cargo, onClose }) {
 }
 
 // Antigüedad de saldos a la fecha del laboratorio: cada cargo con saldo cae en un tramo por sus días vencidos
-// (tramos configurados en finanzas.aging). Un cliente aparece en cada tramo donde tiene saldo; el monto por tramo es
+// (tramos de la configuración). Un cliente aparece en cada tramo donde tiene saldo; el monto por tramo es
 // el saldo de sus cargos en ese tramo (no su saldo total). AUD-59: el saldo de una orden cancelada antes de producción
 // (cobranza aún no decide) va aparte, en «Orden cancelada · por decidir», y no en los tramos: total = tramos + por decidir.
 // AUD-68: tampoco en los vencidos. AUD-69: cobranza registra su decisión desde la línea de cada orden. AUD-81: las decididas «se
@@ -214,17 +211,12 @@ const Aging = ({ onConfigurar }) => {
         const decididas = a.se_cobra?.items ?? [];
         return (
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-            <div className="flex items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2">
-              <Lock className="h-3.5 w-3.5 text-muted-foreground" />
-              <p className="text-[11px] text-muted-foreground" data-testid="fin-aging-total">
-                Corte: <span className="font-medium text-foreground">{a.corte}</span> (fecha del laboratorio) · tramos configurados: {a.limites_dias.join(', ')} días ·
-                saldo total por cobrar <span className="font-mono font-medium text-foreground">{money(a.total)}</span>
-                {conPorDecidir && <> = tramos + <span className="font-mono font-medium text-foreground">{money(pd.monto)}</span> de órdenes canceladas por decidir</>}.
-                Semáforo con texto y días, no solo color.
-              </p>
-            </div>
+            <p className="text-xs text-muted-foreground" data-testid="fin-aging-total">
+              Al {fechaLab(a.corte)} · saldo total por cobrar <span className="font-mono font-medium text-foreground">{money(a.total)}</span>
+              {conPorDecidir && <>, incluidos <span className="font-mono font-medium text-foreground">{money(pd.monto)}</span> de órdenes canceladas por decidir</>}.
+            </p>
 
-            <div className={cn('mt-4 grid gap-3', n <= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4')}>
+            <div className={cn('mt-3 grid gap-3', n <= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4')}>
               {a.tramos.map((t) => {
                 const tone = toneTramo(t.indice, n);
                 const isOpen = open === t.indice;
@@ -235,32 +227,32 @@ const Aging = ({ onConfigurar }) => {
                       <span className={cn('h-2.5 w-2.5 rounded-full', toneDot(tone))} />
                       <div>
                         <p className="text-[13px] font-semibold text-foreground">{t.etiqueta}</p>
-                        <p className="text-[10px] text-muted-foreground">{t.rango}</p>
+                        <p className="text-xs text-muted-foreground">{t.rango}</p>
                       </div>
                     </div>
                     <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
                       <div className={cn('h-full rounded-full', TONE_BAR[tone])} style={{ width: `${Math.round((Number(t.monto) / maxMonto) * 100)}%` }} />
                     </div>
                     <p className="mt-2 font-mono text-lg font-bold tabular-nums text-foreground">{money(t.monto)}</p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       {t.cargos} cargo(s) · {t.clientes} cliente(s) · {total > 0 ? Math.round((Number(t.monto) / total) * 100) : 0}% del total
                     </p>
-                    <button onClick={() => setOpen(isOpen ? null : t.indice)} className="mt-3 flex items-center gap-1 text-[11px] font-medium text-primary hover:underline" aria-expanded={isOpen}>
+                    <button onClick={() => setOpen(isOpen ? null : t.indice)} className="mt-3 flex items-center gap-1 text-xs font-medium text-primary hover:underline" aria-expanded={isOpen}>
                       <ChevronRight className={cn('h-3 w-3 transition-transform', isOpen && 'rotate-90')} />
                       {clientes.length} cliente(s) en este tramo
                     </button>
                     {isOpen && (
                       <div className="mt-2 space-y-1.5">
-                        {clientes.length === 0 && <p className="text-[11px] text-muted-foreground">Sin clientes en este tramo.</p>}
+                        {clientes.length === 0 && <p className="text-xs text-muted-foreground">Sin clientes en este tramo.</p>}
                         {clientes.map((c) => (
                           <div key={c.customer_id} className="rounded-lg border bg-muted/30 px-2.5 py-2">
                             <div className="flex items-center gap-1.5">
                               <Building2 className="h-3 w-3 text-muted-foreground" />
-                              <span className="truncate text-[11px] font-medium text-foreground">{c.name}</span>
+                              <span className="truncate text-xs font-medium text-foreground">{c.name}</span>
                             </div>
                             <div className="mt-1 flex items-center justify-between">
-                              <span className="font-mono text-[10px] text-muted-foreground">{c.code}</span>
-                              <span className="font-mono text-[11px] tabular-nums text-foreground" title="Saldo del cliente en este tramo">{money(c.por_tramo[t.indice])}</span>
+                              <span className="font-mono text-xs text-muted-foreground">{c.code}</span>
+                              <span className="font-mono text-xs tabular-nums text-foreground" title="Saldo del cliente en este tramo">{money(c.por_tramo[t.indice])}</span>
                             </div>
                           </div>
                         ))}
@@ -271,34 +263,21 @@ const Aging = ({ onConfigurar }) => {
               })}
             </div>
 
-            {/* AUD-59: aparte de los tramos, para que cobranza la vea; no entra al DSO mientras tenga saldo. */}
+            {/* AUD-59: aparte de los tramos, para que cobranza la vea. */}
             {conPorDecidir && (
               <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/60 p-4" data-testid="fin-aging-por-decidir">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <CircleHelp className="h-4 w-4 text-amber-700" />
-                    <p className="text-[13px] font-semibold text-foreground">{pd.etiqueta}</p>
-                  </div>
-                  <p className="font-mono text-lg font-bold tabular-nums text-foreground">{money(pd.monto)}</p>
-                </div>
-                <p className="mt-1 text-[11px] text-amber-900">
-                  {pd.cargos} cargo(s) · {pd.clientes} cliente(s) · {total > 0 ? Math.round((Number(pd.monto) / total) * 100) : 0}% del total
-                  {pd.vencido?.cargos > 0 ? ` · ${money(pd.vencido.monto)} con vencimiento pasado` : ''}. Órdenes canceladas antes de producción
-                  que conservan saldo porque tenían un pago aplicado: la nota de crédito automática no se emitió y cobranza decide. No están en los tramos ni en los vencidos,
-                  no cuentan como venta y no entran al DSO. Salen de aquí cuando cobranza decide (se cobra: vuelve a su tramo y a los vencidos, y lo decidido cuenta como venta,
-                  desde ese día; se acredita: nota de crédito por el saldo) o su saldo llega a cero. Una decisión «se cobra» revertida las regresa aquí. La devolución de dinero
-                  no se registra aquí.
-                </p>
-                <ul className="mt-2 divide-y rounded-md border border-amber-200 bg-card text-[11px]">
+                <p className="text-[13px] font-semibold text-foreground">{pd.etiqueta}</p>
+                <p className="mt-1 text-xs text-amber-900">Órdenes canceladas antes de producción con un pago aplicado: cobranza decide qué hacer con su saldo.</p>
+                <ul className="mt-2 divide-y rounded-md border border-amber-200 bg-card text-xs">
                   {pd.items.map((x) => (
                     <li key={x.id} className="flex items-center justify-between gap-3 px-2.5 py-1.5" data-testid={`fin-por-decidir-${x.order_folio}`}>
                       <span className="min-w-0 truncate">{x.order_folio} · {x.name}
-                        <span className="block font-mono text-[10px] text-muted-foreground">{x.folio} · cancelada el {x.cancelada_el} · vence {x.due_date}{x.dias > 0 ? ` · ${x.dias} d vencido` : ''}
-                          {x.revertida_el ? ` · «se cobra» revertida el ${x.revertida_el}` : ''}</span></span>
+                        <span className="block font-mono text-xs text-muted-foreground">{x.folio} · cancelada el {fechaLab(x.cancelada_el)} · vence {fechaLab(x.due_date)}{x.dias > 0 ? ` · ${x.dias} d vencido` : ''}
+                          {x.revertida_el ? ` · «se cobra» revertida el ${fechaLab(x.revertida_el)}` : ''}</span></span>
                       <span className="flex shrink-0 items-center gap-2">
                         <span className="font-mono tabular-nums text-foreground">{money(x.balance)}</span>
                         {a.puede_decidir && (
-                          <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-[11px]" onClick={() => setDecidir(x)} aria-label={`Decidir el saldo de ${x.order_folio}`}>
+                          <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-xs" onClick={() => setDecidir(x)} aria-label={`Decidir el saldo de ${x.order_folio}`}>
                             <Gavel className="h-3.5 w-3.5" /> Decidir
                           </Button>
                         )}
@@ -317,17 +296,14 @@ const Aging = ({ onConfigurar }) => {
                   <BadgeDollarSign className="h-4 w-4 text-sky-700" />
                   <p className="text-[13px] font-semibold text-foreground">{a.se_cobra.etiqueta}</p>
                 </div>
-                <p className="mt-1 text-[11px] text-sky-900">
-                  {decididas.length} orden(es) cancelada(s) antes de producción cuyo saldo cobranza decidió cobrar. Su saldo ya está en los tramos y en los vencidos, por su
-                  vencimiento, y lo decidido cuenta como venta desde el día de la decisión. Si la decisión fue equivocada, «Revertir decisión» (con motivo) regresa el saldo a
-                  «por decidir»: sale otra vez de los tramos, de los vencidos y del DSO, y la venta deja de contar desde hoy, sin cambiar el periodo de la decisión. Solo
-                  procede si después de la decisión no hubo pagos ni notas de crédito sobre el cargo; si los hubo, hay que corregirlos primero.
+                <p className="mt-1 text-xs text-sky-900">
+                  {decididas.length} orden(es) cancelada(s) cuyo saldo cobranza decidió cobrar. Si la decisión fue equivocada, «Revertir decisión» regresa el saldo a «por decidir».
                 </p>
-                <ul className="mt-2 divide-y rounded-md border border-sky-200 bg-card text-[11px]">
+                <ul className="mt-2 divide-y rounded-md border border-sky-200 bg-card text-xs">
                   {decididas.map((x) => (
                     <li key={x.id} className="flex items-center justify-between gap-3 px-2.5 py-1.5" data-testid={`fin-se-cobra-${x.order_folio}`}>
                       <span className="min-w-0 truncate">{x.order_folio} · {x.name}
-                        <span className="block font-mono text-[10px] text-muted-foreground">{x.folio} · cobranza decidió cobrarla el {x.cobro_decidido_el} por {money(x.decision_amount)} ·
+                        <span className="block font-mono text-xs text-muted-foreground">{x.folio} · cobranza decidió cobrarla el {fechaLab(x.cobro_decidido_el)} por {money(x.decision_amount)} ·
                           {' '}{a.tramos[x.tramo]?.etiqueta ?? ''}{x.dias > 0 ? ` · ${x.dias} d vencido` : ''}</span></span>
                       <span className="flex shrink-0 items-center gap-2">
                         <span className="font-mono tabular-nums text-foreground">{money(x.balance)}</span>
@@ -345,11 +321,11 @@ const Aging = ({ onConfigurar }) => {
                 <h2 className="text-sm font-semibold">Antigüedad por cliente y tramo</h2>
               </div>
               {a.clientes.length === 0 ? (
-                <EmptyState title="Sin saldos por cobrar" description="No hay cargos con saldo a la fecha del laboratorio." />
+                <EmptyState title="Sin saldos por cobrar" description="No hay cargos con saldo a hoy." />
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-[12px]" data-testid="fin-aging-clientes">
-                    <thead className="bg-muted/20 text-[10px] uppercase tracking-wide text-muted-foreground">
+                    <thead className="bg-muted/20 text-xs uppercase tracking-wide text-muted-foreground">
                       <tr>
                         <th className="px-3 py-2 text-left font-medium">Cliente</th>
                         {a.tramos.map((t) => <th key={t.indice} className="px-3 py-2 text-right font-medium">{t.etiqueta}</th>)}
@@ -364,11 +340,11 @@ const Aging = ({ onConfigurar }) => {
                           <tr className="cursor-pointer hover:bg-muted/30" onClick={() => setCliente(cliente === c.customer_id ? null : c.customer_id)}>
                             <td className="px-3 py-2">
                               <span className="inline-flex items-center gap-1.5 font-medium"><ChevronRight className={cn('h-3 w-3 transition-transform', cliente === c.customer_id && 'rotate-90')} />{c.name}</span>
-                              <span className="ms-5 block font-mono text-[10px] text-muted-foreground">{c.code}</span>
+                              <span className="ms-5 block font-mono text-xs text-muted-foreground">{c.code}</span>
                             </td>
-                            {c.por_tramo.map((m, i) => <td key={i} className={cn('px-3 py-2 text-right font-mono tabular-nums', Number(m) > 0 ? (i > 0 ? 'text-red-700' : 'text-foreground') : 'text-muted-foreground')}>{Number(m) > 0 ? money(m) : '—'}</td>)}
+                            {c.por_tramo.map((m, i) => <td key={i} className={cn('px-3 py-2 text-right font-mono tabular-nums', Number(m) > 0 ? (i > 0 ? 'text-orange-700' : 'text-foreground') : 'text-muted-foreground')}>{Number(m) > 0 ? money(m) : '—'}</td>)}
                             {conPorDecidir && <td className={cn('px-3 py-2 text-right font-mono tabular-nums', Number(c.por_decidir) > 0 ? 'text-amber-700' : 'text-muted-foreground')}>{Number(c.por_decidir) > 0 ? money(c.por_decidir) : '—'}</td>}
-                            <td className="px-3 py-2 text-right font-mono tabular-nums text-red-700">{Number(c.vencido) > 0 ? money(c.vencido) : '—'}</td>
+                            <td className="px-3 py-2 text-right font-mono tabular-nums text-orange-700">{Number(c.vencido) > 0 ? money(c.vencido) : '—'}</td>
                             <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">{money(c.total)}</td>
                           </tr>
                           {cliente === c.customer_id && (
@@ -376,8 +352,8 @@ const Aging = ({ onConfigurar }) => {
                               <td colSpan={n + (conPorDecidir ? 4 : 3)} className="px-6 py-2">
                                 <div className="grid gap-1 sm:grid-cols-2">
                                   {c.cargos.map((x) => (
-                                    <p key={x.id} className="font-mono text-[11px] text-muted-foreground">
-                                      {x.folio}{x.order_folio ? ` (${x.order_folio})` : ''} · vence {x.due_date} · {x.dias > 0 ? `${x.dias} d vencido` : 'corriente'} · {x.por_decidir ? `orden cancelada el ${x.cancelada_el} · por decidir` : a.tramos[x.tramo]?.etiqueta}{x.cobro_decidido_el ? ` · orden cancelada: cobranza decidió cobrarla el ${x.cobro_decidido_el}` : ''} · <span className="text-foreground">{money(x.balance)}</span>
+                                    <p key={x.id} className="font-mono text-xs text-muted-foreground">
+                                      {x.folio}{x.order_folio ? ` (${x.order_folio})` : ''} · vence {fechaLab(x.due_date)} · {x.dias > 0 ? `${x.dias} d vencido` : 'corriente'} · {x.por_decidir ? `orden cancelada el ${fechaLab(x.cancelada_el)} · por decidir` : a.tramos[x.tramo]?.etiqueta}{x.cobro_decidido_el ? ` · orden cancelada: cobranza decidió cobrarla el ${fechaLab(x.cobro_decidido_el)}` : ''} · <span className="text-foreground">{money(x.balance)}</span>
                                     </p>
                                   ))}
                                 </div>
@@ -391,7 +367,7 @@ const Aging = ({ onConfigurar }) => {
                 </div>
               )}
             </div>
-            <p className="mt-4 text-center text-[11px] text-muted-foreground">Antigüedad de saldos · tramos de la configuración del laboratorio · datos del servidor</p>
+            <p className="mt-4 text-center text-xs text-muted-foreground">Antigüedad de saldos según los tramos que definió el laboratorio</p>
             <DecisionPorDecidirDialog cargo={decidir} onClose={() => setDecidir(null)} puedeAcreditar={Boolean(a.puede_acreditar)} />
             <RevertirDecisionDialog cargo={revertir} onClose={() => setRevertir(null)} />
           </div>

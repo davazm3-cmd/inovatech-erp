@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { toast } from 'sonner';
 import {
@@ -13,7 +13,6 @@ import {
   Stethoscope,
   MoreVertical,
   ChevronRight,
-  ArrowLeft,
   FileText,
   Copy,
   Printer,
@@ -25,7 +24,7 @@ import {
   ShieldCheck,
   Lock,
   RefreshCw,
-  Maximize2,
+  X,
   Hourglass,
   Columns3,
   MessageCircle,
@@ -64,13 +63,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { formatCurrency } from '@/lib/format';
 import {
@@ -88,20 +80,26 @@ import { useConsultaLista } from '@/lib/useConsultaLista';
 import { enrichOrden as enrichOrdenConClinica } from '@/lib/clientesOrden';
 import { SpecialtyBadge } from '@/components/shared/SpecialtyBadge';
 import { MaterialStatusChip } from '@/components/shared/MaterialStatusChip';
+import { fecha, fechaHora, hora } from '@/lib/fechas';
 import { fmtHours, fmtDays, stationLabel as flowStationLabel } from '@/lib/flow';
 import { SlaChip } from '@/components/flow/shared';
 import { useSession } from '@/lib/session';
 import {useApiQuery} from '@/lib/useApi';
 import BorradoresLista from './BorradoresLista';
+import PorAceptarLista, { usePorAceptar } from './PorAceptarLista';
 import { api, download, describeError } from '@/lib/api';
 import { ordenDesdeApi } from '@/lib/operacion';
 import { AccionesOrden } from '@/components/ordenes/AccionesOrden';
 import { OrdenesSinAvance } from '@/components/ordenes/OrdenesSinAvance';
 import { useContextosCaptura } from '@/lib/contextosCaptura';
+import { useDireccion, useRegistro, VISTA_PAGINA } from '@/lib/useRegistro';
+import { Cajon } from '@/components/ui/cajon';
+import { BotonDetalleCompleto, PiePanel } from '@/components/ui/pie-panel';
 import { estadoVacioOrdenes } from '@/lib/estadosVacios';
 import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import { EntregaDialog } from '@/components/flow/DialogosFlujo';
 import OrdenDetalle from '@/components/produccion/OrdenDetalle';
+import { LoadingState } from '@/components/produccion/StateViews';
 import { imprimirOrden, imprimirListado } from '@/components/ordenes/impresion';
 import ActualizadoHace from '@/components/layout/ActualizadoHace';
 import ResumenOrdenes from '@/components/ordenes/ResumenOrdenes';
@@ -135,7 +133,7 @@ const saldoClase = (o, vencido) => (o.estadoAdmin === 'vencido' ? vencido : ESTA
 const ChipCobranza = ({ ad, className, ...props }) => {
   const Icono = ad.icono;
   return (
-    <span className={cn('inline-flex items-center gap-1.5 rounded-full border font-medium', className, ad.chip)} {...props}>
+    <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border font-medium', className, ad.chip)} {...props}>
       {Icono ? <Icono className="h-2.5 w-2.5 shrink-0" aria-hidden="true" data-icono="pausa" /> : <span className={cn('h-1.5 w-1.5 rounded-full', ad.dot)} />}
       {ad.label}
     </span>
@@ -170,9 +168,30 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
     for (const u of flowModel?.units || []) (map[u.orderId] ||= []).push(u);
     return map;
   }, [flowModel]);
-  const [tab, setTab] = useState('all');
+  // La pestaña de estado y el detalle abierto viven en la dirección (`estado`, `registro` = folio de la orden); la búsqueda no.
+  // `registro` = folio. Con `vista=detalle` es la página completa de la orden (agrega entrada al historial); sin ella, el panel
+  // angosto (reemplaza la entrada). Fase 3 de paneles, 2026-12-05.
+  const { parametros: parametrosDir, location: ubicacion, navigate: ir } = useDireccion();
+  const esPagina = parametrosDir.vista === VISTA_PAGINA && !!parametrosDir.registro;
+  const { registro, abrir, parametros, escribir } = useRegistro({ pagina: false });
+  // Cerrar quita `registro` y `vista`; una página que agregó este tablero regresa con «Atrás» (a la lista o al panel de donde salió).
+  const cerrar = useCallback(() => {
+    if (esPagina && ubicacion.state?.registroEmpujado) ir(-1);
+    else escribir({ registro: null, vista: null });
+  }, [esPagina, ubicacion.state, ir, escribir]);
+  const abrirPagina = (folio) => escribir({ registro: folio, vista: VISTA_PAGINA }, { nueva: true, marcar: true });
+  const puedeRevisar = can('ordenes.revisar');
+  const tabsVisibles = ESTADO_GENERAL_TABS.filter((t) => t.id !== 'por-aceptar' || puedeRevisar);
+  const tab = tabsVisibles.some((t) => t.id === parametros.estado) ? parametros.estado : 'all';
+  const aparte = tab === 'borradores' || tab === 'por-aceptar'; // pestañas con su propia consulta, no del tablero
+  const escribirRef = useRef(escribir);
+  escribirRef.current = escribir;
+  // Estable (los efectos que lo usan no deben repetirse cada vez que cambia la dirección).
+  const setTab = useCallback((id) => escribirRef.current({ estado: id === 'all' ? null : id }), []);
   const [category, setCategory] = useState('all');
-  const [search, setSearch] = useState('');
+  // Búsqueda: solo una palabra viaja en la dirección como `q` (lib/navegacion.js quita `q` si trae espacios).
+  const [search, setSearchLocal] = useState(parametros.q ?? '');
+  const setSearch = useCallback((v) => { setSearchLocal(v); escribirRef.current({ q: v.trim() || null }); }, []);
   const [priority, setPriority] = useState('all');
   const [doctor, setDoctor] = useState('all');
   const [admin, setAdmin] = useState('all');
@@ -185,7 +204,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
   const umbralPorAceptar = alertas.data?.configurado ? alertas.data.payload?.dias_por_aceptar ?? null : null;
   const [filtersOpen, setFiltersOpen] = useState(false);
   const pedirPorDecidir = economia && admin === 'por-decidir';
-  const pagina = useConsultaLista('/tablero/ordenes', {dias_historial: 60, estado: tab === 'borradores' ? 'all' : tab, categoria: category, q: search,
+  const pagina = useConsultaLista('/tablero/ordenes', {dias_historial: 60, estado: aparte ? 'all' : tab, categoria: category, q: search,
     prioridad: priority, ...(doctor !== 'all' ? {dentista: doctor} : {}), cobranza: admin,
     ...(clinica !== 'all' ? {clinica} : {}), solo_prioritarias: onlyHighPriority, solo_hoy: onlyToday, solo_atrasadas: onlyOverdue});
   const lista = useMemo(() => (pagina.data?.items || []).map(o => ordenDesdeApi(o, pagina.data.today)), [pagina.data]);
@@ -198,11 +217,48 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
   });
 
   // Detalle de orden abierto (drawer) — móvil y escritorio; y detalle completo (hoja ancha).
-  const [selectedId, setSelectedId] = useState(null);
   const selectedRecord = useRef(null);
+  // La orden abierta se resuelve por su folio aunque ya no esté en la página filtrada de la lista (una acción cambió su estado, la
+  // pestaña o la búsqueda la excluyen, o el enlace trae un folio de otra página): se pide al servidor con la misma lectura de la lista.
+  const enLista = useMemo(() => (registro ? lista.find((o) => o.code === registro) ?? null : null), [lista, registro]);
+  const buscar = !!registro && !enLista && !!pagina.data && !pagina.loading;
+  const buscada = useConsultaLista(buscar ? '/tablero/ordenes' : null, { dias_historial: 3650, estado: 'all', q: registro ?? '' });
+  const buscadaOrden = useMemo(
+    () => (buscada.data?.items || []).map((o) => ordenDesdeApi(o, buscada.data.today)).find((o) => o.code === registro) ?? null,
+    [buscada.data, registro],
+  );
+  const selected = useMemo(() => {
+    if (!registro) return null;
+    const actual = enLista ?? buscadaOrden;
+    if (actual) { selectedRecord.current = actual; return actual; }
+    // Mientras llega la lectura, se conserva la última vista de ESTA orden.
+    return selectedRecord.current?.code === registro ? selectedRecord.current : null;
+  }, [registro, enLista, buscadaOrden]);
+  const selectedId = selected?.id ?? null;
+  const setSelectedId = (id) => {
+    if (id == null) { cerrar(); return; }
+    const o = lista.find((x) => x.id === id);
+    if (o) abrir(o.code);
+  };
+  // La búsqueda por folio es por subcadena y de 50 en 50: si la exacta no está en la página, se recorren las siguientes hasta
+  // encontrarla o agotarlas.
+  const sigueBuscando = !!buscada.data?.next_cursor && !buscadaOrden;
+  useEffect(() => {
+    if (buscar && sigueBuscando && !buscada.loading) buscada.next();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buscar, sigueBuscando, buscada.loading, buscada.data]);
+  // Se quita de la dirección solo si el servidor dice que la orden no existe (lectura completa sin ella) o que no hay acceso
+  // (403/404); ante cualquier otro error (red, 503) se conserva y el reintento la vuelve a pedir.
+  useEffect(() => {
+    if (!registro || !buscar) return;
+    const sinAcceso = [403, 404].includes(buscada.error?.status);
+    const noExiste = !!buscada.data && !buscada.loading && !buscadaOrden && !sigueBuscando && !buscada.error;
+    if (sinAcceso || noExiste) escribir({ registro: null, vista: null });
+  }, [registro, buscar, buscada.error, buscada.data, buscada.loading, buscadaOrden, sigueBuscando, escribir]);
+  // `vista=detalle` sin registro no abre nada: se quita.
+  useEffect(() => { if (parametrosDir.vista && !registro) escribir({ vista: null }); }, [parametrosDir.vista, registro, escribir]);
   const selectedUnits = useApiQuery(selectedId ? `/produccion/ordenes/${selectedId}/unidades` : null, {keepPrevious:false});
   const [sinAvance, setSinAvance] = useState(false);
-  const [completoId, setCompletoId] = useState(null);
   const [entrega, setEntrega] = useState(null);
   const loading = pagina.loading;
   // LIS-30: la lista puede ser una foto de hasta 30 s; «Corte» dice la hora de esa foto, no la de la consulta.
@@ -211,11 +267,15 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
 
   // Navegación rápida desde el sidebar contextual: sincroniza el tab de
   // estado general con la métrica seleccionada.
+  // El «Todas» con el que arranca el tablero no pisa el estado que trae la dirección (recargar lo conserva, fase 1 de paneles).
+  const primerFiltro = useRef(true);
   useEffect(() => {
-    if (!summaryFilter) return;
+    const primero = primerFiltro.current;
+    primerFiltro.current = false;
+    if (!summaryFilter || (primero && summaryFilter === 'all')) return;
     const valid = ESTADO_GENERAL_TABS.some((t) => t.id === summaryFilter);
     if (valid) setTab(summaryFilter);
-  }, [summaryFilter]);
+  }, [summaryFilter, setTab]);
 
   // Filtro cruzado desde Dentistas (dentista o clínica, por UUID).
   useEffect(() => {
@@ -227,18 +287,19 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
       setSearch('');
       setFiltersOpen(true);
     }
-  }, [orderFilter]);
+  }, [orderFilter, setTab, setSearch]);
 
   // Borradores propios: consulta aparte, siempre cargada para el contador de su pestaña.
   const borradores = useApiQuery('/captura/borradores');
-  const counts = {...(pagina.data?.counts || {all: 0}), borradores: borradores.data?.total ?? 0};
+  const porAceptar = usePorAceptar(puedeRevisar);
+  const counts = {...(pagina.data?.counts || {all: 0}), borradores: borradores.data?.total ?? 0, 'por-aceptar': porAceptar.total};
   // Mensajes del chat de la orden sin leer por esta persona, solo para las órdenes de la página visible. La consulta no
   // marca nada como leído; el servidor omite las órdenes sin chat (anteriores a la Captura de orden) o fuera de alcance.
   const idsVisibles = lista.slice(0, 100).map((o) => o.id).join(',');
   const noLeidos = useApiQuery(idsVisibles ? `/captura/mensajes/no-leidos?order_ids=${idsVisibles}` : null);
   const chatPendiente = useMemo(() => new Map((noLeidos.data?.items ?? []).filter((i) => i.unread_count > 0).map((i) => [i.order_id, i.unread_count])), [noLeidos.data]);
   const marcaChat = (id) => chatPendiente.get(id) ? (
-    <span className="inline-flex items-center gap-0.5 rounded-full bg-teal-600 px-1.5 py-0.5 text-[10px] font-semibold text-white" title={`${chatPendiente.get(id)} mensaje(s) sin leer en el chat`} data-testid="orden-chat-pendiente">
+    <span className="inline-flex items-center gap-0.5 rounded-full bg-teal-600 px-1.5 py-0.5 text-xs font-semibold text-white" title={`${chatPendiente.get(id)} mensaje(s) sin leer en el chat`} data-testid="orden-chat-pendiente">
       <MessageCircle className="h-3 w-3" />{chatPendiente.get(id)}
     </span>
   ) : null;
@@ -330,16 +391,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
   };
 
   const activeTabLabel = ESTADO_GENERAL_TABS.find((t) => t.id === tab)?.label || 'Todas';
-  const selected = useMemo(
-    () => {
-      const current = lista.find(o=>o.id===selectedId);
-      if (current) selectedRecord.current=current;
-      return current ?? (pagina.loading && selectedRecord.current?.id===selectedId ? selectedRecord.current : null);
-    },
-    [lista, selectedId, pagina.loading],
-  );
-
-  const retry = () => {pagina.refresh(); onReload?.();};
+  const retry = () => {pagina.refresh(); buscada.refresh(); onReload?.();};
 
   // Contenido de filtros adicionales (compartido por popover de escritorio
   // y sheet de móvil).
@@ -347,7 +399,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
     <div className="space-y-3 p-3">
       <p className="text-xs font-semibold">Filtros adicionales</p>
       <div className="space-y-1.5">
-        <p className="text-[11px] text-muted-foreground">Prioridad</p>
+        <p className="text-xs text-muted-foreground">Prioridad</p>
         <Select value={priority} onValueChange={setPriority}>
           <SelectTrigger className="h-9 bg-card">
             <SelectValue placeholder="Prioridad" />
@@ -366,7 +418,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
         </Select>
       </div>
       {economia && <div className="space-y-1.5">
-        <p className="text-[11px] text-muted-foreground">Cobranza</p>
+        <p className="text-xs text-muted-foreground">Cobranza</p>
         <Select value={admin} onValueChange={setAdmin}>
           <SelectTrigger className="h-9 bg-card" aria-label="Cobranza">
             <SelectValue placeholder="Cobranza" />
@@ -375,14 +427,14 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
             <SelectItem value="all">Toda cobranza</SelectItem>
             {Object.entries(ESTADOS_ADMIN).map(([k, v]) => (
               <SelectItem key={k} value={k}>
-                {v.icono ? <ChipCobranza ad={v} className="px-2 py-0.5 text-[11px]" data-testid="filtro-cobranza-chip" /> : v.label}
+                {v.icono ? <ChipCobranza ad={v} className="px-2 py-0.5 text-xs" data-testid="filtro-cobranza-chip" /> : v.label}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
       </div>}
       <div className="space-y-1.5">
-        <p className="text-[11px] text-muted-foreground">Dentista</p>
+        <p className="text-xs text-muted-foreground">Dentista</p>
         <Select value={doctor} onValueChange={setDoctor}>
           <SelectTrigger className="h-9 bg-card">
             <SelectValue placeholder="Dentista" />
@@ -396,7 +448,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
         </Select>
       </div>
       <div className="space-y-1.5">
-        <p className="text-[11px] text-muted-foreground">Clínica / origen</p>
+        <p className="text-xs text-muted-foreground">Clínica / origen</p>
         <Select value={clinica} onValueChange={setClinica}>
           <SelectTrigger className="h-9 bg-card">
             <SelectValue placeholder="Clínica" />
@@ -411,21 +463,21 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
       <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
         <div>
           <p className="text-xs font-medium">Solo prioridad alta</p>
-          <p className="text-[11px] text-muted-foreground">Órdenes con prioridad alta</p>
+          <p className="text-xs text-muted-foreground">Órdenes con prioridad alta</p>
         </div>
         <Switch checked={onlyHighPriority} onCheckedChange={setOnlyHighPriority} aria-label="Solo prioridad alta" />
       </div>
       <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
         <div>
           <p className="text-xs font-medium">Ingresadas hoy</p>
-          <p className="text-[11px] text-muted-foreground">Órdenes recibidas en el día</p>
+          <p className="text-xs text-muted-foreground">Órdenes recibidas en el día</p>
         </div>
         <Switch checked={onlyToday} onCheckedChange={setOnlyToday} aria-label="Ingresadas hoy" />
       </div>
       <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
         <div>
           <p className="text-xs font-medium">Atrasadas{counts.atrasadas != null ? ` · ${counts.atrasadas}` : ''}</p>
-          <p className="text-[11px] text-muted-foreground">Compromiso vencido sin entregar</p>
+          <p className="text-xs text-muted-foreground">Compromiso vencido sin entregar</p>
         </div>
         <Switch checked={onlyOverdue} onCheckedChange={setOnlyOverdue} aria-label="Solo atrasadas" data-testid="filtro-atrasadas" />
       </div>
@@ -437,10 +489,35 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
     </div>
   );
 
+  // Página completa de la orden (`registro=<folio>&vista=detalle`): misma ficha que el modelo de Inventarios y Equipos.
+  if (esPagina) {
+    if (!selected) return <LoadingState label="Cargando orden…" />;
+    return (
+      <>
+        <Helmet><title>{`Orden ${selected.code} · Mancilla InovvaTech`}</title></Helmet>
+        <OrdenDetalle
+          pagina orders={[selected]} orderId={selected.id} canSeeCosts={can('inventario.costos')} onOpenInventarios={onOpenInventarios}
+          onChanged={retry} onEntregar={abrirEntrega}
+          volver={{ etiqueta: 'Órdenes de trabajo', onClick: cerrar, testId: 'orden-volver' }}
+          acciones={<>
+            {puedeDuplicar(selected) && (
+              <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => handleDuplicate(selected)}><Copy className="h-4 w-4" /> Duplicar</Button>
+            )}
+            <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => imprimirOrden(selected, selectedUnits.data?.items || [])}><Printer className="h-4 w-4" /> Imprimir</Button>
+            {can('produccion.leer') && onOpenProduccion && (
+              <Button size="sm" className="h-9 gap-1.5" onClick={onOpenProduccion}><LayoutGrid className="h-4 w-4" /> Producción</Button>
+            )}
+          </>}
+        />
+        <EntregaDialog target={entrega} onOpenChange={(o) => { if (!o) setEntrega(null); }} onConfirm={onDeliverUnits} />
+      </>
+    );
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Helmet>
-        <title>Órdenes de trabajo · LAB INOVATECH</title>
+        <title>Órdenes de trabajo · Mancilla InovvaTech</title>
         <meta
           name="description"
           content="Gestión administrativa de órdenes de trabajo del laboratorio dental: estados generales, búsqueda, filtros, exportación y monto y saldo por orden."
@@ -472,7 +549,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
         <div className="mt-3 rounded-xl border bg-card sm:mt-4">
           {/* Estados como pestañas de carpeta; un contador en cero se ve en gris. */}
           <div className="flex items-end gap-1 overflow-x-auto border-b px-3 pt-2 no-scrollbar" role="group" aria-label="Estado de la orden">
-            {ESTADO_GENERAL_TABS.map((t) => {
+            {tabsVisibles.map((t) => {
               const activa = tab === t.id;
               const n = counts[t.id] ?? 0;
               return (
@@ -491,7 +568,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
                   {t.label}
                   <span
                     className={cn(
-                      'ml-1.5 rounded-full px-1.5 py-0.5 font-mono text-[11px] font-semibold',
+                      'ml-1.5 rounded-full px-1.5 py-0.5 font-mono text-xs font-semibold',
                       activa ? 'bg-primary text-primary-foreground' : n > 0 ? 'bg-muted text-foreground' : 'bg-transparent text-muted-foreground',
                     )}
                   >
@@ -545,7 +622,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
                   <SlidersHorizontal className="h-4 w-4" />
                   Más filtros
                   {extraFiltersCount > 0 && (
-                    <span className="ml-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+                    <span className="ml-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground">
                       {extraFiltersCount}
                     </span>
                   )}
@@ -567,7 +644,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
               <ResumenOrdenes summary={ordersSummary} calculadoEn={calculadoEn} estadoActivo={tab}
                 onElegir={(key) => { setTab(key); if (onClearSummaryFilter) onClearSummaryFilter(); }} />
               <Button variant="ghost" size="sm" className="h-9 shrink-0 gap-1.5 px-2.5 text-[13px] text-muted-foreground" onClick={retry}
-                title={horaFoto ? `Corte ${new Date(horaFoto).toLocaleTimeString('es-MX')}` : 'Actualizar'} aria-label="Actualizar">
+                title={horaFoto ? `Corte ${hora(horaFoto)}` : 'Actualizar'} aria-label="Actualizar">
                 <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
                 {pagina.cut?.calculado_en && <ActualizadoHace iso={pagina.cut.calculado_en} className="hidden md:inline" />}
               </Button>
@@ -606,7 +683,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
 
         {/* ───────── Encabezado del listado + acciones de exportación ───────── */}
         {(doctor !== 'all' || clinica !== 'all') && (
-          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] text-sky-900 sm:mt-4">
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 sm:mt-4">
             <span className="font-medium">Filtro activo:</span>
             {doctor !== 'all' && <span>Dentista · {doctores.find((d) => d.id === doctor)?.label || 'seleccionado'}</span>}
             {clinica !== 'all' && (
@@ -624,6 +701,8 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
           <p className="text-xs font-semibold">
             {tab === 'borradores'
               ? `${counts.borradores} ${counts.borradores === 1 ? 'borrador' : 'borradores'}`
+              : tab === 'por-aceptar'
+              ? `${porAceptar.total} por aceptar`
               : `${pagina.data?.total ?? 0} ${pagina.data?.total === 1 ? 'orden' : 'órdenes'}`}
             <span className="ml-1.5 font-normal text-muted-foreground">· {activeTabLabel}</span>
             {pedirPorDecidir && (
@@ -669,15 +748,15 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="sm" data-testid="ordenes-columnas"
-                    className="hidden h-7 gap-1.5 px-2 text-[11px] text-muted-foreground md:inline-flex min-[1440px]:hidden">
+                    className="hidden h-7 gap-1.5 px-2 text-xs text-muted-foreground md:inline-flex min-[1440px]:hidden">
                     <Columns3 className="h-3.5 w-3.5" />
                     Columnas
                     {/* Solo cuenta las que esta sesión puede ver: una de dinero recordada de antes no suma sin economía (DEC-5). */}
-                    {elegidasVisibles > 0 && <span className="rounded-full bg-muted px-1.5 font-mono text-[10px] text-foreground">+{elegidasVisibles}</span>}
+                    {elegidasVisibles > 0 && <span className="rounded-full bg-muted px-1.5 font-mono text-xs text-foreground">+{elegidasVisibles}</span>}
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-60">
-                  <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">
+                  <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
                     Folio, Trabajo, Clínica, Estado, Fecha compromiso, Ingreso{economia ? ' y Cobranza' : ''} siempre se ven. Muestra también:
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
@@ -692,7 +771,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
             )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-[11px] text-muted-foreground">
+                <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-xs text-muted-foreground">
                   <FileText className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Exportar</span>
                 </Button>
@@ -711,7 +790,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-7 gap-1.5 px-2 text-[11px] text-muted-foreground"
+                className="h-7 gap-1.5 px-2 text-xs text-muted-foreground"
                 onClick={onOpenProduccion}
               >
                 <LayoutGrid className="h-3.5 w-3.5" />
@@ -721,14 +800,16 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
           </div>
         </div>
 
-        {tab === 'borradores' ? (
+        {aparte ? (
         <div className="flex flex-wrap items-center justify-end gap-2 border bg-card px-4 py-2 text-xs">
-          <Button size="sm" variant="outline" onClick={borradores.reload} disabled={borradores.loading}>Actualizar borradores</Button>
+          {tab === 'borradores'
+            ? <Button size="sm" variant="outline" onClick={borradores.reload} disabled={borradores.loading}>Actualizar borradores</Button>
+            : <Button size="sm" variant="outline" onClick={porAceptar.recargar} disabled={porAceptar.loading}>Actualizar por aceptar</Button>}
         </div>
         ) : (
         <div className="flex flex-wrap items-center justify-between gap-2 border bg-card px-4 py-2 text-xs" aria-label="Paginación de órdenes">
           <span className="flex flex-wrap items-center gap-x-2">
-            <span>{pagina.data ? `Página ${pagina.index + 1} · ${lista.length} de ${pagina.data.total} · Corte ${new Date(horaFoto).toLocaleTimeString('es-MX')}` : 'Consultando órdenes…'}</span>
+            <span>{pagina.data ? `Página ${pagina.index + 1} · ${lista.length} de ${pagina.data.total} · Corte ${hora(horaFoto)}` : 'Consultando órdenes…'}</span>
             {pagina.data && <ActualizadoHace iso={pagina.cut?.calculado_en} segundos className="text-muted-foreground" />}
           </span>
           <div className="flex gap-2">
@@ -745,6 +826,8 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
           {/* Estado de error */}
           {tab === 'borradores' ? (
             <BorradoresLista consulta={borradores} />
+          ) : tab === 'por-aceptar' ? (
+            <PorAceptarLista consulta={porAceptar} />
           ) : error ? (
             <div className="flex min-h-[260px] flex-col items-center justify-center px-6 py-10 text-center">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border bg-background text-red-700">
@@ -897,18 +980,18 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
                               <SpecialtyBadge category={o.category} />
                             </TableCell>
                             <TableCell className={col('estado')}>
-                              <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium', eg.chip)}>
+                              <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', eg.chip)}>
                                 <span className={cn('h-1.5 w-1.5 rounded-full', eg.dot)} />
                                 {etiquetaEstadoGeneral(o)}
                               </span>
                             </TableCell>
                             <TableCell className={col('compromiso', 'whitespace-nowrap font-mono text-muted-foreground')} data-testid="orden-compromiso">
-                              {o.committedDueDate || '—'}
+                              {o.committedDueDate ? fecha(o.committedDueDate, { tabla: true }) : '—'}
                               <MarcaPlazo order={o} umbral={umbralPorAceptar} className="mt-1 flex" />
                             </TableCell>
                             {economia && (
                               <TableCell className={col('cobranza')}>
-                                <ChipCobranza ad={ad} className="px-2 py-0.5 text-[10px]" data-testid="orden-cobranza" />
+                                <ChipCobranza ad={ad} className="px-2 py-0.5 text-xs" data-testid="orden-cobranza" />
                               </TableCell>
                             )}
                             <TableCell className={col('materiales')}>
@@ -1003,7 +1086,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
                         <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{o.work}</p>
                       </div>
 
-                      <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <Stethoscope className="h-3 w-3 shrink-0" />
                         <span className="line-clamp-1">{o.doctor}</span>
                       </div>
@@ -1011,12 +1094,12 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
                       <ClinicaCell order={o} compact />
 
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', eg.chip)}>
+                        <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', eg.chip)}>
                           <span className={cn('h-1.5 w-1.5 rounded-full', eg.dot)} />
                           {etiquetaEstadoGeneral(o)}
                         </span>
                         {economia && (
-                          <ChipCobranza ad={ad} className="px-2 py-0.5 text-[10px]" data-testid="movil-cobranza" />
+                          <ChipCobranza ad={ad} className="px-2 py-0.5 text-xs" data-testid="movil-cobranza" />
                         )}
                         <MarcaPlazo order={o} umbral={umbralPorAceptar} />
                       </div>
@@ -1028,7 +1111,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
 
                       {/* Progreso productivo */}
                       <div>
-                        <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                        <div className="flex items-center justify-between text-xs text-muted-foreground">
                           <span>Progreso · {stationLabel(o.station)}</span>
                           <span className="font-medium">{progress}%</span>
                         </div>
@@ -1040,11 +1123,11 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
                       {/* Monto y saldo (solo con permiso de economía) */}
                       {economia && <div className="flex items-center justify-between border-t pt-2">
                         <div>
-                          <p className="text-[10px] text-muted-foreground">Monto</p>
+                          <p className="text-xs text-muted-foreground">Monto</p>
                           <p className="font-mono text-xs font-medium">{o.monto != null ? formatCurrency(o.monto) : '—'}</p>
                         </div>
                         <div className="text-right">
-                          <p className="text-[10px] text-muted-foreground">Saldo</p>
+                          <p className="text-xs text-muted-foreground">Saldo</p>
                           {o.saldo > 0 ? (
                             <p className={cn('font-mono text-xs font-medium', saldoClase(o, 'text-red-700'))}>
                               {formatCurrency(o.saldo)}
@@ -1063,40 +1146,28 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
           )}
         </div>
 
-        <p className="mt-3 text-[10px] text-muted-foreground">
+        <p className="mt-3 text-xs text-muted-foreground">
           Entregado ≠ pagado · saldo de cuentas por cobrar, no conciliación contable.
         </p>
       </div>
 
-      {/* ───────── Drawer de detalle de orden (móvil y escritorio) ───────── */}
-      <Sheet open={!!selected} onOpenChange={(open) => { if (!open) setSelectedId(null); }}>
-        <SheetContent side="right" className="w-full gap-0 p-0 sm:max-w-md">
-          {selected && (
-            <DetalleOrden
-              order={selected}
-              units={selectedUnits.data?.items || []}
-              economia={economia}
-              onClose={() => setSelectedId(null)}
-              onOpenProduccion={can('produccion.leer') ? onOpenProduccion : null}
-              onDuplicate={puedeDuplicar(selected) ? handleDuplicate : null}
-              onOpenCompleto={() => { setCompletoId(selected.id); setSelectedId(null); }}
-              onChanged={retry}
-              onEntregar={abrirEntrega}
-              umbralPorAceptar={umbralPorAceptar}
-            />
-          )}
-        </SheetContent>
-      </Sheet>
-
-      {/* Detalle completo: resumen, materiales, actividad, notas internas y archivos */}
-      <Sheet open={!!completoId} onOpenChange={(open) => { if (!open) setCompletoId(null); }}>
-        <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-4xl">
-          <SheetHeader className="sr-only"><SheetTitle>Detalle de la orden</SheetTitle><SheetDescription>Resumen, materiales, actividad, notas y archivos</SheetDescription></SheetHeader>
-          {completoId && (
-            <OrdenDetalle orders={lista} orderId={completoId} canSeeCosts={can('inventario.costos')} onOpenInventarios={onOpenInventarios} onChanged={retry} onEntregar={abrirEntrega} />
-          )}
-        </SheetContent>
-      </Sheet>
+      {/* ───────── Panel angosto de la orden (vistazo rápido; «Detalle completo» abre la página) ───────── */}
+      {!esPagina && !!selected && (
+        <Cajon onClose={cerrar} etiqueta={`Orden ${selected.code}`} tamano="angosto" testId="orden-panel">
+          <DetalleOrden
+            order={selected}
+            units={selectedUnits.data?.items || []}
+            economia={economia}
+            onClose={cerrar}
+            onOpenProduccion={can('produccion.leer') ? onOpenProduccion : null}
+            onDuplicate={puedeDuplicar(selected) ? handleDuplicate : null}
+            onOpenCompleto={() => abrirPagina(selected.code)}
+            onChanged={retry}
+            onEntregar={abrirEntrega}
+            umbralPorAceptar={umbralPorAceptar}
+          />
+        </Cajon>
+      )}
 
       <EntregaDialog target={entrega} onOpenChange={(o) => { if (!o) setEntrega(null); }} onConfirm={onDeliverUnits} />
     </div>
@@ -1124,7 +1195,7 @@ const OrderCardGrid = ({ orders, onSelect, materialMap, umbralPorAceptar = null 
                 <span className={cn('h-2 w-2 shrink-0 rounded-full', pr.dot)} title={`Prioridad ${pr.label}`} />
                 <span className="font-mono text-sm font-semibold text-foreground">{o.code}</span>
               </div>
-              <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', eg.chip)}>
+              <span className={cn('inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', eg.chip)}>
                 <span className={cn('h-1.5 w-1.5 rounded-full', eg.dot)} />
                 {etiquetaEstadoGeneral(o)}
               </span>
@@ -1137,7 +1208,7 @@ const OrderCardGrid = ({ orders, onSelect, materialMap, umbralPorAceptar = null 
             </div>
 
             {/* Dentista + clínica */}
-            <div className="space-y-1.5 text-[11px]">
+            <div className="space-y-1.5 text-xs">
               <div className="flex items-center gap-1.5 text-muted-foreground">
                 <Stethoscope className="h-3 w-3 shrink-0" />
                 <span className="line-clamp-1">{o.doctor}</span>
@@ -1148,7 +1219,7 @@ const OrderCardGrid = ({ orders, onSelect, materialMap, umbralPorAceptar = null 
             {/* Especialidad + fecha */}
             <div className="flex flex-wrap items-center gap-1.5">
               <SpecialtyBadge category={o.category} />
-              <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                 <CalendarDays className="h-3 w-3" />
                 {o.entered}
               </span>
@@ -1162,7 +1233,7 @@ const OrderCardGrid = ({ orders, onSelect, materialMap, umbralPorAceptar = null 
 
             {/* Progreso productivo */}
             <div className="mt-auto">
-              <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span className="line-clamp-1">{stationLabel(o.station)}</span>
                 <span className="font-medium">{progress}%</span>
               </div>
@@ -1184,7 +1255,7 @@ const PuCell = ({ units = [], total = units.length }) => {
   const worst = live.find((u) => u.sla === 'incumplido') ? 'incumplido' : live.find((u) => u.sla === 'en-riesgo') ? 'en-riesgo' : null;
   return (
     <span className="inline-flex items-center gap-1.5" title={units.length ? units.map((u) => `${u.id} · ${u.tipo}`).join('\n') : 'Consulta el detalle para ver las UP y su riesgo de entrega'}>
-      <span className="rounded-full border bg-card px-1.5 py-0.5 font-mono text-[10px] font-semibold">{total} UP</span>
+      <span className="rounded-full border bg-card px-1.5 py-0.5 font-mono text-xs font-semibold">{total} UP</span>
       {worst && <span className={cn('h-1.5 w-1.5 rounded-full', worst === 'incumplido' ? 'bg-red-500' : 'bg-amber-500')} title={`Riesgo de entrega: ${worst}`} />}
     </span>
   );
@@ -1199,28 +1270,27 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
 
   return (
     <div className="flex h-full flex-col">
-      <SheetHeader className="flex flex-row items-center gap-2 border-b px-4 py-3 text-left">
-        <button type="button" onClick={onClose} className="-ml-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted sm:hidden" aria-label="Volver">
-          <ArrowLeft className="h-4 w-4" />
-        </button>
+      <div className="flex shrink-0 items-start gap-2 border-b px-4 py-3 text-left">
         <div className="min-w-0 flex-1">
-          <SheetTitle className="flex items-center gap-2 text-base">
+          <h3 className="flex items-center gap-2 text-base font-semibold">
             <span className={cn('h-2 w-2 shrink-0 rounded-full', pr.dot)} />
             <span className="font-mono">{order.code}</span>
-          </SheetTitle>
-          <SheetDescription className="truncate">{order.patient} · {order.work}</SheetDescription>
+          </h3>
+          <p className="truncate text-xs text-muted-foreground">{order.patient} · {order.work}</p>
         </div>
-      </SheetHeader>
+        <BotonDetalleCompleto onClick={onOpenCompleto} />
+        <Button variant="ghost" size="sm" className="h-8 w-8 shrink-0 p-0" onClick={onClose} aria-label="Cerrar"><X className="h-4 w-4" /></Button>
+      </div>
 
       <div className="kanban-col-scroll flex-1 overflow-y-auto px-4 py-4">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium', eg.chip)}>
+          <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium', eg.chip)}>
             <span className={cn('h-1.5 w-1.5 rounded-full', eg.dot)} />{etiquetaEstadoGeneral(order)}
           </span>
           {economia && (
-            <ChipCobranza ad={ad} className="px-2.5 py-1 text-[11px]" data-testid="detalle-cobranza" />
+            <ChipCobranza ad={ad} className="px-2.5 py-1 text-xs" data-testid="detalle-cobranza" />
           )}
-          <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium', pr.chip)}>
+          <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium', pr.chip)}>
             <span className={cn('h-1.5 w-1.5 rounded-full', pr.dot)} />{pr.label}
           </span>
           <SpecialtyBadge category={order.category} size="md" />
@@ -1236,7 +1306,7 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
           <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
             <div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} />
           </div>
-          <p className="mt-1.5 text-[11px] text-muted-foreground" data-testid="orden-progreso-texto">
+          <p className="mt-1.5 text-xs text-muted-foreground" data-testid="orden-progreso-texto">
             {order.station === 'cancelada'
               ? `Orden cancelada${order.unitsCancelled ? `: ${order.unitsCancelled} unidad(es) cancelada(s), con su historia` : ''}. Ya no avanza.`
               : `Estación menos avanzada · ${stationLabel(order.station)}`}
@@ -1249,9 +1319,9 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
           <Fila icon={Building2} label="Cliente responsable" value={order.customerName || '—'} />
           <Fila icon={FileText} label="Trabajo" value={order.work} />
           <Fila icon={CalendarDays} label="Ingreso" value={order.entered} />
-          <Fila icon={CalendarDays} label="Fecha deseada" value={order.requestedDueDate || 'Sin fecha'} />
-          {order.receivedAt && <Fila icon={CalendarDays} label="Fecha de recepción" value={new Date(order.receivedAt).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })} />}
-          <Fila icon={CalendarDays} label="Fecha compromiso" value={order.committedDueDate || 'Se confirma al aprobar'} />
+          <Fila icon={CalendarDays} label="Fecha deseada" value={order.requestedDueDate ? fecha(order.requestedDueDate) : 'Sin fecha'} />
+          {order.receivedAt && <Fila icon={CalendarDays} label="Fecha de recepción" value={fechaHora(order.receivedAt)} />}
+          <Fila icon={CalendarDays} label="Fecha compromiso" value={order.committedDueDate ? fecha(order.committedDueDate) : 'Se confirma al aprobar'} />
           {marcaPlazo(order, umbralPorAceptar) && (
             <Fila icon={marcaPlazo(order).tipo === 'atraso' ? AlertTriangle : Hourglass} label="Plazo"
               value={<MarcaPlazo order={order} umbral={umbralPorAceptar} />} />
@@ -1261,16 +1331,16 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
         {units.length > 0 && (
           <div className="mt-4">
             <div className="flex items-center justify-between">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Unidades de Producción · {units.length}</p>
-              <span className="text-[10px] text-muted-foreground">Lo que fluye en Producción</span>
+              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">Unidades de Producción · {units.length}</p>
+              <span className="text-xs text-muted-foreground">Lo que fluye en Producción</span>
             </div>
             <ul className="mt-2 divide-y rounded-xl border">
               {units.map((u) => (
                 <li key={u.id} className="flex items-center gap-2.5 px-3 py-2 text-xs">
                   <span className="font-mono font-semibold">{u.id}</span>
                   <span className="min-w-0 flex-1 truncate text-muted-foreground">{u.tipo}{u.detalle ? ` · ${u.detalle}` : ''}</span>
-                  <span className="hidden text-[10px] text-muted-foreground sm:inline">{u.delivered ? 'Entregada' : u.pendiente ? 'Por incorporar' : flowStationLabel(u.station)}</span>
-                  {!u.pendiente && <span className="hidden font-mono text-[10px] text-muted-foreground sm:inline" title="Tiempo de ciclo · espera">{fmtDays(u.leadTimeDays)} · {fmtHours(u.waitingHours)}</span>}
+                  <span className="hidden text-xs text-muted-foreground sm:inline">{u.delivered ? 'Entregada' : u.pendiente ? 'Por incorporar' : flowStationLabel(u.station)}</span>
+                  {!u.pendiente && <span className="hidden font-mono text-xs text-muted-foreground sm:inline" title="Tiempo de ciclo · espera">{fmtDays(u.leadTimeDays)} · {fmtHours(u.waitingHours)}</span>}
                   <SlaChip sla={u.sla} />
                 </li>
               ))}
@@ -1285,35 +1355,28 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
             <Fila icon={Wallet} label="Monto" value={order.monto != null ? formatCurrency(order.monto) : 'Se congela al aprobar'} mono />
             <Fila icon={Wallet} label="Saldo por cobrar" value={order.saldo > 0 ? formatCurrency(order.saldo) : 'Sin saldo'} mono
               valueClass={order.saldo > 0 ? saldoClase(order, 'text-red-700 font-semibold') : undefined} />
-            <Fila icon={Wallet} label="Cobranza" value={`${ad.label}${order.chargeFolio ? ` · ${order.chargeFolio}` : ''}${order.dueDate ? ` · vence ${order.dueDate}` : ''}`} />
+            <Fila icon={Wallet} label="Cobranza" value={`${ad.label}${order.chargeFolio ? ` · ${order.chargeFolio}` : ''}${order.dueDate ? ` · vence ${fecha(order.dueDate)}` : ''}`} />
           </dl>
         )}
 
-        <p className="mt-3 text-[10px] text-muted-foreground">Saldo de cuentas por cobrar, no conciliación contable.</p>
+        <p className="mt-3 text-xs text-muted-foreground">Saldo de cuentas por cobrar, no conciliación contable.</p>
       </div>
 
-      <div className="flex flex-col gap-2 border-t p-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2">
-          {onDuplicate && (
-            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => onDuplicate(order)}>
-              <Copy className="h-4 w-4" /> Duplicar
-            </Button>
-          )}
-          <Button variant="outline" size="sm" className="gap-1.5" onClick={() => imprimirOrden(order, units)}>
-            <Printer className="h-4 w-4" /> Imprimir
+      <PiePanel>
+        {onDuplicate && (
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={() => onDuplicate(order)}>
+            <Copy className="h-4 w-4" /> Duplicar
           </Button>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" className="gap-1.5" onClick={onOpenCompleto}>
-            <Maximize2 className="h-4 w-4" /> Detalle completo
+        )}
+        <Button variant="outline" size="sm" className="gap-1.5" onClick={() => imprimirOrden(order, units)}>
+          <Printer className="h-4 w-4" /> Imprimir
+        </Button>
+        {onOpenProduccion && (
+          <Button size="sm" className="gap-1.5" onClick={onOpenProduccion}>
+            <LayoutGrid className="h-4 w-4" /> Producción
           </Button>
-          {onOpenProduccion && (
-            <Button size="sm" className="gap-1.5" onClick={onOpenProduccion}>
-              <LayoutGrid className="h-4 w-4" /> Producción
-            </Button>
-          )}
-        </div>
-      </div>
+        )}
+      </PiePanel>
     </div>
   );
 };
@@ -1328,8 +1391,8 @@ const MarcaPlazo = ({ order, umbral = null, className }) => {
     <span
       data-testid={marca.tipo === 'atraso' ? 'orden-dias-atraso' : 'orden-dias-por-aceptar'}
       data-alerta={marca.alerta ? 'si' : 'no'}
-      className={cn('inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 font-sans text-[10px] font-medium',
-        marca.alerta ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300'
+      className={cn('inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 font-sans text-xs font-medium',
+        marca.alerta ? 'border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-900 dark:bg-orange-950/40 dark:text-orange-300'
           : 'border-border bg-muted text-muted-foreground', className)}
     >
       <Icono className="h-3 w-3 shrink-0" />
@@ -1355,14 +1418,14 @@ const ClinicaCell = ({ order }) => {
   const en = enrichOrdenConClinica(order);
   if (!en.clinicaId) {
     return (
-      <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
         <Stethoscope className="h-3 w-3 shrink-0" />
         <span className="line-clamp-1">{order.customerName ? `Independiente · ${order.customerName}` : 'Cliente no indicado'}</span>
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 text-[11px]">
+    <span className="inline-flex items-center gap-1.5 text-xs">
       <Building2 className="h-3 w-3 shrink-0 text-muted-foreground" />
       <span className="line-clamp-1 text-muted-foreground">{en.clinicaNombre}</span>
     </span>
@@ -1380,21 +1443,21 @@ const RelacionClinica = ({ order }) => {
       </div>
       <dl className="mt-2.5 grid gap-x-4 gap-y-2 sm:grid-cols-2">
         <div className="min-w-0">
-          <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Cliente</dt>
+          <dt className="text-xs uppercase tracking-wide text-muted-foreground">Cliente</dt>
           <dd className="mt-0.5 truncate text-[12px] text-foreground">{order.customerName || 'No indicado (orden heredada v1)'}</dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Tipo</dt>
+          <dt className="text-xs uppercase tracking-wide text-muted-foreground">Tipo</dt>
           <dd className="mt-0.5 text-[12px] text-foreground">{en.cuentaMatriz ? 'Clínica' : en.origen === 'laboratorio' ? 'Laboratorio' : 'Dentista independiente'}</dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Dentista solicitante</dt>
-          <dd className="mt-0.5 truncate text-[12px] text-foreground">{order.doctor}</dd>
+          <dt className="text-xs uppercase tracking-wide text-muted-foreground">Dentista solicitante</dt>
+          <dd className="mt-0.5 truncate text-xs text-foreground">{order.doctor}</dd>
         </div>
       </dl>
-      <p className="mt-2.5 flex items-start gap-1.5 text-[11px] text-muted-foreground">
+      <p className="mt-2.5 flex items-start gap-1.5 text-xs text-muted-foreground">
         <Lock className="mt-0.5 h-3 w-3 shrink-0" />
-        Los importes los ven, del lado del cliente, el dentista independiente y el administrador de la clínica; en el laboratorio, quien tiene permiso de economía. El servidor lo aplica en cada consulta.
+        Los importes los ven, del lado del cliente, el dentista independiente y el administrador de la clínica; en el laboratorio, quien tiene permiso de economía.
       </p>
     </div>
   );

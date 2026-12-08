@@ -493,6 +493,8 @@ test('B01 · navegación desde el tablero, bandeja y detalle coinciden con la AP
   const page = adm.page;
   await page.goto(`${BASE}/`);
   await abrirModulo(page, 'Inventarios');
+  // Rediseño de Inventarios: el acceso vive al final del menú «Más» de la barra (como en erp-cuarentena-acceso).
+  await page.getByTestId('inventarios-mas').click();
   await page.getByTestId('inv-cuarentena-eventos').click();
   await page.waitForURL(/\/inventario\/cuarentena$/);
   const tray = region(page, 'Bandeja de cuarentena');
@@ -570,14 +572,14 @@ test('B02/V05 · sin sesión, sin permiso (Técnico: lee inventario, no resuelve
   const guestCtx = await browser.newContext(); contexts.push(guestCtx);
   const guest = await guestCtx.newPage();
   await guest.goto(`${BASE}/inventario/cuarentena/${ev.id}`);
-  await guest.getByText('Sesión ausente o vencida. Identifícate con el proveedor OIDC local de ensayo.').waitFor();
+  await guest.getByText('Tu sesión venció. Vuelve a iniciar sesión para ver la cuarentena.').waitFor();
   assert.equal(await guest.locator('tbody tr').count(), 0);
   // Respuesta 42 (2026-10-22): Dirección tiene los permisos de Administración, también inventario.resolver; sin permiso es el Técnico.
   const dir = await login('tecnico');
   assert.equal(dir.id, U.tecnico);
   await dir.page.goto(`${BASE}/ordenes`);
-  await dir.page.getByRole('heading', {name: 'INOVATECH · Órdenes'}).waitFor();
-  await dir.page.getByRole('button', {name: 'Cerrar sesión'}).waitFor();
+  // B7 (David, 2026-12-05): el personal del laboratorio ve en la captura la barra común del ERP.
+  await dir.page.getByRole('navigation', {name: 'Módulos principales'}).waitFor();
   assert.equal(await dir.page.getByRole('link', {name: 'Cuarentena de inventario'}).count(), 0, 'sin la capacidad no hay acceso en la navegación');
   await dir.page.goto(`${BASE}/inventario/cuarentena/${ev.id}`);
   await dir.page.getByRole('alert', {name: 'Acceso denegado'}).waitFor();
@@ -670,7 +672,7 @@ test('F5-A · sin concesión: la navegación no ofrece la pantalla y el servidor
   assert.deepEqual(await opsOf(U.coordinador, key), []);
   assert.deepEqual(await resolutions(F.ev1.id), []);
   await coo.page.goto(`${BASE}/ordenes`);
-  await coo.page.getByRole('button', {name: 'Cerrar sesión'}).waitFor();
+  await coo.page.getByRole('navigation', {name: 'Módulos principales'}).waitFor();
   assert.equal(await coo.page.getByRole('link', {name: 'Cuarentena de inventario'}).count(), 0);
   await coo.page.goto(`${BASE}/inventario/cuarentena`);
   await coo.page.getByRole('alert', {name: 'Acceso denegado'}).waitFor();

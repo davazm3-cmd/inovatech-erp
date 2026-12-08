@@ -6,7 +6,6 @@ import {
   Lock,
   CheckCircle2,
   ArrowRight,
-  Info,
   Link2,
   Plus,
 } from 'lucide-react';
@@ -22,7 +21,7 @@ import {
 } from '@/components/ui/select';
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
-import { DotBadge, VistaApi, ReglasAviso, FormDialog, Campo, useLogistica, useAccion } from './shared';
+import { DotBadge, VistaApi, FormDialog, Campo, useLogistica, useAccion } from './shared';
 
 const CELDA_TONE = {
   libre: 'border-slate-200 bg-slate-50 text-slate-600',
@@ -62,32 +61,22 @@ const AlmacenSalida = () => {
           <div className="flex shrink-0 flex-wrap items-center gap-3 border-b bg-card px-4 py-2.5 sm:px-5">
             <div className="flex items-center gap-2">
               <Warehouse className="h-4 w-4 text-primary" />
-              <span className="text-[12px] font-semibold">Almacén de salida · producto terminado</span>
+              <span className="text-[12px] font-semibold">Almacén de salida</span>
             </div>
             <DotBadge tone="blue">{data.conteo.ocupadas} ocupadas</DotBadge>
             <DotBadge tone="slate">{data.conteo.libres} libres</DotBadge>
             <DotBadge tone="red">{data.conteo.bloqueadas} bloqueadas</DotBadge>
             {configurar && (
-              <Button variant="outline" size="sm" className="ml-auto h-7 gap-1 bg-card text-[11px]" onClick={() => setNueva({ code: '', capacity: '1' })}>
+              <Button variant="outline" size="sm" className="ml-auto h-9 gap-1 bg-card text-xs" onClick={() => setNueva({ code: '', capacity: '1' })}>
                 <Plus className="h-3 w-3" /> Nueva celda
               </Button>
             )}
           </div>
 
-          <div className="flex shrink-0 items-start gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary/70" />
-            <p className="text-[11px] text-muted-foreground">
-              Las celdas son <span className="font-medium">sububicaciones de salida</span> de producto terminado, no un inventario separado: ubicar un bulto
-              <span className="font-medium"> no modifica saldos de Inventarios</span>. Cada bulto queda enlazado a sus órdenes y unidades de producción.
-            </p>
-          </div>
-
-          <ReglasAviso reglas={['Escaneo bulto → celda', 'No ubicar en celdas bloqueadas ni llenas', 'Bulto enlazado a orden/UP']} />
-
           <div className="flex shrink-0 flex-wrap items-end gap-3 border-b bg-muted/20 px-4 py-3 sm:px-5">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground"><ScanLine className="h-4 w-4 text-primary" /> Bulto sellado → celda</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground"><ScanLine className="h-4 w-4 text-primary" /> Bulto sellado → celda</div>
             <div className="grid gap-1.5">
-              <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Bulto pendiente de ubicar</span>
+              <span className="text-xs uppercase tracking-wide text-muted-foreground">Bulto pendiente de ubicar</span>
               <Select value={bultoSel?.id ?? ''} onValueChange={setSelBulto} disabled={!data.pendientes.length}>
                 <SelectTrigger aria-label="Bulto pendiente de ubicar" className="h-8 w-[280px] text-xs" data-testid="almacen-bulto"><SelectValue placeholder="Sin bultos pendientes" /></SelectTrigger>
                 <SelectContent>
@@ -97,14 +86,14 @@ const AlmacenSalida = () => {
             </div>
             <ArrowRight className="mb-2 h-4 w-4 text-muted-foreground" />
             <div className="grid gap-1.5">
-              <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Celda libre</span>
+              <span className="text-xs uppercase tracking-wide text-muted-foreground">Celda libre</span>
               <Select value={selCelda} onValueChange={setSelCelda}>
                 <SelectTrigger aria-label="Celda libre" className="h-8 w-[160px] text-xs" data-testid="almacen-celda"><SelectValue placeholder="Selecciona celda" /></SelectTrigger>
                 <SelectContent>{libres.map((c) => <SelectItem key={c.id} value={c.id}>Celda {c.code}</SelectItem>)}</SelectContent>
               </Select>
             </div>
-            <Button size="sm" className="h-8 gap-1.5" onClick={ubicar} disabled={!bultoSel || !selCelda || !operar || busy} data-testid="almacen-ubicar"
-              title={operar ? undefined : 'Requiere logistica.operar'}>
+            <Button size="sm" className="h-9 gap-1.5" onClick={ubicar} disabled={!bultoSel || !selCelda || !operar || busy} data-testid="almacen-ubicar"
+              title={operar ? undefined : 'Requiere permiso de operar en Logística'}>
               <CheckCircle2 className="h-3.5 w-3.5" /> Ubicar
             </Button>
           </div>
@@ -127,16 +116,16 @@ const AlmacenSalida = () => {
                       <>
                         <Package className="mt-1 h-4 w-4" strokeWidth={1.7} />
                         {c.packages.map((p) => (
-                          <span key={p.package_id} className="mt-0.5 font-mono text-[10px] font-medium">{p.package_code}</span>
+                          <span key={p.package_id} className="mt-0.5 font-mono text-xs font-medium">{p.package_code}</span>
                         ))}
-                        <span className="mt-0.5 inline-flex items-center gap-0.5 font-mono text-[10px] text-muted-foreground"><Link2 className="h-2.5 w-2.5" />{(c.packages[0].folios ?? [])[0]}</span>
+                        <span className="mt-0.5 inline-flex items-center gap-0.5 font-mono text-xs text-muted-foreground"><Link2 className="h-2.5 w-2.5" />{(c.packages[0].folios ?? [])[0]}</span>
                       </>
                     ) : estado === 'bloqueada' ? (
                       <Lock className="mt-1 h-4 w-4" strokeWidth={1.7} />
                     ) : (
-                      <span className="mt-1 text-[10px] uppercase tracking-wide">Libre</span>
+                      <span className="mt-1 text-xs uppercase tracking-wide">Libre</span>
                     )}
-                    {c.capacity > 1 && <span className="mt-0.5 text-[10px] text-muted-foreground">{c.packages.length}/{c.capacity}</span>}
+                    {c.capacity > 1 && <span className="mt-0.5 text-xs text-muted-foreground">{c.packages.length}/{c.capacity}</span>}
                   </button>
                 );
               })}
@@ -145,7 +134,7 @@ const AlmacenSalida = () => {
             <div className="mt-5 rounded-xl border bg-card">
               <div className="flex items-center justify-between border-b px-4 py-2.5">
                 <div className="flex items-center gap-2"><Package className="h-4 w-4 text-primary" /><h2 className="text-sm font-semibold">Bultos en el almacén de salida · trazabilidad</h2></div>
-                <span className="text-[10px] text-muted-foreground">Sin movimiento de existencias</span>
+                <span className="text-xs text-muted-foreground">Sin movimiento de existencias</span>
               </div>
               <div className="divide-y">
                 {data.celdas.flatMap((c) => c.packages.map((p) => ({ ...p, cell: c.code }))).map((p) => (
@@ -153,8 +142,8 @@ const AlmacenSalida = () => {
                     <span className="font-mono font-medium text-foreground">{p.package_code}</span>
                     <span className="text-muted-foreground">→</span>
                     <span className="font-mono text-muted-foreground">celda {p.cell}</span>
-                    <span className="text-[11px] text-muted-foreground">{p.shipment_code} · {p.destino}</span>
-                    <span className="ml-auto inline-flex items-center gap-1.5 rounded-md border bg-muted/30 px-2 py-1 font-mono text-[11px] text-foreground/80">
+                    <span className="text-xs text-muted-foreground">{p.shipment_code} · {p.destino}</span>
+                    <span className="ml-auto inline-flex items-center gap-1.5 rounded-md border bg-muted/30 px-2 py-1 font-mono text-xs text-foreground/80">
                       <Link2 className="h-3 w-3 text-primary" />{(p.folios ?? []).join(', ')} · {(p.units ?? []).join(', ')}
                     </span>
                   </div>
@@ -162,7 +151,7 @@ const AlmacenSalida = () => {
                 {!data.celdas.some((c) => c.packages.length) && <p className="px-4 py-4 text-xs text-muted-foreground">No hay bultos ubicados.</p>}
               </div>
             </div>
-            <p className="mt-4 text-center text-[11px] text-muted-foreground">{data.conteo.total} celdas de salida activas</p>
+            <p className="mt-4 text-center text-xs text-muted-foreground">{data.conteo.total} celdas de salida activas</p>
           </div>
 
           <FormDialog open={!!celdaDialog} onOpenChange={(o) => !o && setCeldaDialog(null)} busy={busy}

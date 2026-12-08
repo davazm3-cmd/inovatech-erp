@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaInventarios, barraInventarios, esperarVistaInventarios} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -48,12 +48,13 @@ const elegir = async (page, trigger, texto) => {
 
 test('Merma: «Ir a Recepción» desde el panel de movimiento abre la pestaña Recepción', async () => {
   const {context, page, errores} = await login('almacen');
-  await page.getByTestId('inv-tab-merma').click();
+  await abrirVistaInventarios(page, 'merma');
   await page.getByTestId('inv-merma-nueva').click();
   await elegir(page, page.getByTestId('inv-mov-tipo'), 'Recepción');
   await page.getByRole('button', {name: /Ir a Recepción/}).click();
-  await page.waitForFunction(() => document.querySelector('[data-testid="inv-tab-recepcion"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 10000});
-  assert.equal(await page.getByTestId('inv-tab-merma').getAttribute('aria-selected'), 'false');
+  await esperarVistaInventarios(page, 'recepcion', 10000);
+  // Merma ya no es la vista marcada: la barra solo marca una (aria-current="page") y es Recepción.
+  assert.equal(await barraInventarios(page).locator('[aria-current="page"]').filter({hasText: 'Merma'}).count(), 0);
   assert.deepEqual(errores, []);
   await context.close();
 });
@@ -65,7 +66,7 @@ test('Lote: «Asignar ubicación» no pide comentario y guarda la ubicación', a
     WHERE b.on_hand>0 AND EXISTS(SELECT 1 FROM inventory_locations x WHERE x.warehouse_id=b.warehouse_id) ORDER BY l.code LIMIT 1`);
   assert.ok(p, 'la semilla tiene un lote con existencia en un almacén con ubicaciones');
   const {context, page, errores} = await login('almacen');
-  await page.getByTestId('inv-tab-existencias').click();
+  await abrirVistaInventarios(page, 'por-ubicacion');
   await page.getByTestId('inv-existencia-fila').filter({hasText: p.lote}).first().click();
   await page.getByRole('button', {name: 'cambiar'}).first().click();
   const dialogo = page.getByRole('dialog').filter({hasText: 'Asignar ubicación'});

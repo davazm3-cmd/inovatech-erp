@@ -27,7 +27,8 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, esperarVistaFinanzas} from './_modulos.mjs';
+import {darPagosYCostos, quitarPagosYCostos} from './_pagos-costos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -44,7 +45,8 @@ const q = async (sql, params = []) => (await db.query(sql, params)).rows;
 const USUARIO = {coordinador: 'a0000000-0000-4000-8000-000000000002', finanzas: 'a0000000-0000-4000-8000-000000000007', recepcion: 'a0000000-0000-4000-8000-000000000009'};
 const REGLA = 'Cancelar un periodo con ajustes de otra persona (o en la ficha propia) lo autoriza otra persona';
 let browser, adm;
-before(async () => {
+// Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+before(async () => { await darPagosYCostos(db);
   browser = await chromium.launch();
   // Administración da «Pagos y costos» a Finanzas y a Coordinación (comando real asignarRol), como lo haría en Configuración.
   adm = await login('admin-lab');
@@ -54,7 +56,7 @@ before(async () => {
     assert.equal(r.status, 200, JSON.stringify(r.body));
   }
 });
-after(async () => {
+after(async () => { await quitarPagosYCostos(db);
   if (adm) {
     const rol = (await q("SELECT id FROM roles WHERE label='Pagos y costos'"))[0].id;
     for (const u of ['finanzas', 'coordinador']) await comando(adm.page, `/configuracion/usuarios/${USUARIO[u]}/roles`, {role_id: rol, miembro: false});
@@ -114,16 +116,9 @@ async function guardar(page, motivo) {
 }
 async function abrirNomina(page) {
   await abrirModulo(page, 'Finanzas');
-  const pestana = page.getByRole('tab', {name: /Nómina productiva/});
-  const titulo = page.getByRole('heading', {name: 'Nómina productiva'});
-  // Para Finanzas es una pestaña más (no la primera): se espera a que la página la pinte y se pulsa hasta que queda elegida. En
-  // Firefox los contadores de las demás pestañas llegan mientras se pulsa y pueden moverla, y el clic no la elige.
-  await pestana.or(titulo).first().waitFor({timeout: 15000});
-  await hasta(async () => {
-    if (await titulo.isVisible()) return true;
-    if (await pestana.count() && (await pestana.getAttribute('aria-selected')) !== 'true') await pestana.click();
-    return false;
-  }, 'Nómina productiva queda a la vista');
+  // SPEC-FINANZAS RF-01: Nómina está en el menú «Más» de Finanzas (o directo en la barra para quien solo ve vistas de «Más»).
+  await abrirVistaFinanzas(page, 'nomina');
+  await esperarVistaFinanzas(page, 'nomina');
 }
 async function elegirPeriodo(page, code) {
   await page.getByRole('combobox', {name: 'Periodo'}).click();
@@ -466,6 +461,14 @@ test('AUD-29 a AUD-31 en pantalla: aviso a quien puede autorizar; con un ajuste 
     assert.deepEqual(avisosCoord.items.filter(n => n.kind === 'nomina.cancelacion_solicitada' && n.entity_id === curso.id
       && n.body?.startsWith(`${nombreCoord} pidió cancelar`)), [], 'el servidor no se lo da a quien la pidió');
     await coord.page.getByRole('dialog').getByText(new RegExp(`^${avisosCoord.counts.total} avisos · `)).waitFor({timeout: 15000});
+    // B3 (auditoría de UX, 2026-12-05): el pie dice «N avisos · M sin leer» y la campana cuenta los mismos M.
+    const {total, no_leidos: sinLeer, criticos} = avisosCoord.counts;
+    await coord.page.getByRole('dialog').getByText(`${total} avisos · ${sinLeer} sin leer`, {exact: false}).waitFor({timeout: 15000});
+    const campana = coord.page.getByRole('button', {name: 'Notificaciones'}).locator('[data-tono]');
+    if (Number(sinLeer) > 0) {
+      assert.equal((await campana.innerText()).trim(), Number(sinLeer) > 99 ? '99+' : String(sinLeer));
+      assert.equal(await campana.getAttribute('data-tono'), Number(criticos) > 0 ? 'bloqueo' : 'riesgo');
+    } else assert.equal(await campana.count(), 0);
     assert.equal(await delAviso(coord.page).count(), 0, 'quien la pidió no lo recibe');
     await coord.page.keyboard.press('Escape');
 

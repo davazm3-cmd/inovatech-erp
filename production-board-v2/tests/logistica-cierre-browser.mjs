@@ -1,12 +1,12 @@
 // Cierre de dos filas de Logística desde la interfaz (Playwright + login OIDC real en Keycloak + consultas a PostgreSQL):
 //   1. «Editar contenido/peso de un bulto creado; ordenar paradas; entrega parcial».
 //   2. «Entrega duplicada tablero ↔ Logística».
-//   3. DV-1202-01: tras una parcial con foto, Recepción · salida no registra la devolución sin una foto nueva.
+//   3. DV-1202-01: tras una parcial con foto, «No entregado» (Entregas) no registra la devolución sin una foto nueva.
 // AUTOPREPARADA y repetible: crea sus propias órdenes y UP listas con comandos reales del API (Recepción captura,
 // Coordinación aprueba e incorpora, Técnico avanza, Calidad libera) y sus envíos, bultos, rutas y cargas con la sesión de
 // Logística; no depende de los hechos de la semilla (solo de su configuración de ejemplo y del catálogo). Solo contra una
 // base de PRUEBA. Uso con el arnés (base nueva, API y web propias, limpieza al terminar):
-//   ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 \
+//   ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 \
 //   node dev/erp/entorno-prueba.mjs --caso logistica_f3 --web 3024 --api 3124 -- node tests/logistica-cierre-browser.mjs [carpeta-capturas]
 // Cada paso: acción en la interfaz → consulta a la base → (recarga) → persistencia. Roles: logistica (opera), coordinador
 // (entrega desde Órdenes), finanzas (solo lectura: no ve los controles y el servidor responde 403; Dirección ya tiene
@@ -18,7 +18,7 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaLogistica} from './_modulos.mjs';
 import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
 import {errorContenido, errorPeso, cambiosBulto} from '../apps/web/src/components/logistica/datosBulto.js';
 
@@ -83,7 +83,7 @@ function clienteApi(context) {
 }
 const ok = (r, status = 200) => { assert.equal(r.status, status, JSON.stringify(r.body)); return r.body; };
 const modulo = (page, name) => abrirModulo(page, name);
-const tab = (page, id) => page.getByTestId(`tab-${id}`).click();
+const tab = (page, id) => abrirVistaLogistica(page, id);
 const toast = (page, text) => page.locator('[data-sonner-toast]').filter({hasText: text}).first().waitFor();
 async function opcion(page, trigger, name) {
   await trigger.click();
@@ -190,13 +190,14 @@ try {
   log('Envíos:', `E=${E.code} (${E.b1.code} con ${up.E1.unitCode}, ${E.b2.code} con ${up.E2.unitCode})`, `A=${A.code}`, `B=${B.code}`, `D=${Dv.code}`,
     '· mensajero', mensajero.name, '· fecha', hoy);
 
-  // ── 1. Editar contenido/peso de un bulto creado (Consolidador) ─────────────────────────────────────────────────
-  paso('1 · Consolidador → «Editar contenido y peso» (logistica)');
+  // ── 1. Editar contenido/peso de un bulto creado (Envíos) ─────────────────────────────────────────────────
+  paso('1 · Envíos → «Editar contenido y peso» (logistica)');
   const p = L.page;
   await modulo(p, 'Logística');
-  await tab(p, 'consolidador');
+  await tab(p, 'envios');
+  await p.getByTestId(`fila-envio-${E.code}`).click();
   const tarjetaE = p.getByTestId(`envio-${E.code}`);
-  await tarjetaE.locator('button').first().click();
+  await tarjetaE.waitFor();
   const filaB2 = () => tarjetaE.getByTestId(`bulto-datos-${E.b2.code}`);
   await filaB2().getByText('Sin descripción').waitFor();
   await filaB2().getByTestId(`editar-bulto-${E.b2.code}`).click();
@@ -257,8 +258,8 @@ try {
   await foto(p, 'c01-bulto-editado');
   await p.reload();
   await modulo(p, 'Logística');
-  await tab(p, 'consolidador');
-  await tarjetaE.locator('button').first().click();
+  // Recargar conserva el envío abierto (registro= en la dirección): la página del envío vuelve sola, sin pasar por la lista.
+  await p.getByTestId(`envio-${E.code}`).waitFor();
   await filaB2().getByText('Corona de zirconia · estuche 2 (prueba UI) · 0.350 kg').waitFor();
   log('Recarga: el Consolidador muestra el contenido y el peso guardados');
 
@@ -298,27 +299,30 @@ try {
   // Finanzas (sin logistica.operar): ve el bulto pero no la acción; el servidor responde 403 y nada cambia.
   const d = D.page;
   await modulo(d, 'Logística');
-  await d.getByTestId('logistica-permiso').filter({hasText: 'Solo lectura'}).waitFor();
-  await tab(d, 'consolidador');
+  // Solo lectura (sustituye a la insignia «Solo lectura», retirada en el rediseño): «Nueva ruta» queda deshabilitada.
+  await tab(d, 'rutas');
+  assert.equal(await d.getByTestId('nueva-ruta').isDisabled(), true, 'finanzas no puede crear rutas');
+  await tab(d, 'envios');
+  await d.getByTestId(`fila-envio-${E.code}`).click();
   const tarjetaEd = d.getByTestId(`envio-${E.code}`);
-  await tarjetaEd.locator('button').first().click();
+  await tarjetaEd.waitFor();
   await tarjetaEd.getByTestId(`bulto-datos-${E.b2.code}`).getByText('Corona de zirconia · estuche 2 (prueba UI)', {exact: true}).waitFor();
   assert.equal(await tarjetaEd.locator('[data-testid^="editar-bulto-"]').count(), 0);
   assert.equal(await tarjetaEd.locator('button', {hasText: 'Editar contenido y peso'}).count(), 0);
   const revB2 = (await envio(E.id)).packages.find((x) => x.id === E.b2.id).revision;
   assert.equal((await D.api.post(`/logistica/bultos/${E.b2.id}/datos`, {expected_revision: revB2, weight_kg: '0.300'})).status, 403);
   assert.equal((await q1('SELECT weight_kg FROM logistics_packages WHERE id=$1', [E.b2.id])).weight_kg, null);
-  log('Finanzas: Consolidador sin «Editar contenido y peso»; POST /logistica/bultos/:id/datos → 403; BD sin cambio');
-  await foto(d, 'c03-finanzas-consolidador');
+  log('Finanzas: Envíos sin «Editar contenido y peso»; POST /logistica/bultos/:id/datos → 403; BD sin cambio');
+  await foto(d, 'c03-finanzas-envios');
 
-  // ── 2. Ordenar paradas (Despacho) ──────────────────────────────────────────────────────────────────────────────
-  paso('2 · Despacho → ruta con 2 envíos → ordenar paradas (logistica)');
+  // ── 2. Ordenar paradas (Rutas) ──────────────────────────────────────────────────────────────────────────────
+  paso('2 · Rutas → ruta con 2 envíos → ordenar paradas (logistica)');
   await sellarYUbicar(A.id);
   await sellarYUbicar(B.id);
   const R1 = await ruta([A.id, B.id]);
   const secuencia = async () => (await qn('SELECT code,stop_sequence FROM logistics_shipments WHERE route_id=$1 ORDER BY stop_sequence', [R1.id])).map((x) => `${x.stop_sequence}:${x.code}`);
   assert.deepEqual(await secuencia(), [`1:${A.code}`, `2:${B.code}`]);
-  await tab(p, 'despacho');
+  await tab(p, 'rutas');
   await opcion(p, p.getByTestId('ruta-selector'), new RegExp(`^${R1.code}`));
   const tarjetaR1 = () => p.getByTestId(`ruta-${R1.code}`);
   const ordenUI = async (page, code) => page.getByTestId(`ruta-${code}`).locator('[data-testid^="orden-parada-"]')
@@ -335,30 +339,30 @@ try {
   await foto(p, 'c04-paradas-ordenadas');
   await p.reload();
   await modulo(p, 'Logística');
-  await tab(p, 'despacho');
+  await tab(p, 'rutas');
   await opcion(p, p.getByTestId('ruta-selector'), new RegExp(`^${R1.code}`));
   await tarjetaR1().getByTestId(`orden-parada-${B.code}`).waitFor();
   assert.deepEqual(await ordenUI(p, R1.code), [B.code, A.code]);
   assert.deepEqual(await secuencia(), [`1:${B.code}`, `2:${A.code}`]);
-  log('BD:', R1.code, 'stop_sequence', (await secuencia()).join(', '), `(revisión de la ruta ${revRuta}→${revRuta + 1}); tras recargar, Despacho muestra ${B.code}, ${A.code}`);
+  log('BD:', R1.code, 'stop_sequence', (await secuencia()).join(', '), `(revisión de la ruta ${revRuta}→${revRuta + 1}); tras recargar, Rutas muestra ${B.code}, ${A.code}`);
   // Finanzas: ve la secuencia sin flechas; el servidor responde 403 y la secuencia no cambia.
-  await tab(d, 'despacho');
+  await tab(d, 'rutas');
   await opcion(d, d.getByTestId('ruta-selector'), new RegExp(`^${R1.code}`));
   await d.getByTestId(`ruta-${R1.code}`).getByTestId(`orden-parada-${B.code}`).waitFor();
   assert.deepEqual(await ordenUI(d, R1.code), [B.code, A.code]);
   assert.equal(await d.getByTestId(`ruta-${R1.code}`).locator('[data-testid^="subir-"], [data-testid^="bajar-"], button[aria-label^="Subir"], button[aria-label^="Bajar"]').count(), 0);
   assert.equal((await D.api.post(`/logistica/rutas/${R1.id}/secuencia`, {expected_revision: (await rutaVigente(R1.id)).revision, shipment_ids: [A.id, B.id]})).status, 403);
   assert.deepEqual(await secuencia(), [`1:${B.code}`, `2:${A.code}`]);
-  log('Finanzas: Despacho muestra la secuencia sin flechas; POST /logistica/rutas/:id/secuencia → 403; BD sin cambio');
-  await foto(d, 'c05-finanzas-despacho');
+  log('Finanzas: Rutas muestra la secuencia sin flechas; POST /logistica/rutas/:id/secuencia → 403; BD sin cambio');
+  await foto(d, 'c05-finanzas-rutas');
 
-  // ── 3. Entrega parcial (Mensajero) ─────────────────────────────────────────────────────────────────────────────
-  paso('3 · Mensajero → envío con 2 bultos: entrega parcial y luego completa (logistica)');
+  // ── 3. Entrega parcial (Entregas) ─────────────────────────────────────────────────────────────────────────────
+  paso('3 · Entregas → envío con 2 bultos: entrega parcial y luego completa (logistica)');
   await sellarYUbicar(E.id);
   const R2 = await ruta([E.id], {publicar: true});
   const carga = await cargar(E.id);
   assert.deepEqual([...carga.packages].sort(), [E.b1.code, E.b2.code].sort());
-  await tab(p, 'mensajero');
+  await tab(p, 'entregas');
   const paradaE = p.getByTestId(`parada-${E.code}`);
   // IMP-08 (bloque G): con la entrega parcial apagada (logistica.entrega), el diálogo no deja desmarcar bultos: van todos
   // marcados y deshabilitados, con el motivo a la vista. Después se restaura la configuración de ejemplo y se sigue igual.
@@ -367,13 +371,13 @@ try {
     payload: {...entregaCfg.payload, permitir_entrega_parcial: false}, reason: 'Recorrido: sin entregas parciales'}));
   await p.reload();
   await modulo(p, 'Logística');
-  await tab(p, 'mensajero');
+  await tab(p, 'entregas');
   await paradaE.getByTestId(`entregar-${E.code}`).click();
   for (const b of [E.b1, E.b2]) {
     const casilla = p.getByTestId(`entrega-bulto-${b.code}`);
     assert.deepEqual([await casilla.getAttribute('data-state'), await casilla.isDisabled()], ['checked', true], `${b.code} marcado y sin poder desmarcarse`);
   }
-  await p.getByText('La configuración exige entregar todos los bultos: la entrega parcial no está permitida.').waitFor();
+  await p.getByText('Se entregan todos los bultos.').waitFor();
   await p.keyboard.press('Escape');
   const entregaSin = ok(await L.api.get('/configuracion/ajustes/logistica.entrega'));
   ok(await L.api.post('/configuracion/ajustes/logistica.entrega', {expected_revision: entregaSin.revision, payload: entregaCfg.payload,
@@ -381,14 +385,14 @@ try {
   log('Sin entrega parcial: el diálogo deja los bultos marcados y deshabilitados (IMP-08); configuración restaurada');
   await p.reload();
   await modulo(p, 'Logística');
-  await tab(p, 'mensajero');
+  await tab(p, 'entregas');
   await paradaE.getByTestId(`entregar-${E.code}`).click();
   const confirmar = p.getByTestId('entrega-confirmar');
   assert.equal(await confirmar.isDisabled(), true, 'sin quién recibe no se confirma');
   await p.getByTestId('entrega-recibe').fill('Lic. Marta Díaz (recepción, prueba UI)');
   assert.equal(await confirmar.isDisabled(), true, 'la configuración de ejemplo exige evidencia: sin foto o firma no se confirma');
   await p.getByTestId('entrega-evidencia').setInputFiles(firma);
-  await toast(p, `Evidencia adjunta a ${E.code}`);
+  await toast(p, `Foto adjunta a ${E.code}`);
   await p.getByTestId(`entrega-bulto-${E.b2.code}`).click();
   assert.equal(await p.getByTestId(`entrega-bulto-${E.b2.code}`).getAttribute('data-state'), 'unchecked');
   assert.equal(await p.getByTestId(`entrega-bulto-${E.b1.code}`).getAttribute('data-state'), 'checked');
@@ -418,34 +422,36 @@ try {
     `una entrega (${up.E1.folio}, origen logistica) ligada al acuse; custodia de ${E.b1.code}: entregado al cliente; envío sigue en ruta`);
   await p.reload();
   await modulo(p, 'Logística');
-  await tab(p, 'mensajero');
+  await tab(p, 'entregas');
   await paradaE.getByText('Entrega parcial', {exact: true}).waitFor();
   await paradaE.getByText('2 bultos · 1 entregados').waitFor();
   log('Recarga: la parada', E.code, 'muestra «Entrega parcial» y «2 bultos · 1 entregados»');
   await foto(p, 'c07-parada-parcial');
-  // Finanzas: ve la parada sin «Confirmar entrega» (ni escanear, incidencia o devolver); el servidor responde 403.
-  await tab(d, 'mensajero');
+  // Finanzas: ve la parada sin «Entregar» (ni cargar, incidencia o «No entregado»); el servidor responde 403.
+  await tab(d, 'entregas');
   await opcion(d, d.getByTestId('mensajero-selector'), mensajero.name);
   const paradaEd = d.getByTestId(`parada-${E.code}`);
   await paradaEd.getByText('Entrega parcial', {exact: true}).waitFor();
   // Se espera a que la lista del selector se cierre (y la página vuelva a ser accesible) antes de contar botones en el DOM.
   await d.getByRole('listbox').waitFor({state: 'detached'});
-  await paradaEd.getByRole('button', {name: 'Navegar'}).waitFor();
-  for (const nombre of ['Confirmar entrega', 'Escanear', 'Incidencia', 'Devolver']) assert.equal(await paradaEd.locator('button', {hasText: nombre}).count(), 0, nombre);
-  assert.equal(await paradaEd.locator(`[data-testid="entregar-${E.code}"], [data-testid="escanear-${E.code}"]`).count(), 0);
+  // «Navegar» se retiró del rediseño (SPEC-LOGISTICA D-L7): la dirección y la ventana quedan a la vista.
+  await paradaEd.getByText(/\d{2}:\d{2}–\d{2}:\d{2}|sin ventana/).waitFor();
+  assert.equal(await paradaEd.getByRole('button', {name: 'Navegar'}).count(), 0, 'sin botón «Navegar»');
+  for (const nombre of ['Entregar', 'Cargar', 'Incidencia', 'No entregado']) assert.equal(await paradaEd.locator('button', {hasText: nombre}).count(), 0, nombre);
+  assert.equal(await paradaEd.locator(`[data-testid="entregar-${E.code}"], [data-testid="escanear-${E.code}"], [data-testid="devolver-${E.code}"]`).count(), 0);
   const revE = (await envio(E.id)).revision;
   assert.equal((await D.api.post(`/logistica/envios/${E.id}/entrega`, {expected_revision: revE, received_by: 'Finanzas (prueba)', package_ids: [E.b2.id]})).status, 403);
   assert.equal((await envio(E.id)).revision, revE);
   assert.deepEqual(await bultosE(), {[E.b1.code]: 'entregado', [E.b2.code]: 'en_ruta'});
-  log('Finanzas: Mensajero muestra la parada (solo «Navegar»); POST /logistica/envios/:id/entrega con package_ids → 403; BD sin cambio');
-  await foto(d, 'c08-finanzas-mensajero');
+  log('Finanzas: Entregas muestra la parada (sin acciones); POST /logistica/envios/:id/entrega con package_ids → 403; BD sin cambio');
+  await foto(d, 'c08-finanzas-entregas');
   // Completar la entrega: solo queda el segundo bulto en ruta; una foto no sirve para dos marcas (DV-1202-01): la parcial ya consumió la suya y la entrega del resto pide otra.
   await paradaE.getByTestId(`entregar-${E.code}`).click();
   assert.deepEqual(await p.locator('[data-testid^="entrega-bulto-"]').evaluateAll((els) => els.map((e) => e.dataset.testid)), [`entrega-bulto-${E.b2.code}`]);
   await p.getByTestId('entrega-recibe').fill('Lic. Marta Díaz (recepción, prueba UI)');
   assert.equal(await p.getByTestId('entrega-confirmar').isDisabled(), true, 'la foto de la parcial ya se usó: sin foto nueva no se confirma el resto');
   await p.getByTestId('entrega-evidencia').setInputFiles(firma);
-  await toast(p, `Evidencia adjunta a ${E.code}`);
+  await toast(p, `Foto adjunta a ${E.code}`);
   await p.waitForFunction(() => { const b = document.querySelector('[data-testid="entrega-confirmar"]'); return b && !b.disabled; });
   const r6 = respuesta(p, `/logistica/envios/${E.id}/entrega`);
   await confirmar.click();
@@ -457,17 +463,16 @@ try {
   assert.equal((await q1('SELECT status FROM logistics_shipments WHERE id=$1', [E.id])).status, 'entregada');
   assert.deepEqual((await entregasE()).map((x) => [x.folio, x.source, x.ligada]), [[up.E1.folio, 'logistica', true], [up.E2.folio, 'logistica', true]].sort());
   log('BD: acuse', acuse1.code, 'entregado 2/2; ambos bultos entregados; ambas UP entregadas; envío entregado; dos entregas de origen logistica ligadas al acuse');
-  // Recepción · salida: el acuse cuadra (2 entregados + 0 devueltos = 2 cargados) y se cierra.
-  await tab(p, 'recepcion');
-  await p.getByTestId('recepcion-salida').click();
+  // Acuses: el acuse cuadra (2 entregados + 0 devueltos = 2 cargados) y se cierra.
+  await tab(p, 'acuses');
   await p.getByTestId(`cerrar-${acuse1.code}`).click();
   await p.getByTestId('confirmar-si').click(); // H-116: confirmación antes de ejecutar
   await esperarFila('SELECT 1 AS ok FROM logistics_dispatches WHERE id=$1 AND closed_at IS NOT NULL', [acuse1.id]);
-  log('BD: acuse', acuse1.code, 'cerrado desde Recepción · salida');
+  log('BD: acuse', acuse1.code, 'cerrado desde Acuses («Cerrar acuse»)');
   void R2;
 
-  // ── 3b. Recepción: una foto no sirve para dos marcas (DV-1202-01) ───────────────────────────────────────────────
-  paso('3b · Parcial con foto → Recepción · salida: «Registrar devolución» pide una foto nueva (logistica)');
+  // ── 3b. Entregas: una foto no sirve para dos marcas (DV-1202-01) ───────────────────────────────────────────────
+  paso('3b · Parcial con foto → Entregas · «No entregado»: «Registrar devolución» pide una foto nueva (logistica)');
   const crF = await crearEnvio([up.F1.unitId, up.F2.unitId]);
   const bF2 = ok(await L.api.post(`/logistica/envios/${crF.shipment_id}/bultos`, {expected_revision: (await envio(crF.shipment_id)).revision, unit_ids: [up.F2.unitId]}), 201);
   const F = {id: crF.shipment_id, code: crF.shipment_code, b1: {id: crF.package_id, code: crF.package_code}, b2: {id: bF2.package_id, code: bF2.package_code}};
@@ -476,12 +481,12 @@ try {
   await cargar(F.id);
   await p.reload();
   await modulo(p, 'Logística');
-  await tab(p, 'mensajero');
+  await tab(p, 'entregas');
   const paradaF = p.getByTestId(`parada-${F.code}`);
   await paradaF.getByTestId(`entregar-${F.code}`).click();
   await p.getByTestId('entrega-recibe').fill('Lic. Marta Díaz (recepción, prueba UI)');
   await p.getByTestId('entrega-evidencia').setInputFiles(firma);
-  await toast(p, `Evidencia adjunta a ${F.code}`);
+  await toast(p, `Foto adjunta a ${F.code}`);
   await p.getByTestId(`entrega-bulto-${F.b2.code}`).click();
   const rF = respuesta(p, `/logistica/envios/${F.id}/entrega`);
   await p.getByTestId('entrega-confirmar').click();
@@ -491,23 +496,22 @@ try {
   // La parcial consumió su foto: la insignia de «fotos sin usar» ya no aparece en la parada.
   await paradaF.getByText('2 bultos · 1 entregados').waitFor();
   assert.equal(await paradaF.getByText(/foto\(s\) sin usar/).count(), 0, 'tras la parcial no quedan fotos sin usar');
-  await tab(p, 'recepcion');
-  await p.getByTestId('recepcion-salida').click();
-  await p.getByTestId(`acuse-${acuseF.code}`).getByRole('button', {name: 'Devolver'}).click();
+  // La devolución ya no se hace desde el acuse: «No entregado» vive en la parada de Entregas.
+  await paradaF.getByTestId(`devolver-${F.code}`).click();
   const dF = p.getByRole('dialog');
   await dF.locator('textarea').fill('Consultorio sin personal para el segundo bulto (prueba UI)');
   await dF.getByText('0 foto(s) nueva(s) sin usar').waitFor();
   assert.equal(await dF.getByRole('button', {name: 'Registrar devolución', exact: true}).isDisabled(), true, 'con motivo pero sin foto nueva no se registra la devolución');
-  await foto(p, 'c11-recepcion-sin-foto-nueva');
+  await foto(p, 'c11-entregas-sin-foto-nueva');
   await dF.getByTestId('devolucion-evidencia').setInputFiles(firma);
-  await toast(p, `Evidencia adjunta a ${F.code}`);
+  await toast(p, `Foto adjunta a ${F.code}`);
   await dF.getByText('1 foto(s) nueva(s) sin usar').waitFor();
   await p.waitForFunction(() => { const b = [...document.querySelectorAll('[role="dialog"] button')].find((x) => x.textContent.trim() === 'Registrar devolución'); return b && !b.disabled; });
   await dF.getByRole('button', {name: 'Registrar devolución', exact: true}).click();
   await dF.waitFor({state: 'hidden'});
   const devF = await esperarFila(`SELECT d.delivered_count,d.returned_count FROM logistics_dispatches d WHERE d.id=$1 AND d.returned_count=1`, [acuseF.id]);
   assert.deepEqual(devF, {delivered_count: 1, returned_count: 1});
-  log('Recepción · salida:', acuseF.code, 'tras una parcial con foto, «Registrar devolución» queda apagada («0 foto(s) nueva(s) sin usar») hasta subir una foto nueva; luego registra la devolución');
+  log('Entregas · «No entregado»:', acuseF.code, 'tras una parcial con foto, «Registrar devolución» queda apagada («0 foto(s) nueva(s) sin usar») hasta subir una foto nueva; luego registra la devolución');
 
   // ── 4. Entrega duplicada tablero ↔ Logística ───────────────────────────────────────────────────────────────────
   paso('4 · Entrega duplicada: el tablero rechaza (409) la UP de un envío vigente; Logística entrega una sola vez');
@@ -551,14 +555,14 @@ try {
   assert.equal((await q1('SELECT status FROM production_units WHERE id=$1', [up.D.unitId])).status, 'lista');
   assert.equal(await sinEntregas(), 0);
   log('Producción (logistica):', `«Entregar» ${up.D.unitCode} con el envío en ruta (${R3.code}) → 409 visible; BD: UP lista, 0 entregas`);
-  // 4c. Logística entrega (Mensajero, con evidencia) → una sola entrega registrada.
+  // 4c. Logística entrega (Entregas, con evidencia) → una sola entrega registrada.
   await modulo(p, 'Logística');
-  await tab(p, 'mensajero');
+  await tab(p, 'entregas');
   const paradaD = p.getByTestId(`parada-${Dv.code}`);
   await paradaD.getByTestId(`entregar-${Dv.code}`).click();
   await p.getByTestId('entrega-recibe').fill('Dra. Laura Ríos (prueba UI)');
   await p.getByTestId('entrega-evidencia').setInputFiles(firma);
-  await toast(p, `Evidencia adjunta a ${Dv.code}`);
+  await toast(p, `Foto adjunta a ${Dv.code}`);
   const r9 = respuesta(p, `/logistica/envios/${Dv.id}/entrega`);
   await confirmar.click();
   const r9b = await r9;
@@ -575,7 +579,10 @@ try {
   await c.reload();
   await modulo(c, 'Órdenes de trabajo');
   await c.getByPlaceholder(BUSCAR_ORDENES).fill(up.D.folio);
-  await c.locator('table tbody tr').first().click();
+  // Recargar conserva el registro de la dirección (Fase 1): el panel de la orden que se abrió antes puede volver abierto solo y su
+  // fondo tapa la lista; si no volvió, se abre desde la lista.
+  const panelOrden = c.getByRole('dialog').filter({hasText: up.D.folio});
+  if (!(await panelOrden.first().waitFor({timeout: 8000}).then(() => true, () => false))) await c.locator('table tbody tr').first().click();
   await c.getByRole('dialog').getByText(up.D.folio).first().waitFor();
   assert.equal(await c.getByRole('dialog').getByRole('button', {name: /^Entregar/}).count(), 0);
   log('Órdenes (coordinador): tras la entrega de Logística la orden ya no ofrece «Entregar»');

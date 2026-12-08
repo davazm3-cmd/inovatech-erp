@@ -30,7 +30,7 @@ async function ordenSintetica(customer, dentist, submitted) {
     await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days)
       VALUES($1,$2,1,'Servicio Logística CA002 SINTÉTICO','conjunto','sin-detalles-v1',true,true,'principal','servicio logistica ca002 sintetico','cantidad','no_aplica','no_aplica',0)`, [config.labId, item]);
     await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,1)', [config.labId, work, id]);
-    await c.query("INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details,urgent) VALUES($1,$2,1,$3,1,1,'conjunto','sin-detalles-v1','{}',false)",
+    await c.query("INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details) VALUES($1,$2,1,$3,1,1,'conjunto','sin-detalles-v1','{}')",
       [config.labId, work, item]);
     await c.query('INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,line_key,catalog_item_id,catalog_item_version,quantity) VALUES($1,$2,1,$3,1,1,$4,$5,1,1)',
       [config.labId, id, work, line, item]);

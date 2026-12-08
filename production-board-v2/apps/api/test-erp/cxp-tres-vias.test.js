@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
+import {pagosYCostos, owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
 
 // AUD-14 (b) (David, 2026-10-06; H-96 y H-102, migración 074) sobre PostgreSQL real con los comandos reales:
 //  · la factura del proveedor se registra siempre y se compara con lo recibido y con la OC; lo que excede (más la tolerancia,
@@ -61,11 +61,13 @@ before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   for (const u of ['admin', 'almacen', 'recepcion', 'finanzas', 'lectura']) S[u] = await sesion(u);
+  // Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+  await pagosYCostos(http, S.admin, ['recepcion']);
   S.otraCxp = await usuarioCon('Otra persona de cuentas por pagar', ['finanzas.leer', 'finanzas.cxp']);
   C.proveedor = ok(await http.post(S.almacen, '/api/v1/inventario/proveedores', {code: `PRV3V-${sufijo}`, name: `Proveedor tres vías ${sufijo} · EJEMPLO`}), 201).supplier_id;
   sku = (await uno("SELECT id FROM skus WHERE laboratory_id=$1 AND code='SKU-TORNILLO'", [lab])).id;
 });
-after(async () => {await app.close(); await owner.end();});
+after(async () => {await pagosYCostos(http, S.admin, ['recepcion'], false); await app.close(); await owner.end();});
 
 test('AUD-14 (b): la factura de una OC sin recepciones y mayor que la OC se registra con su comparación; sin tolerancia, todo el importe excede y no se paga', async () => {
   const oc = await comprar({recibir: false});

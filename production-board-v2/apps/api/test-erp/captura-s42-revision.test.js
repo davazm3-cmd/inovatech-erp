@@ -1,8 +1,8 @@
-import {capturarConfiguracion,restaurarConfiguracion,habilitarUrgenciaClientesSintetica} from './captura-configuracion-fixture.js';
+import {capturarConfiguracion,restaurarConfiguracion} from './captura-configuracion-fixture.js';
 import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,USERS,nuevaApp,cliente,sesion}from'./helpers.js';
 let app,http,admin,context,customer,dentist,route,list;
 let configuracionPrevia,modoPrevio,sinEconomia;
-before(async()=>{await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);
+before(async()=>{
  modoPrevio=(await owner.query('SELECT config_revision FROM incorporation_config WHERE laboratory_id=$1',[config.labId])).rows[0]?.config_revision??null;
  configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','clientes.estados','finanzas.credito','laboratorio.calendario']);
  app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');const c=await owner.connect();try{await c.query('BEGIN');
@@ -23,9 +23,9 @@ after(async()=>{
 const post=(path,body,options={})=>http.post(admin,path,body,{...options,extraHeaders:{...options.extraHeaders,'x-order-context':context}});
 async function dto(id){const r=await http.raw(admin,{url:`/api/v1/captura/ordenes/${id}`,headers:{'x-order-context':context}});assert.equal(r.status,200,JSON.stringify(r.body));return r.body;}
 const OK=(r,s=200)=>{assert.equal(r.status,s,JSON.stringify(r.body));return r.body;};
-async function crear({prices=['100.00'],urgent=[],hook=null,quote=true,send=true,routing=true}={}){
+async function crear({prices=['100.00'],hook=null,quote=true,send=true,routing=true}={}){
  const c=await owner.connect();const items=[];try{await c.query('BEGIN');for(let i=0;i<prices.length;i++){const item=randomUUID();await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'fija')",[config.labId,item]);await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days)VALUES($1,$2,1,'Concepto S29 SINTÉTICO','pieza','sin-detalles-v1',true,true,'principal','s29-sintetico','pieza','no_aplica','definitiva',0)`,[config.labId,item]);await c.query("INSERT INTO catalog_item_version_roles(laboratory_id,item_id,version,role,admits_normal,admits_ausente,admits_implante)VALUES($1,$2,1,'unidad',true,false,false)",[config.labId,item]);await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price,zero_declared,zero_reason)VALUES($1,$2,$3,'unico',$4,false,NULL)",[config.labId,list,item,prices[i]]);if(routing)await c.query('INSERT INTO catalog_item_routing(laboratory_id,catalog_item_id,line_id,route_id)VALUES($1,$2,$3,$4)',[config.labId,item,route.line_id,route.id]);items.push(item);}await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
- const body={contract_version:'2',context_id:context,customer_id:customer,header:{patient_reference:'S29 SINTÉTICO '+randomUUID(),requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:[],tooth_states:[],works:items.map((item,i)=>({client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo S29 '+i,instructions:null,urgent:Boolean(urgent[i]),requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11+i,role:'unidad'}],connectors:[]}]}))};
+ const body={contract_version:'2',context_id:context,customer_id:customer,header:{patient_reference:'S29 SINTÉTICO '+randomUUID(),requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:[],tooth_states:[],works:items.map((item,i)=>({client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo S29 '+i,instructions:null,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11+i,role:'unidad'}],connectors:[]}]}))};
  const made=OK(await post('/api/v1/captura/ordenes',body),201),id=made.order_id;const f={id,items,body,quoteRevision:null};
  if(hook)await hook(f);
  if(quote){f.quote=await cotizar(f);}
@@ -61,21 +61,18 @@ async function desactualizar(f){const nuevo=await crear({prices:['250.00'],quote
 const aceptarCon=async(who,ctx,f)=>{const s=await dto(f.id),day=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text d",[config.laboratoryTimezone])).rows[0].d;
  return http.post(who,`${base}/${f.id}/aceptacion`,{context_id:ctx,expected_revision:s.admin_revision,expected_order_revision:s.revision,quote_revision:f.quoteRevision,priority:'normal',site_id:null,observations:null,commitments:s.works.map(w=>({work_id:w.work_id,committed_due_date:day,requested_due_date_response:null,reason_code:'otro',reason:'Compromiso SINTÉTICO'}))},{extraHeaders:{'x-order-context':ctx}});};
 const errores=r=>r.body.acceptance_errors??[r.body];
-test('CA-113 V-252: sin economía y cotización desactualizada, la aceptación da el texto literal y nombra lo que cambió',async()=>{
+test('CA-113 R-113 (antes V-252): sin economía y con la revisión vieja, la aceptación procede con la cotización vigente y no trae importes',async()=>{
  const f=await crear({prices:['100.00']});await desactualizar(f);sinEconomia=await usuarioSinEconomia();const{who,ctx}=sinEconomia;
- const r=await aceptarCon(who,ctx,f);assert.ok([409,422].includes(r.status),JSON.stringify(r.body));
- const err=errores(r).find(x=>/Pide a quien ve importes/.test(x.message));assert.ok(err,JSON.stringify(r.body));
- assert.ok(/^.+\. Pide a quien ve importes que la guarde otra vez\.$/.test(err.message)||err.message.endsWith(V252_SIN),err.message);
- assert.match(err.message,/versión de un trabajo/);assert.doesNotMatch(JSON.stringify(r.body),importes);
- assert.equal((await owner.query('SELECT count(*)::int n FROM order_reviews WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0].n,0,'no se aceptó');
+ const vigente=(await owner.query('SELECT current_quote_revision::text r FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0].r;
+ assert.notEqual(vigente,String(f.quoteRevision),'la revisión que mandará el cliente es vieja');
+ const r=await aceptarCon(who,ctx,f);assert.equal(r.status,200,JSON.stringify(r.body));assert.doesNotMatch(JSON.stringify(r.body),importes);
+ const rev=(await owner.query("SELECT quote_revision::text q FROM order_reviews WHERE laboratory_id=$1 AND order_id=$2 AND outcome='conforme'",[config.labId,f.id])).rows;
+ assert.equal(rev.length,1,'se aceptó');assert.equal(rev[0].q,vigente,'con la revisión vigente (la automática), no con la vieja');
 });
 test('CA-113 V-252: la pantalla de revisión (/revision) trae el mismo texto en missing para quien no ve importes',async()=>{
- await calendario();const f=await crear({prices:['100.00'],urgent:[true],quote:false});const d0=await dto(f.id);
- OK(await post(`${base}/${f.id}/urgencia`,{context_id:context,expected_revision:d0.works[0].admin_revision,work_id:d0.works[0].work_id,pct:'30',reason:'Urgencia fijada S42 SINTÉTICA'}));
- OK(await cotizar(f),201);const d1=await dto(f.id);
- OK(await post(`${base}/${f.id}/urgencia`,{context_id:context,expected_revision:d1.works[0].admin_revision,work_id:d1.works[0].work_id,pct:'35',reason:'Cambio de urgencia S42 SINTÉTICO'}));
+ await calendario();const f=await crear({prices:['100.00'],quote:false});
+ OK(await cotizar(f),201);
  sinEconomia=await usuarioSinEconomia();const{who,ctx}=sinEconomia;
- // Decisión 22 de cierre (David, 2026-10-21): fijar o cambiar el % de urgencia guarda una cotización nueva; no la deja desactualizada.
  const fresca=await leer(who,ctx,`${f.id}/revision`);assert.equal(fresca.status,200,JSON.stringify(fresca.body));
  assert.equal(fresca.body.quote.fresh,true);assert.ok(!fresca.body.missing.some(x=>x.message.endsWith(V252_SIN)),JSON.stringify(fresca.body.missing));
  // Lo que sí la desactualiza: retirar un trabajo tras cotizar (la edición del laboratorio recotiza, el retiro de una orden sin aceptar no): sale V-252.
