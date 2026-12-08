@@ -12,8 +12,11 @@ if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^
 const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`;
 const privatePatient='PACIENTE-CA228-SINTETICO-PRIVADO';
 
+async function redQuieta(page,silencioMs=1000,maximoMs=15000){let ultimo=Date.now();const alVer=()=>{ultimo=Date.now();};page.on('request',alVer);try{const limite=Date.now()+maximoMs;while(Date.now()-ultimo<silencioMs&&Date.now()<limite)await page.waitForTimeout(100);}finally{page.off('request',alVer);}}
 async function consultarSinFiltracion(page,help,prompt,{publicGuide=false}={}){
- await page.waitForLoadState('networkidle');
+ // waitForLoadState('networkidle') se resuelve al instante si la página ya lo alcanzó una vez; tras guardar, los paneles de la orden
+ // piden sus lecturas después. Se espera a que no haya peticiones nuevas durante un rato antes de medir la consulta.
+ await redQuieta(page);
  const requests=[];
  const observe=request=>requests.push(request.url());
  page.on('request',observe);
@@ -31,6 +34,7 @@ async function consultarSinFiltracion(page,help,prompt,{publicGuide=false}={}){
  }finally{page.off('request',observe);}
 }
 
+async function elegirFija(grupo){const radio=grupo.getByRole('radio',{name:'Fija',exact:true});await radio.focus();await radio.page().waitForTimeout(150);await radio.check();}
 test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{timeout:120000},async()=>{
  let browser;
  const db=new pg.Pool(ownerDb(cargarConfig()));
@@ -79,7 +83,10 @@ test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{ti
   assert.equal(await active.getAttribute('data-guide-id'),'captura.paciente');
   assert.match(await active.innerText(),/300 caracteres/);
   assert.equal(await help.locator('[id="ayuda-captura.paciente"]').getAttribute('data-guide-id'),'captura.paciente');
-  await page.getByRole('radiogroup',{name:'Tipo del trabajo 1'}).getByRole('radio',{name:'Fija',exact:true}).check();
+  // Con la ayuda abierta, enfocar el radio cambia el tema activo y la ayuda crece una línea (el texto de «Tipo del trabajo» es más largo
+  // desde 2026-12-06): el contenido baja entre el mousedown y el mouseup y el clic no marca. Se enfoca primero, se espera a que la ayuda
+  // se asiente y luego se marca.
+  await elegirFija(page.getByRole('radiogroup',{name:'Tipo del trabajo 1'}));
   await page.getByRole('combobox',{name:'Material del trabajo 1'}).focus();
   await help.locator('#ayuda-tema-activo[data-guide-id="captura.trabajos"]').waitFor();
   assert.equal(await active.getAttribute('data-guide-id'),'captura.trabajos');
@@ -102,7 +109,7 @@ test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{ti
   await elegirPrimerDentista(page);
   const works=page.locator('article[aria-label^="Trabajo "]');
   for(const [index,work] of (await works.all()).entries()){
-   await work.getByRole('radiogroup',{name:`Tipo del trabajo ${index+1}`}).getByRole('radio',{name:'Fija',exact:true}).check();
+   await elegirFija(work.getByRole('radiogroup',{name:`Tipo del trabajo ${index+1}`}));
    await work.getByRole('combobox',{name:`Material del trabajo ${index+1}`}).selectOption(item);
    await work.getByRole('button',{name:index===0?'11':'21',exact:true}).click();
   }
