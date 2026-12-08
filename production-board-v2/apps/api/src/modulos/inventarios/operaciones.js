@@ -15,7 +15,7 @@ import {crearCacheLectura,frescuraDeLista,congelarLectura} from '../../dominio/s
 import {opcionesLista} from '../../dominio/marca-autor.js';
 import {crearTrazaFases} from '../../dominio/p7-phase-trace.js';
 import {unidadesConsumoSql} from '../../dominio/consumo-unidades.js';
-import {unidadesConsumoIncrementales} from '../../dominio/consumo-incremental.js';
+import {unidadesConsumoIncrementales,verificarConsumo} from '../../dominio/consumo-incremental.js';
 import {guardarConsulta,paginaConsulta} from '../../consultas-lectura.js';
 import {compactarBloqueOrdenes,expandirBloqueOrdenes} from '../../dominio/corte-ordenes.js';
 import {fechaDiaTexto, fechaDiaTextoSql} from '../../../../../shared/fechas-texto.js';
@@ -609,7 +609,7 @@ export function registrarOperaciones({read, command, config, app}) {
     const value=trace ? await trace.measure('preparar_bloques',prepararBloques) : prepararBloques();
     // ERP_CONSUMO_VERIFICAR=1 (pruebas): en la misma instantánea, la lectura sin costos derivada debe ser idéntica al
     // cálculo directo de quien no ve costos (método nulo, lectura completa).
-    if(process.env.ERP_CONSUMO_VERIFICAR==='1'&&incremental&&costosVisibles){
+    if(verificarConsumo()&&incremental&&costosVisibles){
       const directa=await producirConsumo(c,q,null,{incremental:false,costosVisibles:false});
       const derivada=sinCostosConsumo(value);
       if(directa.texto!==derivada.texto||JSON.stringify(directa.paginado)!==JSON.stringify(derivada.paginado))

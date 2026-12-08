@@ -16,6 +16,8 @@ import {unidadesConsumoSql} from './consumo-unidades.js';
 import {trazaIncremental} from './p7-phase-trace.js';
 
 const DELTA_MAXIMO=2000,BASES_MAXIMAS=4;
+// Solo pruebas: en producción la verificación se ignora (cada producción leería dos veces y una diferencia daría 503).
+export const verificarConsumo=()=>process.env.ERP_CONSUMO_VERIFICAR==='1'&&process.env.APP_ENV!=='produccion';
 const basesPorConfig=new WeakMap();
 const cuenta={completas:0,incrementales:0,filas_releidas:0,motivos:{}};
 export const estadisticasConsumoIncremental=()=>structuredClone(cuenta);
@@ -98,7 +100,7 @@ export async function unidadesConsumoIncrementales(c,config,{parametros,proyecci
     base={filas,numeros,releidas:filas.size,motivo};
   } else {cuenta.incrementales++;cuenta.filas_releidas+=base.releidas;}
   const rows=[...base.filas.values()].sort((a,b)=>base.numeros.get(a.id)-base.numeros.get(b.id));
-  if(process.env.ERP_CONSUMO_VERIFICAR==='1'){
+  if(verificarConsumo()){
     const completa=(await c.query(unidadesConsumoSql({proyeccionD20}),parametros)).rows;
     const a=JSON.stringify(completa),b=JSON.stringify(rows);
     if(a!==b)throw new Error(`Lista incremental de UP de Consumo distinta de la completa (${rows.length} contra ${completa.length} filas)`);
