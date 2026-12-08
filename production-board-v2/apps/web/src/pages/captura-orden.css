@@ -677,3 +677,9 @@
 .cuarentena-page dd{margin:2px 0 0}
 .cuarentena-page [role=alert]{border-radius:12px}
 .cuarentena-page textarea{width:100%;border:1px solid var(--cap-campo);border-radius:10px;padding:10px 12px}
+
+/* «Terminar orden para aprobar» (David, 2026-12-07): barra del laboratorio hasta arriba; al editar queda fija con Guardar y Descartar a la mano. */
+#captura-maqueta .captura-terminar-orden{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;margin:0 0 .9rem;padding:.75rem 1rem;border:1px solid var(--m-borde);border-radius:12px;background:#fff;box-shadow:0 2px 8px rgba(10,79,159,.08)}
+#captura-maqueta .captura-terminar-orden>p{flex:1 1 260px;margin:0;color:var(--m-suave)}
+#captura-maqueta .captura-terminar-orden .captura-terminar-acciones{display:flex;flex-wrap:wrap;gap:.5rem;margin-left:auto}
+#captura-maqueta .captura-terminar-orden>[role="alert"]{flex-basis:100%;margin:0}

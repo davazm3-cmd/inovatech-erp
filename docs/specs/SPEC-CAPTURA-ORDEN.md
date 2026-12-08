@@ -875,8 +875,8 @@ catálogo completo de eventos está en §9.8.
 |---|---|---|
 | Borrador | su autor, libremente | su autor, libremente |
 | Presupuesto | solo al convertirlo (R-167) | edita: versión nueva y cotización nueva |
-| Por aceptar, Devuelta | edita el pedido que ella envió: versión nueva; quien ve precios ve los recalculados y los vuelve a aceptar al guardar (R-173, R-233); si edita el personal o un dentista de la clínica, el precio se oculta hasta que el laboratorio guarde. Lo que registró el laboratorio, lo pide como cambio | edita: versión nueva y cotización nueva con los precios vigentes, viendo la cotización inicial (R-115) |
-| Aceptada | solicita cambios (R-174) | edita con motivo; la versión nueva queda como la aceptada y se cotiza con los precios vigentes, viendo la cotización inicial (R-115) |
+| Por aceptar, Devuelta | edita el pedido que ella envió: versión nueva; quien ve precios ve los recalculados y los vuelve a aceptar al guardar (R-173, R-233); si edita el personal o un dentista de la clínica, el precio se oculta hasta que el laboratorio guarde. Lo que registró el laboratorio, lo pide como cambio | edita: versión nueva y cotización nueva con los precios vigentes, viendo la cotización inicial (R-115); con el botón «Terminar orden para aprobar» de hasta arriba, que habilita toda la orden (R-172) |
+| Aceptada | solicita cambios (R-174) | edita; el motivo es opcional (R-172); la versión nueva queda como la aceptada y se cotiza con los precios vigentes, viendo la cotización inicial (R-115) |
 | En producción, Terminada | solicita cambios | cambios controlados de fechas e instrucciones comunes (R-175); en Terminada, solo la fecha compromiso con motivo, sin cambiar instrucciones (decisión de David, 2026-10-21); aplica o rechaza con motivo las solicitudes de cambio con una versión nueva, y producción la aplica desde el siguiente paso no iniciado, con revisión del laboratorio y aviso a la estación (DEC-CAP-67; ORD-02, decidida por David el 2026-10-05) |
 | Entregada, Cancelada | nada | nada |
 
@@ -5453,7 +5453,14 @@ evento y su auditoría (R-214). La pantalla muestra qué cambió entre versiones
 
 - Un campo que se vacía se guarda vacío: vaciar es un valor explícito, distinto de «sin cambio». Vaciar uno obligatorio se
   bloquea.
-- Después de aceptar, una edición del laboratorio pide motivo (1 a 500).
+- El motivo de una edición del laboratorio es opcional (hasta 500; decisión de David, 2026-12-07). Si no lo escribe, el
+  servidor guarda el texto automático «Completada por el laboratorio al revisar» en el evento y en la auditoría, y la
+  clínica recibe el aviso igual. La clínica que reenvía una corrección sigue obligada a decir qué corrigió.
+- Dónde se edita (decisión de David, 2026-12-07): una orden «Por aceptar» abre con los pasos 3 a 8 deshabilitados. Hasta
+  arriba de la Captura, bajo el encabezado, el laboratorio ve el botón «Terminar orden para aprobar» (en una orden ya
+  aceptada, «Editar orden»); al pulsarlo se habilita toda la orden, el foco va al primer campo editable y esa misma
+  barra, fija arriba, trae «Guardar cambios» y «Descartar cambios». El clic en «Guardar cambios» es la confirmación: no hay
+  casilla. El laboratorio no usa el panel «Editar pedido público» de abajo; la clínica conserva ese panel.
 - Después de pasar a producción, nada que cambie el precio se edita (409 `PRECIO_CONGELADO`). Un cambio que altera la
   fabricación lo aplica el laboratorio con una versión nueva y producción lo toma desde el siguiente paso no iniciado,
   con revisión del laboratorio y aviso a la estación (DEC-CAP-67; ORD-02, decidida por David el 2026-10-05). Lo que
@@ -7262,7 +7269,7 @@ V-334 aplican DEC-CAP-91. V-232 quedó retirada (DEC-CAP-107).
 | V-257 | Editar o aceptar con la revisión vieja | S | Bloqueo | 409 · REVISION_CAMBIO | V-008 | R-172 |
 | V-258 | Guardar una edición sin cambios | S | Bloqueo | 422 · SIN_CAMBIOS | V-020 | R-172 |
 | V-259 | Vaciar un campo obligatorio | P, S | Bloqueo | 422 › CAMPO_OBLIGATORIO | «{campo} es obligatorio: no se puede dejar vacío.» | R-172 |
-| V-260 | Edición del laboratorio después de aceptar, sin motivo | P, S | Bloqueo | 422 › MOTIVO_REQUERIDO | «Escriba el motivo del cambio.» | R-172 |
+| V-260 | Edición de la clínica sin motivo (la del laboratorio no lo exige desde el 2026-12-07: se guarda con el texto automático) | P, S | Bloqueo | 422 › MOTIVO_REQUERIDO | «Escriba el motivo del cambio.» | R-172 |
 | V-261 | Edición desde el portal de un pedido ya aceptado | S | Bloqueo | 409 · PEDIDO_ACEPTADO | [C] «El laboratorio ya aceptó este pedido. Para cambiarlo o cancelarlo, use "Solicitar un cambio o la cancelación": el laboratorio decidirá.» | R-172 y R-174 |
 | V-262 | Cambio que altera el precio después de pasar a producción | S | Bloqueo | 409 · PRECIO_CONGELADO | V-016 | R-117 y R-172 |
 | V-263 | Cambio que altera un trabajo en producción sin un paso no iniciado al que aplicarlo (DEC-CAP-67; ORD-02, decidida por David el 2026-10-05) | S | Bloqueo | 409 · CAMBIO_PRODUCTIVO_PENDIENTE | V-018 | R-172 |
@@ -8153,8 +8160,8 @@ En una orden entregada o cancelada el chat se lee sin caja de texto, con el mens
   que altera la fabricación se guarda en una versión nueva y producción lo aplica desde el siguiente paso no iniciado,
   con revisión del laboratorio y aviso a la estación (DEC-CAP-67; ORD-02, decidida por David el 2026-10-05).
 - Para vaciar un campo hay un botón «Quitar» explícito; vaciar uno obligatorio se bloquea.
-- Antes de guardar: «Revise los cambios», con el antes y el después de cada campo y, después de aceptar, el motivo
-  (V-260).
+- Antes de guardar: «Revise los cambios», con el antes y el después de cada campo y, si lo escribió, el motivo
+  (opcional para el laboratorio, R-172; obligatorio para la clínica, V-260).
 - En el laboratorio, antes de producción, quien ve importes edita conceptos del catálogo, descuentos y recargo de
   urgencia viendo la cotización inicial de la orden junto a la nueva, línea por línea, con el total anterior y el nuevo;
   al guardar, la orden queda cotizada con los precios vigentes y, si el total cambia, pide el motivo (R-115).
@@ -8551,7 +8558,7 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-169 | R-169 | Un pedido de la clínica por aceptar; otro pedido de la clínica con dos trabajos (CASO-049 y CASO-050 capturados como una orden) | Se devuelve sin observaciones y con observaciones; la clínica corrige y reenvía sin motivo y con motivo; el segundo se devuelve señalando solo el trabajo de CASO-050, con una nota para ese trabajo; luego se intenta devolver señalando un trabajo de otra orden | Sin observaciones: `CAMPO_OBLIGATORIO`. Con ellas, «Devuelta para corrección»; la clínica las ve. Reenviar sin motivo: `MOTIVO_REQUERIDO`; con motivo (hasta 500), la corrección es una versión nueva y la orden vuelve a «Por aceptar». En el segundo, `order_review_works` guarda una fila del trabajo de CASO-050 marcada «señalado en la devolución» con su nota; se corrige ese trabajo y el de CASO-049 no cambia (DEC-CAP-49 b). El trabajo de otra orden: 422 › `TRABAJO_AJENO` (V-316) y no se guarda nada | V-256; V-271; V-316 |
 | CA-170 | R-170 | CASO-049 y CASO-050 en una orden por aceptar | Un usuario del portal (de la clínica o un dentista independiente) intenta aceptar; el revisor acepta; acepta otra vez; acepta con la revisión vieja | 403 y la orden sigue «Por aceptar» (DEC-CAP-100); aceptada con quién, cuándo, revisión de cabecera y trabajos, versión de cotización, compromiso de cada trabajo y respuesta a la fecha deseada de cada trabajo, con una fila por trabajo si la orden trae fechas deseadas por trabajo (DEC-CAP-95; R-237), y un solo aviso a la clínica con los dos trabajos; 409 `YA_APROBADA`; 409 `REVISION_CAMBIO` | AC-FLU-10; AC-FLU-22; V-251 |
 | CA-171 | R-171 | Un pedido con un trabajo urgente sin %, un concepto sin precio, un removible sin celda, sin compromiso, sin recepción y con una solicitud de cambio abierta; su dentista desactivado | Se acepta | 409 `ACEPTACION_INCOMPLETA` con la lista completa de lo que falta, sus subcódigos, y nada cambia; la falta de recepción no está en la lista (DEC-CAP-78); al resolver cada punto se acepta | AC-FLU-09; V-252 |
-| CA-172 | R-172 | CASO-005 aceptada | Se edita con la revisión vieja; sin cambios; vaciando el paciente; sin motivo; con motivo; después de producción se cambia un precio y un dato de fabricación | 409 `REVISION_CAMBIO`; `SIN_CAMBIOS`; `CAMPO_OBLIGATORIO`; `MOTIVO_REQUERIDO`; versión nueva, `orders.revision` + 1 y diferencias visibles; el precio: `PRECIO_CONGELADO`; el dato de fabricación queda en una versión nueva, revisada por el laboratorio, y producción lo aplica desde el siguiente paso no iniciado con un aviso a la estación (DEC-CAP-67; ORD-02) | V-257 a V-263 |
+| CA-172 | R-172 | CASO-005 aceptada | Se edita con la revisión vieja; sin cambios; vaciando el paciente; la clínica sin motivo; el laboratorio sin motivo y con motivo; después de producción se cambia un precio y un dato de fabricación | 409 `REVISION_CAMBIO`; `SIN_CAMBIOS`; `CAMPO_OBLIGATORIO`; `MOTIVO_REQUERIDO` solo para la clínica; el laboratorio sin motivo guarda con el texto automático; versión nueva, `orders.revision` + 1 y diferencias visibles; el precio: `PRECIO_CONGELADO`; el dato de fabricación queda en una versión nueva, revisada por el laboratorio, y producción lo aplica desde el siguiente paso no iniciado con un aviso a la estación (DEC-CAP-67; ORD-02) | V-257 a V-263 |
 | CA-173 | R-173 | Un pedido de la clínica y una orden registrada por el laboratorio, los dos sin aceptar | La clínica edita su pedido; el laboratorio edita el suyo; la clínica intenta editar la del laboratorio; un trabajo en el tipo equivocado | Si edita el personal, la cotización deja de mostrarse a la clínica; si edita el administrador, ve los precios recalculados y los vuelve a aceptar al guardar (R-233); la clínica recibe aviso con las diferencias de lo que editó el laboratorio; la clínica no edita la del laboratorio; el trabajo se retira con motivo y se agrega el correcto en la misma orden | AC-FLU-12 |
 | CA-174 | R-174 | CASO-005 aceptada | La clínica edita; envía «Solicitar cambio» de 500 caracteres; el revisor intenta pasar a producción; la clínica retira la solicitud; envía otra y el laboratorio la aplica; otra que rechaza | `PEDIDO_ACEPTADO` con la oferta de solicitar cambio; la solicitud no toca la versión vigente; la orden no pasa a producción mientras esté abierta; retirar, aplicar (versión nueva con referencia, que queda aceptada) y rechazar con motivo avisan a la clínica | AC-FLU-12; V-261 |
 | CA-175 | R-175 | CASO-004 en producción | Se cambia el paciente o el dentista; la fecha compromiso con motivo; las instrucciones comunes; un concepto; un dato de fabricación | Paciente y dentista: rechazo. Fecha e instrucciones: se guardan con motivo e impacto. Concepto: 409 `PRECIO_CONGELADO` (el precio no cambia; lo que falte se pide en otra orden, R-175). Dato de fabricación: con la revisión del laboratorio, producción lo aplica desde el siguiente paso no iniciado y avisa a la estación (ORD-02) | V-262; V-263 |

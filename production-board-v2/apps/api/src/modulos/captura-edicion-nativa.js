@@ -11,6 +11,7 @@ import {customerContext} from '../customer-access.js';
 import {cuerpoEditarBorradorCaptura} from '../dominio/captura-ordenes-contrato.js';
 import {autorizarEdicionNativa,editarOrdenCapturaNativa} from '../dominio/captura-edicion-nativa.js';
 import {bloquearClaveDuplicadoCaptura,registrarRechazoDuplicadoCaptura} from '../dominio/captura-duplicados.js';
+export const MOTIVO_AUTOMATICO_LABORATORIO='Completada por el laboratorio al revisar';
 const route='/api/v1/captura/ordenes/:id/edicion',params=z.strictObject({id:uuid});
 export async function registrar({app,pool,config,cotizarEdicion=cotizarEdicionLaboratorio,actualizarAceptacion=actualizarAceptacionEdicion,avisarContraparte=avisarCambioCaptura}){
  app.addHook('preValidation',async req=>{if(req.routeOptions.url!==route)return;await readOnly(pool,async c=>{
@@ -20,6 +21,9 @@ export async function registrar({app,pool,config,cotizarEdicion=cotizarEdicionLa
   // V-259 y V-260 (CA-172): vaciar un campo obligatorio o guardar sin motivo se rechaza con 422 y el texto de la SPEC.
   const edit=req.body?.edit,vacio=v=>typeof v==='string'&&!v.trim();
   if(vacio(edit?.header?.patient_reference))throw new ApiError(422,'CAMPO_OBLIGATORIO','El nombre del paciente es obligatorio: no se puede dejar vacío.');
+  // Motivo opcional para el laboratorio (David, 2026-12-07): «Terminar orden para aprobar» guarda sin motivo y queda el texto automático.
+  // La clínica sigue obligada a decir qué corrigió o por qué cambia el pedido.
+  if(context.kind==='lab_staff'&&edit&&typeof edit==='object'&&(edit.reason===undefined||edit.reason===null||vacio(edit.reason)))edit.reason=MOTIVO_AUTOMATICO_LABORATORIO;
   if(vacio(edit?.reason)&&!(req.body?.reenviar===true&&context.kind!=='lab_staff'))throw new ApiError(422,'MOTIVO_REQUERIDO','Escribe el motivo del cambio.');
   if(req.body?.reenviar===true&&context.kind!=='lab_staff'&&
    (typeof req.body?.edit?.reason!=='string'||!req.body.edit.reason.trim()))
