@@ -158,7 +158,7 @@ test('H-47 · negativo y B7: en la captura, una persona del laboratorio ve la ba
   const paciente = s.page.getByRole('textbox', {name: /^Nombre o referencia del paciente/});
   await paciente.fill('Paciente B7 SINTÉTICO');
   const irAProduccion = () => barra.getByRole('button', {name: 'Producción', exact: true}).click();
-  const salida = s.page.getByRole('dialog', {name: 'Salir de captura', exact: true});
+  const salida = s.page.getByRole('alertdialog', {name: 'Salir de captura', exact: true});
   await irAProduccion();
   await salida.waitFor();
   await salida.getByRole('button', {name: 'Quedarme aquí', exact: true}).click();
