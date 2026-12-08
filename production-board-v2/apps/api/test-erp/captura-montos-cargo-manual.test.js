@@ -135,7 +135,7 @@ test('M4 el portal de la clínica con precios no recibe el motivo, las claves ni
  assert.equal(pv.status,200,JSON.stringify(pv.body));assert.doesNotMatch(JSON.stringify(pv.body),/Motivo interno|XYZ|entry_id|cargo_id|montos/,'la vista previa del portal tampoco lleva motivo ni asientos');
  assert.equal(pv.body.total,'400.00');assert.equal(pv.body.cargos_manuales_total,'300.00');assert.equal(pv.body.trabajos[0].subtotal,'100.00');assert.equal(pv.body.trabajos[0].lineas[0].neto,'100.00');
  const glab=await http.raw(admin,{url:`${API}/${f.id}/cotizacion/preview`,headers:{'x-order-context':context}});assert.equal(glab.body.trabajos[0].lineas[0].importe,'100.00','el importe bruto del renglón no incluye el cargo');
- assert.deepEqual(cl.body.manual_charges,[]);assert.deepEqual(cl.body.order_prices,[]);
+ assert.equal(cl.body.manual_charges,undefined);assert.equal(cl.body.order_prices,undefined);
  assert.equal(cl.body.current.manual_charges_total,'300.00','solo el monto del cargo');
  for(const l of cl.body.current.lines){assert.equal(l.adjustment_reason??null,null);assert.equal(l.adjustment_by??null,null);}
 });
