@@ -117,9 +117,11 @@ test('CA-113 sin aviso ni cotización nueva si el total no cambia (cotización i
 test('CA-113 aceptar una orden enviada sin cotización la crea y acepta, sin COTIZACION_REQUERIDA',async()=>{
  const f=await ordenLab(1);
  // Orden «antigua»: se quita la cotización vigente como si nunca se hubiera cotizado.
+ // Se apagan solo los disparadores de usuario de order_admin y se restaura cada uno con su modo original (los de salud son ENABLE ALWAYS).
+ const modos=(await owner.query("SELECT tgname,tgenabled FROM pg_trigger WHERE tgrelid='public.order_admin'::regclass AND NOT tgisinternal")).rows;
  await owner.query('ALTER TABLE order_admin DISABLE TRIGGER USER');
  try{await owner.query('UPDATE order_admin SET current_quote_revision=NULL,amount=NULL,amount_source=NULL WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id]);}
- finally{await owner.query('ALTER TABLE order_admin ENABLE TRIGGER USER');}
+ finally{for(const t of modos){const modo={O:'ENABLE',A:'ENABLE ALWAYS',R:'ENABLE REPLICA',D:'DISABLE'}[t.tgenabled];await owner.query(`ALTER TABLE order_admin ${modo} TRIGGER ${JSON.stringify(t.tgname)}`);}}
  const s=await dto(f.id),before=await cotizaciones(f.id),date=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone])).rows[0].date;
  const r=await post(`${API}/${f.id}/aceptacion`,{context_id:context,expected_revision:s.admin_revision,expected_order_revision:s.revision,quote_revision:null,priority:'normal',site_id:null,observations:null,
   commitments:s.works.map(w=>({work_id:w.work_id,committed_due_date:date,requested_due_date_response:null,reason_code:'otro',reason:'Fecha manual SINTÉTICA CA113'}))});
@@ -133,4 +135,53 @@ test('CA-117 la orden congelada no se recotiza ni se toca',async()=>{
  const antes=await cotizaciones(f.id),c=await dto(f.id);
  const r=await editar(f,c,cuerpoEdicion(f,c,{header:{...f.body.header,instructions:'Cambio tras producción SINTÉTICO'}}));assert.equal(r.status,409,JSON.stringify(r.body));assert.equal(r.body.code,'PRECIO_CONGELADO');
  assert.deepEqual(await cotizaciones(f.id),antes);
+});
+
+// ---- Ronda 1 (revisión): aceptar sin economía, aceptar y producir, historia sin importes y disparador.
+const fechaCompromiso=async()=>(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone])).rows[0].date;
+const desactualizar=id=>owner.query('INSERT INTO capture_commercial_state(laboratory_id,order_id,revision)VALUES($1,$2,1)ON CONFLICT(laboratory_id,order_id)DO UPDATE SET revision=capture_commercial_state.revision+1',[config.labId,id]);
+const cuerpoAceptar=async(f,s,cambios={})=>({context_id:s.cx??context,expected_revision:s.admin_revision,expected_order_revision:s.revision,quote_revision:null,priority:'normal',site_id:null,observations:null,
+ commitments:s.works.map(w=>({work_id:w.work_id,committed_due_date:null,requested_due_date_response:null,reason_code:'otro',reason:'Fecha manual SINTÉTICA CA113'})),...cambios});
+test('R-113 quien no ve importes acepta con cotización desactualizada: el sistema recotiza y se acepta la vigente, con la vista y la usada en el evento',async()=>{
+ const f=await ordenLab(1),sesionSin=await sinEconomia(),date=await fechaCompromiso(),vista=f.quoteRevision;
+ await desactualizar(f.id);
+ const s={...await dto(f.id,sesionSin,ctxSin),cx:ctxSin};
+ const body=await cuerpoAceptar(f,s,{quote_revision:vista});body.commitments.forEach(c=>{c.committed_due_date=date;});
+ const r=await http.post(sesionSin,`${API}/${f.id}/aceptacion`,body,{extraHeaders:{'x-order-context':ctxSin}});assert.equal(r.status,200,JSON.stringify(r.body));
+ const q=await cotizaciones(f.id),ultima=q.at(-1);assert.equal(ultima.reason,'Cotización automática');assert.notEqual(ultima.rev,vista);
+ const rev=(await owner.query("SELECT quote_revision::text AS rev FROM order_reviews WHERE laboratory_id=$1 AND order_id=$2 AND outcome='conforme'",[config.labId,f.id])).rows[0];assert.equal(rev.rev,ultima.rev);
+ const ev=(await owner.query("SELECT data FROM order_events WHERE laboratory_id=$1 AND order_id=$2 AND type='pedido_aceptado'",[config.labId,f.id])).rows[0].data;
+ assert.equal(ev.quote_revision,ultima.rev);assert.equal(ev.quote_revision_vista,vista);
+});
+test('R-117 aceptar y producir con la orden desactualizada congela la revisión validada, no una releída',async()=>{
+ const f=await ordenLab(1,{routing:true}),date=await fechaCompromiso();
+ await desactualizar(f.id);
+ const s=await dto(f.id),body=await cuerpoAceptar(f,s);body.commitments.forEach(c=>{c.committed_due_date=date;});
+ const r=await post(`${API}/${f.id}/aceptacion`,{...body,pasar_a_produccion:true,work_ids:null});assert.equal(r.status,200,JSON.stringify(r.body));
+ const a=(await owner.query('SELECT frozen_quote_revision::text AS frozen,current_quote_revision::text AS cur FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0];
+ const q=await cotizaciones(f.id);assert.equal(a.frozen,q.at(-1).rev);assert.equal(a.cur,q.at(-1).rev);assert.equal(q.at(-1).reason,'Cotización automática');
+});
+test('R-116 la historia de quien no ve importes no trae el evento de recotización ni la cotización guardada',async()=>{
+ const f=await pedidoClinica(ctxS),d=await dto(f.id,portal,ctxS);
+ const r=await editar(f,{...d,cx:ctxS},cuerpoEdicion(f,{...d,cx:ctxS},{works:f.body.works.map((w,i)=>({...w,work_id:d.works[i].work_id,lines:w.lines.map(l=>({...l,teeth:[...l.teeth,{tooth:21,role:'unidad'}]}))}))}),{s:portal,cx:ctxS});assert.equal(r.status,200,JSON.stringify(r.body));
+ assert.equal((await owner.query("SELECT count(*)::int n FROM order_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_recotizada'",[config.labId,f.id])).rows[0].n,1,'el evento existe en la base');
+ const h=await http.raw(portal,{url:`${API}/${f.id}/historia`,headers:{'x-order-context':ctxS}});assert.equal(h.status,200,JSON.stringify(h.body));
+ const tipos=(h.body.items??h.body.events??[]).map(x=>x.type);assert.ok(tipos.length>0,JSON.stringify(h.body).slice(0,300));
+ assert.ok(!tipos.includes('orden_recotizada')&&!tipos.includes('cotizacion_guardada'),tipos.join(','));sinImportes(h.body);
+});
+test('260 (actor sin economía) el disparador rechaza la cotización automática sin operación pendiente, con otro comando o de otra orden',async()=>{
+ const f=await ordenLab(1),g=await ordenLab(1);
+ const intento=async(comando,{orden=f.id,operacion=randomUUID(),crear=true,ctxQuote=ctxSin}={})=>{
+  const c=await owner.connect();try{await c.query('BEGIN');
+   if(crear)await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,order_id,context_id,customer_id,requesting_dentist_id,capture_schema,contract_version)VALUES($1,$2,$3,$4,'disparador-260-SINTETICO',$5,$6,$7,$8,'captura-v1',2)",[config.labId,sinEco,operacion,comando,orden,ctxSin,customer,dentist]);
+   const rev=(await c.query('SELECT (coalesce(max(quote_revision),0)+1)::text AS rev FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0].rev;
+   await c.query("INSERT INTO order_quotes(laboratory_id,order_id,quote_revision,kind,reason,created_by,context_id,operation_id)VALUES($1,$2,$3,'guardada','Cotización automática',$4,$5,$6)",[config.labId,f.id,rev,sinEco,ctxQuote,operacion]);
+   await c.query('ROLLBACK');return null;
+  }catch(e){await c.query('ROLLBACK').catch(()=>{});return e.message;}finally{c.release();}};
+ assert.match(await intento('enviarBorradorCaptura',{crear:false})??'ACEPTO',/NO_AUTORIZADO/,'sin operación pendiente');
+ assert.match(await intento('guardarBorradorCaptura')??'ACEPTO',/NO_AUTORIZADO/,'comando fuera de la lista');
+ assert.match(await intento('editarCapturaOrden',{orden:g.id})??'ACEPTO',/NO_AUTORIZADO/,'operación de otra orden');
+ assert.match(await intento('editarCapturaOrden',{ctxQuote:context})??'ACEPTO',/NO_AUTORIZADO/,'operación de otro contexto del mismo actor');
+ // Control positivo: con la operación correcta el disparador deja pasar; si el INSERT cae por otra restricción, no es NO_AUTORIZADO.
+ assert.doesNotMatch(await intento('editarCapturaOrden')??'',/NO_AUTORIZADO/,'el INSERT válido no se rechaza por autorización');
 });

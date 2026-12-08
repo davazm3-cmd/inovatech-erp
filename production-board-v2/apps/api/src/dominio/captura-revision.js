@@ -10,7 +10,7 @@ import {textoPreciosFaltantes,textoPrecioCeroSinDeclarar} from '../../../../shar
 import {mensajePrecioPapelPendiente} from '../../../../shared/captura-cobro.mjs';
 import {customerContext} from '../customer-access.js';
 import {leerOrdenCaptura} from './captura-ordenes.js';
-import {cotizarAutomaticaCaptura} from './captura-cotizacion-registro.js';
+import {cotizarAutomaticaCaptura,construirEntradaCotizacionCaptura} from './captura-cotizacion-registro.js';
 import {comprobarVigenciaCotizacionCaptura} from './captura-cotizacion-registro.js';
 import {cargarCatalogoOdontograma,validarCapturaOdontograma} from './captura-odontograma.js';
 import {proponerFechasCaptura} from './captura-fechas.js';
@@ -88,7 +88,10 @@ export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,qu
   if(e.code==='ACEPTACION_INCOMPLETA'){return preciosPendientesV080(c,config,auth,{orderId:dto.order_id,quoteRevision}).then(filas=>{
    for(const f of filas)add(f.code,f.message);
    if(!filas.length)add(e.code,e.message);return null;});}
-  if(soloFaltantes&&e.code==='COTIZACION_REQUERIDA')return null;// R-113: aceptar la cotiza sola; sin cotización guardada no es un faltante.
+  if(soloFaltantes&&e.code==='COTIZACION_REQUERIDA'){// R-113: aceptar la cotiza sola; sin cotización guardada no es un faltante, salvo que falten las reglas de precio.
+   return construirEntradaCotizacionCaptura(c,config,dto.order_id).then(()=>null,err=>{
+    if(err.code==='CONFIGURACION_PENDIENTE'){add(err.code,err.message===err.code?'Faltan las reglas de precio del laboratorio: no se puede cotizar la orden.':err.message);return null;}
+    throw err;});}
   if(e.code==='COTIZACION_DESACTUALIZADA'){return queCambioDeLaCotizacion(c,config,{orderId:dto.order_id,quoteRevision}).then(que=>{add(e.code,textoCotizacionDesactualizada({que,economia:Boolean(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'))}));return null;});}
   if(e.code==='NO_ENCONTRADO'){add('PRECIOS_PENDIENTES',e.message);return null;}throw e;});
  const pointer=(await c.query('SELECT current_quote_revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,dto.order_id])).rows[0];
@@ -154,12 +157,25 @@ export async function faltantesAceptacionCaptura(c,config,auth,{dto,contextId,qu
   .catch(e=>{if(e.code==='CONFIGURACION_PENDIENTE')return {missing:[{code:e.code,message:e.message}]};throw e;});
  return missing.filter(m=>m.code!=='COMPROMISOS_INCOMPLETOS');
 }
-export async function aceptarPedidoCaptura(c,config,{auth,key,orderId,body}){
+// Devuelve además la revisión de cotización ya validada y aceptada, para que aceptar-y-producir congele esa y no una releída (R-117).
+export async function aceptarPedidoCapturaConRevision(c,config,{auth,key,orderId,body}){
  const {dto}=await contextoRevisionCaptura(c,config,auth,{orderId,contextId:body.context_id,expectedRevision:body.expected_revision,expectedOrderRevision:body.expected_order_revision});
  // R-113/CA-113: aceptar ya no falla por falta de cotización: el sistema cotiza antes de comprobar (con la orden que el revisor vio, ya
- // verificada por expected_order_revision). La revisión que se acepta es la vigente.
+ // verificada por expected_order_revision). Por defecto, sujeto a confirmación de David (2026-12-07): quien ve importes no congela a ciegas un
+ // precio que no vio; quien no los ve acepta la vigente.
+ const verImportes=Boolean(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'));
  const auto=await cotizarAutomaticaCaptura(c,config,{orderId,auth,key,contextId:body.context_id,exigirConfiguracion:true});
- const quoteRevision=auto.creada||!body.quote_revision?auto.quote_revision:body.quote_revision;
+ const quoteRevisionVista=body.quote_revision??null,totalVisto=body.quote_total_visto??null;
+ // Quien ve importes no congela a ciegas un precio nuevo (R-113): o manda la revisión que vio, o el total que vio en el 409 anterior.
+ let totalVigente=auto.total??null;
+ if(verImportes&&totalVigente===null)totalVigente=(await c.query('SELECT total::text AS total FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3',[config.labId,orderId,auto.quote_revision])).rows[0]?.total??null;
+ const cambio=()=>{
+  const error=new ApiError(409,'COTIZACION_CAMBIO',`El precio de la orden cambió desde que la viste: el total vigente es ${totalVigente==null?'sin cotizar':'$'+Number(totalVigente).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}. Revísalo y vuelve a aceptar.`);
+  error.quote_changes={previous_quote_revision:quoteRevisionVista??auto.quote_revision,current_quote_revision:auto.quote_revision,current_total:totalVigente};throw error;
+ };
+ if(verImportes&&totalVisto!==null){if(Number(totalVigente)!==Number(totalVisto))cambio();}
+ else if(verImportes&&quoteRevisionVista&&auto.creada&&auto.quote_revision!==quoteRevisionVista)cambio();
+ const quoteRevision=verImportes&&quoteRevisionVista&&totalVisto===null?quoteRevisionVista:auto.quote_revision;
  const {dates}=await comprobarAceptacionCaptura(c,config,auth,{dto,contextId:body.context_id,quoteRevision,commitments:body.commitments});
  if(body.site_id&&!(await c.query('SELECT 1 FROM sites WHERE laboratory_id=$1 AND id=$2 AND active',[config.labId,body.site_id])).rowCount)fail('SEDE_INVALIDA',422);
  const review=randomUUID(),orderDue=fechaCompromisoOrdenCaptura(dates.map(d=>({committed_due_date:d.fecha})));
@@ -176,11 +192,12 @@ export async function aceptarPedidoCaptura(c,config,{auth,key,orderId,body}){
  const demand=await demandSnapshot(c,config,works),eventRev=(await c.query('SELECT(coalesce(max(revision),0)+1)::text AS revision FROM business_events WHERE laboratory_id=$1 AND order_id=$2',[config.labId,orderId])).rows[0].revision;
  await c.query(`INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content) VALUES($1,$2,$3,$4,$5,'orden_enviada',$6,'2',$7)`,
   [config.labId,randomUUID(),orderId,auth.user_id,key,eventRev,{work_ids:works.map(w=>w.work_id),demand,warehouse_id:await almacenPredeterminado(c,config,{requerido:true}),contract_version:'2',customer_id:dto.customer_id,context_id:body.context_id,accepted_review_id:review}]);
- await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:orderId,action:'pedido_aceptado',data:{review_id:review,quote_revision:quoteRevision,reviewed_order_revision:dto.revision,work_revisions:dates.map(d=>({work_id:d.work_id,revision:d.work_revision}))}});
- await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'pedido_aceptado',title:'Pedido aceptado',data:{review_id:review,quote_revision:quoteRevision}});
+ await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:orderId,action:'pedido_aceptado',data:{review_id:review,quote_revision:quoteRevision,quote_revision_vista:quoteRevisionVista,reviewed_order_revision:dto.revision,work_revisions:dates.map(d=>({work_id:d.work_id,revision:d.work_revision}))}});
+ await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'pedido_aceptado',title:'Pedido aceptado',data:{review_id:review,quote_revision:quoteRevision,quote_revision_vista:quoteRevisionVista}});
  await avisarCambioCaptura(c,config,{auth,key,orderId});
- return {operation_id:key,order_id:orderId,revision:updated.revision,review_id:review};
+ return {result:{operation_id:key,order_id:orderId,revision:updated.revision,review_id:review},quote_revision:quoteRevision};
 }
+export async function aceptarPedidoCaptura(c,config,args){return (await aceptarPedidoCapturaConRevision(c,config,args)).result;}
 export async function devolverPedidoCaptura(c,config,{auth,key,orderId,body}){
  const {dto}=await contextoRevisionCaptura(c,config,auth,{orderId,contextId:body.context_id,expectedRevision:body.expected_revision,expectedOrderRevision:body.expected_order_revision});
  if(!body.observations.trim())fail('CAMPO_OBLIGATORIO',422,'Escribe qué debe corregir la clínica.');

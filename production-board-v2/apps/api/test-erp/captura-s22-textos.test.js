@@ -78,10 +78,12 @@ test('CA-036 S22: editar y vaciar las instrucciones crea una revisión de cabece
  const cabeceras=()=>cuenta('SELECT count(*)::int n FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id]);
  const vigente=async()=>(await owner.query(`SELECT h.header_revision::text AS rev,h.instructions FROM orders o JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) WHERE o.laboratory_id=$1 AND o.id=$2`,[config.labId,f.id])).rows[0];
  const antes=await cabeceras();
- // R-36: «Cada cambio crea una versión con autor y motivo»; el motivo es obligatorio (cuerpoEditarBorradorCaptura.reason, 1 a 500).
+ // R-36: «Cada cambio crea una versión con autor y motivo». Para el laboratorio el motivo es opcional (R-172, David 2026-12-07):
+ // sin motivo se guarda la versión con el texto automático «Completada por el laboratorio al revisar».
  const sinMotivo=await editar('Instrucciones sin motivo SINTÉTICAS');
- assert.equal(sinMotivo.status,400,JSON.stringify(sinMotivo.body));assert.equal(sinMotivo.body.code,'DATOS_INVALIDOS');assert.match(sinMotivo.body.message,/edit\.reason/);
- assert.equal(await cabeceras(),antes,'el rechazo no guarda una versión');
+ assert.equal(sinMotivo.status,200,JSON.stringify(sinMotivo.body));
+ assert.equal(await cabeceras(),antes+1,'sin motivo también crea una versión');
+ const antes0=antes;{const antes=antes0+1;
  const primera=await editar('Instrucciones de la clínica SINTÉTICAS',' Motivo S22 uno ');
  assert.equal(primera.status,200,JSON.stringify(primera.body));
  const v1=await vigente();assert.equal(v1.instructions,'Instrucciones de la clínica SINTÉTICAS');
@@ -98,9 +100,10 @@ test('CA-036 S22: editar y vaciar las instrucciones crea una revisión de cabece
  // (El producto escribe dos filas por edición con la misma operación: guardarOrdenCaptura y editarOrdenCapturaNativa; se agrupa por operación.)
  const audit=(await owner.query(`SELECT operation_id,actor_id,data->>'reason' AS reason FROM audit_entries WHERE laboratory_id=$1 AND entity='orden' AND entity_id=$2 AND action='orden_editada' ORDER BY occurred_at,id`,[config.labId,f.id])).rows;
  const porOperacion=[...Map.groupBy(audit,a=>a.operation_id).values()];
- assert.equal(porOperacion.length,2,JSON.stringify(audit));
- assert.deepEqual(porOperacion.map(g=>[...new Set(g.map(a=>a.reason))]),[['Motivo S22 uno'],['Motivo S22 dos']]);
+ assert.equal(porOperacion.length,3,JSON.stringify(audit));
+ assert.deepEqual(porOperacion.map(g=>[...new Set(g.map(a=>a.reason))]),[['Completada por el laboratorio al revisar'],['Motivo S22 uno'],['Motivo S22 dos']]);
  assert.ok(audit.every(a=>a.actor_id===USERS.admin),'el actor queda en auditoría');
+ }
 });
 
 test('CA-037 S22: devolución con observaciones de 4000 se guarda íntegra; 4001 da 400 y no guarda nada',async()=>{

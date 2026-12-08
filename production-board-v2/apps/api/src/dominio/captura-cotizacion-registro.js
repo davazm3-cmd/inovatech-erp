@@ -327,6 +327,12 @@ export async function guardarCotizacionCaptura(c,config,args) {
 // R-113 (David, 2026-12-07): el sistema guarda la cotización de la orden solo, sin que el actor vea ni pida importes. No toca una orden
 // congelada, cancelada, entregada ni en producción (R-117); si la cotización vigente ya corresponde a la orden (incluida la
 // `aceptada_portal` de la clínica, R-233) no escribe nada. Devuelve la revisión vigente y si creó una nueva.
+// Quien no ve importes (ni ordenes.economia ni finanzas.leer) no recibe cifras en un error del cálculo: DESCUENTO_MAYOR_QUE_LINEA lleva importe,
+// trato y ajuste en su mensaje. Devuelve el error sin cifras, o null si el actor sí ve importes o el error no es del cálculo.
+export function errorCotizacionSinCifras(e,auth){
+ if(!(e instanceof ApiError)||e.status!==422||economy(auth))return null;
+ return new ApiError(422,e.code,'No se pudo cotizar la orden: hay un precio que no se puede aplicar. Avisa al laboratorio.');
+}
 export async function cotizarAutomaticaCaptura(c,config,{orderId,auth,key,contextId,exigirConfiguracion=false}){
  const a=(await c.query(`SELECT a.current_quote_revision::text AS current,a.frozen_at,a.cancelled_at,a.delivered_at,a.discarded_at,a.revision::text,
   EXISTS(SELECT 1 FROM production_units u WHERE u.laboratory_id=a.laboratory_id AND u.order_id=a.order_id) AS en_produccion
@@ -341,6 +347,9 @@ export async function cotizarAutomaticaCaptura(c,config,{orderId,auth,key,contex
   return{quote_revision:saved.quote_revision,creada:true,total:saved.total};
  }catch(e){
   // Sin las reglas de precio no se cotiza ni se supone un valor (CA-111): el envío o la edición siguen; aceptar sí lo exige.
+  // Quien no ve importes no recibe cifras en un error del cálculo (p. ej. DESCUENTO_MAYOR_QUE_LINEA lleva importe, trato y ajuste).
+  const sinCifras=errorCotizacionSinCifras(e,auth);
+  if(sinCifras){await c.query('ROLLBACK TO SAVEPOINT cotizacion_automatica');await c.query('RELEASE SAVEPOINT cotizacion_automatica');throw sinCifras;}
   if(!exigirConfiguracion&&e instanceof ApiError&&e.code==='CONFIGURACION_PENDIENTE'){
    await c.query('ROLLBACK TO SAVEPOINT cotizacion_automatica');await c.query('RELEASE SAVEPOINT cotizacion_automatica');
    return{quote_revision:a.current,creada:false,omitida:'CONFIGURACION_PENDIENTE'};
