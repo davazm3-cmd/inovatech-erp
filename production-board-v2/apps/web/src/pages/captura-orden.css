@@ -726,3 +726,5 @@ html:has(#captura-maqueta .captura-terminar-orden){scroll-padding-top:9rem}
 .captura-orden-page .captura-alta-cancelar{background:transparent;border:1px solid var(--cap-campo,#cbd5e1);color:inherit}
 .captura-orden-page .captura-alta-recuadro .captura-alta-etiqueta{font-size:13px;font-weight:600;color:#3b475a;letter-spacing:0;text-transform:none}
 .captura-orden-page .captura-alta-acciones button{white-space:nowrap;flex:0 0 auto}
+/* Cargar referencias al elegir doctor no empuja la pantalla (David, 2026-12-08: nada se mueve): el aviso flota sin ocupar espacio. */
+.captura-orden-page .captura-estado-carga{position:fixed;left:1rem;bottom:1rem;z-index:30;margin:0;padding:4px 12px;border-radius:999px;background:hsl(var(--card));border:1px solid hsl(var(--border));font-size:12px;font-weight:600;color:hsl(var(--muted-foreground));box-shadow:0 1px 4px rgb(0 0 0/.18)}

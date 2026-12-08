@@ -61,11 +61,17 @@ test('Pantalla de nueva orden estable (David, 2026-12-08): nada se mueve al eleg
   const rect=async()=>{const b=await boca.boundingBox();return {x:Math.round(b.x*10)/10,y:Math.round((b.y+await page.evaluate(()=>window.scrollY))*10)/10,w:Math.round(b.width*10)/10,h:Math.round(b.height*10)/10};};
   const quieto=async(antes,etapa)=>{await page.waitForTimeout(400);assert.deepEqual(await rect(),antes,`el odontograma no se mueve: ${etapa}`);};
   if(S)await page.screenshot({path:`${S}/alta-0-inicio.png`,fullPage:true});
+  // El primer pintado llega antes que las referencias (el aviso de configuración pendiente depende de ellas): se mide ya cargada la pantalla; lo que prueba la prueba es que ELEGIR doctor no mueve nada.
+  await page.waitForLoadState('networkidle');await page.getByText('Cargando referencias autorizadas…').waitFor({state:'detached'});
   const r0=await rect();
   // 1) Elegir doctor: aparecen «Cliente:» y «+ Nuevo dentista»; el odontograma no se mueve.
+  // Con respuestas lentas (1,5 s) al recargar las referencias del cliente nada se mueve: ni el aviso «Cargando…» ni los de configuración empujan la pantalla.
+  let lento=true;await page.route('**/api/v1/captura/**',async r=>{if(lento&&r.request().method()==='GET'&&!/dentistas/.test(r.request().url()))await new Promise(x=>setTimeout(x,1500));await r.continue();});
   await elegirDentista(page,opcion.nombre,{cliente:opcion.cliente});
   await page.getByText(/^Cliente:/).first().waitFor();
   await quieto(r0,'al elegir el doctor');
+  await page.getByText('Cargando referencias autorizadas…').waitFor({state:'detached'});lento=false;
+  await quieto(r0,'tras cargar las referencias del cliente');
   // La tarjeta de datos no crece al elegir doctor ni al aparecer la sucursal, y «Prioridad» queda bajo el paciente (columna derecha).
   const tarjeta=page.locator('.captura-simple-datos');
   const alto=async()=>Math.round((await tarjeta.boundingBox()).height);
