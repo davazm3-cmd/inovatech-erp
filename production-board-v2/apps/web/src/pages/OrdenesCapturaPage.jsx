@@ -4,7 +4,6 @@ import { ClipboardList, LogOut, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import SurtidoPanel from '@/components/surtido/SurtidoPanel';
 import OrdenesAutorizadas from '@/components/ordenes/OrdenesAutorizadas';
 import { marcarCierreSesion, cerrarSesionYProveedor } from '@/lib/salidaSesion';
 import TopBar from '@/components/layout/TopBar';
@@ -103,7 +102,6 @@ export default function OrdenesCapturaPage({ seguimiento = false }) {
       ? session && <OrdenesAutorizadas session={session} />
       : !esperaContexto && <CapturaOrdenPage />}
     {!lectura && !id && session && <OrdenesAutorizadas session={session} />}
-    {id && session && <div className="mx-auto max-w-4xl px-4 pb-8 md:px-8"><SurtidoPanel key={id} orderId={id} session={session} /></div>}
   </div>;
 }
 

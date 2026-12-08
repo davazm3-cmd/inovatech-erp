@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {DemandError,CRITICAL_CATEGORIES,validateSnapshot,validateResolutionDemand,effectiveDemand,checkCatalog} from './effective-demand.js';
 import {evaluationInstant,keyAvailability} from './stock-availability.js';
 import {ApiError} from './security.js';
+import {retenerPorMaterial} from './dominio/espera-material.js';
 // Inventario basado en recetas. Cantidades siempre como numeric de PostgreSQL (texto en JS);
 // nunca aritmética en flotante.
 
@@ -148,6 +149,8 @@ export async function inventoryReservationConsumer(client,config,event,{afterRes
   // Costura de prueba en proceso (como afterWork en órdenes); no existe interruptor HTTP.
   if(afterReservation) await afterReservation({client,event,line,index:reserved+shortages});
  }
+ // David (2026-12-07): si la reserva llega cuando el trabajo ya está en producción y falta material, queda en espera.
+ if(shortages) await retenerPorMaterial(client,config,{orderId:event.order_id});
  const check=(await client.query(`WITH expected AS (
    SELECT $1::uuid AS laboratory_id,$2::uuid AS source_event_id,$3::uuid AS order_id,(e->>'work_id')::uuid AS work_id,(e->>'sku_id')::uuid AS sku_id,
     $4::uuid AS warehouse_id,e->>'unit' AS unit,(e->>'quantity')::numeric AS quantity FROM jsonb_array_elements($5::jsonb) e),

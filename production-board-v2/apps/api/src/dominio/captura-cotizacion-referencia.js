@@ -1,4 +1,5 @@
 import {secret,digest,ApiError} from '../security.js';
+import {sanearCotizacionParaPortal} from './captura-cotizacion-registro.js';
 import {hashCanonical,snapshotFinancieroCotizacion,diferenciasCotizacionVista} from '../../../../shared/captura-cotizacion-referencia-codec.mjs';
 export async function registrarReferenciaCotizacionCaptura(c,config,{auth,key,orderId,contextId,sourceRevision,body,mapping,built,quote}){
  const reference=secret(),snapshot=snapshotFinancieroCotizacion({built,quote,mapping});
@@ -6,7 +7,7 @@ export async function registrarReferenciaCotizacionCaptura(c,config,{auth,key,or
   clinical_hash,financial_hash,financial_snapshot,operation_id,expires_at)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,[config.labId,digest(reference),orderId,sourceRevision,auth.user_id,contextId,auth.token_hash,
   hashCanonical(body),hashCanonical(snapshot),JSON.stringify(snapshot),key,auth.expires_at]);
- return{quote_reference:reference,quote:snapshot.quote};
+ return{quote_reference:reference,quote:sanearCotizacionParaPortal(snapshot.quote)};
 }
 export async function comprobarReferenciaCotizacionCaptura(c,config,{auth,orderId,contextId,reference,sourceRevision,body,mapping,built,quote}){
  if(typeof reference!=='string'||!reference)throw new ApiError(409,'COTIZACION_REQUERIDA');

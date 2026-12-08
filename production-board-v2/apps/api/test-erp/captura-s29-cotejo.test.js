@@ -35,7 +35,7 @@ async function crear({prices=['100.00'],hook=null,quote=true,send=true,routing=t
  return f;
 }
 async function cotizar(f,{kind='guardada',reason=null}={}){const s=await dto(f.id),r=await post(`/api/v1/captura/ordenes/${f.id}/cotizacion`,{context_id:context,expected_revision:s.admin_revision,kind,reason});if(r.status===201)f.quoteRevision=r.body.quote_revision;return r;}
-async function accept(f,respuestaFecha=null){const state=await dto(f.id),date=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone])).rows[0].date;return post(`/api/v1/captura/ordenes/${f.id}/aceptacion`,{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,priority:'normal',site_id:null,observations:null,commitments:state.works.map(w=>({work_id:w.work_id,committed_due_date:date,requested_due_date_response:respuestaFecha,reason_code:'otro',reason:'Fecha manual SINTÉTICA sin recepción'}))});}
+async function accept(f,respuestaFecha=null,extra={}){const state=await dto(f.id),date=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone])).rows[0].date;return post(`/api/v1/captura/ordenes/${f.id}/aceptacion`,{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,priority:'normal',site_id:null,observations:null,commitments:state.works.map(w=>({work_id:w.work_id,committed_due_date:date,requested_due_date_response:respuestaFecha,reason_code:'otro',reason:'Fecha manual SINTÉTICA sin recepción'})),...extra});}
 async function incorporar(f,workIds=null){const state=await dto(f.id);return post(`/api/v1/captura/ordenes/${f.id}/incorporacion`,{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,work_ids:workIds});}
 const qw=async(id,rev)=>(await owner.query('SELECT work_id,subtotal::text subtotal,total::text total FROM order_quote_works WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3 ORDER BY work_id',[config.labId,id,rev])).rows;
 const adm=async id=>(await owner.query("SELECT frozen_at,amount::text amount,approved_at,incorporation_status,current_quote_revision::text cq,(SELECT count(*)::int FROM charges ch WHERE ch.laboratory_id=a.laboratory_id AND ch.order_id=a.order_id AND ch.kind='orden')AS cargos FROM order_admin a WHERE laboratory_id=$1 AND order_id=$2",[config.labId,id])).rows[0];
@@ -95,13 +95,34 @@ test('CA-113 un cambio de catálogo/precio no altera la cotización guardada; un
  if(cab.status===200){assert.notEqual(d.revision,s.revision,'sube orders.revision');}
  const a=await accept(f,d.header.requested_due_date?'contrapropuesta':null);OK(a);assert.equal((await adm(f.id)).cq,String(f.quoteRevision),'la cotización sigue vigente');
 });
-test('CA-113 con la cotización desactualizada (cambio de dentista en la cabecera) no se acepta: COTIZACION_DESACTUALIZADA',async()=>{
+test('CA-113 (R-113, David 2026-12-07) cambiar el dentista de la cabecera desactualiza la cotización y aceptar procede con una cotización automática nueva',async()=>{
  const f=await crear({prices:['300.00']});
- const otro=(await owner.query('SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND dentist_id<>$3 LIMIT 1',[config.labId,customer,dentist])).rows[0];
- if(!otro){return;}
- const d=await dto(f.id);const e=await post(`/api/v1/captura/ordenes/${f.id}/edicion`,{context_id:context,expected_revision:d.revision,header:{requesting_dentist_id:otro.dentist_id}});
+ let otro=(await owner.query('SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND active AND dentist_id<>$3 LIMIT 1',[config.labId,customer,dentist])).rows[0]?.dentist_id;
+ if(!otro){otro=randomUUID();await owner.query("INSERT INTO dentists(laboratory_id,id,display_name,active)VALUES($1,$2,'Segundo dentista CA113 SINTÉTICO',true)",[config.labId,otro]);
+  await owner.query('INSERT INTO customer_dentists(laboratory_id,customer_id,dentist_id,active)VALUES($1,$2,$3,true)',[config.labId,customer,otro]);}
+ const antes=(await owner.query('SELECT count(*)::int n FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0].n;
+ const d=await dto(f.id);
+ const edit={contract_version:'2',context_id:context,customer_id:customer,expected_revision:d.revision,reason:'Cambio de dentista SINTÉTICO CA113',
+  header:{patient_reference:d.header.patient_reference,requesting_dentist_id:otro,dentition:d.header.dentition,received_at:d.header.received_at,requested_due_date:d.header.requested_due_date,instructions:d.header.instructions},
+  sent_items:d.sent_items,tooth_states:d.tooth_states,works:d.works.map(w=>({work_id:w.work_id,client_work_key:w.work_id,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,quantity:w.quantity,description:w.description,instructions:w.instructions,requested_due_date:w.requested_due_date,lines:w.lines}))};
+ const e=await post(`/api/v1/captura/ordenes/${f.id}/edicion`,{edit,expected_admin_revision:d.admin_revision,reenviar:false,quote_reference:null});
  if(e.status!==200)assert.fail('edición de cabecera: '+JSON.stringify(e.body));
- const a=await accept(f);assert.equal(a.status,409,JSON.stringify(a.body));assert.equal(a.body.code,'COTIZACION_DESACTUALIZADA');
+ // La edición con economía ya recotizó sola: hay una cotización nueva y vigente.
+ assert.equal((await owner.query('SELECT count(*)::int n FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0].n,antes+1);
+ // Cotización desactualizada a mano (cambia la revisión comercial): aceptar ya no responde COTIZACION_DESACTUALIZADA, recotiza solo.
+ await owner.query('INSERT INTO capture_commercial_state(laboratory_id,order_id,revision)VALUES($1,$2,1)ON CONFLICT(laboratory_id,order_id)DO UPDATE SET revision=capture_commercial_state.revision+1',[config.labId,f.id]);
+ assert.equal((await owner.query('SELECT captura_cotizacion_vigente($1,$2,$3) AS v',[config.labId,f.id,(await adm(f.id)).cq])).rows[0].v,false,'la cotización guardada ya no corresponde a la orden');
+ const previas=antes+1;
+ // Con economía y la revisión que vio, un precio nuevo no se congela a ciegas: 409 COTIZACION_CAMBIO con el total, sin escribir nada.
+ const visto=await accept({...f,quoteRevision:(await adm(f.id)).cq});assert.equal(visto.status,409,JSON.stringify(visto.body));assert.equal(visto.body.code,'COTIZACION_CAMBIO');assert.match(visto.body.message,/\$300\.00/);
+ assert.equal((await owner.query('SELECT count(*)::int n FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0].n,previas);
+ assert.match(visto.body.quote_changes?.current_total??'',/^300\.00$/,'el 409 trae el total vigente');assert.ok(visto.body.quote_changes.current_quote_revision&&visto.body.quote_changes.previous_quote_revision,'y las dos revisiones');
+ // El segundo aceptar queda atado a lo que mostró el 409: con un total distinto, otro 409; con el visto, procede.
+ const otroTotal=await accept({...f,quoteRevision:null},null,{quote_total_visto:'123.45'});assert.equal(otroTotal.status,409,JSON.stringify(otroTotal.body));assert.equal(otroTotal.body.code,'COTIZACION_CAMBIO');
+ const a=await accept({...f,quoteRevision:null},null,{quote_total_visto:visto.body.quote_changes.current_total});OK(a);
+ const despues=(await owner.query('SELECT count(*)::int n,max(quote_revision)::text rev FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0];
+ assert.equal(despues.n,previas+1,'aceptar dejó una cotización automática nueva');assert.equal((await adm(f.id)).cq,despues.rev);
+ assert.equal((await owner.query("SELECT reason FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3",[config.labId,f.id,despues.rev])).rows[0].reason,'Cotización automática');
 });
 
 // ------------------------------------------------------------------ CA-117 / CA-118 / CA-119 (modo «Por trabajos» del arranque)

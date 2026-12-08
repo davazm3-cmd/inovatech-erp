@@ -47,9 +47,9 @@ const LINES_SQL = `WITH input AS (
  cantidad text, sin_cargo boolean, repeticion_pct text, repeticion_sin_cargo boolean,
  descuento_pct text, descuento_monto text, ajustes jsonb)
 ), price AS (
- SELECT *,CASE WHEN conservado IS NOT NULL THEN conservado::numeric
+ SELECT *,CASE WHEN excepcion IS NOT NULL THEN excepcion::numeric
+   WHEN conservado IS NOT NULL THEN conservado::numeric
    WHEN especial IS NOT NULL THEN especial::numeric
-   WHEN excepcion IS NOT NULL THEN excepcion::numeric
    ELSE lista::numeric END AS precio FROM input
 ), gross AS (
  SELECT *,CASE WHEN precio IS NULL OR (precio=0 AND NOT sin_cargo) THEN NULL
@@ -108,8 +108,12 @@ export async function cotizarCaptura(c, entrada) {
         || typeof carried.quote_revision!=='string' || !/^[1-9][0-9]{0,17}$/.test(carried.quote_revision)
         || !carried.referencias || typeof carried.referencias!=='object' || Array.isArray(carried.referencias)))reject('DATOS_INVALIDOS');
       const especial = pendingCell||line.precio_especial == null ? null : money(line.precio_especial);
+      // David, 2026-12-07: el precio que el revisor escribió al aceptar vale solo en esa orden, para un rubro sin precio en la lista.
+      // C5: no es una rebaja por línea. Solo vale en un rubro que la lista no resuelve (sin precio de lista, especial ni conservado).
+      const deOrden = pendingCell||line.precio_orden == null||line.precio_lista != null||line.precio_especial != null||carried ? null : money(line.precio_orden);
+      if (deOrden != null && cents(deOrden) === 0n) reject('DATOS_INVALIDOS', 'El precio escrito en la orden debe ser mayor que cero.');
       const lista = pendingCell||line.precio_lista == null ? null : money(line.precio_lista);
-      const origen = carried?.origen ?? (especial != null ? 'especial' : 'lista');
+      const origen = deOrden != null ? 'orden' : carried?.origen ?? (especial != null ? 'especial' : 'lista');
       const nombre = line.nombre ?? line.concepto_id;
       // C5 (David, 2026-11-10: el 10 % sustituye el descuento manual por línea, DP6; del ajuste solo queda «+»): un descuento
       // guardado o heredado, o un ajuste «−», ya no se aplican; se quitan y se avisa en la cotización.
@@ -125,8 +129,8 @@ export async function cotizarCaptura(c, entrada) {
       const adjustments = (line.ajustes ?? []).filter(a => a?.signo !== 'menos');
       for (const a of adjustments) {a.monto = money(a.monto); reason(a.motivo); if (a.signo !== 'mas') reject('DATOS_INVALIDOS');}
       if (line.sin_cargo) reason(line.motivo_sin_cargo);
-      rows.push({idx: rows.length, trabajo: wi, lista, especial, excepcion: null, conservado:carried?money(carried.precio):null,
-        cantidad: line.cantidad, sin_cargo: line.sin_cargo === true,
+      rows.push({idx: rows.length, trabajo: wi, lista, especial, excepcion: deOrden, conservado:carried?money(carried.precio):null,
+        cantidad: line.cantidad, sin_cargo: line.sin_cargo === true && deOrden == null,
         repeticion_pct: repetition?.trato === 'descuento' ? pct(repetition.pct) : null,
         repeticion_sin_cargo: repetition?.trato === 'sin_cargo', descuento_pct: null,
         descuento_monto: null, ajustes: adjustments});
@@ -157,6 +161,10 @@ export async function cotizarCaptura(c, entrada) {
       }
     }
   });
+  // David, 2026-12-07: cargos manuales de la ORDEN (no de un renglón ni de un trabajo): suman al total y nada más.
+  if (entrada.cargos != null && !Array.isArray(entrada.cargos)) reject('DATOS_INVALIDOS');
+  const cargos = (entrada.cargos ?? []).map(g => {const monto = money(g?.monto); reason(g?.motivo);
+    if (cents(monto) <= 0n) reject('DATOS_INVALIDOS', 'El cargo manual debe ser mayor que cero.');return monto;});
   const computed = (await numericQuery(c, LINES_SQL, [JSON.stringify(rows)])).rows;
   for (const r of computed) {
     if (r.negativo) {
@@ -182,6 +190,8 @@ export async function cotizarCaptura(c, entrada) {
   const sum = (await numericQuery(c, `SELECT sum(x.subtotal::numeric)::numeric(14,2)::text AS subtotal,
     sum(x.subtotal::numeric)::numeric(14,2)::text AS total
     FROM jsonb_to_recordset($1::jsonb) AS x(subtotal text)`, [JSON.stringify(totals)])).rows[0];
+  const cargosTotal = (await numericQuery(c, `SELECT coalesce(sum(x::numeric),0)::numeric(14,2)::text AS cargos,
+    (coalesce(sum(x::numeric),0)+$2::numeric)::numeric(14,2)::text AS total FROM unnest($1::text[]) AS x`, [cargos, sum.total])).rows[0];
   const missingWorkPrice = wi => computed.some(l=>l.trabajo===wi&&l.neto==null);
   const missingPrice = pending.some(p=>p.codigo==='PRECIOS_PENDIENTES');
   return {estado: pending.length ? 'sin_cotizar' : 'cotizada', pendientes: pending, avisos: warnings,
@@ -204,5 +214,5 @@ export async function cotizarCaptura(c, entrada) {
           precio_unitario: l.neto == null ? null : l.precio_unitario, importe: l.importe,
           trato_repeticion: l.trato_repeticion, descuento: l.descuento, ajuste: l.ajuste, neto: l.neto};
       })})),
-    ...sum, subtotal: missingPrice?null:sum.subtotal, total: pending.length ? null : sum.total};
+    ...sum, subtotal: missingPrice?null:sum.subtotal, cargos_manuales_total: cargosTotal.cargos, total: pending.length ? null : cargosTotal.total};
 }

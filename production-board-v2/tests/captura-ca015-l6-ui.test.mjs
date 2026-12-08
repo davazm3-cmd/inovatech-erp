@@ -15,20 +15,18 @@ after(async()=>vite?.close());
 const base={canRead:true,canQuote:true,canEdit:false,frozen:false,closed:false,commercialRevision:'0'};
 const current={quote:{total:'100.00'},lines:[],works:[]};
 const render=(access,quote)=>renderToStaticMarkup(React.createElement(CotizacionCaptura,{
- commercialAccess:access,current:quote,initial:null,adminRevision:'1',contextId:'contexto-sintetico',onSaveQuote:()=>{},
+ commercialAccess:access,current:quote,initial:null,adminRevision:'1',contextId:'contexto-sintetico',
 }));
 
-test('L6: economía sola puede guardar cotización inicial y sólo revisión con economía muestra recotizar',()=>{
- const economyOnly={...base,canRequote:false};
- assert.match(render(economyOnly,null),/>Guardar cotización<\/button>/);
- assert.doesNotMatch(render(economyOnly,current),/Recotizar orden|Guardar cotización/);
- const both={...base,canRequote:true};
- assert.match(render(both,current),/>Recotizar orden<\/button>/);
- assert.doesNotMatch(render({...both,frozen:true},current),/Recotizar orden/);
+test('R-113: la cotización es informativa; no hay motivo, «Recotizar orden» ni «Guardar cotización» con ningún acceso',()=>{
+ for(const access of[{...base,canRequote:false},{...base,canRequote:true},{...base,canRequote:true,frozen:true}])
+  for(const quote of[null,current])assert.doesNotMatch(render(access,quote),/Recotizar orden|Guardar cotización|Motivo de la cotización/);
+ assert.match(render({...base,canRequote:true},null),/se guarda sola/);
+ assert.match(render({...base,canRequote:true},current),/Total: \$100\.00/);
 });
 
-test('L6: ayuda de cotización comunica las dos facultades',()=>{
+test('L6: ayuda de cotización comunica que el sistema cotiza solo',()=>{
  const guide=GUIAS_CAPTURA.find(row=>row.id==='captura.cotizacion');
- assert.match(guide.text,/Guardar la primera cotización requiere acceso a economía/);
- assert.match(guide.text,/recotizar exige además permiso para revisar órdenes/);
+ assert.match(guide.text,/la guarda sola el sistema/);
+ assert.doesNotMatch(guide.text,/recotizar exige/);
 });

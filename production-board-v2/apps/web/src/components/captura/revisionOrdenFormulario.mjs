@@ -2,7 +2,7 @@ import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 const civil=v=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||v.startsWith('0000'))return false;const date=new Date(v+'T00:00:00Z');return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===v;};
 export function validarRevisionOrdenFormulario({order,contextId,quoteRevision,laboratoryToday,commitments,dateReasons,dateProposals,priority,siteId,sites}){
  const errors=[];if(!order?.order_id||!contextId||!order.admin_revision||!order.revision)errors.push('Falta el estado actual de la orden o su contexto.');
- if(!quoteRevision)errors.push('Falta el número de revisión de cotización guardada.');if(!civil(laboratoryToday))errors.push('Falta la fecha actual del laboratorio.');
+ if(!civil(laboratoryToday))errors.push('Falta la fecha actual del laboratorio.');
  if(!['normal','alta'].includes(priority))errors.push('Selecciona la prioridad.');if(siteId&&!sites.some(s=>s.id===siteId&&s.active!==false))errors.push('La sede seleccionada no está disponible.');
  if(!Array.isArray(dateReasons)||!dateReasons.length)errors.push('Faltan los motivos de fecha compromiso definidos por el sistema.');
  if(!order?.works?.length||commitments.length!==order.works.length||new Set(commitments.map(c=>c.work_id)).size!==commitments.length)errors.push('Fija un compromiso para cada trabajo vigente.');
@@ -15,7 +15,7 @@ export function validarRevisionOrdenFormulario({order,contextId,quoteRevision,la
   if(entry.reason_code&&(!entry.reason?.trim()||longitudTexto(entry.reason)>500))errors.push('El motivo requiere texto de 1 a 500 caracteres.');
  }return errors;
 }
-export function cuerpoAceptacionRevision({order,contextId,quoteRevision,priority,siteId,observations,commitments}){return{context_id:contextId,expected_revision:order.admin_revision,expected_order_revision:order.revision,quote_revision:quoteRevision,priority,site_id:siteId||null,observations:observations.trim()||null,commitments:commitments.map(c=>({work_id:c.work_id,committed_due_date:c.committed_due_date,requested_due_date_response:c.requested_due_date_response||null,reason_code:c.reason_code||null,reason:c.reason_code?c.reason.trim():null}))};}
+export function cuerpoAceptacionRevision({order,contextId,quoteRevision,quoteTotalVisto=null,priority,siteId,observations,commitments}){return{context_id:contextId,expected_revision:order.admin_revision,expected_order_revision:order.revision,quote_revision:quoteRevision,...(quoteTotalVisto?{quote_total_visto:quoteTotalVisto}:{}),priority,site_id:siteId||null,observations:observations.trim()||null,commitments:commitments.map(c=>({work_id:c.work_id,committed_due_date:c.committed_due_date,requested_due_date_response:c.requested_due_date_response||null,reason_code:c.reason_code||null,reason:c.reason_code?c.reason.trim():null}))};}
 
 // CA-126: avisos (sin repetir) de los trabajos sin fecha propuesta, p. ej. «Falta registrar la recepción».
 export const avisosSinFechaPropuesta=(dateProposals=[])=>[...new Set(dateProposals.filter(p=>!p.proposed_due_date&&p.aviso).map(p=>p.aviso))];
