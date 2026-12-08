@@ -712,7 +712,17 @@ html:has(#captura-maqueta .captura-terminar-orden){scroll-padding-top:9rem}
 #captura-maqueta .captura-datos-paciente{display:flex;flex-direction:column;gap:20px;min-width:0}
 .captura-orden-page .captura-datos>div.captura-datos-paciente{grid-column:auto}
 /* David, 2026-12-08: «+ Nuevo dentista» vive en la lista de doctores; sin su botón la reserva baja a las dos líneas de «Cliente» y sucursal. */
-#captura-maqueta .captura-alta-donde{display:flex;flex-wrap:wrap;gap:6px 18px;border:0;padding:0;margin:0 0 8px}
-#captura-maqueta .captura-alta-donde legend{font-weight:700;font-size:14px;padding:0;margin-bottom:4px}
-#captura-maqueta .captura-alta-donde label{display:inline-flex;flex-direction:row;align-items:center;gap:6px;font-weight:600;font-size:15px}
-
+#captura-maqueta .captura-alta-recuadro,.captura-orden-page .captura-alta-recuadro{display:flex;flex-direction:column;gap:12px;flex:1 1 100%;margin-top:6px;padding:14px 16px;border:1px solid var(--cap-campo,#cbd5e1);border-radius:10px;background:hsl(var(--muted)/.45)}
+.captura-orden-page .captura-alta-cabecera{display:flex;align-items:center;justify-content:space-between}
+.captura-orden-page .captura-alta-cabecera h4{margin:0;font-size:15px;font-weight:700}
+.captura-orden-page .captura-alta-x{border:0;background:transparent;font-size:22px;line-height:1;cursor:pointer;padding:0 6px;color:hsl(var(--muted-foreground))}
+.captura-orden-page .captura-alta-campo{display:flex;flex-direction:column;gap:6px;margin:0}
+.captura-orden-page .captura-alta-etiqueta{font-size:13px;font-weight:600;color:#3b475a;letter-spacing:0;text-transform:none}
+.captura-orden-page .captura-alta-recuadro .captura-tipo-pastilla{white-space:nowrap}
+.captura-orden-page .captura-alta-acciones{display:flex;justify-content:flex-end;gap:8px;margin-top:2px}
+.captura-orden-page .captura-alta-acciones button{min-height:2.4rem;padding:.35rem 1rem;border-radius:8px;font-size:.88rem;font-weight:600;cursor:pointer}
+.captura-orden-page .captura-alta-primario{background:var(--cap-primario);border:1px solid var(--cap-primario);color:#fff}
+.captura-orden-page .captura-alta-primario:disabled{opacity:.55;cursor:not-allowed}
+.captura-orden-page .captura-alta-cancelar{background:transparent;border:1px solid var(--cap-campo,#cbd5e1);color:inherit}
+.captura-orden-page .captura-alta-recuadro .captura-alta-etiqueta{font-size:13px;font-weight:600;color:#3b475a;letter-spacing:0;text-transform:none}
+.captura-orden-page .captura-alta-acciones button{white-space:nowrap;flex:0 0 auto}

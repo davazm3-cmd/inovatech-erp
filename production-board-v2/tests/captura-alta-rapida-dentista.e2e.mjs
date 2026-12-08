@@ -92,7 +92,8 @@ test('«+ Nuevo dentista» desde la lista: clínica elegida en el formulario e i
   await page.getByRole('radio',{name:'En una clínica'}).waitFor();assert.equal(await page.getByRole('radio',{name:'En una clínica'}).isChecked(),true);
   await page.getByRole('combobox',{name:'Clínica del nuevo dentista'}).selectOption(selected.customer_id);
   await page.getByRole('textbox',{name:'Nombre del nuevo dentista'}).fill(nombreClinica);
-  if(S)await page.locator('.captura-simple-datos').screenshot({path:`${S}/nuevo-dentista-2-formulario.png`});
+  if(S)await page.getByTestId('captura-alta-rapida-dentista').screenshot({path:`${S}/nuevo-dentista-3-clinica.png`});
+  assert.equal(await page.getByRole('combobox',{name:/Dentista solicitante/}).isDisabled(),true,'con el alta abierta el selector de doctor queda deshabilitado');
   await page.getByRole('button',{name:'Crear y seleccionar dentista'}).click();await creado.waitFor();
   assert.equal(await patient.inputValue(),'Paciente nuevo dentista SINTÉTICO');
   const c1=(await db.query(`SELECT cd.customer_id,(SELECT count(*)::int FROM customers x JOIN customer_dentists y ON(y.laboratory_id,y.customer_id)=(x.laboratory_id,x.id) WHERE y.dentist_id=d.id AND x.kind='independent_dentist') AS cuentas
@@ -105,6 +106,9 @@ test('«+ Nuevo dentista» desde la lista: clínica elegida en el formulario e i
   await caja.click();await nuevo();
   await page.getByRole('radio',{name:'Independiente'}).check();
   assert.equal(await page.getByRole('combobox',{name:'Clínica del nuevo dentista'}).count(),0,'independiente no pide clínica');
+  await page.waitForFunction(()=>[...document.querySelectorAll('input[name="alta-donde"]')].every(x=>!x.disabled));
+  await page.waitForTimeout(400);
+  if(S)await page.getByTestId('captura-alta-rapida-dentista').screenshot({path:`${S}/nuevo-dentista-4-independiente.png`});
   await page.getByRole('textbox',{name:'Nombre del nuevo dentista'}).fill(nombreIndep);
   await page.getByRole('button',{name:'Crear y seleccionar dentista'}).click();await creado.waitFor();
   assert.equal(await patient.inputValue(),'Paciente nuevo dentista SINTÉTICO');

@@ -71,20 +71,25 @@ export default function AltaRapidaDentista({clinicas=[],clinicaInicial='',permit
     attempt.current={nombre:value,codigo:null,especialidad:null,telefono:null,email:null,canal:null,segmento:null,clinicas:donde==='clinica'?[customerId]:[],cuenta_independiente:donde==='clinica'?null:{nombre:value,estado:'activo',tipo:'independiente'}};
     await send();
   };
+  const obligatoria=donde==='clinica'&&meta?.required===true;
   return <div data-testid="captura-alta-rapida-dentista">
-    {open&&<div>
-      {permitirIndependiente&&<fieldset className="captura-alta-donde" disabled={disabled||pending}><legend>¿Dónde trabaja?</legend>
-        <label><input type="radio" name="alta-donde" data-capture-id="captura.alta-rapida-dentista.campo-03" data-help-id="captura.solicitante" checked={donde==='clinica'} onChange={()=>setDonde('clinica')}/>En una clínica</label>
-        <label><input type="radio" name="alta-donde" data-capture-id="captura.alta-rapida-dentista.campo-04" data-help-id="captura.solicitante" checked={donde==='independiente'} onChange={()=>setDonde('independiente')}/>Independiente</label></fieldset>}
-      {donde==='clinica'&&clinicas.length!==1&&<label>Clínica del nuevo dentista<select data-capture-id="captura.alta-rapida-dentista.campo-05" data-help-id="captura.solicitante" value={clinicaId} disabled={disabled||pending} onChange={e=>setClinicaId(e.target.value)}><option value="">Elige la clínica</option>{clinicas.map(c=><option key={c.id} value={c.id}>{c.display_name}</option>)}</select></label>}
-      <label>Nombre del nuevo dentista<input data-capture-id="captura.alta-rapida-dentista.campo-01" data-help-id="captura.solicitante" value={name} maxLength={160} disabled={disabled||pending} onChange={e=>setName(e.target.value)}/></label>
-      {meta?.branches.length>0&&<label>Sucursal del nuevo dentista<select data-capture-id="captura.alta-rapida-dentista.campo-02" data-help-id="captura.solicitante" value={branchId} disabled={pending} onChange={e=>setBranchId(e.target.value)}><option value="">{meta.required?'Selecciona la sucursal obligatoria':'Sin sucursal'}</option>{meta.branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
+    {open&&<section className="captura-alta-recuadro" aria-label="Nuevo dentista" data-capture-id="captura.alta-rapida-dentista.pantalla-01" data-help-id="captura.solicitante">
+      <header className="captura-alta-cabecera"><h4>Nuevo dentista</h4><button type="button" className="captura-alta-x" aria-label="Cancelar alta de dentista" disabled={busy||uncertain} onClick={cerrarTodo}>×</button></header>
+      {permitirIndependiente&&<div className="captura-alta-campo"><span className="captura-alta-etiqueta" id="alta-donde-rotulo">¿Dónde trabaja?</span>
+        <div role="radiogroup" aria-labelledby="alta-donde-rotulo" className="captura-tipos-lista">
+          <label className="captura-tipo-pastilla"><input type="radio" name="alta-donde" data-capture-id="captura.alta-rapida-dentista.campo-03" data-help-id="captura.solicitante" checked={donde==='clinica'} disabled={disabled||pending} onChange={()=>setDonde('clinica')}/>En una clínica</label>
+          <label className="captura-tipo-pastilla"><input type="radio" name="alta-donde" data-capture-id="captura.alta-rapida-dentista.campo-04" data-help-id="captura.solicitante" checked={donde==='independiente'} disabled={disabled||pending} onChange={()=>setDonde('independiente')}/>Independiente</label></div></div>}
+      {donde==='clinica'&&clinicas.length!==1&&<label className="captura-alta-campo"><span className="captura-alta-etiqueta">Clínica del nuevo dentista</span><select data-capture-id="captura.alta-rapida-dentista.campo-05" data-help-id="captura.solicitante" value={clinicaId} disabled={disabled||pending} onChange={e=>setClinicaId(e.target.value)}><option value="">Elige la clínica</option>{clinicas.map(c=><option key={c.id} value={c.id}>{c.display_name}</option>)}</select></label>}
+      <label className="captura-alta-campo"><span className="captura-alta-etiqueta">Nombre del nuevo dentista</span><input data-capture-id="captura.alta-rapida-dentista.campo-01" data-help-id="captura.solicitante" value={name} maxLength={160} disabled={disabled||pending} onChange={e=>setName(e.target.value)}/></label>
+      {meta?.branches.length>0&&<label className="captura-alta-campo"><span className="captura-alta-etiqueta">Sucursal del nuevo dentista{obligatoria?' (obligatoria)':''}</span><select data-capture-id="captura.alta-rapida-dentista.campo-02" data-help-id="captura.solicitante" aria-required={obligatoria} value={branchId} disabled={pending} onChange={e=>setBranchId(e.target.value)}><option value="">{meta.required?'Selecciona la sucursal':'Sin sucursal'}</option>{meta.branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
       {meta?.required===true&&!meta.branches.length&&<p data-capture-id="captura.alta-rapida-dentista.estado-01" data-help-id="captura.solicitante" role="status">Esta clínica exige sucursal y no tiene una activa. Configura una sucursal antes de crear al dentista.</p>}
       {meta?.required===null&&meta.branches.length>0&&<p data-capture-id="captura.alta-rapida-dentista.estado-02" data-help-id="captura.solicitante" role="status">La clínica tiene sucursales y aún no define si son obligatorias. Completa esa política en Dentistas.</p>}
       {error&&<p data-capture-id="captura.alta-rapida-dentista.error-01" data-help-id="captura.solicitante" role="alert">{error}</p>}
-      {confirmed?<button type="button" disabled={busy} onClick={()=>recover(confirmed)}>Recuperar dentista creado</button>
-        :<button type="button" disabled={disabled||busy||donde==='clinica'&&(!meta||meta.required===true&&!meta.branches.length||meta.required===null&&meta.branches.length>0)} onClick={uncertain?send:submit}>{uncertain?'Reintentar alta':'Crear y seleccionar dentista'}</button>}
-      <button type="button" disabled={busy||uncertain} onClick={cerrarTodo}>Cerrar</button>
-    </div>}
+      <div className="captura-alta-acciones">
+        <button type="button" className="captura-alta-cancelar" disabled={busy||uncertain} onClick={cerrarTodo}>Cancelar</button>
+        {confirmed?<button type="button" className="captura-alta-primario" disabled={busy} onClick={()=>recover(confirmed)}>Recuperar dentista creado</button>
+          :<button type="button" className="captura-alta-primario" disabled={disabled||busy||donde==='clinica'&&(!meta||meta.required===true&&!meta.branches.length||meta.required===null&&meta.branches.length>0)} onClick={uncertain?send:submit}>{uncertain?'Reintentar alta':'Crear y seleccionar dentista'}</button>}
+      </div>
+    </section>}
   </div>;
 }
