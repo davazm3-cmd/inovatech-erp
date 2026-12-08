@@ -6,6 +6,7 @@ import {createDispatcher} from '../src/dispatcher.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 import {operacion, sid, FINANZAS_ID} from '../src/semillas/_util.js';
 import {poolRuntime} from '../src/conexiones.js';
+import {diasHabilesAtrasoCaptura, validarCalendarioCaptura} from '../../../shared/captura-fechas.mjs';
 
 // Bloque 3 de la fase 17 (decisiones de David del 2026-10-04; migración 048), sobre PostgreSQL real con los comandos reales:
 //  · D1: la reserva nace al aprobar la orden; antes, su demanda queda congelada y visible sin comprometer existencia.
@@ -243,13 +244,23 @@ test('D2 (b): con los días configurados se listan las órdenes aprobadas con re
   assert.equal((await aprobar(nueva)).status, 200);
   l = (await http.get(S.coordinador, '/api/v1/tablero/ordenes/sin-avance')).body;
   // Esperado, calculado aparte: aprobadas, sin entregar ni cancelar, con reservas abiertas y cuyo último avance (bitácora sin notas
-  // ni archivos, o movimiento de material) fue ayer o antes, con la fecha del laboratorio.
-  const esperado = (await owner.query(`SELECT oa.folio FROM order_admin oa WHERE oa.laboratory_id=$1 AND oa.approved_at IS NOT NULL AND oa.delivered_at IS NULL
-      AND oa.cancelled_at IS NULL AND EXISTS(SELECT 1 FROM stock_reservations r WHERE r.laboratory_id=oa.laboratory_id AND r.order_id=oa.order_id AND r.status IN ('reservada','faltante'))
-      AND ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date - (greatest(
+  // ni archivos, o movimiento de material) fue ayer o antes, con la fecha del laboratorio. INV-12 (d): con el calendario del
+  // laboratorio (si otra prueba lo dejó instalado) cuenta al menos 1 día hábil; sin calendario, 1 día natural.
+  const hoyLab = (await owner.query("SELECT (clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date::text AS d")).rows[0].d;
+  const calendario = (await owner.query(`SELECT v.payload FROM settings_versions v WHERE v.laboratory_id=$1 AND v.scope='laboratorio.calendario'
+    AND v.payload->>'vigente_desde'<=$2 ORDER BY v.revision DESC LIMIT 1`, [lab, hoyLab])).rows[0]?.payload ?? null;
+  const candidatas = (await owner.query(`SELECT oa.folio,x.ultimo_dia,($2::date-x.ultimo_dia::date) AS naturales FROM order_admin oa
+      CROSS JOIN LATERAL (SELECT (greatest(
         (SELECT max(e.at) FROM order_events e WHERE e.laboratory_id=oa.laboratory_id AND e.order_id=oa.order_id AND e.type NOT LIKE 'nota\\_%' AND e.type NOT LIKE 'archivo\\_%'),
-        (SELECT max(m.created_at) FROM stock_movements m WHERE m.laboratory_id=oa.laboratory_id AND m.order_id=oa.order_id)) AT TIME ZONE 'America/Mexico_City')::date)>=1
-    ORDER BY oa.folio`, [lab])).rows.map(x => x.folio);
+        (SELECT max(m.created_at) FROM stock_movements m WHERE m.laboratory_id=oa.laboratory_id AND m.order_id=oa.order_id)) AT TIME ZONE 'America/Mexico_City')::date::text AS ultimo_dia) x
+    WHERE oa.laboratory_id=$1 AND oa.approved_at IS NOT NULL AND oa.delivered_at IS NULL AND oa.cancelled_at IS NULL
+      AND EXISTS(SELECT 1 FROM stock_reservations r WHERE r.laboratory_id=oa.laboratory_id AND r.order_id=oa.order_id AND r.status IN ('reservada','faltante'))
+    ORDER BY oa.folio`, [lab, hoyLab])).rows;
+  let habiles = null;
+  try { if (calendario) { validarCalendarioCaptura(calendario); habiles = calendario; } } catch { habiles = null; }
+  const esperado = candidatas.filter(x => (habiles ? diasHabilesAtrasoCaptura({vencimiento: x.ultimo_dia, hoy: hoyLab, calendar: habiles}) : x.naturales) >= 1).map(x => x.folio);
+  assert.equal(l.dias_habiles, Boolean(habiles), 'con calendario válido los días son hábiles');
+  assert.ok(l.items.every(x => x.dias_habiles === Boolean(habiles)), JSON.stringify(l.items[0]));
   assert.ok(esperado.length > 0, 'la semilla tiene órdenes aprobadas con reservas y sin avance reciente');
   assert.deepEqual(l.items.map(x => x.folio).sort(), esperado);
   assert.ok(l.items.every(x => x.dias >= 1 && x.abiertas > 0), JSON.stringify(l.items[0]));

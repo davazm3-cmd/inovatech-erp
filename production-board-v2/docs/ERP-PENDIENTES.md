@@ -7123,8 +7123,16 @@ navegación dentro de Producción (anotados por el #209).
   «rendimiento»: por ejemplo, abortar si `RAILWAY_ENVIRONMENT_NAME` no es `rendimiento` o si `PG_INTERNO` no está en una lista
   permitida. No se construye todavía.
 
-### Inventario · el aviso de orden aprobada sin avance cuenta días hábiles (D-1, David, 2026-11-26) · PENDIENTE
-- **Qué falta.** El aviso de INV-12 (d), «Después de 1 día habil», hoy cuenta días naturales:
+### Inventario · el aviso de orden aprobada sin avance cuenta días hábiles (D-1, David, 2026-11-26) · HECHO (2026-12-03)
+- **Hecho (rama `feat/inv12-dias-habiles`).** `diasSinAvance` (`apps/api/src/dominio/reservas.js`) cuenta los días hábiles
+  del calendario del laboratorio con `leerCalendarioPlazos`, que no lanza error: sin calendario válido conserva los días
+  naturales, como el atraso de las órdenes, y la respuesta lo dice (`dias_habiles`); el calendario lunes a viernes
+  viene de fábrica y el laboratorio agrega sus feriados en Configuración (David, 2026-12-03). La lista, el aviso y la ficha de
+  Configuración dicen «días hábiles». Pruebas: `tests/reservas-dias-sin-avance.test.mjs` (sin base),
+  `test-erp/reservas-dias-habiles.test.js` (base propia en `dev/erp/test-api.mjs`, porque instala versiones del calendario)
+  y la D2 (b) de `test-erp/reservas-aprobacion.test.js`, que calcula lo esperado con el calendario que haya. El 1 día hábil del laboratorio se carga con el plan de carga, no de fábrica.
+  LOG-07 sigue aparte.
+- **Qué faltaba.** El aviso de INV-12 (d), «Después de 1 día habil», contaba días naturales:
   `inventario.reservas.dias_sin_avance` (`apps/api/src/ajustes/inventarios.js:58`) contra la fecha del laboratorio menos la
   del último avance (`apps/api/src/dominio/reservas.js:130`).
 - **Regla de David.** Manda la respuesta del laboratorio (AGENTS.md): el aviso cuenta días hábiles, reusando el calendario

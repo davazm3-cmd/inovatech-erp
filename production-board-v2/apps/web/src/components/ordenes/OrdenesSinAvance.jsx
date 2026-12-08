@@ -13,6 +13,7 @@ const fecha = (iso) => fechaLab(iso, { tabla: true });
 // D2 (b) (David, 2026-10-04): órdenes aprobadas con material reservado que llevan los días configurados sin avance
 // (Configuración → Inventarios). Nada se libera solo: la lista y el aviso son para que Coordinación decida si cancela.
 // No hay planificador: «Evaluar y avisar» envía un aviso por orden y día a quien puede cancelar.
+// INV-12 (d) (laboratorio, 2026-11-19; D-1, David, 2026-11-26): con el calendario del laboratorio los días son hábiles.
 export function OrdenesSinAvance({ open, onOpenChange, onAbrir }) {
   const { enviarComando } = useCommand();
   const q = useApiQuery(open ? '/tablero/ordenes/sin-avance' : null);
@@ -50,7 +51,7 @@ export function OrdenesSinAvance({ open, onOpenChange, onAbrir }) {
           {d?.configured && (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-muted-foreground">Plazo: <b className="text-foreground">{d.dias_sin_avance} día(s)</b> sin avance · {d.items.length} orden(es)</span>
+                <span className="text-muted-foreground">Plazo: <b className="text-foreground">{d.dias_sin_avance} {d.dias_habiles ? 'día(s) hábil(es)' : 'día(s)'}</b> sin avance · {d.items.length} orden(es)</span>
                 <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" disabled={busy} onClick={evaluar} data-testid="sin-avance-evaluar">
                   {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <BellRing className="h-3.5 w-3.5" />} Evaluar y avisar
                 </Button>
@@ -62,7 +63,7 @@ export function OrdenesSinAvance({ open, onOpenChange, onAbrir }) {
                     <div className="flex flex-wrap items-center gap-2">
                       <button type="button" className="font-mono font-semibold text-primary hover:underline" onClick={() => onAbrir?.(o.order_id)}>{o.folio}</button>
                       <span className="truncate text-muted-foreground">{o.customer ?? o.dentist}</span>
-                      <span className="ml-auto rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800">{o.dias} días sin avance</span>
+                      <span className="ml-auto rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800">{o.dias} {o.dias === 1 ? 'día' : 'días'}{o.dias_habiles ? (o.dias === 1 ? ' hábil' : ' hábiles') : ''} sin avance</span>
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
                       Último avance: {fecha(o.ultimo_avance)}{o.ultimo_evento ? ` · ${o.ultimo_evento}` : ' · movimiento de material'}
