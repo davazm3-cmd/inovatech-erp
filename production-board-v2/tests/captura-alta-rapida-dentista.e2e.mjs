@@ -12,11 +12,14 @@ const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`;
 
 test('CA-032 · alta rápida avisa homónimo y conserva la orden escrita',{timeout:120000},async()=>{
  const db=new pg.Pool(ownerDb(cargarConfig())),browser=await chromium.launch();
+ let restaurar=null; // la prueba cambia al cliente de la semilla compartida; se deshace al terminar para no afectar a otras suites
  try{
   const selected=(await db.query(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
    WHERE oc.laboratory_id=$1 AND oc.user_id='a0000000-0000-4000-8000-000000000009' AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND cp.code='CLN-001'`,[LAB_ID])).rows[0];
   assert.ok(selected);
   const branchId=randomUUID();
+  const previa=(await db.query('SELECT branch_required FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2',[LAB_ID,selected.customer_id])).rows[0].branch_required;
+  restaurar={customer:selected.customer_id,branchId,previa};
   await db.query(`INSERT INTO customer_branches(laboratory_id,id,customer_id,name,address,phone,email,active,revision)
    VALUES($1,$2,$3,'Sucursal CA032 SINTÉTICA',NULL,NULL,NULL,true,1)`,[LAB_ID,branchId,selected.customer_id]);
   await db.query('UPDATE customer_profiles SET branch_required=true,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2',[LAB_ID,selected.customer_id]);
@@ -45,5 +48,12 @@ test('CA-032 · alta rápida avisa homónimo y conserva la orden escrita',{timeo
    LEFT JOIN dentist_profiles dp ON(dp.laboratory_id,dp.dentist_id)=(d.laboratory_id,d.id) WHERE d.laboratory_id=$1 AND d.display_name=ANY($2::text[]) ORDER BY d.display_name`,[LAB_ID,[name,`Dra. ${name}`]])).rows;
   assert.equal(rows.length,2);assert.ok(rows.every(r=>r.customer_id===selected.customer_id&&r.customer_branch_id===branchId&&r.email===null),JSON.stringify(rows));
   assert.deepEqual(errors,[]);
- }finally{await browser.close();await db.end();}
+ }finally{
+  if(restaurar){
+   await db.query('UPDATE customer_profiles SET branch_required=$3,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2',[LAB_ID,restaurar.customer,restaurar.previa]);
+   await db.query('UPDATE customer_dentists SET customer_branch_id=NULL WHERE laboratory_id=$1 AND customer_branch_id=$2',[LAB_ID,restaurar.branchId]);
+   await db.query('UPDATE customer_branches SET active=false,revision=revision+1 WHERE laboratory_id=$1 AND id=$2',[LAB_ID,restaurar.branchId]);
+  }
+  await browser.close();await db.end();
+ }
 });
