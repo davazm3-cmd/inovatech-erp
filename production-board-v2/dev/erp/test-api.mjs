@@ -170,6 +170,9 @@ const aislados = [
   // este recorrido de la semilla exige que sus faltantes sigan sin cubrir. La de espera crea operaciones del sistema (cuenta única).
   ['api_semilla_recorridos', 'semilla-recorridos.test.js'],
   ['api_material_espera', 'material-espera.test.js'],
+  // Borra la cuenta del sistema para que el migrador la recree: exige que aún no sea actor de nada (el FK de operations lo impide), y
+  // desde el 2026-12-07 el sistema retiene y libera trabajos por material en cualquier prueba que apruebe sin existencia.
+  ['api_cuenta_sistema', 'cuenta-sistema-planificador.test.js'],
   ['api_material_espera_degrada', 'material-espera-degradacion.test.js'],
 ];
 const todos = readdirSync(new URL('../../apps/api/test-erp/', import.meta.url))
