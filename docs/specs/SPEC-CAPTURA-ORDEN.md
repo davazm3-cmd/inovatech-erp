@@ -4255,7 +4255,8 @@ guardar o enviar se guarda la que aceptaron (R-22, R-233).
   (R-173, R-233).
 - Antes de producción, al guardar, el laboratorio cotiza la orden con el catálogo, los precios, los descuentos y el
   recargo vigentes, en una versión nueva, viendo la cotización inicial junto a la nueva, línea por línea; si el total
-  cambia, indica el motivo (R-115). Desde producción nada se recotiza (R-117).
+  cambia, indica el motivo (R-115), que en la edición del laboratorio es opcional y, vacío, queda «Completada por el
+  laboratorio al revisar» (R-172). Desde producción nada se recotiza (R-117).
 - Un cambio del catálogo, de la lista o de las reglas no cambia una cotización ya guardada: llega a la orden solo
   cuando el laboratorio guarda una cotización nueva antes de producción.
 - Una cotización está desactualizada si cambió algo que cotiza: la versión de un trabajo, el cliente o el dentista
