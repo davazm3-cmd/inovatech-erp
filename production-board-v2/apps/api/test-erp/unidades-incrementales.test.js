@@ -42,16 +42,69 @@ test('tras escrituras de UP, orden y trabajo la lista se produce releyendo solo 
     const cambio=await leer(cfg);
     assert.equal(cambio.find(r=>r.unit_id===unidad).committed_due_date,(await owner.query("SELECT (current_date+21)::text AS d")).rows[0].d);
     assert.equal(delta(e2,estadisticasUnidadesIncrementales()).incrementales,1);
-    // La UP sale de la ventana (entregada hace 31 días) y luego se borra: las dos marcas se aplican.
-    await owner.query(`UPDATE production_units SET status='entregada',delivered_at=now()-interval '31 days' WHERE laboratory_id=$1 AND id=$2`,[lab,unidad]).catch(()=>null);
-    const fuera=await leer(cfg);
-    const estado=(await owner.query('SELECT status FROM production_units WHERE laboratory_id=$1 AND id=$2',[lab,unidad])).rows[0].status;
-    assert.equal(fuera.some(r=>r.unit_id===unidad),estado!=='entregada');
     await owner.query('DELETE FROM production_units WHERE laboratory_id=$1 AND id=$2',[lab,unidad]);
     const e3=estadisticasUnidadesIncrementales();
     const borrada=await leer(cfg);
     assert.ok(!borrada.some(r=>r.unit_id===unidad));assert.equal(delta(e3,estadisticasUnidadesIncrementales()).incrementales,1);
   }finally{await owner.query('DELETE FROM production_units WHERE laboratory_id=$1 AND id=$2',[lab,unidad]);await app.close();}
+});
+
+const insertarUnidad=(id,ordenId,trabajoId,{entregadaHace=null}={})=>owner.query(`INSERT INTO production_units(laboratory_id,id,code,order_id,work_id,
+    line_id,route_id,route_version,node_ordinal,station_id,entered_at,status,quality_status,created_by,delivered_at)
+  SELECT laboratory_id,$2::uuid,'incremental-'||left($2::uuid::text,8),$3,$4,line_id,route_id,route_version,node_ordinal,station_id,clock_timestamp(),
+    CASE WHEN $5::interval IS NULL THEN 'en_flujo' ELSE 'entregada' END,CASE WHEN $5::interval IS NULL THEN 'pendiente' ELSE 'aprobada' END,
+    created_by,now()-$5::interval
+  FROM production_units WHERE laboratory_id=$1 AND status='en_flujo' LIMIT 1`,[lab,id,ordenId,trabajoId,entregadaHace]);
+
+test('una UP entregada sale de la ventana por el paso del tiempo sin marca y la lista incremental la quita',async()=>{
+  const cfg={...config},app=await nuevaApp(),http=cliente(app),recepcion=await sesion('recepcion'),unidad=randomUUID();
+  try{
+    const orden=await capturarOrden(http,recepcion,{patient:'UP sale de la ventana · SINTÉTICO'});
+    // Entregada hace 30 días menos 3 s: dentro de la ventana al tomar la base, fuera tres segundos después.
+    await insertarUnidad(unidad,orden.orderId,orden.workIds[0],{entregadaHace:'30 days -3 seconds'});
+    const base=await leer(cfg);assert.ok(base.some(r=>r.unit_id===unidad),'dentro de la ventana al tomar la base');
+    await new Promise(r=>setTimeout(r,3500));
+    const e0=estadisticasUnidadesIncrementales();
+    const despues=await leer(cfg);
+    assert.ok(!despues.some(r=>r.unit_id===unidad),'salió de la ventana');
+    assert.deepEqual(delta(e0,estadisticasUnidadesIncrementales()),{completas:0,incrementales:1,motivos:{}});
+  }finally{await owner.query('DELETE FROM production_units WHERE laboratory_id=$1 AND id=$2',[lab,unidad]);await app.close();}
+});
+
+test('commit tardío: una transacción en curso al tomar la base que confirma después se aplica en la siguiente producción',async()=>{
+  const cfg={...config},a=await owner.connect();
+  const {order_id:ordenId}=(await owner.query(`SELECT order_id FROM production_units WHERE laboratory_id=$1 AND status='en_flujo' LIMIT 1`,[lab])).rows[0];
+  try{
+    await a.query('BEGIN');
+    await a.query('UPDATE order_admin SET committed_due_date=current_date+33,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2',[lab,ordenId]);
+    await leer(cfg);
+    await a.query('COMMIT');
+    const e0=estadisticasUnidadesIncrementales();
+    const filas=await leer(cfg);
+    const esperado=(await owner.query('SELECT (current_date+33)::text AS d')).rows[0].d;
+    assert.ok(filas.filter(r=>r.order_id===ordenId).every(r=>r.committed_due_date===esperado));
+    assert.deepEqual(delta(e0,estadisticasUnidadesIncrementales()),{completas:0,incrementales:1,motivos:{}});
+  }finally{await a.query('ROLLBACK').catch(()=>{});a.release();}
+});
+
+test('una marca de trabajo relee sus UP; un cambio de catálogo vuelve a la lectura completa',async()=>{
+  const cfg={...config};
+  await leer(cfg);
+  // Una reserva de inventario lleva marca de trabajo (migración 101); un UPDATE sin cambio de valor basta para marcar.
+  const reserva=(await owner.query(`SELECT sr.id FROM stock_reservations sr WHERE sr.laboratory_id=$1 AND EXISTS(SELECT 1 FROM production_units pu
+    WHERE pu.laboratory_id=sr.laboratory_id AND pu.work_id=sr.work_id AND pu.status='en_flujo') LIMIT 1`,[lab])).rows[0];
+  assert.ok(reserva,'la semilla tiene reservas de trabajos con UP en flujo');
+  await owner.query('UPDATE stock_reservations SET status=status WHERE laboratory_id=$1 AND id=$2',[lab,reserva.id]);
+  const e0=estadisticasUnidadesIncrementales();
+  await leer(cfg);
+  const d0=delta(e0,estadisticasUnidadesIncrementales());
+  assert.deepEqual(d0,{completas:0,incrementales:1,motivos:{}});
+  await owner.query('ALTER TABLE production_units SET (fillfactor=100)');
+  const e1=estadisticasUnidadesIncrementales();
+  await leer(cfg);
+  const d1=delta(e1,estadisticasUnidadesIncrementales());
+  assert.equal(d1.completas,1);assert.equal(d1.incrementales,0);
+  assert.deepEqual(d1.motivos,{catalogo:1});
 });
 
 test('una marca global, READ COMMITTED o una base de otra instantánea más nueva vuelven a la lectura completa',async()=>{
@@ -65,7 +118,8 @@ test('una marca global, READ COMMITTED o una base de otra instantánea más nuev
   const e1=estadisticasUnidadesIncrementales();
   await owner.query("UPDATE dentists SET display_name=display_name WHERE laboratory_id=$1 AND id=(SELECT id FROM dentists WHERE laboratory_id=$1 LIMIT 1)",[lab]);
   await leer(cfg,'READ COMMITTED');
-  assert.deepEqual(delta(e1,estadisticasUnidadesIncrementales()).motivos,{aislamiento:1});
+  // Fuera de REPEATABLE READ la caché no certifica la fuente y no entrega huella de catálogo: lectura completa.
+  assert.deepEqual(delta(e1,estadisticasUnidadesIncrementales()).motivos,{sin_huella:1});
   // Lector con instantánea anterior a la base: completo, y no retrocede la base.
   const viejo=await runtime.connect();
   try{
