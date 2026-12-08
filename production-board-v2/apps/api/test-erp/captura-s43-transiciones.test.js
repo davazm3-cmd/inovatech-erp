@@ -125,9 +125,14 @@ test('T09 corregir y reenviar: Devuelta -> Por aceptar con motivo, evento orden_
  const edit={contract_version:'2',context_id:context,customer_id:current.customer_id,expected_revision:current.revision,reason:'Ajuste S43 SINTÉTICO',
   header:{patient_reference:current.header.patient_reference,requesting_dentist_id:current.header.requesting_dentist_id,dentition:current.header.dentition,received_at:current.header.received_at,requested_due_date:current.header.requested_due_date,instructions:current.header.instructions},
   tooth_states:current.tooth_states,works:current.works.map(w=>({client_work_key:w.work_id,work_id:w.work_id,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,quantity:w.quantity,description:'Trabajo corregido S43',instructions:w.instructions,requested_due_date:w.requested_due_date,lines:w.lines}))};
- const sinMotivo=await post(`${U(f.id)}/edicion`,{edit:{...edit,reason:''},expected_admin_revision:current.admin_revision,reenviar:true,quote_reference:null,acceptance_commitments:[]});assert.ok([400,422].includes(sinMotivo.status),'sin motivo se rechaza: '+sinMotivo.status);
  const r=await post(`${U(f.id)}/edicion`,{edit,expected_admin_revision:current.admin_revision,reenviar:true,quote_reference:null,acceptance_commitments:[]});assert.equal(r.status,200,JSON.stringify(r.body));
  assert.equal((await adm(f.id)).review_status,'en_revision');assert.equal(await nEventos(f.id,'orden_corregida'),1);
+ // El laboratorio que reenvía sin motivo también pasa: el motivo es opcional para él y queda el texto automático (R-172, David 2026-12-07).
+ // La clínica sin motivo sigue en 422 (captura-s36-edicion).
+ const g=await create({count:1});assert.equal((await devolver(g)).status,200);const cg=await dto(g.id);
+ const sinMotivo=await post(`${U(g.id)}/edicion`,{edit:{...edit,expected_revision:cg.revision,customer_id:cg.customer_id,reason:'',header:{...edit.header,patient_reference:cg.header.patient_reference},tooth_states:cg.tooth_states,works:cg.works.map(w=>({client_work_key:w.work_id,work_id:w.work_id,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,quantity:w.quantity,description:'Trabajo corregido S43',instructions:w.instructions,requested_due_date:w.requested_due_date,lines:w.lines}))},expected_admin_revision:cg.admin_revision,reenviar:true,quote_reference:null,acceptance_commitments:[]});
+ assert.equal(sinMotivo.status,200,JSON.stringify(sinMotivo.body));assert.equal((await adm(g.id)).review_status,'en_revision');
+ assert.equal((await owner.query("SELECT data->>'reason' AS r FROM audit_entries WHERE laboratory_id=$1 AND entity='orden' AND entity_id=$2 AND action='orden_corregida' LIMIT 1",[config.labId,g.id])).rows[0]?.r,'Completada por el laboratorio al revisar');
 });
 test('T10 aceptar: Por aceptar -> Aceptada, no congela, emite pedido_aceptado y la demanda orden_enviada',async()=>{
  const f=await create({count:1});const r=await aceptar(f);assert.equal(r.status,200,JSON.stringify(r.body));
