@@ -274,7 +274,8 @@ const JS = `
     com.addEventListener('blur', () => { if (sucio) guardar(); });
     art.append(el('div', {class: 'comentario'}, el('label', {for: cid, text: DATA.rol === 'david' ? 'Otra opción / comentario' : 'Otra / comentario'}), com));
     art.append(el('div', {class: 'pie-ficha'}, estado));
-    const cd = cajaDuda(key, q.titulo, [q.pregunta].concat(q.incisos.map(i => '(' + i.k + ') ' + i.texto)).filter(Boolean).join('\\n'), q.expediente, 'pregunta'); if (cd) art.append(cd);
+    const vista = [].concat(q.explica && q.explica.length ? ['Para entender la pregunta: ' + q.explica.join(' ')] : [], q.pregunta ? [q.pregunta] : [], q.incisos.map(i => 'Inciso (' + i.k + '): ' + i.texto), q.hoy ? ['Hoy el sistema: ' + q.hoy] : [], q.opciones.length ? ['Opciones para elegir: ' + q.opciones.map(o => '«' + o.titulo + '»' + (o.sugerida ? ' (marcada «Sugerida»)' : '')).join('; ')] : []);
+    const cd = cajaDuda(key, q.titulo, vista.join('\\n'), q.expediente, 'pregunta'); if (cd) art.append(cd);
 
     const contada = () => !!(est.opcion || est.comentario.trim() || Object.values(est.incisos).some(v => v.trim()));
     const aplicar = d => {
@@ -496,9 +497,9 @@ const REGLAS_DUDA = [
   'Reglas:',
   '1. Responde en español de México, de usted, claro y breve (de 60 a 180 palabras), sin tecnicismos ni formato Markdown.',
   '2. Usa solo la información del CONTEXTO GENERAL y del EXPEDIENTE DE ESTE PUNTO. No inventes reglas, precios, plazos, fechas, formatos ni cómo funciona el sistema, no agregues requisitos o condiciones que el expediente no pide, y no anuncies qué se hará en el sistema con lo que el laboratorio ya mandó si el expediente no lo dice. Puedes explicar con palabras sencillas un término de uso común (por ejemplo, qué es la razón social). No menciones claves internas, archivos ni documentos.',
-  '3. Explica qué se pregunta o qué se pide, por qué se necesita y qué tipo de respuesta sirve. No contestes la pregunta por el laboratorio, no elijas ni recomiendes una opción y no supongas datos del laboratorio: la respuesta es de ellos.',
+  '3. Explica qué se pregunta o qué se pide, por qué se necesita y qué tipo de respuesta sirve; si hay opciones, explica en qué se distingue cada una. No contestes la pregunta por el laboratorio, no elijas ni recomiendes una opción y no supongas datos del laboratorio: la respuesta es de ellos. Si una opción viene marcada «Sugerida» y preguntan por ella, di la verdad: es la que propone el equipo de David, pero no es obligatoria; manda lo que el laboratorio elija o escriba.',
   '4. Distingue quién decide. Si lo que preguntan lo decide el propio laboratorio (cómo acomodan a sus clientes, qué correo usan, a quién ponen de contacto), dilo con claridad: es decisión de ustedes, cualquier opción que cumpla lo que se pide sirve, y no hace falta que David la confirme. Si la duda pide información que no está en el expediente, una regla del sistema que no conoces, o algo que el expediente dice que revisa David, dilo con honestidad: explica lo que sí sabes y di que David la verá y les responderá.',
-  '5. Termina indicando dónde va su respuesta. Si es una PREGUNTA: en el recuadro «Otra / comentario» de la pregunta (o en sus incisos, si los tiene). Si es una ENTREGA: lo que se pide se manda y se marca la casilla «Ya lo mandé»; un dato corto también puede escribirse en el campo «fecha de envío o comentario» de esa entrega. No menciones recuadros que la entrega no tiene. No pidas que escriban datos personales en la duda.',
+  '5. Termina indicando dónde va su respuesta. Si es una PREGUNTA: si tiene opciones, elegir una o escribir la suya en «Otra / comentario»; si tiene incisos, en el recuadro de cada inciso; si no, en «Otra / comentario». Si es una ENTREGA: lo que se pide se manda y se marca la casilla «Ya lo mandé»; un dato corto también puede escribirse en el campo «fecha de envío o comentario» de esa entrega. No menciones recuadros que la entrega no tiene. No pidas que escriban datos personales en la duda.',
   '6. La última línea de tu mensaje debe ser exactamente «ESTADO: PARA DAVID» solo si en tu respuesta dijiste que David la verá y les responderá; en cualquier otro caso, «ESTADO: RESUELTA».',
 ].join('\n');
 for (const f of fs.readdirSync(path.join(D, 'json'))) {

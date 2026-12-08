@@ -284,7 +284,8 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     com.addEventListener('blur', () => { if (sucio) guardar(); });
     art.append(el('div', {class: 'comentario'}, el('label', {for: cid, text: DATA.rol === 'david' ? 'Otra opción / comentario' : 'Otra / comentario'}), com));
     art.append(el('div', {class: 'pie-ficha'}, estado));
-    const cd = cajaDuda(key, q.titulo, [q.pregunta].concat(q.incisos.map(i => '(' + i.k + ') ' + i.texto)).filter(Boolean).join('\n'), q.expediente, 'pregunta'); if (cd) art.append(cd);
+    const vista = [].concat(q.explica && q.explica.length ? ['Para entender la pregunta: ' + q.explica.join(' ')] : [], q.pregunta ? [q.pregunta] : [], q.incisos.map(i => 'Inciso (' + i.k + '): ' + i.texto), q.hoy ? ['Hoy el sistema: ' + q.hoy] : [], q.opciones.length ? ['Opciones para elegir: ' + q.opciones.map(o => '«' + o.titulo + '»' + (o.sugerida ? ' (marcada «Sugerida»)' : '')).join('; ')] : []);
+    const cd = cajaDuda(key, q.titulo, vista.join('\n'), q.expediente, 'pregunta'); if (cd) art.append(cd);
 
     const contada = () => !!(est.opcion || est.comentario.trim() || Object.values(est.incisos).some(v => v.trim()));
     const aplicar = d => {
