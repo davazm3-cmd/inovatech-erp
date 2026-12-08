@@ -22,6 +22,14 @@ que ese documento marca «Decide David» (§3 de ese documento) esperan su respu
   (Normal o Alta), que también ordena producción y destajo. Se conservan como historia el valor «urgente» de prioridades
   ya guardadas y el evento «urgencia_fijada»; el motivo «Urgencia» de la fecha compromiso también se retira (David, 2026-12-07; migración 258): la lista queda «Petición de la clínica», «Llegó el trabajo físico», «Falta de material», «Cambio en el trabajo» y «Otro».
   Esta regla prevalece sobre cualquier otra parte de esta SPEC.
+- **Montos por rubro, cargo manual y precio al aceptar (David, 2026-12-07; migración 261):** «Solo deja la opción para cargo
+  manual y que desde que se crea la orden aparezca el monto de cada rubro del trabajo, para que al salvar, quede salvada con su
+  respectivo precio. Esto mismo debe pasar cuando yo quiero Aceptar una orden». (1) El laboratorio con acceso económico ve el
+  monto de cada rubro y el total mientras captura, calculado por el servidor (R-113). (2) El bloque comercial se reduce al
+  **cargo manual**, un renglón libre de la orden con monto y motivo, que el sistema suma a la cotización final (R-106, L6); «Línea
+  de precio», «Operación» y «Quitar descuento» desaparecen de la pantalla. (3) Un rubro sin precio en la lista **no** bloquea
+  aceptar si quien revisa con acceso económico escribe su precio al aceptar: queda solo en esa orden, la lista no cambia
+  (R-102, R-171). Sustituye a DEC-CAP-86 («sin precio manual por línea») y al ajuste «+» por línea de R-106.
 - **Ninguna nota con fórmulas (David, 2026-12-05, regla B5 del ERP):** «NINGUNA nota con fórmulas». Ninguna pantalla de
   la Captura explica en notas cómo se calcula un importe, una fecha o un estado, ni abierta ni plegable. Se retira el panel
   «¿Cómo se calcula?» (R-90, textos fijos de §10.8 a §10.13, §10.15 y CA-090). El desglose sigue mostrando lo que cobra el
@@ -376,7 +384,7 @@ como lo pide esta SPEC.
 | **Unidad de cobro** | Cómo se multiplica el precio de un concepto: por pieza, por unidad de puente, por prótesis, por arcada, por aparato o por cantidad. Lista cerrada, sin «libre». | `catalog_item_versions.unit` es texto libre: cambia | C1 |
 | **Material** | En fija se cobra una vez por pieza junto con la mano de obra; en otros conceptos va incluido. | Texto por posición en `work_versions.details`: cambia | C1; C8 |
 | **Incluido** | Lo que el precio de un concepto ya trae. Se declara «incluido»; nunca se captura como $0. | — | C2; DP23 |
-| **Sin precio** | Concepto sin precio vigente. No es $0: la orden no se acepta mientras falte. | 409 `PRECIOS_PENDIENTES` | C2 |
+| **Sin precio** | Concepto sin precio vigente. No es $0: la orden no se acepta mientras falte, salvo que quien revisa con acceso económico escriba su precio al aceptar (solo en esa orden; R-102, R-171). | 409 `PRECIOS_PENDIENTES` | C2; David, 2026-12-07 |
 | **Arcada** | Superior o inferior. «Ambas» solo en los conceptos que se cobran por arcada y no son removibles (Barras): un trabajo que se cobra una vez por arcada, con el aviso V-175 en Barras (R-81). Las prótesis removibles de las dos arcadas son dos trabajos (R-71). | `details` de `dental-v1` | C5; C6 |
 | **Extensión** | Unilateral o bilateral. En removible se deduce de dientes y ganchos. | No existe | C5 |
 | **Diseño bilateral** | Opción visible que lleva la prótesis a la columna bilateral aunque la deducción dé unilateral. | No existe | C5; DP23 |
@@ -566,7 +574,7 @@ Retirada el 2026-12-04: era historial.
 | L3 | Alta rápida de un dentista desde la captura | `dentistas.gestionar` | Administración, Recepción | Dentista de directorio, sin usuario; aviso si hay uno parecido | R-32 |
 | L4 | Aceptar un pedido: fijar fecha compromiso y sede, aceptar o cambiar la fecha deseada | `ordenes.revisar`; «Registrar y aceptar» del alta, quien captura en el laboratorio y además tiene ese permiso por sus roles (R-160; DEC-CAP-100) | Administración, Coordinación | Pedido completo y sin conceptos sin precio; número de revisión esperado | R-127 y R-170 |
 | L5 | Devolver un pedido con observaciones | `ordenes.revisar` | Administración, Coordinación | Antes de aceptar | R-169 |
-| L6 | Fijar el % de urgencia o poner ajustes «+» por línea (la cotización la guarda sola el sistema, R-113; sin descuentos por línea ni ajuste «−»: C5, 2026-11-09 y 2026-11-10; no hay precio manual por línea: DEC-CAP-86; lo que falte se resuelve en el catálogo) | `ordenes.revisar` y además `ordenes.economia` o `finanzas.leer` (decisión de David, 2026-10-05, DEC-CAP-101) | Administración | Solo antes del paso a producción | R-120 |
+| L6 | Agregar o quitar un **cargo manual** de la orden (renglón libre de la orden: monto mayor que 0 y motivo; David, 2026-12-07; R-106) y **escribir al aceptar el precio** de un rubro que no tiene precio en la lista (queda solo en esa orden; la lista no cambia; R-102, R-171). La cotización la guarda sola el sistema (R-113); sin descuentos por línea ni ajuste «−» (C5) ni ajuste «+» por línea (el cargo manual lo sustituye) | `ordenes.revisar` y además `ordenes.economia` o `finanzas.leer` (decisión de David, 2026-10-05, DEC-CAP-101) | Administración | Solo antes del paso a producción | R-120 |
 | L7 | Cambiar fecha compromiso, prioridad o sede después de aceptar | `ordenes.gestionar` u `ordenes.revisar` | Administración, Coordinación, Recepción | Con motivo; el de la fecha compromiso sale de la lista del sistema, más texto (R-236) | R-127 y R-236 |
 | L8 | Cambio administrativo de la fecha de recepción o de la fecha deseada | `ordenes.gestionar` u `ordenes.revisar` | Administración, Coordinación, Recepción | Con motivo; nueva versión de la cabecera | R-127 |
 | L9 | Cancelar | `ordenes.cancelar` (Decisión de David, 2026-10-06, AUD-13); quién cancela en cada estado lo decidió David (DEC-CAP-37, tabla de R-192) | Administración y Coordinación (AUD-13; Recepción no cancela) | Motivo de catálogo y aviso a la clínica; también en producción; nunca terminada (ni un trabajo suelto de ella: V-348) ni entregada; la cancelada no cuenta para finanzas | R-192 y R-195 |
@@ -594,7 +602,7 @@ laboratorio cambia los roles (TRV-01): la autoridad es el permiso.
 | Capturar, borrador o presupuesto (L2) | No¹ | Sí | No¹ | No | No |
 | Alta rápida de dentista (L3) | Sí | Sí | No | No | No |
 | Aceptar o devolver (L4, L5) | Sí | No | Sí | No | No |
-| Fijar dinero: % de urgencia, descuentos y ajustes, recotizar (L6) | Sí | No | No | No | No |
+| Fijar dinero: cargo manual y precio escrito al aceptar (L6) | Sí | No | No | No | No |
 | Cambiar fechas, prioridad o sede con motivo (L7, L8) | Sí | Sí | Sí | No | No |
 | Cancelar (L9) | Sí | No | Sí | No | No |
 | Descancelar, reabrir o corregir un estado (L10) | Sí | No | No | No | No |
@@ -615,8 +623,8 @@ Ya está decidido cómo se corrige: el contexto para todos los clientes activos 
 captura asignados a los roles de ejemplo, como muestra (DEC-CAP-101; párrafo siguiente).
 
 **Roles de ejemplo (decisión de David, 2026-10-05, DEC-CAP-101).** Los permisos de la captura se asignan a los roles de
-ejemplo de la semilla, como muestra, y el laboratorio los cambia en sus roles (TRV-01). Lo decidido: el % de urgencia,
-los descuentos, los ajustes y recotizar, a quien revisa pedidos y además ve importes (L6); las repeticiones, a quien
+ejemplo de la semilla, como muestra, y el laboratorio los cambia en sus roles (TRV-01). Lo decidido: el cargo manual y el
+precio que se escribe al aceptar, a quien revisa pedidos y además ve importes (L6); las repeticiones, a quien
 puede capturar pedidos de ese cliente (L12); exportar a exocad, solo al personal del laboratorio que lee el detalle
 clínico y además tiene el permiso de exportación de DEC-CAP-45 (`ordenes.exportar`, A10), que DEC-CAP-101 no quita (L16); descancelar, reabrir y corregir un estado, al permiso nuevo `ordenes.administrar` del administrador del
 laboratorio o de quien él designe en roles (L10). Qué rol de ejemplo recibe cada permiso es: la matriz anterior.
@@ -1742,6 +1750,7 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
   guardada que muestra origen «segmento» se sigue mostrando tal cual; pero al recotizar, su precio conservado se descarta y la línea queda sin precio (D5, David 2026-11-27).
 
 #### Descuento y ajuste por línea (R-104) · Descuento retirado; solo ajuste «+» (C5, 2026-11-09 y 2026-11-10)
+- **Cargo manual (David, 2026-12-07):** el ajuste «+» por línea ya no se ofrece en pantalla; lo sustituye el cargo manual de la orden (R-106; §5.8, `capture_order_commercial_entries`). Lo ya guardado como ajuste de una línea se conserva y se suma como siempre.
 - **Retirada (C5 e I-3, David 2026-11-09; ajuste «−», C2 2026-11-10 noche):** ya no hay descuento manual por línea. El 10 % por pago anticipado (R-251) es la única rebaja. El motor quita un descuento guardado o heredado y avisa con `DESCUENTO_RETIRADO`; la API rechaza la acción `descuento` con 400. Lo ya cotizado conserva sus montos guardados. Del ajuste por línea solo queda el «+», con su motivo (R-106).
   *El texto que sigue es el de la regla anterior y se conserva solo como antecedente: ya no rige.*
 - Solo el laboratorio, con permiso de economía, pone descuentos por línea. Es un porcentaje (0 a 100, hasta 4
@@ -2006,6 +2015,21 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
 #### Sin precio completo no se acepta (R-171)
 - Aceptar exige una cotización vigente, actualizada y completa (`missing_count` = 0), el porcentaje de cada trabajo
   urgente y la fecha compromiso de cada trabajo.
+  Un rubro sin precio en la lista cuenta como completo si quien revisa escribió su precio al aceptar (abajo).
+
+#### Cargo manual y precio escrito en la orden (R-102, R-106; migración 261)
+- Tabla `capture_order_commercial_entries`, de solo agregar (`immutable_record`), con RLS por laboratorio y vigilada por Salud
+  (`health_record_*`). Un asiento por alta o baja: `entry_id` (el mismo en el alta y en su baja), `kind` (`cargo_manual` |
+  `precio_rubro`), `removed`, `amount` (`numeric(14,2)`, mayor que 0), `reason` (1 a 500), la clave de la línea de precio
+  (`work_line_key`, `line_kind`, `price_key`, solo en `precio_rubro`), `actor_id`, `operation_id`, `at`. Vigente = el último
+  asiento de cada `entry_id` que no sea una baja.
+- Cada asiento sube `capture_commercial_state.revision` (la revisión comercial de la orden); `captura_cotizacion_vigente`
+  compara esa revisión, así la cotización guardada queda desactualizada y el sistema guarda otra (R-113).
+- Se escribe solo con `capture_guardar_asiento_comercial` (SECURITY DEFINER): exige `ordenes.revisar` y economía como el resto
+  del bloque comercial, orden no congelada ni cerrada, revisión esperada, monto mayor que 0 y, en `precio_rubro`, una línea vigente de la orden.
+- El motor suma los cargos manuales al total como un ajuste «+» de la orden que lleva en la primera línea cotizable (el
+  usuario no elige la línea) y toma el precio de `precio_rubro` como precio de esa línea (`order_price_lines.price_origin`
+  `orden`). Ninguno cambia la lista de precios.
 
 #### Totales de cada trabajo en cada cotización (R-108)
 - Cada cotización **debe** guardar, por trabajo vigente, su subtotal, el descuento del dentista, la base y el monto del
@@ -4012,9 +4036,14 @@ precio hasta que se capture.
   `PRECIOS_PENDIENTES`, con la lista de líneas (V-080).
 - El precio se resuelve en el catálogo por quien lo administra: precio de lista o precio especial.
   En removible, activando la celda desde el modal de DP9.
-- **No** hay precio manual por línea para aceptar sin esperar al catálogo (DEC-CAP-86): lo que falte se resuelve en el
-  catálogo, como DP9.
-- Los mensajes de §8.7 aplican estas reglas de precio junto con R-103 a R-105, R-115 y R-130.
+- **Precio al aceptar (decisión de David, 2026-12-07, «Pedir el precio al aceptar»; sustituye a DEC-CAP-86).** Si un rubro no
+  tiene precio en la lista, la pantalla de revisión pide su precio a quien revisa pedidos y además ve importes (L6) y lo
+  guarda **solo en esa orden**: la lista de precios no cambia y otra orden con el mismo concepto sigue sin precio. Lleva su
+  motivo, que puede ser automático («Precio capturado al aceptar»), quién y cuándo, y queda en la bitácora
+  (`precio_rubro_capturado`). Es mayor que 0: un 0 sigue siendo «sin precio» (R-103). El precio escrito manda sobre el de
+  la lista de ese rubro en esa orden y la cotización lo marca como «precio de la orden» (`price_origin` `orden`).
+  Quien no ve importes no puede escribirlo: la aceptación sigue bloqueada con el aviso de que falta el precio (V-080).
+- Los mensajes de §8.7 aplican estas reglas de precio junto con R-103 a R-106 y R-115.
 
 - **Origen:** Decisión de David C2 y DP9.
 
@@ -4047,6 +4076,8 @@ precio:
 
 ##### R-104 · Descuento por línea · Retirada (C5, David 2026-11-09)
 
+- **Pantalla (David, 2026-12-07):** el bloque comercial ya no ofrece «Línea de precio», «Operación» ni «Quitar descuento»: solo el **cargo manual** de la orden (R-106). Un descuento viejo se sigue quitando solo; ninguna pantalla lo ofrece.
+
 - **Retirada (C5 e I-3, David 2026-11-09; ajuste «−», C2 2026-11-10 noche):** ya no hay descuento manual por línea. El 10 % por pago anticipado (R-251) es la única rebaja. El motor quita un descuento guardado o heredado y avisa con `DESCUENTO_RETIRADO`; la API rechaza la acción `descuento` con 400. Lo ya cotizado conserva sus montos guardados.
   *El texto que sigue es el de la regla anterior y se conserva solo como antecedente: ya no rige.*
 
@@ -4078,6 +4109,8 @@ precio:
 
 ##### R-105 · Un descuento mayor que la línea se bloquea · Retirada (C5)
 
+- **Cargo manual (David, 2026-12-07):** el cargo manual solo suma (monto mayor que 0), así que no hay rebaja que pueda dejar un renglón por debajo de 0; la regla sigue retirada.
+
 - **Retirada con R-104 (C5, 2026-11-09; C2, 2026-11-10 noche):** sin descuentos por línea ni ajustes «−», ninguna línea puede
   quedar por debajo de 0 por una rebaja. El 10 % por pago anticipado nunca supera el total (R-251).
   *El texto que sigue es el de la regla anterior y se conserva solo como antecedente: ya no rige.*
@@ -4108,11 +4141,23 @@ precio:
 - **Origen:** Decisión de David (2026-10-05, DEC-CAP-110: aprueba la recomendación «se pierde, y la pantalla lo dice antes de guardar»): el motivo del descuento se dio sobre otro precio.
 - **Modelo:** §5.8.
 
-##### R-106 · Ajuste por línea con motivo; no hay total libre
+##### R-106 · Cargo manual de la orden con motivo; no hay total libre
 
-- **Cambia (David, C2 2026-11-10 noche):** solo queda el ajuste **a la alza** («+», cobrar más por algo extra), con su motivo
-  escrito, quién y cuándo. El ajuste a la baja («−») se retira: la API rechaza `sign '-'` con 400 y el motor quita un ajuste
-  «−» heredado con aviso `DESCUENTO_RETIRADO`. Lo que sigue sobre ajustes a la baja ya no rige.
+- **Cambia (David, 2026-12-07; sobre qué es el cargo manual eligió «Renglón libre de la orden»):** el ajuste «+» por línea se sustituye por el **cargo manual**: un
+  renglón libre de la orden, con monto y motivo para toda la orden (por ejemplo «Flete especial $300»), **sin elegir línea
+  ni operación**. David pidió además: «donde se ponga el precio del trabajo manual, que el sistema también lo sume a la
+  cotización final». El monto es un texto decimal mayor que 0 con hasta 2 decimales; el motivo, de 1 a 500 caracteres. El
+  ajuste «−» ya se había retirado (C2, 2026-11-10 noche).
+- Pueden ser uno o varios cargos (se agregan uno por uno y cada uno se quita por separado con «Quitar cargo manual»). Cada alta
+  o baja guarda quién y cuándo, queda en la bitácora (`cargo_manual_agregado`, `cargo_manual_quitado`) y sube la revisión
+  comercial de la orden, de modo que la cotización guardada queda desactualizada y el sistema guarda una nueva (R-113).
+- El cargo **se suma al total** de la cotización y **sobrevive a la recotización automática**: vive en la orden, no en la
+  cotización, y el motor lo vuelve a sumar cada vez. El desglose lo muestra como «Cargos manuales» y la vista previa del
+  laboratorio lo incluye en el total. Solo antes de producción (R-117); solo L6.
+- Los cargos manuales viven en la tabla `capture_order_commercial_entries` (§5.8, migración 261). La ruta por línea
+  `POST …/comercial` queda solo para quitar descuentos o ajustes heredados; ninguna pantalla ofrece el ajuste por línea.
+
+*El texto que sigue es el de la regla anterior (ajuste por línea) y se conserva solo como antecedente: ya no rige.*
 
 - El laboratorio **puede** corregir el precio de una línea con un ajuste a la alza o a la baja, con motivo, quién y
   cuándo. El desglose **debe** mostrarlo en la línea como «ajuste».
@@ -4123,7 +4168,7 @@ precio:
   David del 2026-10-07 (AUD-41):** esta regla manda en la captura nueva; AUD-27 y AUD-28 se retiran cuando F3 sustituya
   la aprobación del tablero.
 
-- **Origen:** Decisión de David (2026-10-04): DEC-CAP-86, tampoco hay precio manual por línea; lo que falte se resuelve en el catálogo.
+- **Origen:** Decisión de David (2026-10-04): DEC-CAP-86, tampoco hay precio manual por línea (sustituida el 2026-12-07 por «Pedir el precio al aceptar», R-102, y por el cargo manual de la orden, arriba).
 
 ##### R-107 · Descuento del dentista, solo si el laboratorio lo activa · Retirada (C5, David 2026-11-09)
 
@@ -4243,7 +4288,7 @@ Las políticas de precio **deben** vivir en configuración versionada, sin valor
 La cotización que vale es una versión guardada, no un cálculo vivo, y **la guarda el sistema solo**: la orden recién
 llegada ya viene con su cotización (decisión de David, 2026-12-07: «la orden recién llegada ya debe venir con su
 respectiva cotización… es el sistema el que debe recotizar cuando termino de llenar la orden»). La vista previa del
-laboratorio al capturar no se guarda. En el portal, la cotización previa la ven solo el dentista independiente y quien
+laboratorio al capturar no se guarda, pero **muestra el monto de cada rubro** (ver «Montos mientras se captura»). En el portal, la cotización previa la ven solo el dentista independiente y quien
 en la clínica ve precios, y al guardar o enviar se guarda la que aceptaron (R-22, R-233).
 
 - **Cotización automática.** El servidor guarda una cotización nueva, con el catálogo, la lista y las reglas vigentes,
@@ -4263,11 +4308,19 @@ en la clínica ve precios, y al guardar o enviar se guarda la que aceptaron (R-2
   cambia lo que cotiza, la clínica vuelve a aceptar al guardar (R-173) y el laboratorio no la sustituye por una automática.
 - **Aceptar nunca falla por falta de cotización** (`COTIZACION_REQUERIDA` ya no aparece al aceptar): cotiza antes de
   comprobar. Tampoco por una cotización desactualizada: se recotiza sola con la orden que el revisor vio. Sigue
-  deteniendo `PRECIOS_PENDIENTES` (concepto sin precio) y la falta de reglas de precio (`CONFIGURACION_PENDIENTE`): el sistema no
-  supone un valor (CA-111).
+  deteniendo `PRECIOS_PENDIENTES` (concepto sin precio) mientras nadie escriba el precio de ese rubro al aceptar (R-102) y la falta de reglas de
+  precio (`CONFIGURACION_PENDIENTE`): el sistema no supone un valor (CA-111).
 - No se toca una orden en producción, congelada, cancelada o entregada: desde producción nada se recotiza (R-117).
 - La cotización que se guarda es la que ve la clínica, según su rol (R-22, R-233): una edición del personal o de un
   dentista de la clínica, que no ve importes, deja guardada la cotización automática sin que la clínica vea el precio.
+- **Montos mientras se captura (David, 2026-12-07: «que desde que se crea la orden aparezca el monto de cada rubro del trabajo, para que al salvar, quede salvada con su respectivo precio. Esto mismo debe pasar cuando yo quiero Aceptar una orden»).** El laboratorio con
+  `ordenes.economia` o `finanzas.leer` ve, en la barra de resumen de la captura, el importe de cada línea, el subtotal de
+  cada trabajo y el total de la orden, con un breve retraso al teclear. Los importes los calcula el servidor (nunca el
+  navegador): en un pedido sin guardar, `POST …/ordenes/montos-previos` cotiza el borrador dentro de una transacción
+  parcial que se deshace y no deja ninguna fila; en una orden guardada, `GET …/cotizacion/preview`. Quien no tiene
+  economía nunca ve importes y recibe 403 si llama directo. Al guardar queda guardada con su precio (cotización
+  automática) y al aceptar vuelve a cotizarse con la misma regla. En la edición de una orden guardada los montos se
+  refrescan al guardar; con cambios sin guardar la pantalla lo avisa en lugar de mostrar un importe viejo.
 - Antes de producción, el laboratorio ve la cotización inicial junto a la vigente, línea por línea (R-115). El comando
   manual con motivo (`POST …/cotizacion`) se conserva solo por compatibilidad; ninguna pantalla lo usa.
 - Un cambio del catálogo, de la lista o de las reglas no cambia una cotización ya guardada: llega a la orden solo
@@ -5441,7 +5494,7 @@ El servidor acepta solo si se cumple todo:
 - hay al menos un elemento enviado válido para algún trabajo de la orden, o un enlace o un archivo de escaneo (C4, DP28; Decisión de David, 2026-10-05, DEC-CAP-94: los elementos son de la orden y el escaneo cuenta);
 - la cotización vigente está actualizada (cotiza las versiones vigentes de los trabajos, el cliente y el dentista
   vigentes y el % vigente de cada trabajo urgente, §5.8) y completa: ningún concepto sin
-  precio (C2); cada trabajo urgente tiene su porcentaje (C11, DP14); cada removible tiene su celda activa (DP9, DP23);
+  precio (C2), salvo el rubro cuyo precio escribió al aceptar quien revisa y ve importes (R-102; David, 2026-12-07); cada trabajo urgente tiene su porcentaje (C11, DP14); cada removible tiene su celda activa (DP9, DP23);
   ningún descuento supera su línea (DP6);
 - cada trabajo tiene fecha compromiso (C10); la recepción registrada no se exige: sin ella, la fecha compromiso se
   escribe a mano con motivo (Decisión de David, 2026-10-05, DEC-CAP-78; V-052 retirada);

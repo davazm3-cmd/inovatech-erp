@@ -1,0 +1,83 @@
+-- 261 · Cargo manual de la orden y precio de un rubro escrito al aceptar (David, 2026-12-07).
+--   · «Solo deja la opción para cargo manual»: un renglón libre de la orden (monto y motivo, sin elegir línea) que se suma a la
+--     cotización y sobrevive a la recotización automática.
+--   · «Pedir el precio al aceptar»: si un rubro no tiene precio en la lista, el revisor lo escribe y queda guardado SOLO en esa
+--     orden; la lista de precios no cambia.
+-- Ambos son asientos de una sola tabla de solo-agregar. Cada asiento sube la misma revisión comercial de la orden
+-- (capture_commercial_state), de modo que `captura_cotizacion_vigente` marca desactualizada la cotización guardada y el sistema
+-- la vuelve a guardar. Vigente = el último asiento de cada entry_id que no sea una baja.
+CREATE TABLE public.capture_order_commercial_entries(
+ laboratory_id uuid NOT NULL,order_id uuid NOT NULL,revision bigint NOT NULL CHECK(revision>0),
+ entry_id uuid NOT NULL,
+ kind text NOT NULL CHECK(kind IN('cargo_manual','precio_rubro')),
+ removed boolean NOT NULL DEFAULT false,
+ amount numeric(14,2) CHECK(amount IS NULL OR amount>0),
+ reason text,
+ work_line_key uuid,line_kind text CHECK(line_kind IS NULL OR line_kind IN('concepto','material')),
+ price_key text CHECK(price_key IS NULL OR price_key~'^[a-z0-9][a-z0-9_.-]{0,79}$'),
+ actor_id uuid NOT NULL,operation_id uuid NOT NULL,at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(laboratory_id,order_id,revision),
+ FOREIGN KEY(laboratory_id,order_id) REFERENCES public.orders(laboratory_id,id),
+ FOREIGN KEY(laboratory_id,actor_id,operation_id) REFERENCES public.operations(laboratory_id,actor_id,operation_id),
+ CHECK(removed OR (amount IS NOT NULL AND reason IS NOT NULL AND length(btrim(reason)) BETWEEN 1 AND 500)),
+ CHECK(kind='cargo_manual' OR (work_line_key IS NOT NULL AND line_kind IS NOT NULL AND price_key IS NOT NULL)),
+ CHECK(kind<>'cargo_manual' OR (work_line_key IS NULL AND line_kind IS NULL AND price_key IS NULL))
+);
+CREATE INDEX capture_order_commercial_entry_history ON public.capture_order_commercial_entries(laboratory_id,order_id,entry_id,revision DESC);
+CREATE TRIGGER immutable_capture_order_commercial_entry BEFORE UPDATE OR DELETE ON public.capture_order_commercial_entries
+ FOR EACH ROW EXECUTE FUNCTION public.immutable_record();
+CREATE TRIGGER health_record_change AFTER INSERT OR UPDATE OR DELETE ON public.capture_order_commercial_entries
+ FOR EACH ROW EXECUTE FUNCTION public.health_record_change();
+ALTER TABLE public.capture_order_commercial_entries ENABLE ALWAYS TRIGGER health_record_change;
+CREATE TRIGGER health_record_truncate AFTER TRUNCATE ON public.capture_order_commercial_entries
+ FOR EACH STATEMENT EXECUTE FUNCTION public.health_record_change();
+ALTER TABLE public.capture_order_commercial_entries ENABLE ALWAYS TRIGGER health_record_truncate;
+ALTER TABLE public.capture_order_commercial_entries ENABLE ROW LEVEL SECURITY;
+CREATE POLICY rls_laboratorio ON public.capture_order_commercial_entries AS PERMISSIVE FOR ALL TO innovatech_api
+ USING (laboratory_id = public.laboratorio_sesion()) WITH CHECK (laboratory_id = public.laboratorio_sesion());
+GRANT SELECT ON public.capture_order_commercial_entries TO innovatech_api;
+INSERT INTO public.commands(name) VALUES('guardarCargoManualCaptura'),('guardarPrecioRubroCaptura'),('vistaPreviaMontosLaboratorio');
+
+-- Alta o baja de un asiento. Misma autoridad que el bloque comercial (ordenes.revisar y economía) y mismas reglas de estado
+-- (borrador ajeno, congelada, cerrada). `kind_` y los datos de la línea llegan ya validados por el servidor; aquí se vuelve a
+-- comprobar lo que protege los datos (monto, motivo, línea existente, baja de algo vigente).
+CREATE FUNCTION public.capture_guardar_asiento_comercial(lab uuid,actor uuid,operation uuid,command text,ord uuid,expected bigint,
+ kind_ text,entry uuid,remove_ boolean,amount_ numeric,why text,linekey uuid,linekind text,pkey text) RETURNS bigint
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
+DECLARE current_rev bigint;next_rev bigint;last_row public.capture_order_commercial_entries;
+BEGIN
+ IF command NOT IN('guardarCargoManualCaptura','guardarPrecioRubroCaptura') OR kind_ NOT IN('cargo_manual','precio_rubro')
+  OR (command='guardarCargoManualCaptura')<>(kind_='cargo_manual') OR entry IS NULL
+ THEN RAISE EXCEPTION USING ERRCODE='23514',CONSTRAINT='DATOS_INVALIDOS',MESSAGE='DATOS_INVALIDOS';END IF;
+ PERFORM public.capture_require_commercial(lab,actor,operation,command,ord);
+ IF NOT remove_ AND (amount_ IS NULL OR amount_<=0 OR why IS NULL OR length(btrim(why)) NOT BETWEEN 1 AND 500)
+ THEN RAISE EXCEPTION USING ERRCODE='23514',CONSTRAINT='DATOS_INVALIDOS',MESSAGE='DATOS_INVALIDOS';END IF;
+ SELECT revision INTO current_rev FROM public.capture_commercial_state WHERE laboratory_id=lab AND order_id=ord FOR UPDATE;
+ current_rev:=coalesce(current_rev,0);
+ IF current_rev<>expected THEN RAISE EXCEPTION USING ERRCODE='23514',CONSTRAINT='REVISION_CAMBIO',MESSAGE='REVISION_CAMBIO';END IF;
+ SELECT * INTO last_row FROM public.capture_order_commercial_entries
+  WHERE laboratory_id=lab AND order_id=ord AND entry_id=entry ORDER BY revision DESC LIMIT 1;
+ IF remove_ THEN
+  IF last_row.entry_id IS NULL OR last_row.removed OR last_row.kind<>kind_
+  THEN RAISE EXCEPTION USING ERRCODE='23514',CONSTRAINT='ASIENTO_INEXISTENTE',MESSAGE='ASIENTO_INEXISTENTE';END IF;
+  linekey:=last_row.work_line_key;linekind:=last_row.line_kind;pkey:=last_row.price_key;
+ ELSIF last_row.entry_id IS NOT NULL AND kind_='cargo_manual'
+ THEN RAISE EXCEPTION USING ERRCODE='23514',CONSTRAINT='DATOS_INVALIDOS',MESSAGE='DATOS_INVALIDOS';END IF;
+ IF kind_='precio_rubro' AND NOT remove_ AND NOT EXISTS(SELECT 1 FROM public.works w JOIN public.work_lines l
+   ON(l.laboratory_id,l.work_id,l.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+   WHERE w.laboratory_id=lab AND w.order_id=ord AND w.retired_at IS NULL AND l.line_key=linekey)
+ THEN RAISE EXCEPTION USING ERRCODE='23514',CONSTRAINT='LINEA_INEXISTENTE',MESSAGE='LINEA_INEXISTENTE';END IF;
+ next_rev:=current_rev+1;
+ INSERT INTO public.capture_order_commercial_entries(laboratory_id,order_id,revision,entry_id,kind,removed,amount,reason,work_line_key,line_kind,price_key,actor_id,operation_id)
+ VALUES(lab,ord,next_rev,entry,kind_,remove_,CASE WHEN remove_ THEN NULL ELSE amount_ END,CASE WHEN remove_ THEN NULL ELSE btrim(why) END,
+  CASE WHEN kind_='precio_rubro' THEN linekey END,CASE WHEN kind_='precio_rubro' THEN linekind END,CASE WHEN kind_='precio_rubro' THEN pkey END,actor,operation);
+ INSERT INTO public.capture_commercial_state(laboratory_id,order_id,revision) VALUES(lab,ord,next_rev)
+ ON CONFLICT(laboratory_id,order_id) DO UPDATE SET revision=excluded.revision;
+ RETURN next_rev;
+END $$;
+REVOKE ALL ON FUNCTION public.capture_guardar_asiento_comercial(uuid,uuid,uuid,text,uuid,bigint,text,uuid,boolean,numeric,text,uuid,text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.capture_guardar_asiento_comercial(uuid,uuid,uuid,text,uuid,bigint,text,uuid,boolean,numeric,text,uuid,text,text) TO innovatech_api;
+
+-- La procedencia del precio de un rubro escrito en la orden se guarda en la línea de precio.
+ALTER TABLE public.order_price_lines DROP CONSTRAINT order_price_lines_price_origin_check,
+ ADD CONSTRAINT order_price_lines_price_origin_check CHECK(price_origin IN('lista','especial','segmento','segmento_excepcion','orden'));

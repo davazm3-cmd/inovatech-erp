@@ -4,6 +4,7 @@ import {comprobarReferenciaNuevoPedidoPortal}from './captura-portal-cotizacion.j
 import {eventoOrden} from './ordenes.js';
 import {comprobarReferenciaCotizacionCaptura} from './captura-cotizacion-referencia.js';
 import {leerAutoridadPresupuestoCaptura} from './captura-presupuesto-policy.js';
+import {leerAsientosComerciales} from './captura-asientos-comerciales.js';
 import {ApiError} from '../security.js';
 import {labScope,requireAny,audit,currentSettings} from '../comun.js';
 import {requireSettingsCaptura} from './captura-configuracion.js';
@@ -64,6 +65,8 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
  const prior=(await c.query(`SELECT p.*,p.quote_revision::text FROM order_price_lines p WHERE p.laboratory_id=$1 AND p.order_id=$2 AND p.quote_revision=(SELECT max(quote_revision) FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2)`,[config.labId,orderId])).rows;
  const commercialRevision=(await c.query('SELECT revision::text FROM capture_commercial_state WHERE laboratory_id=$1 AND order_id=$2',[config.labId,orderId])).rows[0]?.revision??'0';
  const commercialLines=(await c.query('SELECT DISTINCT ON(work_line_key,line_kind,price_key) * FROM capture_commercial_versions WHERE laboratory_id=$1 AND order_id=$2 ORDER BY work_line_key,line_kind,price_key,revision DESC',[config.labId,orderId])).rows;
+ const asientos=await leerAsientosComerciales(c,config,orderId);
+ const preciosRubro=new Map(asientos.precios.map(p=>[`${p.work_line_key}:${p.line_kind}:${p.price_key}`,p.amount]));
  const repetition=(await c.query('SELECT *,discount_pct::text,settings_revision::text FROM order_repetitions WHERE laboratory_id=$1 AND order_id=$2',[config.labId,orderId])).rows[0]??null;
  const entries=[],metadata=new Map();
  let adicionalCfg;
@@ -139,9 +142,10 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
       if(['segmento','segmento_excepcion'].includes(previous.source_metadata.origen)){entry.precio_lista=null;entry.precio_especial=null;entry.sin_cargo=false;entry.motivo_sin_cargo=null;entry.precio_segmento_retirado=true;}
       else entry.precio_conservado={precio:previous.unit_price,origen:previous.source_metadata.origen,referencias:previous.source_metadata.origen_referencias,quote_revision:previous.quote_revision};}
      if(previous?.source_metadata?.descuento_aplicado){const source=previous.source_metadata;entry.descuento_heredado={pct:source.descuento_aplicado.pct,monto:source.descuento_aplicado.monto,motivo:source.descuento_aplicado.motivo,motivo_codigo:source.descuento_aplicado.motivo_codigo,motivo_etiqueta:source.descuento_aplicado.motivo_etiqueta,actor_id:source.descuento_aplicado.actor_id,revision:source.descuento_aplicado.revision,registrado_en:source.descuento_aplicado.registrado_en,objetivo:{id:source.id,concepto_id:source.concepto_id,material_id:source.material_id,celda_id:source.celda_id}};}
-     if(previous?.source_metadata?.ajustes_aplicados?.length)entry.ajustes=previous.source_metadata.ajustes_aplicados;
+     if(previous?.source_metadata?.ajustes_aplicados?.length)entry.ajustes=previous.source_metadata.ajustes_aplicados.filter(a=>!a.cargo_id);
      const commercial=commercialLines.find(v=>v.work_line_key===line.line_key&&v.line_kind===def.kind&&v.price_key===key);
-     if(commercial){delete entry.descuento_heredado;if(commercial.discount)entry.descuento_heredado={...commercial.discount,objetivo:commercial.identity};entry.ajustes=commercial.adjustments;}
+     if(commercial){delete entry.descuento_heredado;if(commercial.discount)entry.descuento_heredado={...commercial.discount,objetivo:commercial.identity};entry.ajustes=(commercial.adjustments??[]).filter(a=>!a.cargo_id);}
+     const precioRubro=preciosRubro.get(id);if(precioRubro!=null)entry.precio_orden=precioRubro;
      if(repetition)entry.repeticion={trato:repetition.charge_treatment==='cobro_completo'?'completo':repetition.charge_treatment,pct:repetition.discount_pct,motivo:repetition.reason_text??repetition.reason_label,actor_id:repetition.created_by,revision:repetition.settings_revision,original_id:repetition.original_order_id};
      financial.push(entry);metadata.set(id,{work_id:work.id,work_revision:work.revision,work_line_key:line.line_key,
       catalog_item_id:def.item,catalog_item_version:meta.version,concept_inactive:meta.current_enabled===false,carried_from_quote_revision:entry.precio_conservado?.quote_revision??null,display_name:meta.display_name,line_kind:def.kind,
@@ -152,9 +156,13 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
   }
   entries.push({id:work.id,revision:work.revision,tipo:work.tipo,lineas:financial,incluidas:included,faltantes});
  }
+ // David, 2026-12-07: el cargo manual es un renglón libre de la orden. Se suma al total como un ajuste «+» que el motor lleva en la
+ // primera línea cotizable (sin elegirla el usuario); se reconstruye en cada cotización, así sobrevive a la recotización automática.
+ const ancla=entries.flatMap(w=>w.lineas)[0];
+ if(ancla)ancla.ajustes=[...(ancla.ajustes??[]).filter(a=>!a.cargo_id),...asientos.cargos.map(g=>({monto:g.amount,signo:'mas',motivo:g.reason,actor_id:g.actor_id,registrado_en:g.at.toISOString(),cargo_id:g.entry_id}))];
  return {input:{politicas:{precios:{...pricing.payload,revision:pricing.revision},},
   cliente:{id:order.customer_id},dentista:{id:order.requesting_dentist_id},trabajos:entries},
-  metadata,pricing,order,defaultList,commercialRevision};
+  metadata,pricing,order,defaultList,commercialRevision,cargos:asientos.cargos};
 }
 export async function vistaPreviaCotizacionCaptura(c,config,orderId,{portal=false}={}){
  const built=await construirEntradaCotizacionCaptura(c,config,orderId);
@@ -263,7 +271,7 @@ async function guardarCotizacionCapturaInterna(c,config,{orderId,auth,key,contex
    const metadata=built.metadata.get(line.id);n++;
    if(metadata.line_kind==='concepto'&&!mainNumbers.has(metadata.work_line_key))mainNumbers.set(metadata.work_line_key,n);
    const status=line.neto==null?'sin_precio':line.sin_cargo?'sin_cargo':'con_precio';
-   const origins={'lista':'lista','especial':'especial'};
+   const origins={'lista':'lista','especial':'especial','orden':'orden'};
    await c.query(`INSERT INTO order_price_lines(laboratory_id,order_id,quote_revision,line_no,work_id,work_revision,
     catalog_item_id,catalog_item_version,quantity,unit_price,line_amount,work_line_key,line_kind,material_for_line_no,price_key,
     display_name,charge_unit,teeth,tooth_roles,price_status,price_origin,price_list_id,list_unit_price,gross_amount,

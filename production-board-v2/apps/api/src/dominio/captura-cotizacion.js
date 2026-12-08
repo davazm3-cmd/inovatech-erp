@@ -47,9 +47,9 @@ const LINES_SQL = `WITH input AS (
  cantidad text, sin_cargo boolean, repeticion_pct text, repeticion_sin_cargo boolean,
  descuento_pct text, descuento_monto text, ajustes jsonb)
 ), price AS (
- SELECT *,CASE WHEN conservado IS NOT NULL THEN conservado::numeric
+ SELECT *,CASE WHEN excepcion IS NOT NULL THEN excepcion::numeric
+   WHEN conservado IS NOT NULL THEN conservado::numeric
    WHEN especial IS NOT NULL THEN especial::numeric
-   WHEN excepcion IS NOT NULL THEN excepcion::numeric
    ELSE lista::numeric END AS precio FROM input
 ), gross AS (
  SELECT *,CASE WHEN precio IS NULL OR (precio=0 AND NOT sin_cargo) THEN NULL
@@ -108,8 +108,11 @@ export async function cotizarCaptura(c, entrada) {
         || typeof carried.quote_revision!=='string' || !/^[1-9][0-9]{0,17}$/.test(carried.quote_revision)
         || !carried.referencias || typeof carried.referencias!=='object' || Array.isArray(carried.referencias)))reject('DATOS_INVALIDOS');
       const especial = pendingCell||line.precio_especial == null ? null : money(line.precio_especial);
+      // David, 2026-12-07: el precio que el revisor escribió al aceptar vale solo en esa orden y manda sobre la lista.
+      const deOrden = pendingCell||line.precio_orden == null ? null : money(line.precio_orden);
+      if (deOrden != null && cents(deOrden) === 0n) reject('DATOS_INVALIDOS', 'El precio escrito en la orden debe ser mayor que cero.');
       const lista = pendingCell||line.precio_lista == null ? null : money(line.precio_lista);
-      const origen = carried?.origen ?? (especial != null ? 'especial' : 'lista');
+      const origen = deOrden != null ? 'orden' : carried?.origen ?? (especial != null ? 'especial' : 'lista');
       const nombre = line.nombre ?? line.concepto_id;
       // C5 (David, 2026-11-10: el 10 % sustituye el descuento manual por línea, DP6; del ajuste solo queda «+»): un descuento
       // guardado o heredado, o un ajuste «−», ya no se aplican; se quitan y se avisa en la cotización.
@@ -125,8 +128,8 @@ export async function cotizarCaptura(c, entrada) {
       const adjustments = (line.ajustes ?? []).filter(a => a?.signo !== 'menos');
       for (const a of adjustments) {a.monto = money(a.monto); reason(a.motivo); if (a.signo !== 'mas') reject('DATOS_INVALIDOS');}
       if (line.sin_cargo) reason(line.motivo_sin_cargo);
-      rows.push({idx: rows.length, trabajo: wi, lista, especial, excepcion: null, conservado:carried?money(carried.precio):null,
-        cantidad: line.cantidad, sin_cargo: line.sin_cargo === true,
+      rows.push({idx: rows.length, trabajo: wi, lista, especial, excepcion: deOrden, conservado:carried?money(carried.precio):null,
+        cantidad: line.cantidad, sin_cargo: line.sin_cargo === true && deOrden == null,
         repeticion_pct: repetition?.trato === 'descuento' ? pct(repetition.pct) : null,
         repeticion_sin_cargo: repetition?.trato === 'sin_cargo', descuento_pct: null,
         descuento_monto: null, ajustes: adjustments});
@@ -142,7 +145,7 @@ export async function cotizarCaptura(c, entrada) {
         trato_aplicado: repetition ? {trato: repetition.trato, pct: repetition.pct ?? null,
           motivo: repetition.motivo, actor_id: repetition.actor_id ?? null,
           revision: repetition.revision ?? null, original_id: repetition.original_id ?? null} : null,
-        ajustes_aplicados: adjustments.map(a => ({monto: a.monto, signo: a.signo,
+        ajustes_aplicados: adjustments.map(a => ({...(a.cargo_id ? {cargo_id: a.cargo_id} : {}), monto: a.monto, signo: a.signo,
           motivo: a.motivo, actor_id: a.actor_id ?? null, revision: a.revision ?? null, registrado_en: a.registrado_en ?? null})),
         carried_from_quote_revision:carried?.quote_revision??null, origen, origen_referencias: {lista_id: line.referencias?.lista_id ?? null,
           lista_revision: line.referencias?.lista_revision ?? null,
