@@ -775,9 +775,10 @@ test('reservas: cancelación con motivo y protección de faltantes cuando ya hay
   let r = await http.post(S.almacen, '/api/v1/inventario/reservas/proteccion', {sku_id: a.sku_id});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.protected, 0, 'sin existencia libre la faltante sigue sin protección');
+  // David (2026-12-07): al entrar el material la faltante pasa sola a reservada; la protección manual ya no encuentra nada que hacer.
   await recibir(a.code, '5');
   r = await http.post(S.almacen, '/api/v1/inventario/reservas/proteccion', {sku_id: a.sku_id});
-  assert.deepEqual([r.body.evaluated, r.body.protected], [1, 1]);
+  assert.deepEqual([r.body.evaluated, r.body.protected], [0, 0]);
   const lista = (await http.get(S.tecnico, `/api/v1/inventario/reservas?q=${encodeURIComponent(a.code)}`)).body.items;
   assert.equal(lista[0].status, 'reservada');
   assert.equal(lista[0].last_action.action, 'protegida');
@@ -785,6 +786,12 @@ test('reservas: cancelación con motivo y protección de faltantes cuando ya hay
   r = await http.post(S.almacen, `/api/v1/inventario/reservas/${rid}/cancelacion`, {reason: 'El trabajo cambió de material (prueba)'});
   assert.deepEqual([r.status, r.body.status, r.body.previous_status], [200, 'cancelada', 'reservada']);
   assert.equal((await http.post(S.almacen, `/api/v1/inventario/reservas/${rid}/cancelacion`, {reason: 'otra vez'})).body.code, 'TRANSICION_INVALIDA');
+  // La protección manual conserva su efecto sobre una faltante que no pasó por la entrada de material (insertada con existencia ya libre).
+  const rid2 = randomUUID();
+  await owner.query(`INSERT INTO stock_reservations(laboratory_id,id,order_id,work_id,sku_id,warehouse_id,quantity,unit,status,source_event_id)
+    VALUES($1,$2,$3,$4,$5,$6,2,'unidad','faltante',$7)`, [lab, rid2, o.orderId, o.workId, a.sku_id, W.principal, o.eventId]);
+  r = await http.post(S.almacen, '/api/v1/inventario/reservas/proteccion', {sku_id: a.sku_id});
+  assert.deepEqual([r.body.evaluated, r.body.protected, r.body.reservations], [1, 1, [rid2]]);
 });
 
 test('valor e informes: método de costeo configurable, totales exactos y economía solo con permiso', async () => {

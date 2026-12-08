@@ -113,13 +113,11 @@ test('Portal123/118 real: costo explícito, cambio de precio, conversión clíni
    assert.equal(await current.count(),0,'personal: pedido convertido sin importes');
    await admin.page.goto(`${base}/captura/ordenes/${source.id}?context=${f.laboratory}`);
    const labQuote=admin.page.getByRole('region',{name:'Cotización de la orden'});
-   // La cotización del presupuesto sigue siendo la actual: el laboratorio recotiza cuando ya cargó (no durante la carga).
-   await labQuote.getByRole('button',{name:'Recotizar orden'}).waitFor();
-   await labQuote.getByLabel('Motivo de la cotización').fill('Nueva cotización CA-167 SINTÉTICA');
-   await action(admin.page,`/captura/ordenes/${source.id}/cotizacion`,'Recotizar orden',201,labQuote);
+   // R-113 (David, 2026-12-07): la cotización la guarda el sistema; la pantalla ya no ofrece Motivo ni Recotizar.
    await labQuote.getByText('$2,200.00',{exact:false}).first().waitFor();
+   assert.equal(await labQuote.getByRole('button',{name:'Recotizar orden'}).count(),0);assert.equal(await labQuote.getByLabel('Motivo de la cotización').count(),0);
    await page.reload();
-   assert.equal(await page.getByRole('region',{name:'Cotización de la orden'}).count(),0,'personal sin importes tras nueva cotización del laboratorio');
+   assert.equal(await page.getByRole('region',{name:'Cotización de la orden'}).count(),0,'personal sin importes tras la cotización automática');
   }
  }
  await casilla(db,false);

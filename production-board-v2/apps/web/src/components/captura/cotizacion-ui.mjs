@@ -10,13 +10,14 @@ export function accesoComercialCaptura(access){
  const read=access?.canRead===true,open=access?.frozen===false&&access?.closed===false;
  return {read,edit:read&&open&&access.canEdit===true,quote:read&&open&&access.canQuote===true,requote:read&&open&&access.canRequote===true};
 }
-export function puedeGuardarCotizacionCaptura(access,current){return current?access.requote:access.quote;}
-export function cuerpoAjusteCaptura({contextId,revision,target,value,reason}){
- return {context_id:contextId,expected_revision:revision,work_line_key:target.work_line_key,line_kind:target.line_kind,price_key:target.price_key,
-  action:'ajuste',amount:value,sign:'+',reason:reason.trim()};
+// David, 2026-12-07: el único cambio comercial es el cargo manual, un renglón libre de la orden (monto y motivo, sin línea ni operación).
+// El monto viaja como cadena, sin redondear ni convertir (CA-222); el servidor lo valida y lo suma al total.
+export function cuerpoCargoManualCaptura({contextId,revision,value,reason}){
+ return {context_id:contextId,expected_revision:revision,action:'agregar',amount:value.trim(),reason:reason.trim()};
 }
-export const objetivosCotizacion=record=>record?.lines?.filter(l=>l.work_line_key&&l.line_kind&&l.price_key).map(l=>({
- work_line_key:l.work_line_key,line_kind:l.line_kind,price_key:l.price_key,label:`${l.display_name??'Concepto'} · ${l.line_kind==='material'?'Material':'Concepto'}${l.price_label?` · ${l.price_label}`:l.price_key==='pontico'?' · Póntico':l.price_key==='pilar_puente'?' · Pilar de puente':''}`}))??[];
+export function cuerpoQuitarCargoManualCaptura({contextId,revision,entryId}){
+ return {context_id:contextId,expected_revision:revision,action:'quitar',entry_id:entryId};
+}
 
 // ---- Desglose (R-90, R-99, R-102, R-103, SPEC §10.15). La pantalla no calcula dinero: da formato a lo que devolvió el servidor.
 const UNIDADES={pieza:'por pieza',unidad_puente:'por unidad de puente',papel_puente:'por papel',aparato:'por aparato',arcada:'por arcada',protesis:'por prótesis',gancho:'por gancho',cantidad:'por cantidad',incluido:'incluido'};

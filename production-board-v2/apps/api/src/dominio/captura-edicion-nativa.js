@@ -1,3 +1,4 @@
+import {cotizarAutomaticaCaptura}from './captura-cotizacion-registro.js';
 import {edicionSinCambios}from '../../../../shared/captura-edicion-sin-cambios.mjs';
 import {resolverCompromisosEdicion}from '../../../../shared/captura-compromisos-identidad.mjs';
 import {mismoInstanteRecepcion}from '../../../../shared/captura-instantes.mjs';
@@ -68,7 +69,7 @@ export async function editarOrdenCapturaNativa(c,config,{auth,key,orderId,body,e
  const rejection=await comprobarDuplicadosCaptura(c,config,auth,{orderId,contextId:body.context_id});
  if(rejection){const e=new ApiError(rejection.status,rejection.code,rejection.message);e.duplicate=rejection.details;e.duplicateRejection=rejection.rejection;throw e;}
  if(quoteNeeded&&dto.commercial_access){await cotizarEdicion(c,config,{auth,key,orderId,contextId:body.context_id,reference:quoteReference,sourceRevision:body.expected_revision,body,mapping:result.works});}
- else if(requiresQuote)await c.query('UPDATE order_admin SET current_quote_revision=NULL,amount=NULL,amount_source=NULL,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2',[config.labId,orderId]);
+ else await cotizarAutomaticaCaptura(c,config,{orderId,auth,key,contextId:body.context_id});// R-115: quien no ve importes también deja la orden cotizada; sin cambio cotizable no escribe nada.
  if(dto.cycle.approved_at){let resolved;try{resolved=resolverCompromisosEdicion(acceptanceCommitments,result.works);}catch(e){if(e.message==='COMPROMISOS_INCOMPLETOS')throw new ApiError(409,'COMPROMISOS_INCOMPLETOS');throw e;}await actualizarAceptacion(c,config,{auth,key,orderId,dto,result,body,acceptanceCommitments:resolved});}
  if(reenviar)await c.query("UPDATE order_admin SET review_status='en_revision',revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2",[config.labId,orderId]);
  if(!dto.cycle.approved_at)await avisarMaterialPorFaltarOrden(c,config,orderId);// S4: la edición sin aceptar cambia la receta que cuenta.

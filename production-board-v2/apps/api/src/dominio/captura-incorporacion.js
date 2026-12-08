@@ -1,6 +1,6 @@
 import{cargoConAnticipo}from'./pago-anticipado.js';
 import {exigirSinSolicitudesCambioCaptura}from './captura-solicitudes-cambio.js';
-import{ApiError}from'../security.js';import{requireAny,audit}from'../comun.js';import{customerContext}from'../customer-access.js';import{leerOrdenCaptura}from'./captura-ordenes.js';import{congelarCotizacionCaptura,comprobarVigenciaCotizacionCaptura}from'./captura-cotizacion-registro.js';import{incorporarTrabajos}from'./flujo.js';import{crearCargoDeOrden,eventoOrden}from'./ordenes.js';import{randomUUID,createHash}from'node:crypto';import{aceptarPedidoCaptura}from'./captura-revision.js';import{seleccionarTrabajosIncorporacion}from'../../../../shared/captura-incorporacion.mjs';import{rutaAutomaticaTrabajo,registrarAjustesRuta,ajusteRutaManual}from'./ruta-automatica.js';
+import{ApiError}from'../security.js';import{requireAny,audit}from'../comun.js';import{customerContext}from'../customer-access.js';import{leerOrdenCaptura}from'./captura-ordenes.js';import{congelarCotizacionCaptura,comprobarVigenciaCotizacionCaptura}from'./captura-cotizacion-registro.js';import{incorporarTrabajos}from'./flujo.js';import{retenerPorMaterial}from'./espera-material.js';import{crearCargoDeOrden,eventoOrden}from'./ordenes.js';import{randomUUID,createHash}from'node:crypto';import{aceptarPedidoCapturaConRevision}from'./captura-revision.js';import{seleccionarTrabajosIncorporacion}from'../../../../shared/captura-incorporacion.mjs';import{rutaAutomaticaTrabajo,registrarAjustesRuta,ajusteRutaManual}from'./ruta-automatica.js';
 export async function prepararIncorporacionCaptura(c,config,auth,{orderId,contextId,expectedRevision,expectedOrderRevision,quoteRevision}){
  await exigirSinSolicitudesCambioCaptura(c,config,orderId);
  requireAny(auth,'ordenes.revisar');const ctx=await customerContext(c,auth,contextId,{lock:true});if(ctx.context.kind!=='lab_staff')throw new ApiError(403,'NO_AUTORIZADO');const dto=await leerOrdenCaptura(c,config,auth,orderId,contextId,{lock:true});
@@ -35,6 +35,8 @@ export async function incorporarOrdenCaptura(c,config,auth,{orderId,contextId,ex
   lista.push({...w,default_route:w.route_id,default_line:w.line_id,default_code:w.route_code,route_id:pedida?.route_id??ajuste?.route_id??w.route_id,ajuste});}
  const units=await incorporarTrabajos(c,config,{orderId,auth,operation:key,works:lista});
  await registrarAjustesRuta(c,config,{orderId,auth,key,lista,created:units});
+ // David (2026-12-07): el material que falta no impide pasar a producción; las unidades esperan «Falta de material».
+ await retenerPorMaterial(c,config,{orderId});
  const revision=(await c.query('UPDATE orders SET revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text',[config.labId,orderId])).rows[0].revision;
  const adminRevision=(await c.query('UPDATE order_admin SET incorporation_status=$3,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2 RETURNING revision::text',[config.labId,orderId,selection.remaining?'parcial':'incorporada'])).rows[0].revision;
  await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'orden_en_produccion',title:selection.remaining?'Incorporación parcial a producción':'Orden en producción',data:{unit_ids:units.map(u=>u.unit_id),quote_revision:quoteRevision}});await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:orderId,action:'orden_en_produccion',data:{unit_ids:units.map(u=>u.unit_id),quote_revision:quoteRevision,first_incorporation:!admin.frozen_at}});
@@ -52,12 +54,12 @@ export async function aceptarYProducirCaptura(c,config,{auth,key,orderId,body}){
   const pedidos=new Set(body.work_ids);
   if(!body.work_ids.length||pedidos.size!==body.work_ids.length||pedidos.size!==pendientes.length||pendientes.some(id=>!pedidos.has(id)))throw new ApiError(400,'ORDEN_COMPLETA','Aceptar y pasar a producción incluye siempre la orden completa.');
  }
- const accepted=await aceptarPedidoCaptura(c,config,{auth,key,orderId,body});
+ const {result:accepted,quote_revision:quoteRevisionAceptada}=await aceptarPedidoCapturaConRevision(c,config,{auth,key,orderId,body});
  const dto=await leerOrdenCaptura(c,config,auth,orderId,body.context_id);
  const subKey=randomUUID();
  await c.query(`INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,contract_version,customer_id,context_id,requesting_dentist_id,capture_schema,order_id)
   VALUES($1,$2,$3,'incorporarOrdenCaptura',$4,2,$5,$6,$7,'captura-v1',$8)`,[config.labId,auth.user_id,subKey,createHash('sha256').update(`${key}:incorporarOrdenCaptura`).digest('hex'),dto.customer_id,body.context_id,dto.header.requesting_dentist_id,orderId]);
- const produced=await incorporarOrdenCaptura(c,config,auth,{orderId,contextId:body.context_id,expectedRevision:dto.admin_revision,expectedOrderRevision:dto.revision,quoteRevision:body.quote_revision,workIds:body.work_ids??null,rutas:body.rutas,key:subKey});
+ const produced=await incorporarOrdenCaptura(c,config,auth,{orderId,contextId:body.context_id,expectedRevision:dto.admin_revision,expectedOrderRevision:dto.revision,quoteRevision:quoteRevisionAceptada,workIds:body.work_ids??null,rutas:body.rutas,key:subKey});
  await c.query("UPDATE operations SET status='confirmed',http_status=200,result=$4,order_id=$5 WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3",[config.labId,auth.user_id,subKey,produced.result,orderId]);
  return{...accepted,revision:produced.result.revision,admin_revision:produced.result.admin_revision,units:produced.result.units};
 }

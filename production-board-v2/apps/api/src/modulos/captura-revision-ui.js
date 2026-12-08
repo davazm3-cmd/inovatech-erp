@@ -25,7 +25,7 @@ export async function registrar({app,pool,config}){
   // R-102/R-20: precios y situación comercial solo con economía del laboratorio.
   const economy=Boolean(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'));let economia=null;
   if(economy){
-   const lines=(await c.query("SELECT work_id,line_no,display_name,price_status,price_origin FROM order_price_lines WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3 ORDER BY line_no",[config.labId,id,quote.revision])).rows;
+   const lines=(await c.query("SELECT work_id,line_no,display_name,price_status,price_origin,work_line_key,line_kind,price_key FROM order_price_lines WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3 ORDER BY line_no",[config.labId,id,quote.revision])).rows;
    const customer=(await c.query('SELECT status FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,order.customer_id])).rows[0]??null;
    const states=(await c.query("SELECT v.payload FROM settings_current s JOIN settings_versions v ON(v.laboratory_id,v.scope,v.revision)=(s.laboratory_id,s.scope,s.revision) WHERE s.laboratory_id=$1 AND s.scope='clientes.estados'",[config.labId])).rows[0]?.payload??null;
    const entry=customer&&states?states[customer.status]??null:null;
