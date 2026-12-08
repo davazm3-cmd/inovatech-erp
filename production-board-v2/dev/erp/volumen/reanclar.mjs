@@ -1,3 +1,12 @@
+// LOS DÍAS, LAS HORAS Y LOS DATOS DE ESTA PRUEBA SON FICTICIOS (David, 2026-12-07). Lo que se mide es la velocidad del
+// sistema con la carga de 26 000 órdenes, no el día ni la hora reales: nunca se espera a un día hábil ni a un horario real.
+// Con --al-reloj (lo que usan jornada-preparar.sh y jornada-interna.sh) la copia se desplaza para que «ahora», a cualquier
+// hora y cualquier día reales, sea las <hora>:00 (por omisión las 9) de un miércoles a viernes de sus datos, justo después
+// de su última actividad: así hace 30 días es lunes a miércoles con actividad de régimen y la medición cae en su horario.
+// El desplazamiento (días + segundos) queda en la base como reanclar.desfase_s; el arnés lo lee para su reloj ficticio.
+// Los timestamptz se desplazan exacto; las columnas date, solo los días enteros (una fila cuya hora cruce la medianoche al
+// desplazarse queda con su fecha un día corrida: no cambia la carga que se mide).
+//
 // Reancla la copia anual (plan P7 de uso real §3, sprint 0, tarea 4): desplaza semanas completas hacia hoy el volumen que
 // generar.mjs creó y repartir.mjs repartió, para que las fronteras de 30 días que cruza la prueba de uso real vuelvan a caer
 // en días de régimen. Semanas completas: cada instante conserva su día de la semana y su hora local. Recorre las mismas
@@ -14,19 +23,22 @@
 // una copia reanclada como nuevo origen:
 //   node dev/erp/entorno-prueba.mjs --caso <c> --sin-servidores --conservar -- \
 //     node dev/erp/volumen/clonar-evidencia.mjs innovatech_erp_local_test_p5_anual26000 dev/erp/volumen/reanclar.mjs
-// Uso: node dev/erp/volumen/reanclar.mjs [--semanas N] [--horario 8-20] [-- <script> args…]
-//   (sin --semanas: las máximas sin pasar de hoy; con --horario, --semanas 0 solo estira)
+// Uso: node dev/erp/volumen/reanclar.mjs [--al-reloj [--hora 9] | --semanas N] [--horario 8-20] [-- <script> args…]
+//   (sin --semanas ni --al-reloj: las semanas máximas sin pasar de hoy; con --horario, --semanas 0 solo estira)
 import {spawnSync} from 'node:child_process';
 import pg from 'pg';
 import {cargarConfig,ownerDb} from '../../../apps/api/src/config.js';
 import {resolverLaboratorio} from '../../../apps/api/src/laboratorio.js';
 import {PACIENTE_VOLUMEN} from './comun.mjs';
-import {HORARIO_COPIA,densidadFrontera,leerHorario} from './uso-real.mjs';
+import {HORARIO_COPIA,densidadFrontera,leerDesfase,leerHorario} from './uso-real.mjs';
 
 const corte=process.argv.indexOf('--');
 const args=process.argv.slice(2,corte<0?undefined:corte),siguiente=corte<0?[]:process.argv.slice(corte+1);
 const opcion=(nombre,def)=>{const i=args.indexOf(nombre);return i>=0?args[i+1]:def;};
 const pedidas=opcion('--semanas',null);
+const alReloj=args.includes('--al-reloj'),horaObjetivo=Number(opcion('--hora','9'));
+if(alReloj&&pedidas!==null)throw Error('--al-reloj y --semanas son excluyentes');
+if(!Number.isInteger(horaObjetivo)||horaObjetivo<0||horaObjetivo>23)throw Error('--hora: entero de 0 a 23');
 const horario=opcion('--horario',null)===null?HORARIO_COPIA:leerHorario(opcion('--horario'));
 const estirar=horario.fin!==HORARIO_COPIA.fin;
 if(pedidas!==null&&(!/^\d+$/.test(pedidas)||Number(pedidas)<(estirar?0:1)||Number(pedidas)>52))throw Error(`--semanas: entero de ${estirar?0:1} a 52`);
@@ -57,10 +69,12 @@ try{
     floor(extract(epoch FROM now()-interval '${MARGEN}'-greatest((SELECT max(created_at) FROM operations WHERE laboratory_id=$1),
       (SELECT max(at) FROM production_unit_events WHERE laboratory_id=$1)))/604800)::int AS maximas`,[config.labId])).rows[0];
   const semanas=pedidas===null?maximas:Number(pedidas);
-  const antes=await densidadFrontera(c,{labId:config.labId,zona});
-  if(semanas<1&&!estirar){console.log(JSON.stringify({reanclar:'sin desplazamiento: la copia termina hace menos de una semana',ultima,frontera:antes}));}
+  const desfaseAntes=await leerDesfase(c);
+  const antes=await densidadFrontera(c,{labId:config.labId,zona,desfaseS:desfaseAntes});
+  let reloj=null;
+  if(!alReloj&&semanas<1&&!estirar){console.log(JSON.stringify({reanclar:'sin desplazamiento: la copia termina hace menos de una semana',ultima,frontera:antes}));}
   else{
-    if(semanas>maximas)throw Error(`${semanas} semanas llevarían la última actividad (${ultima}) más allá de ahora − ${MARGEN}; máximo ${maximas}`);
+    if(!alReloj&&semanas>maximas)throw Error(`${semanas} semanas llevarían la última actividad (${ultima}) más allá de ahora − ${MARGEN}; máximo ${maximas}`);
     const inicio=performance.now();
     await c.query('BEGIN');
     try{
@@ -68,14 +82,31 @@ try{
       await c.query(`SET LOCAL TIME ZONE '${zona.replaceAll("'","''")}'`);
       await c.query('SET LOCAL session_replication_role = replica');
       await c.query('SET LOCAL statement_timeout = 0');
-      await c.query("SELECT set_config('reanclar.t0',$1,true),set_config('reanclar.dias',$2,true),set_config('reanclar.ultima',$3,true)",[t0,String(Math.max(0,semanas)*7),ultima]);
       // Estiramiento por tramos de la hora local (zona de la transacción); con fin 16 es la identidad.
       await c.query(`CREATE FUNCTION pg_temp.estirar(t timestamptz) RETURNS timestamptz LANGUAGE sql STABLE AS $f$
         SELECT t0.d+make_interval(secs=>CASE WHEN t0.s<28800 THEN t0.s WHEN t0.s<57600 THEN 28800+(t0.s-28800)*${horario.fin-8}/8.0
           ELSE ${horario.fin*3600}+(t0.s-57600)*${24-horario.fin}/8.0 END)
         FROM (SELECT date_trunc('day',t::timestamp) AS d,extract(epoch FROM t::timestamp-date_trunc('day',t::timestamp))::float8 AS s) t0 $f$`);
+      // Reloj ficticio: T = primera <hora>:00 de un miércoles a viernes de los datos, al menos una hora después de su última
+      // actividad (ya estirada). «Ahora» pasa a ser T: días enteros (conservan la hora local) más segundos.
+      let dias=Math.max(0,semanas)*7,segundos=0;
+      if(alReloj){
+        reloj=(await c.query(`WITH u AS (SELECT pg_temp.estirar($1::timestamptz)+interval '1 hour' AS u),
+            t AS (SELECT (g::date+make_interval(hours=>$2::int))::timestamp::timestamptz AS t FROM u,
+              generate_series(date_trunc('day',u.u::timestamp),date_trunc('day',u.u::timestamp)+interval '14 days',interval '1 day') g
+              WHERE extract(isodow FROM g) BETWEEN 3 AND 5 AND (g::date+make_interval(hours=>$2::int))::timestamp::timestamptz>=u.u ORDER BY 1 LIMIT 1)
+          SELECT t.t::text AS t,(now()::date-t.t::date)::int AS dias FROM t`,[ultima,horaObjetivo])).rows[0];
+        dias=reloj.dias;
+        // Segundos: lo que falta, tras los días enteros, para que T llegue exactamente a ahora (negativo si la hora real es
+        // anterior a <hora>:00).
+        segundos=Number((await c.query(`SELECT extract(epoch FROM now()-($1::timestamptz+make_interval(days=>$2::int)))::float8 AS s`,[reloj.t,dias])).rows[0].s);
+        Object.assign(reloj,{hora:horaObjetivo,segundos});
+      }
+      await c.query("SELECT set_config('reanclar.t0',$1,true),set_config('reanclar.dias',$2,true),set_config('reanclar.ultima',$3,true),set_config('reanclar.segundos',$4,true)",
+        [t0,String(dias),ultima,String(segundos)]);
       await c.query(`DO $$
 DECLARE r record; t0 timestamptz := current_setting('reanclar.t0')::timestamptz; dias int := current_setting('reanclar.dias')::int;
+  segundos float8 := current_setting('reanclar.segundos')::float8;
   ultima timestamptz := current_setting('reanclar.ultima')::timestamptz; sets text; cond text; ref text; n bigint;
 BEGIN
  FOR r IN SELECT c.relname,
@@ -89,7 +120,7 @@ BEGIN
  LOOP
    CONTINUE WHEN r.ts IS NULL;
    ref := CASE WHEN 'created_at'=ANY(r.ts) THEN 'created_at' ELSE r.ts[1] END;
-   SELECT string_agg(format('%I = pg_temp.estirar(%I + make_interval(days=>%s))', x, x, dias), ', ') INTO sets FROM unnest(r.ts) x;
+   SELECT string_agg(format('%I = pg_temp.estirar(%I + make_interval(days=>%s)) + make_interval(secs=>%s)', x, x, dias, segundos), ', ') INTO sets FROM unnest(r.ts) x;
    IF r.ds IS NOT NULL THEN
      SELECT sets || ', ' || string_agg(format('%I = CASE WHEN %I >= (%L::timestamptz)::date THEN %I + %s ELSE %I END', d, d, t0, d, dias, d), ', ')
        INTO sets FROM unnest(r.ds) d;
@@ -119,8 +150,13 @@ END $$`);
     // Fuera de la transacción ya no rige el SET LOCAL: sin plazo, como la preparación de clonar-evidencia.mjs.
     await c.query('SET statement_timeout = 0');
     await c.query('VACUUM ANALYZE');
-    console.log(JSON.stringify({reanclar:{semanas:Math.max(0,semanas),horario,t0,ultima_antes:ultima,segundos:Math.round((performance.now()-inicio)/1000)},
-      frontera_antes:antes,frontera_despues:await densidadFrontera(c,{labId:config.labId,zona,horario})}));
+    // Reloj ficticio de la copia: real − desfase. Las semanas enteras no lo cambian (misma hora y mismo día de la semana).
+    const desfase=alReloj?desfaseAntes+reloj.dias*86400+reloj.segundos:desfaseAntes;
+    if(alReloj){const db=(await c.query('SELECT current_database() AS d')).rows[0].d;
+      await c.query(`ALTER DATABASE ${c.escapeIdentifier(db)} SET reanclar.desfase_s = '${desfase.toFixed(3)}'`);}
+    console.log(JSON.stringify({reanclar:{semanas:alReloj?null:Math.max(0,semanas),al_reloj:reloj,desfase_s:desfase,horario,t0,ultima_antes:ultima,
+      duracion_s:Math.round((performance.now()-inicio)/1000)},
+      frontera_antes:antes,frontera_despues:await densidadFrontera(c,{labId:config.labId,zona,horario,desfaseS:desfase})}));
   }
 }finally{await c.end();}
 if(siguiente.length){
