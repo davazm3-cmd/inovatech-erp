@@ -12,7 +12,7 @@ const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`;
 
 // CA-005 · R-05 · R-132: recepción no lee la configuración, pero al abrir la captura ve qué falta; y antes de registrar,
 // «Lo que envía el dentista/clínica» dice qué tipo no tiene lista y que solo cuenta un enlace o archivo de escaneo.
-test('CA-005 navegador: recepción ve lo que falta configurar, también la lista de lo que envía el dentista/clínica',{timeout:120000},async()=>{
+test('CA-005 navegador: recepción ve lo que falta configurar (sin enlaces) y Administración con enlace a la sección',{timeout:120000},async()=>{
  const db=new pg.Pool(ownerDb(cargarConfig()));let browser,apagados=[];
  try{
   // Sin lista para ningún tipo durante la prueba; se restaura al final.
@@ -27,14 +27,33 @@ test('CA-005 navegador: recepción ve lo que falta configurar, también la lista
   await page.goto(`${base}/ordenes`);
   const aviso=page.locator('[data-capture-id="captura.aviso-configuracion.mensaje-01"]');await aviso.waitFor();
   const texto=await aviso.innerText();
-  assert.match(texto,/^Antes de empezar: falta configurar /);
+  assert.match(texto,/^Antes de empezar: falta configurar\n/);
   assert.ok(texto.includes(`la lista de lo que envía el dentista/clínica para ${fija}`),texto);
   for(const scope of faltan)assert.ok(texto.includes(queAmbitoCaptura(scope)),`${scope}: ${texto}`);
   assert.deepEqual(configuracion,[],'el aviso no depende de leer la configuración');
+  // David (2026-12-08): flota al centro sin empujar el formulario; Recepción no configura, así que no ve enlaces; «Entendido» lo cierra.
+  assert.equal(await aviso.locator('[data-capture-id="captura.aviso-configuracion.enlace-01"]').count(),0,'Recepción: sin enlaces');
+  assert.ok(texto.includes('Pide a Administración que lo configure.'),texto);
+  assert.equal(await aviso.evaluate(n=>getComputedStyle(n.parentElement).position),'fixed','el aviso no ocupa lugar en el flujo');
+  await aviso.getByRole('button',{name:'Entendido',exact:true}).click();
+  await aviso.waitFor({state:'detached'});
   await elegirPrimerDentista(page);
   await page.getByRole('article',{name:'Trabajo 1',exact:true}).getByRole('radiogroup',{name:'Tipo del trabajo 1'}).getByRole('radio',{name:fija,exact:true}).check();
   await page.getByRole('region',{name:'Lo que envía el dentista/clínica, trabajo 1'}).getByText('El laboratorio no ha configurado qué se envía para este tipo.').waitFor();
   assert.deepEqual(errors,[]);
+  // Administración sí configura: cada falta lleva su enlace a la sección y abre Configuración en ella.
+  const ctx=await browser.newContext();const adm=await ctx.newPage();adm.setDefaultTimeout(30000);
+  await adm.goto(`${base}/`);await adm.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await adm.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
+  await adm.fill('#username','admin-lab');await adm.fill('#password','Sintetico-local-123!');await adm.click('#kc-login');await adm.waitForURL(u=>u.toString().startsWith(base));
+  await adm.goto(`${base}/ordenes`);
+  const avisoAdm=adm.locator('[data-capture-id="captura.aviso-configuracion.mensaje-01"]');await avisoAdm.waitFor();
+  const enlace=avisoAdm.locator('li[data-capture-instance="elementos_enviados"] a');
+  assert.equal(await enlace.getAttribute('href'),'/?modulo=configuracion&pestana=catalogos#config-captura-elementos-enviados');
+  assert.equal(await enlace.getAttribute('target'),'_blank');
+  await adm.goto(`${base}${await enlace.getAttribute('href')}`);
+  await adm.locator('#config-captura-elementos-enviados').waitFor();
+  await adm.waitForFunction(()=>{const r=document.getElementById('config-captura-elementos-enviados')?.getBoundingClientRect();return r&&r.top>=0&&r.top<window.innerHeight/2;});
+  await ctx.close();
  }finally{
   if(apagados.length)await db.query('UPDATE tech_catalog_items SET active=true,revision=revision+1 WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',[LAB_ID,apagados]);
   await browser?.close();await db.end();
