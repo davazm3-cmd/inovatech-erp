@@ -175,6 +175,20 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
   }, [quickNav?.nonce]);
 
   const categoria = useMemo(() => categorias.find((c) => c.id === activeId) || categorias[0], [categorias, activeId]);
+  // Enlace directo a una sección (`#config-<id>`, p. ej. desde el aviso de la captura): se lee al montar, antes de que la
+  // dirección se reescriba, y se lleva a la vista cuando la sección aparece (sus datos pueden tardar en llegar).
+  const [seccionPedida, setSeccionPedida] = useState(() => (typeof window !== 'undefined' && window.location.hash.startsWith('#config-') ? window.location.hash.slice(1) : null));
+  useEffect(() => {
+    if (!seccionPedida) return undefined;
+    let intentos = 0, timer;
+    const buscar = () => {
+      const el = document.getElementById(seccionPedida);
+      if (el) { el.scrollIntoView({ block: 'start' }); setSeccionPedida(null); return; }
+      if (++intentos < 40) timer = setTimeout(buscar, 100); else setSeccionPedida(null);
+    };
+    buscar();
+    return () => clearTimeout(timer);
+  }, [seccionPedida, categoria.id]);
   volver?.(categoria.id); // anota la pestaña en la dirección (H-45); ya no hay botón «← Órdenes»
 
   const guardarTodo = async (motivo) => {
