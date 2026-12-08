@@ -92,6 +92,12 @@ test('Pantalla de nueva orden estable (David, 2026-12-08): nada se mueve al eleg
   await page.waitForTimeout(2200);
   assert.equal(peticiones.length,antes,'color, instrucciones y paciente no recalculan los montos');
   assert.equal(await page.locator('.captura-barra').getByText(/Calculando/).count(),0);
+  // Congruencia: lo que el servidor no exige es recomendación y no apaga el botón; «Revisa antes de guardar» no lo lista como falta.
+  const registrar=page.getByTestId('captura-alta-directa-registrar');
+  assert.equal(await registrar.isEnabled(),true,'con la orden completa «Registrar orden» está habilitado');
+  const faltas=page.getByRole('region',{name:'Revisa antes de guardar'});
+  assert.match(await faltas.innerText(),/Nada pendiente/);
+  assert.match(await faltas.locator('.captura-lista-recomendaciones').innerText(),/^Opcional:/);
   if(S)await page.screenshot({path:`${S}/alta-1-11y21.png`,fullPage:true});
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await db.end();}

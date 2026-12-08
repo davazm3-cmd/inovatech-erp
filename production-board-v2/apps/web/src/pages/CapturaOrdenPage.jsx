@@ -137,10 +137,13 @@ export function pendientesBarraCaptura(form){
 // «Revise antes de guardar» de la maqueta: piezas sin marcar, dentista sin elegir y pónticos sin tipo.
 // `conEscaneo`: la orden nueva ya tiene un archivo o enlace preparado; el servidor exige algo enviado o un escaneo.
 export function avisosRevisionCaptura(form,{nueva=false,conEscaneo=false}={}){
- const enviado=nueva&&!conEscaneo&&!(form.sent_items??[]).length?['Marca «Lo que envía el dentista/clínica» o agrega un escaneo o archivo en «Subir archivo».']:[];
  const conceptos=(form.works??[]).flatMap((w,i)=>w.catalog_item_id?[]:[`Trabajo ${i+1}: elige ${w.category?'':'el tipo y '}el concepto principal.`]);
  const piezas=(form.works??[]).flatMap((w,i)=>w.category&&!piezasTrabajoCaptura(w).length?[`Trabajo ${i+1}: marca sus piezas en el odontograma.`]:[]);
- return [...conceptos,...piezas,...(form.header?.requesting_dentist_id?[]:['Elige el dentista solicitante.']),...pendientesBarraCaptura(form).map(x=>`Falta el ${x}.`),...enviado];
+ return [...conceptos,...piezas,...(form.header?.requesting_dentist_id?[]:['Elige el dentista solicitante.']),...pendientesBarraCaptura(form).map(x=>`Falta el ${x}.`)];
+}
+// El servidor no exige lo que envía el dentista: se recomienda, no bloquea (David, 2026-12-08).
+export function recomendacionesRevisionCaptura(form,{nueva=false,conEscaneo=false}={}){
+ return nueva&&!conEscaneo&&!(form.sent_items??[]).length?['Opcional: marca «Lo que envía el dentista/clínica» o agrega un escaneo o archivo en «Subir archivo».']:[];
 }
 export function resumenBarraCaptura(form){
  const works=form.works??[],teeth=new Set(works.flatMap(w=>(w.lines??[]).flatMap(l=>(l.teeth??[]).map(t=>t.tooth))));
@@ -316,7 +319,7 @@ export default function CapturaOrdenPage(){
  const [notaInicial,setNotaInicial]=useState('');
  // R-237: la ventana se abre al escribir o cambiar la fecha deseada de una orden con varios trabajos.
  const header=(key,value)=>{setForm(f=>({...f,header:{...f.header,[key]:value}}));};
- const avisosRevision=avisosRevisionCaptura(form,{nueva:!(saved?.order_id??saved?.id),conEscaneo:hasStaged});
+ const avisosRevision=avisosRevisionCaptura(form,{nueva:!(saved?.order_id??saved?.id),conEscaneo:hasStaged}),recomendaciones=recomendacionesRevisionCaptura(form,{nueva:!(saved?.order_id??saved?.id),conEscaneo:hasStaged});
  const formularioBloqueado=locked||loading||!permission||!chosenCustomer&&!doctorGlobal;
  // Hay un solo panel de archivos; vive en un nodo propio que se mueve al paso 9 del trabajo donde se pide (el primero al
  // abrir), para no perder lo preparado si se quita o reordena un trabajo. Llega con ese trabajo elegido (217).
@@ -390,7 +393,7 @@ export default function CapturaOrdenPage(){
  // los trabajos; ya registrada, cada uno solo cuando aplica (el panel se oculta si no hay nada que hacer).
  const registrada=Boolean(savedId&&state&&state!=='borrador');
  useEffect(()=>{if(savedId)setNotaInicial('');},[savedId]);
-  const camposBloqueados=locked||loading||!permission||!chosenCustomer,guardarBloqueado=camposBloqueados||!refs||nativeEditing||conversionEditing||changeProposalEditing||!saved&&(hasStaged||portalMoney&&!portalQuote.valid),altaBloqueada=camposBloqueados||!refs||filesIncomplete||proofPending,faltantesRegistro=!saved&&permission&&selected&&chosenCustomer&&refs?faltantesAlta(labContext?'registrar':'enviar'):[],faltantesPublicar=!saved&&permission&&labContext&&labEconomy&&chosenCustomer&&refs?faltantesAlta('publicar'):[],queFalta=lista=>lista.length?`Falta: ${lista[0].replace(/\.$/,'')}${lista.length>1?` (y ${lista.length-1} más)`:''}.`:undefined;
+  const camposBloqueados=locked||loading||!permission||!chosenCustomer,guardarBloqueado=camposBloqueados||!refs||nativeEditing||conversionEditing||changeProposalEditing||!saved&&(hasStaged||portalMoney&&!portalQuote.valid),altaBloqueada=camposBloqueados||!refs||filesIncomplete||proofPending,faltantesRegistro=!saved&&permission&&selected&&chosenCustomer&&refs?[...new Set([...avisosRevision,...faltantesAlta(labContext?'registrar':'enviar')])]:[],faltantesPublicar=!saved&&permission&&labContext&&labEconomy&&chosenCustomer&&refs?faltantesAlta('publicar'):[],queFalta=lista=>lista.length?`Falta: ${lista[0].replace(/\.$/,'')}${lista.length>1?` (y ${lista.length-1} más)`:''}.`:undefined;
  // Borrador guardado: en el laboratorio se registra desde el encabezado y el resumen, como antes de guardarlo (T05, R-225).
  const enviarBorrador=!!saved&&state==='borrador'&&permission&&accionPermitidaCaptura(saved,'editar_borrador'),envioBloqueado=quotePending||portalMoney&&!portalQuote.valid||busy||uncertain||dirty||readOnly||filesIncomplete||proofPending||recoveryRequired||reviewIncomplete||budgetIncomplete||stateIncomplete||repetitionIncomplete||(printIncomplete||exocadIncomplete)||changeRequestsIncomplete||workValidityIncomplete;
  // «Terminar orden para aprobar» (David, 2026-12-07): para el laboratorio el panel de edición va hasta arriba, bajo el encabezado; la clínica lo conserva abajo.
@@ -477,12 +480,12 @@ export default function CapturaOrdenPage(){
     {enviarBorrador&&labContext&&dirty&&<p className="captura-barra-nota" role="status" data-capture-id="captura.captura-orden-page.estado-registrar-pendiente" data-capture-kind="estado" data-help-id="captura.enviar">Guarda los cambios del borrador para registrarla.</p>}
     {!saved&&permission&&labContext&&<button type="button" data-testid="captura-alta-directa-registrar" onClick={()=>direct('registrar')} disabled={altaBloqueada||faltantesRegistro.length>0} title={queFalta(faltantesRegistro)}>Registrar orden</button>}
     {!saved&&permission&&labContext&&<small className="captura-barra-ayuda">Registrar orden: la orden entra al laboratorio.</small>}
-    {!saved&&permission&&labContext&&labEconomy&&<button type="button" data-testid="captura-alta-directa-publicar" onClick={()=>direct('publicar')} disabled={altaBloqueada||faltantesPublicar.length>0} title={queFalta(faltantesPublicar)}>Publicar presupuesto</button>}
+    {!saved&&permission&&labContext&&labEconomy&&<button type="button" data-testid="captura-alta-directa-publicar" data-variante="secundario" onClick={()=>direct('publicar')} disabled={altaBloqueada||faltantesPublicar.length>0} title={queFalta(faltantesPublicar)}>Publicar presupuesto</button>}
     {!saved&&permission&&labContext&&labEconomy&&<small className="captura-barra-ayuda">Publicar presupuesto: la clínica lo ve y decide si lo convierte en orden.</small>}
     {!saved&&permission&&!labContext&&<button type="button" data-testid="captura-alta-directa-enviar" onClick={()=>direct('enviar')} disabled={altaBloqueada||faltantesRegistro.length>0||portalMoney&&!portalQuote.valid} title={queFalta(faltantesRegistro)}>Enviar pedido</button>}
     <button type="submit" form="captura-orden-form" disabled={guardarBloqueado}>{saved?(cycle.published_at?'Guardar cambios del presupuesto':'Guardar cambios del borrador'):'Guardar borrador privado'}</button>
     </div></section>
-    <section className="captura-barra-pendientes captura-tarjeta" aria-label="Revisa antes de guardar" data-capture-id="captura.captura-orden-page.pantalla-revisa"><h2>Revisa antes de guardar</h2>{(pend=>pend.length?<ul>{pend.map(x=><li key={x}>{x}</li>)}</ul>:<p>Nada pendiente.</p>)([...new Set([...avisosRevision,...faltantesRegistro])])}</section>
+    <section className="captura-barra-pendientes captura-tarjeta" aria-label="Revisa antes de guardar" data-capture-id="captura.captura-orden-page.pantalla-revisa"><h2>Revisa antes de guardar</h2>{(pend=>pend.length?<ul>{pend.map(x=><li key={x}>{x}</li>)}</ul>:<p>Nada pendiente.</p>)([...new Set([...avisosRevision,...faltantesRegistro])])}{recomendaciones.length>0&&<><h3 className="captura-barra-recomendaciones">Recomendaciones</h3><ul className="captura-lista-recomendaciones">{recomendaciones.map(x=><li key={x}>{x}</li>)}</ul></>}</section>
     </fieldset></aside></div>}
  </main>;
 }

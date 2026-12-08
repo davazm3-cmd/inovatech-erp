@@ -696,4 +696,8 @@ html:has(#captura-maqueta .captura-terminar-orden){scroll-padding-top:9rem}
  #captura-maqueta .captura-barra-acciones{position:sticky;bottom:0;z-index:15;background:#fff;padding:10px 0;border-top:1px solid var(--m-linea)}
 }
 #captura-maqueta .captura-barra-ayuda{display:block;margin:-4px 0 4px;font-size:13px;line-height:1.35;color:var(--m-suave)}
+/* David, 2026-12-08: lo que no bloquea se presenta como recomendación (otro color), y «Publicar presupuesto» es secundario. */
+#captura-maqueta .captura-barra-recomendaciones{margin:14px 0 8px;font-size:15px;font-weight:700;color:var(--m-texto)}
+#captura-maqueta .captura-barra-pendientes .captura-lista-recomendaciones li::before{background:#8A97AB}
+#captura-maqueta .captura-barra-acciones button[data-testid="captura-alta-directa-publicar"]{background:#fff;border-color:#2C64C9;color:#2C64C9;font-size:16px}
 
