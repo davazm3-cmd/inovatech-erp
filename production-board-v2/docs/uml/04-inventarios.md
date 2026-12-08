@@ -416,7 +416,7 @@ stateDiagram-v2
 stateDiagram-v2
   [*] --> reservada : cabe en L
   [*] --> faltante : no cabe
-  faltante --> reservada : hay existencia libre
+  faltante --> reservada : hay existencia libre (manual: protegerReservas; automática al entrar material: reintentarFaltantes, FIFO, 2026-12-07)
   reservada --> faltante : degradarReservas (D3)
   reservada --> surtida : surtido completo
   reservada --> cancelada : cancelación

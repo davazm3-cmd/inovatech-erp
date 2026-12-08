@@ -1,6 +1,7 @@
 import {randomUUID,createHash} from 'node:crypto';
 import {emisorDe} from './cambios.js';
 import {z} from 'zod';
+import {reintentarFaltantes} from './dominio/espera-material.js';
 import {ApiError,authFor,csrf} from './security.js';
 import {parse,uuid} from './contracts.js';
 import {commandRunner} from './commands.js';
@@ -169,6 +170,8 @@ export function registerRecepcion(app,pool,config,{afterReceptionMovement,clock}
      }
      if(afterReceptionMovement) await afterReceptionMovement({client:c,index:out.length,movement:out.at(-1)});
     }
+    // David (2026-12-07): lo que entra cubre las reservas «faltante» de esas claves y libera los trabajos que esperaban.
+    for(const k of new Map(lines.map(l=>[l.sku_id,l])).values()) await reintentarFaltantes(c,config,{sku_id:k.sku_id,warehouse_id:warehouse.id,actor:auth.user_id,operation:key});
     return {status:201,reference:null,result:{operation_id:key,reception_id:receptionId,received_at:header.received_at.toISOString(),lab_date,warehouse_id:warehouse.id,reference:body.reference,lines:out}};
    },
   });
