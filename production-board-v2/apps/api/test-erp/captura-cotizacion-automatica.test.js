@@ -117,9 +117,11 @@ test('CA-113 sin aviso ni cotización nueva si el total no cambia (cotización i
 test('CA-113 aceptar una orden enviada sin cotización la crea y acepta, sin COTIZACION_REQUERIDA',async()=>{
  const f=await ordenLab(1);
  // Orden «antigua»: se quita la cotización vigente como si nunca se hubiera cotizado.
+ // Se apagan solo los disparadores de usuario de order_admin y se restaura cada uno con su modo original (los de salud son ENABLE ALWAYS).
+ const modos=(await owner.query("SELECT tgname,tgenabled FROM pg_trigger WHERE tgrelid='public.order_admin'::regclass AND NOT tgisinternal")).rows;
  await owner.query('ALTER TABLE order_admin DISABLE TRIGGER USER');
  try{await owner.query('UPDATE order_admin SET current_quote_revision=NULL,amount=NULL,amount_source=NULL WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id]);}
- finally{await owner.query('ALTER TABLE order_admin ENABLE TRIGGER USER');}
+ finally{for(const t of modos){const modo={O:'ENABLE',A:'ENABLE ALWAYS',R:'ENABLE REPLICA',D:'DISABLE'}[t.tgenabled];await owner.query(`ALTER TABLE order_admin ${modo} TRIGGER ${JSON.stringify(t.tgname)}`);}}
  const s=await dto(f.id),before=await cotizaciones(f.id),date=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone])).rows[0].date;
  const r=await post(`${API}/${f.id}/aceptacion`,{context_id:context,expected_revision:s.admin_revision,expected_order_revision:s.revision,quote_revision:null,priority:'normal',site_id:null,observations:null,
   commitments:s.works.map(w=>({work_id:w.work_id,committed_due_date:date,requested_due_date_response:null,reason_code:'otro',reason:'Fecha manual SINTÉTICA CA113'}))});
