@@ -120,8 +120,9 @@ test('S2 L4/L5/L9/L10 y S2-A VL06: acciones por permiso y notas internas privada
      assert.match(await breakdown.innerText(),/\$10\.00/);
      assert.doesNotMatch(await quotation.innerText(),/Urgencia/);
     }else assert.equal(await quotation.count(),0,`${role}: sin desglose económico`);
+    await actions.locator('option',{hasText:'Cancelar orden'}).waitFor({state:'attached'});
     const labels=await actions.locator('option').allTextContents();
-    assert.equal(labels.includes('Cancelar orden'),role!=='recepcion',role);
+    assert.equal(labels.includes('Cancelar orden'),true,role+': Recepción cancela desde 2026-12-08 (ACC-01)');
     assert.equal(labels.includes('Descancelar orden'),false,'orden aún no cancelada');
     const notes=actor.page.getByRole('region',{name:'Notas internas'});
     await notes.waitFor();

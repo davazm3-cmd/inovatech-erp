@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
+import {pagosYCostos, owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
 
 // Avisos de Compras (decisiones de David del 2026-10-07), sobre PostgreSQL real con los comandos reales:
 //  · AUD-50: al crear una solicitud de compra (manual o sugerida por reorden), aviso en el panel para quien tiene el permiso de costos
@@ -41,6 +41,8 @@ before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   for (const u of ['admin', 'almacen', 'recepcion']) S[u] = await sesion(u);
+  // Recepción pone precio a cotizaciones: ya no trae «Pagos y costos» de fábrica (David, 2026-12-08), la prueba se lo da.
+  await pagosYCostos(http, S.admin, ['recepcion']);
   // Otra persona que aprueba (sin costos ni comprar) y alguien que compra y además aprueba (así puede pedir la solicitud y recibir
   // el aviso «por aprobar» si la política no lo deja fuera).
   S.aprobador = await usuarioCon('Aprobador AUD-51', ['inventario.leer', 'inventario.aprobar_compras']);
@@ -52,6 +54,7 @@ before(async () => {
   politicaOriginal = (await http.get(S.admin, '/api/v1/configuracion/ajustes/inventario.compras')).body.payload;
 });
 after(async () => {
+  await pagosYCostos(http, S.admin, ['recepcion'], false);
   await politica({requiere_aprobacion: politicaOriginal.requiere_aprobacion, aprobador_distinto: politicaOriginal.aprobador_distinto});
   await app.close(); await owner.end();
 });

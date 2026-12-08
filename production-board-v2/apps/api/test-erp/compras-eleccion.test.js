@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
+import {pagosYCostos, owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {poolRuntime} from '../src/conexiones.js';
 
 // AUD-33 y AUD-34 (David, 2026-10-07) sobre PostgreSQL real con los comandos reales:
@@ -37,12 +37,15 @@ before(async () => {
   http = cliente(app);
   runtime = poolRuntime(config);
   for (const u of ['admin', 'almacen', 'recepcion']) S[u] = await sesion(u);
+  // Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+  await pagosYCostos(http, S.admin, ['recepcion']);
   // Otra persona que aprueba (sin costos ni comprar) y alguien que compra y además aprueba.
   S.aprobador = await usuarioCon('Aprobador AUD-33', ['inventario.leer', 'inventario.aprobar_compras']);
   S.comprador = await usuarioCon('Compra y aprueba AUD-33', ['inventario.leer', 'inventario.comprar', 'inventario.aprobar_compras']);
   politicaOriginal = (await http.get(S.admin, '/api/v1/configuracion/ajustes/inventario.compras')).body.payload;
 });
 after(async () => {
+  await pagosYCostos(http, S.admin, ['recepcion'], false);
   await politica({requiere_aprobacion: politicaOriginal.requiere_aprobacion, aprobador_distinto: politicaOriginal.aprobador_distinto});
   await app.close(); await runtime.end(); await owner.end();
 });

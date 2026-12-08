@@ -30,15 +30,16 @@ export const ROLES = {
   finanzas: {label: 'Finanzas', permisos: ['finanzas.leer', 'finanzas.facturar', 'finanzas.cobranza', 'finanzas.cxp', 'finanzas.activos', 'finanzas.reversar',
     'finanzas.configurar', 'ordenes.leer', 'ordenes.economia', 'dentistas.leer', 'inventario.leer', 'equipos.leer', 'inteligencia.leer', 'logistica.leer']},
   // Respuesta 42 (David, 2026-10-22): Dirección ya no es solo lectura; tiene todos los permisos de Administración (mismas
-  // exclusiones: accesos, liberar material y diferencias de material). Recepción recibe y captura; Coordinación acepta o
-  // devuelve (ordenes.revisar); Administración cotiza, descuenta, da crédito, cancela y reabre. Decisión de David
+  // exclusiones: accesos, liberar material y diferencias de material). Recepción recibe, captura y, desde el 2026-12-08
+  // (David, ACC-01: «los colaboradores de recepción tienen acceso a ingreso, cancelación y modificación de órdenes»), también
+  // cancela (ordenes.cancelar); Coordinación acepta o devuelve (ordenes.revisar); Administración cotiza, descuenta, da crédito, cancela y reabre. Decisión de David
   // (2026-10-22, pendiente 2): «todo» incluye Pagos y costos, así que Dirección es el único rol de partida que, además de
   // «Pagos y costos», trae esos permisos (excepción a DEC-5). CAP-07 (David, 2026-11-10, reafirmado
   // 2026-11-27): Dirección sí cambia la política de nómina, así que trae «Política de nómina» (AUD-23 deja de aplicar a
   // Dirección por decisión de David). Sigue sin «Política de pagos manuales»: AUD-107 la ligaba a «Política de nómina» y
   // queda como pregunta para David si también va a Dirección.
   direccion: {label: 'Dirección', permisos: null, conPagosYCostos: true, sin: ['finanzas.politica_pagos_manuales']},
-  recepcion: {label: 'Atención a clientes', permisos: ['ordenes.leer', 'ordenes.crear', 'ordenes.gestionar', 'dentistas.leer', 'dentistas.gestionar', 'dentistas.notas', 'logistica.leer']},
+  recepcion: {label: 'Atención a clientes', permisos: ['ordenes.leer', 'ordenes.crear', 'ordenes.gestionar', 'ordenes.cancelar', 'dentistas.leer', 'dentistas.gestionar', 'dentistas.notas', 'logistica.leer']},
   pagos_costos: {label: 'Pagos y costos', permisos: PAGOS_Y_COSTOS},
 };
 

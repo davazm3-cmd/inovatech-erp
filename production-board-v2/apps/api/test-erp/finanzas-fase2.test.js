@@ -26,7 +26,7 @@ before(async () => {
   S.lector = await sesion(user);
 });
 after(async () => {await pagosYCostos(http, S.admin, CON_PAGOS, false); await app.close(); await owner.end();});
-const CON_PAGOS = ['finanzas', 'lectura', 'admin'];
+const CON_PAGOS = ['recepcion', 'finanzas', 'lectura', 'admin'];
 
 const hoy = async () => (await owner.query('SELECT (clock_timestamp() AT TIME ZONE $1)::date::text AS d', [config.laboratoryTimezone])).rows[0].d;
 const masDias = async (d, n) => (await owner.query('SELECT ($1::date+$2::int)::text AS d', [d, n])).rows[0].d;

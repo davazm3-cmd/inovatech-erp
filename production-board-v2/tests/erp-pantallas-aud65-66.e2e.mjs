@@ -22,6 +22,7 @@ import {chromium, firefox} from 'playwright';
 import {abrirModulo, esperarVistaInventarios, tieneModulo, abrirVistaFinanzas, abrirVistaInventarios, barraFinanzas, esperarVistaFinanzas, abrirVistaInteligencia} from './_modulos.mjs';
 
 import {BUSCAR_ORDENES} from './_produccion.mjs';
+import {darPagosYCostos, quitarPagosYCostos} from './_pagos-costos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -39,8 +40,9 @@ const LAB = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const RECEPCION = 'a0000000-0000-4000-8000-000000000009', DIRECCION = 'a0000000-0000-4000-8000-000000000008';
 const PAGOS_Y_COSTOS = 'Pagos y costos', DIRECCION_ROL = 'Dirección', ATENCION = 'Atención a clientes';
 let browser;
-before(async () => {browser = await MOTOR.launch();});
-after(async () => {await browser?.close(); await db.end();});
+// Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+before(async () => { await darPagosYCostos(db);browser = await MOTOR.launch();});
+after(async () => { await quitarPagosYCostos(db);await browser?.close(); await db.end();});
 
 // Sesión del navegador con el registro de errores de página y de toda respuesta de la API con error (4xx/5xx).
 async function login(usuario) {

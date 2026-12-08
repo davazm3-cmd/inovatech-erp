@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
+import {pagosYCostos, owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {AMBITOS} from '../src/ajustes/finanzas.js';
 
 // AUD-110 (decisión de David del 2026-10-08; AUD-14 b, FIN-12, FIN-22, H-96; migración 075) sobre PostgreSQL real con los comandos
@@ -75,6 +75,8 @@ before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   for (const u of ['admin', 'almacen', 'recepcion', 'finanzas', 'lectura']) S[u] = await sesion(u);
+  // Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+  await pagosYCostos(http, S.admin, ['recepcion']);
   S.otraCxp = await usuarioCon('Otra persona de cuentas por pagar', ['finanzas.leer', 'finanzas.cxp']);
   // AUD-116: quien configura Finanzas y tiene «Política de pagos manuales».
   S.politica = await usuarioCon('Finanzas con política de pagos manuales', ['finanzas.leer', 'finanzas.cxp', 'finanzas.configurar', 'finanzas.politica_pagos_manuales']);
@@ -83,6 +85,7 @@ before(async () => {
   original = (await vigenteCxp()).payload;
 });
 after(async () => {
+  await pagosYCostos(http, S.admin, ['recepcion'], false);
   const cur = await vigenteCxp();
   if (JSON.stringify(cur.payload) !== JSON.stringify(original)) {
     // Versión nueva con el payload original exacto (como la de la semilla), con la operación de la versión vigente.

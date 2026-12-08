@@ -75,13 +75,24 @@ async function hasta(condicion, mensaje) {
   assert.fail(mensaje);
 }
 
-test('DEC-5 en pantalla: Recepción ve la nómina, Coordinación registra sin montos y el administrador reasigna «Pagos y costos»', async () => {
-  assert.equal(await rolesDe(RECEPCION.id), 'Atención a clientes, Pagos y costos', 'de fábrica, Recepción tiene «Pagos y costos»');
+test('DEC-5 en pantalla: quien tiene «Pagos y costos» ve la nómina, Coordinación registra sin montos y el administrador reasigna el rol', async () => {
+  // De fábrica nadie lo tiene (David, 2026-12-08): Recepción ve solo Órdenes de trabajo, Logística y Dentistas.
+  assert.equal(await rolesDe(RECEPCION.id), 'Atención a clientes', 'de fábrica, Recepción no tiene «Pagos y costos»');
   assert.equal(await rolesDe(COORDINACION.id), 'Coordinación de producción');
+  const [{id: PAGOS_ROL}] = await q("SELECT id FROM roles WHERE label='Pagos y costos'");
 
-  // 1. Recepción: Finanzas solo con la nómina; la valuación del inventario pasó a Inventarios › Valor y reportes (SPEC-FINANZAS D-F5).
+  // 0. Recepción de fábrica: el menú trae solo Órdenes de trabajo, Logística y Dentistas.
   const rec = await login('recepcion');
-  assert.ok((await modulos(rec.page)).includes('Finanzas'), 'Recepción ve el módulo Finanzas');
+  assert.deepEqual((await modulos(rec.page)).filter(m => ['Órdenes de trabajo', 'Producción', 'Logística', 'Inventarios', 'Equipos', 'Finanzas', 'Inteligencia de Negocios', 'Dentistas', 'Configuración'].includes(m)),
+    ['Órdenes de trabajo', 'Logística', 'Dentistas'], 'Recepción de fábrica');
+  await captura(rec.page, '00-recepcion-de-fabrica');
+  // El administrador le da «Pagos y costos» (aquí directo en la base; el cambio por pantalla se prueba en el paso 3).
+  await q('INSERT INTO user_roles(laboratory_id,user_id,role_id) SELECT laboratory_id,$1,$2 FROM users WHERE id=$1', [RECEPCION.id, PAGOS_ROL]);
+  await rec.page.reload();
+  await rec.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
+
+  // 1. Con «Pagos y costos», Recepción: Finanzas solo con la nómina; la valuación del inventario pasó a Inventarios › Valor y reportes (SPEC-FINANZAS D-F5).
+  assert.ok((await modulos(rec.page)).includes('Finanzas'), 'con el rol, Recepción ve el módulo Finanzas');
   await abrirModulo(rec.page, 'Finanzas');
   await rec.page.getByRole('heading', {name: 'Nómina productiva'}).waitFor({timeout: 15000});
   await rec.page.getByRole('tab', {name: /Nómina productiva/}).first().waitFor();
@@ -156,9 +167,9 @@ test('DEC-5 en pantalla: Recepción ve la nómina, Coordinación registra sin mo
   await captura(rec.page, '07-recepcion-sin-finanzas');
 
   assert.deepEqual([...rec.errores, ...coord.errores, ...adm.errores], []);
-  // Deja los valores de fábrica con el comando real del administrador.
-  const [{id: PAGOS}] = await q("SELECT id FROM roles WHERE label='Pagos y costos'");
-  for (const [u, miembro] of [[RECEPCION.id, true], [COORDINACION.id, false]]) {
+  // Deja los valores de fábrica (nadie con «Pagos y costos») con el comando real del administrador.
+  const PAGOS = PAGOS_ROL;
+  for (const [u, miembro] of [[RECEPCION.id, false], [COORDINACION.id, false]]) {
     const r = await comando(adm.page, `/configuracion/usuarios/${u}/roles`, {role_id: PAGOS, miembro});
     assert.equal(r.status, 200, JSON.stringify(r.body));
   }

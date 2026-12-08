@@ -24,7 +24,7 @@ before(async () => {
   await pagosYCostos(http, S.admin, CON_PAGOS);
 });
 after(async () => {await pagosYCostos(http, S.admin, CON_PAGOS, false); await app.close(); await owner.end();});
-const CON_PAGOS = ['finanzas'];
+const CON_PAGOS = ['recepcion', 'finanzas'];
 
 async function detalleOrden(id) {
   const r = await http.get(S.coordinador, `/api/v1/tablero/ordenes/${id}`);
@@ -133,7 +133,11 @@ test('configuración versionada: esquemas, lectura enriquecida, escritura con pe
 
 test('permisos de lectura por rol con los valores de fábrica de DEC-5 (el servidor responde 403 sin permiso)', async () => {
   await pagosYCostos(http, S.admin, CON_PAGOS, false);
-  // Ve pagos solo Recepción («Pagos y costos»); Coordinación y Administración registran el destajo sin montos.
+  // De fábrica nadie ve pagos, tampoco Recepción (David, 2026-12-08): sin el rol, 403 en destajo y nómina.
+  assert.equal((await http.get(S.recepcion, '/api/v1/destajo/unidades')).status, 403, 'Recepción sin «Pagos y costos»');
+  assert.equal((await http.get(S.recepcion, '/api/v1/nomina/periodos')).status, 403, 'Recepción sin «Pagos y costos»');
+  // Con el rol que le da el administrador, Recepción ve pagos; Coordinación y Administración registran el destajo sin montos.
+  await pagosYCostos(http, S.admin, ['recepcion']);
   for (const who of ['recepcion', 'admin', 'coordinador']) assert.equal((await http.get(S[who], '/api/v1/destajo/unidades')).status, 200, who);
   assert.equal((await http.get(S.recepcion, '/api/v1/destajo/unidades')).body.montos_visibles, true);
   for (const who of ['admin', 'coordinador']) {

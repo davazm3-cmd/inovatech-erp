@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
+import {pagosYCostos, owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {operacion} from '../src/semillas/_util.js';
 
 // AUD-117 (decisión de David del 2026-10-08; AUD-110, H-96; migración 078) sobre PostgreSQL real con los comandos reales: «se confirma
@@ -71,11 +71,13 @@ before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   for (const u of ['admin', 'almacen', 'recepcion', 'finanzas', 'lectura']) S[u] = await sesion(u);
+  // Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+  await pagosYCostos(http, S.admin, ['recepcion']);
   S.otraCxp = await usuarioCon('Otra persona de cuentas por pagar AUD-117', ['finanzas.leer', 'finanzas.cxp']);
   C.proveedor = ok(await http.post(S.almacen, '/api/v1/inventario/proveedores', {code: `PRVAV-${sufijo}`, name: `Proveedor vigente ${sufijo} · EJEMPLO`}), 201).supplier_id;
   sku = (await uno("SELECT id FROM skus WHERE laboratory_id=$1 AND code='SKU-TORNILLO'", [lab])).id;
 });
-after(async () => {await app.close(); await owner.end();});
+after(async () => {await pagosYCostos(http, S.admin, ['recepcion'], false); await app.close(); await owner.end();});
 
 test('AUD-117: corregir una recepción que ampara una factura recalcula su excedente, que sube y vuelve a pedir autorización; la bitácora lo anota sin importes', async () => {
   const oc = await comprar();
