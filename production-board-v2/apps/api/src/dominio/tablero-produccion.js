@@ -170,7 +170,7 @@ async function historialEnParalelo(c,config,auth,auxiliar,trace){
     // El historial toma «hoy» de transaction_timestamp(), que en la auxiliar es el de su propio BEGIN: si las dos
     // transacciones quedaron en días distintos del laboratorio (medianoche en medio), se lee en serie.
     const dia=`SELECT (transaction_timestamp() AT TIME ZONE $1)::date::text AS d`;
-    const [d1,d2]=[(await c.query(dia,[config.laboratoryTimezone])).rows[0].d,(await segunda.query(dia,[config.laboratoryTimezone])).rows[0].d];
+    const [d1,d2]=(await Promise.all([c,segunda].map(x=>x.query(dia,[config.laboratoryTimezone])))).map(r=>r.rows[0].d);
     if(d1!==d2)throw Error('día distinto');
     // Misma instantánea: comparte el estado por transacción de las cachés (huella de catálogo) en vez de recalcularlo.
     const estado=(c.cliente??c).transaccion;
