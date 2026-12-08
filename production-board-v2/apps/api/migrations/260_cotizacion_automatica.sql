@@ -51,9 +51,9 @@ BEGIN
    IF NOT EXISTS(SELECT 1 FROM public.operations op JOIN public.orders ord ON(ord.laboratory_id,ord.id)=(op.laboratory_id,op.order_id)
      JOIN public.order_contexts ctx ON(ctx.laboratory_id,ctx.id,ctx.user_id)=(op.laboratory_id,NEW.context_id,op.actor_id)
     WHERE op.laboratory_id=NEW.laboratory_id AND op.actor_id=NEW.created_by AND op.operation_id=NEW.operation_id
-     AND op.order_id=NEW.order_id AND op.status IS NULL AND ctx.active
+     AND op.order_id=NEW.order_id AND op.context_id=NEW.context_id AND op.status IS NULL AND ctx.active
      AND ctx.kind IN('lab_staff','lab_admin','technician','clinic_admin','clinic_staff','clinic_dentist','independent_dentist')
-     AND(ctx.customer_id=ord.customer_id OR(ctx.kind IN('lab_staff','lab_admin','technician') AND ctx.customer_id IS NULL)))
+     AND(ctx.customer_id=ord.customer_id OR(ctx.kind='lab_staff' AND ctx.capture_duty='reception' AND ctx.customer_id IS NULL)))
    THEN RAISE EXCEPTION 'NO_AUTORIZADO';END IF;
   ELSE
    BEGIN PERFORM public.require_command_authority(NEW.laboratory_id,NEW.created_by,NEW.operation_id,cmd,'ordenes.economia');

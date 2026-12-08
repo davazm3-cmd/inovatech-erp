@@ -834,7 +834,7 @@ catálogo completo de eventos está en §9.8.
 
 1. El revisor abre el pedido desde la bandeja «Por aceptar».
 2. Revisa la versión vigente. Puede editarla (§4.5), completar lo que falta para cotizar (el porcentaje de urgencia de
-   cada trabajo urgente, activar una celda del removible) y guardar la cotización.
+   cada trabajo urgente, activar una celda del removible); la cotización la guarda el sistema solo (R-113).
 3. Decide: devolver para corrección, aceptar, aceptar y pasar a producción, o cancelar con motivo (§4.8).
 
 ```text
@@ -858,7 +858,7 @@ catálogo completo de eventos está en §9.8.
 
 | Paso | Registro | Lo ve |
 |---|---|---|
-| Guardar cotización | O, V (cotización), bitácora de cotizaciones (sin evento, decisión 45 de cierre), N a los roles de la clínica que ven importes | laboratorio; la clínica, según su rol |
+| Cotización automática (al enviar, editar o aceptar) | O, V (cotización), bitácora de cotizaciones (sin evento salvo `orden_recotizada` si cambia el total, decisión 45 de cierre), N a los roles de la clínica que ven importes solo si cambia el total | laboratorio; la clínica, según su rol |
 | Devolver | O, revisión «requiere corrección» con observaciones, E `pedido_devuelto`, A, N a quien capturó | ambos; las observaciones, quien corrige |
 | Corregir y reenviar | O, V, E `orden_corregida`, A, N a quien revisa | ambos |
 | Aceptar | O, revisión «conforme» con la versión aceptada y las fechas, E `pedido_aceptado`, A, N a la clínica | ambos |
@@ -2668,7 +2668,7 @@ comprobación.
 
 ##### R-13 · Comandos por intención; lo que el actor o el tipo no usa se rechaza
 
-Cada actor debe tener sus propios comandos, uno por intención: pedir, corregir, editar, guardar cotización, recotizar,
+Cada actor debe tener sus propios comandos, uno por intención: pedir, corregir, editar, la cotización la guarda el sistema (R-113),
 devolver, aceptar, pasar a producción, cambiar la fecha compromiso, cancelar, archivar. Cada comando acepta solo sus
 campos, y cada trabajo solo los de su tipo. El comando del portal no trae precio, descuento, % de urgencia, fecha
 compromiso, fecha de recepción ni notas internas. Un campo que el comando no declara se rechaza con 400
@@ -4262,7 +4262,11 @@ en la clínica ve precios, y al guardar o enviar se guarda la que aceptaron (R-2
 - **La clínica que ve precios** conserva su cotización `aceptada_portal` mientras siga vigente (R-233); si la edición
   cambia lo que cotiza, la clínica vuelve a aceptar al guardar (R-173) y el laboratorio no la sustituye por una automática.
 - **Aceptar nunca falla por falta de cotización** (`COTIZACION_REQUERIDA` ya no aparece al aceptar): cotiza antes de
-  comprobar. Tampoco por una cotización desactualizada: se recotiza sola con la orden que el revisor vio. Sigue
+  comprobar. Tampoco por una cotización desactualizada: se recotiza sola con la orden que el revisor vio. Quien ve importes y mandó la revisión
+  que vio no congela a ciegas un precio nuevo: si el sistema crea una cotización distinta, responde 409 `COTIZACION_CAMBIO` con el
+  total vigente y se vuelve a aceptar sin mandar la revisión (por defecto, sujeto a confirmación de David); quien no ve importes acepta la
+  vigente. La bitácora y el evento guardan la revisión que se vio y la usada. Un error del cálculo no lleva cifras para quien no ve
+  importes. Sigue
   deteniendo `PRECIOS_PENDIENTES` (concepto sin precio) y la falta de reglas de precio (`CONFIGURACION_PENDIENTE`): el sistema no
   supone un valor (CA-111).
 - No se toca una orden en producción, congelada, cancelada o entregada: desde producción nada se recotiza (R-117).
@@ -5490,7 +5494,7 @@ Antes de la aceptación edita la clínica (el
 pedido que ella envió, salvo los elementos enviados una vez registrada la recepción, que ya solo corrige el laboratorio cuando se lo piden: R-135) y edita el laboratorio. Una orden que registró el laboratorio la edita el laboratorio; la clínica
 le pide los cambios. Si edita el dentista independiente o quien en la clínica ve precios (su administrador o, con la casilla «Mis dentistas ven los precios», su personal y sus dentistas), ve los
 precios recalculados y los vuelve a aceptar al guardar (R-233). Si edita el personal o un dentista de la clínica, la
-cotización guardada deja de mostrarse hasta que el laboratorio guarde de nuevo o quien ve precios la vuelva a aceptar.
+cotización que la clínica veía deja de mostrarse y el sistema guarda sola una nueva (R-113), que esa clínica no ve, o quien ve precios la vuelve a aceptar.
 Si edita el laboratorio, la clínica recibe aviso y ve las diferencias. Un trabajo capturado en el tipo
 equivocado se corrige retirándolo con motivo y agregando el correcto en la misma orden.
 
@@ -7499,7 +7503,7 @@ dice dónde las recoge §5.
 | T06 | —, Borrador | Aceptada | registrar y aceptar | captura con `ordenes.revisar` | no | cotización guardada; no se congela | demanda de material al aceptar (evento de negocio `orden_enviada`; R-178; DEC-CAP-38) | `orden_registrada` y `pedido_aceptado` | C13, DP22 |
 | T07 | Presupuesto | Por aceptar | convertir en pedido | quien ve el presupuesto y además crea pedidos (R-231, R-26) · laboratorio en su nombre | no | sin cambios, conserva la cotización; con cambios, quien ve precios acepta los recalculados (R-167, R-233); si no, el precio se oculta | sin demanda de material: nace al aceptar (R-178; DEC-CAP-38) | `presupuesto_convertido` | C13 |
 | T08 | Por aceptar | Devuelta | devolver | revisor (`ordenes.revisar`) | observaciones, 1 a 4,000 | — | — | `pedido_devuelto` | propuesta |
-| T09 | Devuelta | Por aceptar | corregir y reenviar | quien capturó, en su contexto | sí, hasta 500 (DP25) | si corrige quien ve precios, ve los recalculados y los acepta al reenviar (R-173, R-233); si corrige el personal o un dentista de la clínica, el precio se oculta a la clínica hasta que el laboratorio guarde | sin demanda de material: nace al aceptar (R-178; DEC-CAP-38); hoy la corrección la vuelve a emitir | `orden_corregida` | propuesta |
+| T09 | Devuelta | Por aceptar | corregir y reenviar | quien capturó, en su contexto | sí, hasta 500 (DP25) | si corrige quien ve precios, ve los recalculados y los acepta al reenviar (R-173, R-233); si corrige el personal o un dentista de la clínica, el precio sigue oculto para esa clínica y el sistema recotiza solo (R-113) | sin demanda de material: nace al aceptar (R-178; DEC-CAP-38); hoy la corrección la vuelve a emitir | `orden_corregida` | propuesta |
 | T10 | Por aceptar | Aceptada | aceptar | revisor | no; confirmación | no se congela (DP22) | se emite la demanda de material (evento de negocio `orden_enviada`; R-178) | `pedido_aceptado` (reemplaza `orden_aprobada`) | C13, DEC-CAP-38 |
 | T11 | Por aceptar | En producción | aceptar y pasar a producción | revisor | no; confirmación | se congela toda la orden (líneas y total) y nace el cargo único (DEC-CAP-36); se ofrece en toda clínica: solo el laboratorio aprueba cargos (Decisión de David, 2026-10-05) | se emite la demanda de material (R-178; DEC-CAP-38) y se crean las unidades. Pasan todos los trabajos; no se elige *(la elección por trabajo de la decisión 5 de cierre, David 2026-10-21, quedó sustituida por CAP-03, David, 2026-10-30/2026-11-10: siempre la orden completa)* | `pedido_aceptado`, `orden_en_produccion`, `precio_congelado` | C13, DP22, DEC-CAP-36 |
 | T12 | Aceptada | En producción | pasar a producción | revisor | no; confirmación | ídem; no espera ninguna aprobación de la clínica (V-309 retirada, 2026-10-05) | se crean las unidades; la demanda ya se emitió al aceptar (R-178) | `orden_en_produccion`, `precio_congelado` | DP22, DEC-CAP-36 |
@@ -7530,7 +7534,7 @@ cambia.)*
 |---|---|---|---|---|---|---|---|---|---|
 | Editar el contenido (clínica) | su autor | al convertir | si ella lo envió | si ella lo envió | no: solicita | no: solicita | no: solicita | no | no |
 | Editar el contenido (laboratorio) | su autor | sí | sí | sí | con motivo | solo fechas e instrucciones comunes | solo la fecha compromiso, con motivo; las instrucciones no cambian (decisión de David, 2026-10-21) | no | no |
-| Guardar cotización (laboratorio con economía) o recotizar (además con `ordenes.revisar`: R-120; DEC-CAP-101) | sí, privada | sí | sí | sí | sí | no (409 `PRECIO_CONGELADO`) | no | no | no |
+| Cotización automática (la guarda el sistema dentro de enviar, editar y aceptar; no es una acción de nadie, R-113) | sí, privada | sí | sí | sí | sí | no (409 `PRECIO_CONGELADO`) | no | no | no |
 | Devolver, aceptar (revisor) | no | no | sí | no | no | no | no | no | no |
 | Pasar a producción (revisor) | no | no | junto con aceptar (T11) | no | sí | no: la orden entra completa (CAP-03) | no | no | no |
 | Aprobar o rechazar el pedido en la clínica (R-230): **retirado por decisión de David (2026-11-09, CAP-12)** | — | no | no | no | no: la aprobación de importes se retiró (2026-10-05) | no | no | no | no |
@@ -7563,7 +7567,7 @@ cambia.)*
 |---|---|---|---|---|---|---|
 | Borrador | el suyo, con cotización viva | el suyo, sin importes | el suyo, con el precio de cada renglón (R-22) | el suyo, con el precio de cada renglón (R-22) | el suyo, sin precio | el suyo, sin precio |
 | Presupuesto | todo | todo sin importes | con precio | con precio | con precio, si la casilla «Mis dentistas ven los precios» está encendida (R-231); si no, no lo ve | ídem |
-| Por aceptar | «Por aceptar», cotización viva y guardada | sin importes | «Enviado», con el precio que aceptó al enviar (R-233); si lo envió alguien que no ve precios, sin precio hasta que el laboratorio guarde; luego con precio | ídem | sin precio | sin precio |
+| Por aceptar | «Por aceptar», cotización viva y guardada | sin importes | «Enviado», con el precio que aceptó al enviar (R-233); si lo envió alguien que no ve precios, el sistema ya guardó su cotización (R-113) pero quien no ve precios no la ve; quien ve precios ve el total vigente | ídem | sin precio | sin precio |
 | Devuelta | observaciones y versiones | ídem | observaciones si debe corregir | ídem | ídem, sin precio | ídem, sin precio |
 | Aceptada | cotización guardada; fecha compromiso por trabajo | sin importes | «Aceptado», fechas compromiso, precio | ídem | fechas, sin precio | fechas, sin precio |
 | En producción | precio congelado | sin importes | precio congelado y saldo de su cuenta | ídem; además las cuentas de los dentistas de su clínica | sin precio | sin precio |
@@ -7674,8 +7678,8 @@ Cada prueba corre contra el servidor y la base; donde aplica, también desde la 
 | AC-FLU-08 | Pedido del personal o de un dentista de la clínica antes de que el laboratorio guarde · pedido del administrador de la clínica o del dentista independiente | Ninguna respuesta del portal trae precios · cada renglón trae el precio del laboratorio y, al enviar, queda la cotización aceptada con quién y cuándo (R-233) |
 | AC-FLU-09 | Aceptar con un trabajo urgente sin porcentaje, un concepto sin precio o un removible sin celda activa | 409 `ACEPTACION_INCOMPLETA` con la lista completa de lo que falta; nada cambia |
 | AC-FLU-10 | Aceptar · aceptar otra vez con la revisión vieja | Queda quién, cuándo, la versión aceptada y la versión de cotización · 409 `REVISION_CAMBIO` |
-| AC-FLU-11 | Recotizar antes · después de pasar a producción · (retirado por CAP-03: un trabajo que aún no entra) | Versión nueva con los precios vigentes, junto a la cotización inicial línea por línea, motivo si cambia el total al recotizar (en la edición del laboratorio es opcional, R-172), y aviso a la clínica con importes · 409 `PRECIO_CONGELADO`; el precio congelado no cambia · (retirado por CAP-03) |
-| AC-FLU-12 | La clínica edita su pedido antes · después de aceptado | Versión nueva; si edita el personal, el precio deja de mostrarse hasta que el laboratorio guarde; si edita quien ve precios, ve los recalculados y los vuelve a aceptar (R-173) · 409 `PEDIDO_ACEPTADO`; la pantalla ofrece «Solicitar cambio» |
+| AC-FLU-11 | Recotizar antes · después de pasar a producción · (retirado por CAP-03: un trabajo que aún no entra) | Versión nueva que el sistema guarda solo con los precios vigentes, junto a la cotización inicial línea por línea, sin motivo ni botón (motivo fijo «Cotización automática», R-113; el de la edición del laboratorio es opcional, R-172), y aviso a la clínica con importes si el total cambia · 409 `PRECIO_CONGELADO`; el precio congelado no cambia · (retirado por CAP-03) |
+| AC-FLU-12 | La clínica edita su pedido antes · después de aceptado | Versión nueva; si edita el personal, el precio no se le muestra y el sistema recotiza solo (R-113); si edita quien ve precios, ve los recalculados y los vuelve a aceptar (R-173) · 409 `PEDIDO_ACEPTADO`; la pantalla ofrece «Solicitar cambio» |
 | AC-FLU-13 | Cancelar sin motivo · con motivo · «duplicada» sin la original | Rechazo · Cancelada, sin importe ni saldo, pruebas abiertas cerradas con evento y aviso a la otra parte · rechazo |
 | AC-FLU-14 | Descancelar sin `ordenes.administrar` · con el permiso y motivo · reabrir una orden en producción · corregir una terminada | 403 · vuelve al estado anterior derivado · 409 `TRANSICION_INVALIDA` (restricción en producción aprobada por David, DEC-CAP-71) · 409 `ORDEN_TERMINADA` |
 | AC-FLU-15 | Sobre una orden entregada o cancelada: editar, subir archivo, reclasificar un archivo, nota interna, prueba, mensaje | 409 `ORDEN_CERRADA` en todos; se puede leer, imprimir y, si está entregada, crear una repetición. Archivar en la propia vista: el laboratorio archiva; la clínica solo si la orden nunca fue aceptada (R-201) |
@@ -8566,7 +8570,7 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-164 | R-164 | Un pedido del portal y una orden registrada sin aceptar | El revisor abre la bandeja «Por aceptar» y una orden con faltantes | Aparecen los dos con origen, quién envió, cuándo, dentista, paciente, trabajos, urgentes y fecha deseada, y se filtran por cliente, dentista, canal, urgencia y fecha (decisión 33 de cierre, David 2026-10-21); ningún borrador; el botón «Aceptar orden» se activa solo cuando la lista de faltantes queda vacía | §10.21 |
 | CA-165 | R-165 | Un borrador del laboratorio con cotización | Se publica como presupuesto | Recibe folio y su vigencia; quedan quién lo publicó y cuándo; en la clínica lo ve, con precio, su administrador y, con la casilla «Mis dentistas ven los precios», su personal y sus dentistas (R-231); no reserva material, no entra a producción ni crea cargo; sí cuenta para duplicados. Sin permiso para publicar responde 403 «No autorizado»; sin la vigencia de `ordenes.presupuestos` configurada responde 409 (V-312) *(decisión de David, 2026-10-21: antes decía 409 V-312 también para la falta de permiso)*; vencido, convertirlo responde 409 (V-311) y la clínica solo lo archiva | V-311; V-312 |
 | CA-166 | R-166 | Un presupuesto publicado | Lo convierte la clínica; un usuario sin permiso de pedir; la clínica después de que el laboratorio lo cambió; otra vez ya convertido; uno que duplica otra orden; el laboratorio por teléfono | La misma orden pasa a «Por aceptar» con su historia. Los demás: 403, 409 `REVISION_CAMBIO`, 409 `TRANSICION_INVALIDA`, 409 `DUPLICADO`; el laboratorio lo convierte registrando el canal y quién confirmó | V-288 a V-292 |
-| CA-167 | R-167 | Un presupuesto con cotización de 1,100 | Se convierte sin cambios; otro lo convierte con un trabajo más el administrador de la clínica; otro, con un trabajo más, el personal al que la política deja ver presupuestos | El primero conserva 1,100 visible; el del administrador muestra los precios recalculados y queda aceptado al convertir (R-233); el del personal llega sin precio visible para la clínica hasta que el laboratorio guarde | AC-FLU-12 |
+| CA-167 | R-167 | Un presupuesto con cotización de 1,100 | Se convierte sin cambios; otro lo convierte con un trabajo más el administrador de la clínica; otro, con un trabajo más, el personal al que la política deja ver presupuestos | El primero conserva 1,100 visible; el del administrador muestra los precios recalculados y queda aceptado al convertir (R-233); el del personal llega con su cotización automática guardada y sin precio visible para la clínica | AC-FLU-12 |
 | CA-231 | R-231 | Dos clínicas, una con la casilla «Mis dentistas ven los precios» encendida y otra con ella apagada, con un presupuesto publicado en cada una; un dentista independiente con su presupuesto | Lo leen el administrador, el personal y un dentista de clínica; lo convierten; el personal de la segunda lo pide por su id y lo imprime | Primera clínica: quienes alcanzan la orden lo ven con importes, y lo convierte quien además puede crear pedidos. Segunda: solo el administrador lo ve; los demás no lo ven en su lista, y su lectura, abrirlo por su id o imprimirlo responde 403 (V-310; decisión 38 de cierre, David 2026-10-21). El independiente ve y convierte el suyo | V-310 |
 | CA-168 | R-168 | Un pedido con un concepto sin precio y fecha deseada | El revisor abre la revisión | Ve en una sola vista la versión vigente, la cotización con el origen de cada precio y la lista de faltantes, la fecha deseada, la propuesta por trabajo y la situación comercial según su permiso | — |
 | CA-169 | R-169 | Un pedido de la clínica por aceptar; otro pedido de la clínica con dos trabajos (CASO-049 y CASO-050 capturados como una orden) | Se devuelve sin observaciones y con observaciones; la clínica corrige y reenvía sin motivo y con motivo; el segundo se devuelve señalando solo el trabajo de CASO-050, con una nota para ese trabajo; luego se intenta devolver señalando un trabajo de otra orden | Sin observaciones: `CAMPO_OBLIGATORIO`. Con ellas, «Devuelta para corrección»; la clínica las ve. Reenviar sin motivo: `MOTIVO_REQUERIDO`; con motivo (hasta 500), la corrección es una versión nueva y la orden vuelve a «Por aceptar». En el segundo, `order_review_works` guarda una fila del trabajo de CASO-050 marcada «señalado en la devolución» con su nota; se corrige ese trabajo y el de CASO-049 no cambia (DEC-CAP-49 b). El trabajo de otra orden: 422 › `TRABAJO_AJENO` (V-316) y no se guarda nada | V-256; V-271; V-316 |
