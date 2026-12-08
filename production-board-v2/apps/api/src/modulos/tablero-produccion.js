@@ -1,4 +1,6 @@
+import pg from 'pg';
 import {leerTrazabilidad} from './produccion.js';
+import {vigilarConexiones,dbConLaboratorio} from '../conexiones.js';
 import {z} from 'zod';
 import {parse,uuid} from '../contracts.js';
 import {readRoute,commandRoute,receiptFrom,cursorParam,limitParam,fail} from '../comun.js';
@@ -28,6 +30,11 @@ const filtros = z.strictObject({q: z.string().trim().max(200).default(''),
 export async function registrar({app,pool,config}) {
   const read=readRoute(app,pool,config), command=commandRoute(app,pool,config);
   const calcularTablero=crearLecturaTablero(config);
+  // Etapa C de LIS-30: una conexión auxiliar para leer el historial del tablero en paralelo con las unidades, con la misma
+  // instantánea (como Salud en inteligencia.js). Fuera del pool de las peticiones.
+  const auxiliarTablero=vigilarConexiones(new pg.Pool({...dbConLaboratorio(config.db,config.labId),max:1,min:0}));
+  const soltarAuxiliar=calcularTablero.usarAuxiliar(auxiliarTablero);
+  app.addHook('onClose',async()=>{soltarAuxiliar();await auxiliarTablero.end();});
   // Resumen del panel (P7 frescura, decisión de David 2026-10-17): una foto compartida por facetas, con atraso de hasta
   // 1 minuto. Depende del reloj (SLA, hora, día), así que cada foto vale como mucho ese minuto aunque nada cambie, y nunca
   // más allá de la vigencia de la preparación del tablero de la que salió; el refrescador de lecturas la renueva antes.
