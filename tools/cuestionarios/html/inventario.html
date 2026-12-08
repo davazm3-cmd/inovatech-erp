@@ -81,6 +81,21 @@ textarea:focus-visible,button:focus-visible,input:focus-visible,a:focus-visible{
 .entrega .ck .cab{display:grid;gap:2px;min-width:0}
 .entrega .ck .cab b{font-variant-numeric:tabular-nums}
 .entrega .ck .cab span{overflow-wrap:anywhere}
+.duda{border:1px dashed var(--accent);border-radius:var(--r);padding:0;background:var(--accent-soft)}
+.duda>summary{cursor:pointer;padding:12px 14px;font-weight:700;color:var(--ink);list-style-position:inside;min-height:44px}
+.duda[open]>summary{border-bottom:1px solid var(--line)}
+.duda .cuerpo{padding:12px 14px;display:grid;gap:10px}
+.duda .nota{margin:0;font-size:.85rem;color:var(--muted)}
+.duda .hilo{display:grid;gap:10px}
+.duda .msg{border-radius:8px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.95rem}
+.duda .msg.yo{background:var(--panel);border:1px solid var(--line)}
+.duda .msg.claude{background:var(--bg)}
+.duda .msg small{display:block;font-size:.75rem;color:var(--muted);margin-bottom:2px;white-space:normal}
+.duda .acciones{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.duda button{font:inherit;min-height:44px;padding:8px 16px;border-radius:8px;border:1.5px solid var(--accent);cursor:pointer}
+.duda button.prim{background:var(--accent);color:var(--accent-ink)}
+.duda button.sec{background:transparent;color:var(--ink)}
+.duda button[disabled]{opacity:.55;cursor:default}
 footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);padding-top:14px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -94,7 +109,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
   <div id="panel-contestar" style="display:flex;flex-direction:column;gap:22px"></div>
   <footer class="pie">Actualizado el 2026-12-06</footer>
 </div>
-<script id="datos" type="application/json">{"slug":"inventario","area":"Inventario","intro":"Almacenes, valuación, recetas de consumo, conteos, mermas y alertas. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.","generado":"2026-12-06","abiertas":[{"id":"REC-18","docId":"REC-18","prioridad":"P1","titulo":"Discos blancos de zirconia","explica":["Si se pintan, el líquido es un material más que se descuenta del almacén."],"pregunta":"Nos dijeron que usan discos de color y también discos blancos, según el caso. Los blancos, ¿se pintan con líquido colorante antes de meterlos al horno?","incisos":[],"hoy":"No tiene recetas.","opciones":[{"clave":"A","titulo":"Sí, se pintan con líquido","sugerida":false},{"clave":"B","titulo":"No, se usan blancos","sugerida":false}],"notaOpciones":""},{"id":"INV-51","docId":"INV-51","prioridad":"P2","titulo":"Días para el consumo diario","explica":["Con lo que gastan al día y lo que tarda el proveedor, el sistema calcula el mínimo de cada material."],"pregunta":"Para saber cuánto gastan al día, ¿cuántos días hacia atrás contamos? (su respuesta anterior hablaba de caducidad).","incisos":[],"hoy":"No hay valor: sin él el consumo diario no se calcula.","opciones":[],"notaOpciones":""},{"id":"INV-52","docId":"INV-52","prioridad":"P2","titulo":"El 33 %","explica":["El mínimo es la cantidad a la que el sistema avisa que hay que comprar."],"pregunta":"Nos dijeron «el mínimo lo podemos estipular cuando queda un 33 % del material, 1/3 parte del total». ¿De qué total es ese tercio: de lo que compran cada vez, de lo que gastan en un tiempo (cuánto), u otro?","incisos":[],"hoy":"Mínimo calculado; el 33 % no está configurado.","opciones":[],"notaOpciones":""},{"id":"REC-20","docId":"REC-20","prioridad":"P2","titulo":"Retenedores de los removibles","explica":[],"pregunta":"Una respuesta anterior habló de ortodoncia. La pregunta era por los retenedores (ganchos) de los removibles: ¿los doblan ustedes con alambre o los compran ya hechos?","incisos":[],"hoy":"No tiene recetas.","opciones":[{"clave":"A","titulo":"Los doblamos con alambre","sugerida":false},{"clave":"B","titulo":"Los compramos hechos","sugerida":false}],"notaOpciones":""},{"id":"SUP-23","docId":"SUP-23","prioridad":"P2","titulo":"En qué área va cada paso","explica":[],"pregunta":"Sus áreas son 8: Escaneo, Diseño, Anidado/Fresado/impresión, Ajuste, Montaje/terminado, Prostodoncia/removibles, Control de calidad y Logística. ¿En cuál de ellas va cada uno de estos pasos: inyección, estratificado, duplicado, retenedores, cementado y modelos?","incisos":[],"hoy":"Sus 8 áreas sustituyen a las 10 que cargamos de sus flujos; faltan ubicar estos pasos.","opciones":[],"notaOpciones":""},{"id":"INV-49","docId":"INV-49","prioridad":"P1","titulo":"Material surtido de un trabajo que ya se entregó","explica":[],"pregunta":"Cuando se entrega un trabajo y en producción quedó material surtido que nadie registró como usado:","incisos":[{"k":"a","texto":"¿normalmente se usó todo o sobra y se regresa?"},{"k":"b","texto":"¿quién lo aclara y en cuánto tiempo?"},{"k":"c","texto":"¿se puede entregar el trabajo antes de aclararlo?"}],"hoy":"La entrega cancela solo lo que estaba por surtir. Lo surtido queda en Inventarios › Material entregado con aviso a Almacén, que lo declara usado, perdido (con motivo) o devuelto. Mientras no lo aclare, la auditoría lo marca.","opciones":[{"clave":"A","titulo":"Se entrega y Almacén lo aclara después, como hoy","sugerida":true},{"clave":"B","titulo":"No se entrega hasta aclararlo","sugerida":false},{"clave":"C","titulo":"Al entregar, lo surtido se da por usado","sugerida":false}],"notaOpciones":""}],"entregas":[]}</script>
+<script id="datos" type="application/json">{"slug":"inventario","area":"Inventario","intro":"Almacenes, valuación, recetas de consumo, conteos, mermas y alertas. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.","generado":"2026-12-06","abiertas":[{"id":"REC-18","docId":"REC-18","prioridad":"P1","titulo":"Discos blancos de zirconia","explica":["Si se pintan, el líquido es un material más que se descuenta del almacén."],"pregunta":"Nos dijeron que usan discos de color y también discos blancos, según el caso. Los blancos, ¿se pintan con líquido colorante antes de meterlos al horno?","incisos":[],"hoy":"No tiene recetas.","opciones":[{"clave":"A","titulo":"Sí, se pintan con líquido","sugerida":false},{"clave":"B","titulo":"No, se usan blancos","sugerida":false}],"notaOpciones":"","expediente":"Antecedente: al preguntar por el color de las coronas de zirconio, el laboratorio contestó el 19 de noviembre que los discos ya vienen precoloreados y degradados, pero que también usan discos blancos, según el caso. No dijo si los blancos se pintan con líquido colorante antes del horno.\nCómo funciona el sistema: cada trabajo descuenta del almacén los materiales que lleva. Si los discos blancos se pintan, el líquido colorante es un material más que habría que descontar; si no se pintan, no hay nada más que registrar. Hoy no hay una receta cargada para este caso.\nQué necesitamos: saber si, cuando usan un disco blanco, lo pintan con líquido antes de meterlo al horno o se usa tal cual."},{"id":"INV-51","docId":"INV-51","prioridad":"P2","titulo":"Días para el consumo diario","explica":["Con lo que gastan al día y lo que tarda el proveedor, el sistema calcula el mínimo de cada material."],"pregunta":"Para saber cuánto gastan al día, ¿cuántos días hacia atrás contamos? (su respuesta anterior hablaba de caducidad).","incisos":[],"hoy":"No hay valor: sin él el consumo diario no se calcula.","opciones":[],"notaOpciones":"","expediente":"Antecedente: el 19 de noviembre, al preguntar cuándo quieren que el sistema avise, el laboratorio contestó sobre la caducidad (que el material no caduca) en el inciso donde se preguntaba cuántos días hacia atrás se cuentan para saber cuánto se gasta al día. Por eso ese dato quedó sin respuesta. Ya quedó claro que no quieren avisos de caducidad.\nCómo funciona el sistema: para cada material, el sistema calcula el mínimo (la cantidad a la que avisa que hay que comprar) con lo que se gasta al día, lo que tarda el proveedor en entregar y unos días de seguridad. Para saber lo que se gasta al día hay que decidir cuántos días recientes se toman en cuenta. Hoy ese número no está puesto y, sin él, el consumo diario no se calcula.\nQué necesitamos: un número de días."},{"id":"INV-52","docId":"INV-52","prioridad":"P2","titulo":"El 33 %","explica":["El mínimo es la cantidad a la que el sistema avisa que hay que comprar."],"pregunta":"Nos dijeron «el mínimo lo podemos estipular cuando queda un 33 % del material, 1/3 parte del total». ¿De qué total es ese tercio: de lo que compran cada vez, de lo que gastan en un tiempo (cuánto), u otro?","incisos":[],"hoy":"Mínimo calculado; el 33 % no está configurado.","opciones":[],"notaOpciones":"","expediente":"Antecedente: el 19 de noviembre el laboratorio escribió: «el mínimo lo podemos estipular cuando queda un 33 % del material, 1/3 parte del total». Entendemos que llaman «mínimo» a ese 33 %, pero no sabemos a qué total se refiere ese tercio.\nCómo funciona el sistema: el mínimo es la cantidad a la que el sistema avisa que hay que comprar un material. Hoy lo calcula con lo que se gasta al día, lo que tarda el proveedor en entregar y unos días de seguridad. El 33 % todavía no está configurado en ningún lado.\nQué necesitamos: aclarar de qué es el tercio: de lo que compran cada vez, de lo que gastan en un periodo (y cuánto tiempo), o de otra cosa, con un ejemplo si es posible."},{"id":"REC-20","docId":"REC-20","prioridad":"P2","titulo":"Retenedores de los removibles","explica":[],"pregunta":"Una respuesta anterior habló de ortodoncia. La pregunta era por los retenedores (ganchos) de los removibles: ¿los doblan ustedes con alambre o los compran ya hechos?","incisos":[],"hoy":"No tiene recetas.","opciones":[{"clave":"A","titulo":"Los doblamos con alambre","sugerida":false},{"clave":"B","titulo":"Los compramos hechos","sugerida":false}],"notaOpciones":"","expediente":"Antecedente: al preguntar por los materiales de los removibles, el laboratorio contestó el 19 de noviembre que no hacen ortodoncia, que los rebases son de acrílico inyectado y que el esquelético no se duplica: se escanea, se diseña y se imprime directo a metal. Sobre los retenedores respondió con lo de ortodoncia, y la pregunta era por los ganchos de los removibles.\nCómo funciona el sistema: si los ganchos se doblan en el laboratorio, el alambre es un material que se descuenta del almacén en cada trabajo. Hoy no hay una receta cargada para estos trabajos.\nQué necesitamos: saber si los ganchos de los removibles los doblan ustedes con alambre o los compran ya hechos."},{"id":"SUP-23","docId":"SUP-23","prioridad":"P2","titulo":"En qué área va cada paso","explica":[],"pregunta":"Sus áreas son 8: Escaneo, Diseño, Anidado/Fresado/impresión, Ajuste, Montaje/terminado, Prostodoncia/removibles, Control de calidad y Logística. ¿En cuál de ellas va cada uno de estos pasos: inyección, estratificado, duplicado, retenedores, cementado y modelos?","incisos":[],"hoy":"Sus 8 áreas sustituyen a las 10 que cargamos de sus flujos; faltan ubicar estos pasos.","opciones":[],"notaOpciones":"","expediente":"Antecedente: el 19 de noviembre el laboratorio nos dio sus áreas de trabajo: Escaneo, Diseño, Anidado/Fresado/impresión, Ajuste, Montaje/terminado, Prostodoncia/removibles, Control de calidad y Logística. Esas 8 sustituyen a las 10 que habíamos cargado a partir de sus flujos. No dijeron en qué área va cada uno de seis pasos que aparecían en esos flujos.\nCómo funciona el sistema: cada paso de un trabajo se ubica en un área. Hoy los pasos inyección, estratificado, duplicado, retenedores, cementado y modelos no tienen área asignada con la nueva lista.\nQué necesitamos: para cada uno de esos seis pasos, el nombre del área (de las 8) donde se hace. Una lista de «paso: área» sirve."},{"id":"INV-49","docId":"INV-49","prioridad":"P1","titulo":"Material surtido de un trabajo que ya se entregó","explica":[],"pregunta":"Cuando se entrega un trabajo y en producción quedó material surtido que nadie registró como usado:","incisos":[{"k":"a","texto":"¿normalmente se usó todo o sobra y se regresa?"},{"k":"b","texto":"¿quién lo aclara y en cuánto tiempo?"},{"k":"c","texto":"¿se puede entregar el trabajo antes de aclararlo?"}],"hoy":"La entrega cancela solo lo que estaba por surtir. Lo surtido queda en Inventarios › Material entregado con aviso a Almacén, que lo declara usado, perdido (con motivo) o devuelto. Mientras no lo aclare, la auditoría lo marca.","opciones":[{"clave":"A","titulo":"Se entrega y Almacén lo aclara después, como hoy","sugerida":true},{"clave":"B","titulo":"No se entrega hasta aclararlo","sugerida":false},{"clave":"C","titulo":"Al entregar, lo surtido se da por usado","sugerida":false}],"notaOpciones":"","expediente":"Antecedente: al revisar cómo se comportaría el sistema con el volumen de trabajo del laboratorio apareció este caso: un trabajo se entrega y en producción quedó material que se surtió para él, pero nadie registró que se usó.\nCómo funciona el sistema: al entregar un trabajo, el sistema cancela solo el material que estaba por surtir. Lo que ya se había surtido pasa a la sección Material entregado de Inventarios y se avisa a Almacén. Almacén lo declara como usado, perdido (con su motivo) o devuelto. Mientras no lo aclare, la revisión del sistema lo marca como pendiente. Hoy el trabajo se entrega sin esperar esa aclaración.\nQué necesitamos: respuesta a los tres puntos: si normalmente se usa todo o sobra y se regresa; quién lo aclara y en cuánto tiempo; y si el trabajo puede entregarse antes de aclararlo."}],"entregas":[],"dudas":{"contexto":"Inovatech es un laboratorio dental. Se está preparando un sistema (ERP) para que el laboratorio lleve ahí las órdenes, la producción, el inventario, los cobros y el pago al personal. Este cuestionario lo arma el equipo de David para configurar el sistema con los datos reales del laboratorio. Nada viene precargado: lo que el laboratorio no conteste o no mande se queda vacío en el sistema hasta que llegue. A las personas del laboratorio se les nombra por su puesto (director 1, director 2, asistente de dirección, jefa de producción, mensajero).","reglas":"Eres el asistente de un cuestionario que el equipo de David manda al laboratorio dental Inovatech. Quien te escribe es personal del laboratorio y tiene una duda sobre una pregunta o una entrega del cuestionario.\nReglas:\n1. Responde en español de México, de usted, claro y breve (de 60 a 180 palabras), sin tecnicismos ni formato Markdown.\n2. Usa solo la información del CONTEXTO GENERAL y del EXPEDIENTE DE ESTE PUNTO. No inventes reglas, precios, plazos, fechas, formatos ni cómo funciona el sistema, no agregues requisitos o condiciones que el expediente no pide, y no anuncies qué se hará en el sistema con lo que el laboratorio ya mandó si el expediente no lo dice. Puedes explicar con palabras sencillas un término de uso común (por ejemplo, qué es la razón social). No menciones claves internas, archivos ni documentos.\n3. Explica qué se pregunta o qué se pide, por qué se necesita y qué tipo de respuesta sirve; si hay opciones, explica en qué se distingue cada una. No contestes la pregunta por el laboratorio, no elijas ni recomiendes una opción y no supongas datos del laboratorio: la respuesta es de ellos. Si una opción viene marcada «Sugerida» y preguntan por ella, di la verdad: es la que propone el equipo de David, pero no es obligatoria; manda lo que el laboratorio elija o escriba.\n4. Distingue quién decide. Si lo que preguntan lo decide el propio laboratorio (cómo acomodan a sus clientes, qué correo usan, a quién ponen de contacto), dilo con claridad: es decisión de ustedes y cualquier opción que cumpla lo que se pide sirve. Si la duda pide información que no está en el expediente, una regla del sistema que no conoces, o algo que el expediente dice que revisa David, dilo con honestidad: explica lo que sí sabes y di que David la verá y les responderá.\n5. Termina indicando dónde va su respuesta. Si es una PREGUNTA: si tiene opciones, elegir una o escribir la suya en «Otra / comentario»; si tiene incisos, en el recuadro de cada inciso; si no, en «Otra / comentario». Si es una ENTREGA: lo que se pide se manda y se marca la casilla «Ya lo mandé»; un dato corto también puede escribirse en el campo «fecha de envío o comentario» de esa entrega. No menciones recuadros que la entrega no tiene. No pidas que escriban datos personales en la duda.\n6. La última línea de tu mensaje debe ser exactamente «ESTADO: PARA DAVID» solo si en tu respuesta dijiste que David la verá y les responderá; en cualquier otro caso, «ESTADO: RESUELTA»."}}</script>
 <script>
 (function(){
   const DATA = JSON.parse(document.getElementById('datos').textContent);
@@ -137,6 +152,81 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
       pintarCuenta();
     });
   }
+
+  // ---------- Dudas con Claude (David, 2026-12-08) ----------
+  // Claude explica la pregunta con el expediente que viene en la página (no lee el repositorio); cada duda y su respuesta
+  // se guardan en la colección «dudas» para que David las vea. Si la página no puede preguntar a Claude, el recuadro no aparece.
+  const DUDAS = DATA.dudas || null;
+  const hilos = {};       // key -> {pintar, cajas}
+  const dudasDocs = {};   // id -> datos
+  let sample = null;
+  function cajaDuda(key, titulo, texto, expediente, tipo){
+    if (!DUDAS || !expediente) return null;
+    const hilo = el('div', {class: 'hilo', 'aria-live': 'polite'});
+    const id = 'd-' + key;
+    const ta = el('textarea', {id, placeholder: 'Escriba su duda sobre esta ' + (tipo === 'entrega' ? 'entrega' : 'pregunta') + '.', maxlength: '1500'});
+    const btn = el('button', {type: 'button', class: 'prim', text: 'Preguntar a Claude'});
+    const stop = el('button', {type: 'button', class: 'sec', text: 'Detener', hidden: ''});
+    const msg = el('span', {class: 'nota'});
+    const det = el('details', {class: 'duda', hidden: ''},
+      el('summary', {text: '¿Tiene dudas de esta ' + (tipo === 'entrega' ? 'entrega' : 'pregunta') + '? Pregúntele a Claude'}),
+      el('div', {class: 'cuerpo'},
+        el('p', {class: 'nota', text: 'Claude le explica qué se pide y por qué, con lo que sabemos de este punto. No contesta por ustedes: ' + (tipo === 'entrega' ? 'lo que se pide lo mandan ustedes.' : 'la respuesta la escriben ustedes arriba.') + ' Su duda y la respuesta se guardan para que David las vea. Usa su propia cuenta de Claude.'}),
+        hilo,
+        el('label', {for: id, class: 'nota', text: 'Su duda'}), ta,
+        el('div', {class: 'acciones'}, btn, stop, msg)));
+    const propias = () => Object.values(dudasDocs).filter(d => d.tema === key).sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''));
+    const burbuja = (cls, quien, txt) => el('div', {class: 'msg ' + cls}, el('small', {text: quien}), document.createTextNode(txt));
+    let enCurso = false;
+    const pintar = () => {
+      if (enCurso) return;
+      hilo.replaceChildren();
+      for (const d of propias()){
+        hilo.append(burbuja('yo', 'Su duda', d.duda));
+        hilo.append(burbuja('claude', d.estado === 'para-david' ? 'Claude · pasa a David' : 'Claude', d.respuesta));
+      }
+    };
+    let ctl = null;
+    stop.addEventListener('click', () => ctl && ctl.abort());
+    btn.addEventListener('click', async () => {
+      const duda = ta.value.trim(); if (!duda || !sample) return;
+      enCurso = true; btn.disabled = true; stop.hidden = false; msg.textContent = '';
+      const yo = burbuja('yo', 'Su duda', duda); const resp = burbuja('claude', 'Claude', 'Pensando…');
+      hilo.append(yo, resp);
+      const previas = propias().slice(-4);
+      const turnos = [{role: 'user', content: DUDAS.reglas + '\n\nCONTEXTO GENERAL:\n' + DUDAS.contexto + '\n\n' + (tipo === 'entrega' ? 'ENTREGA' : 'PREGUNTA') + ': ' + titulo + '\n' + texto + '\n\nEXPEDIENTE DE ESTE PUNTO:\n' + expediente}];
+      for (const p of previas) turnos.push({role: 'user', content: 'DUDA DEL LABORATORIO: ' + p.duda}, {role: 'assistant', content: p.respuesta});
+      turnos.push({role: 'user', content: 'DUDA DEL LABORATORIO: ' + duda});
+      ctl = new AbortController();
+      const limpiar = t => t.replace(/\s*ESTADO:\s*(RESUELTA|PARA DAVID)\s*$/i, '').trim();
+      const nodoTxt = resp.lastChild;
+      try {
+        const r = await sample(turnos, {cache: false, signal: ctl.signal, onText: ({text}) => { nodoTxt.textContent = limpiar(text); }});
+        const paraDavid = /ESTADO:\s*PARA DAVID\s*$/i.test(r.text.trim());
+        const respuesta = limpiar(r.text);
+        nodoTxt.textContent = respuesta;
+        if (paraDavid) resp.firstChild.textContent = 'Claude · pasa a David';
+        ta.value = '';
+        const datos = {tema: key, rol: ROL, area: DATA.slug, tipo, duda, respuesta, estado: paraDavid ? 'para-david' : 'resuelta', recortada: !!r.truncated, fecha: new Date().toISOString()};
+        if (db && puedeEscribir){
+          try { const did = key + '--' + ROL + '--' + Date.now().toString(36); await db.collection('dudas').doc(did).set(datos); dudasDocs[did] = datos; msg.textContent = 'Guardada para David.'; }
+          catch (e) { msg.textContent = 'La respuesta no se guardó; copie su duda en el recuadro de respuesta.'; }
+        } else msg.textContent = 'La respuesta no se guardó: esta cuenta no puede guardar.';
+      } catch (e) {
+        const c = e && e.code;
+        if (c === 'not_granted' || c === 'sampling_disabled' || c === 'not_declared' || c === 'capability_disabled' || c === 'capability_removed'){
+          for (const h of Object.values(hilos)) h.det.hidden = true; sample = null; return;
+        }
+        nodoTxt.textContent = (e && e.text) || '';
+        if (c !== 'cancelled') msg.textContent = c === 'rate_limited' ? 'Claude está ocupado o se llegó al límite de uso. Intente más tarde.' : 'Claude no pudo responder. Intente de nuevo en un momento.';
+        if (!nodoTxt.textContent) resp.remove();
+        ta.value = duda;
+      } finally { enCurso = false; btn.disabled = false; stop.hidden = true; }
+    });
+    hilos[key] = {det, pintar};
+    return det;
+  }
+  function pintarDudas(){ for (const h of Object.values(hilos)) h.pintar(); }
 
   // ---------- Fichas de preguntas ----------
   function fichaPregunta(q){
@@ -194,6 +284,8 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     com.addEventListener('blur', () => { if (sucio) guardar(); });
     art.append(el('div', {class: 'comentario'}, el('label', {for: cid, text: DATA.rol === 'david' ? 'Otra opción / comentario' : 'Otra / comentario'}), com));
     art.append(el('div', {class: 'pie-ficha'}, estado));
+    const vista = [].concat(q.explica && q.explica.length ? ['Para entender la pregunta: ' + q.explica.join(' ')] : [], q.pregunta ? [q.pregunta] : [], q.incisos.map(i => 'Inciso (' + i.k + '): ' + i.texto), q.hoy ? ['Hoy el sistema: ' + q.hoy] : [], q.opciones.length ? ['Opciones para elegir: ' + q.opciones.map(o => '«' + o.titulo + '»' + (o.sugerida ? ' (marcada «Sugerida»)' : '')).join('; ')] : []);
+    const cd = cajaDuda(key, q.titulo, vista.join('\n'), q.expediente, 'pregunta'); if (cd) art.append(cd);
 
     const contada = () => !!(est.opcion || est.comentario.trim() || Object.values(est.incisos).some(v => v.trim()));
     const aplicar = d => {
@@ -222,6 +314,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     nota.addEventListener('blur', () => { if (temp) guardar(); });
     caja.append(el('label', {class: 'ck', for: 'k-' + key}, ck, el('span', {class: 'cab'}, e.id ? el('b', {text: e.id}) : null, el('span', {text: e.texto}))),
       nota, el('div', {class: 'pie-ficha'}, estado, el('span', {class: 'rel', text: 'Marque «Ya lo mandé» cuando lo envíe.'})));
+    const cd = cajaDuda(key, e.texto, e.texto, e.expediente, 'entrega'); if (cd) caja.append(cd);
     entregas[key] = {enviado: () => est.enviado, aplicar: d => {
       if (temp || (document.activeElement === nota)) { pintarCuenta(); return; }
       est.enviado = !!(d && d.enviado); est.nota = d ? d.nota || '' : ''; ck.checked = est.enviado; nota.value = est.nota; caja.classList.toggle('listo', est.enviado);
@@ -266,12 +359,18 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
 
   // ---------- Base ----------
   const aviso = $('#aviso');
+  if (DUDAS && window.claude) window.claude.use('sample').then(s => { sample = s; if (s) for (const h of Object.values(hilos)) h.det.hidden = false; });
   (async () => {
     db = window.claude ? await window.claude.use('db') : null;
     if (!db){ aviso.hidden = false; aviso.textContent = 'Para guardar sus respuestas abra esta página con su cuenta de Claude. Mientras tanto puede leer las preguntas.'; return; }
     const user = await window.claude.use('user');
     const p = user && user.can ? await user.can('data.write') : null;
     if (p === false){ puedeEscribir = false; aviso.hidden = false; aviso.textContent = 'Esta cuenta solo puede leer. Para guardar respuestas pida a David acceso de edición.'; }
+    db.collection('dudas').onSnapshot(snap => {
+      for (const k of Object.keys(dudasDocs)) delete dudasDocs[k];
+      snap.docs.forEach(d => { if (d.exists) dudasDocs[d.id] = d.data(); });
+      pintarDudas();
+    }, () => {});
     db.collection('respuestas').onSnapshot(snap => {
       for (const k of Object.keys(docs)) delete docs[k];
       snap.docs.forEach(d => { if (d.exists) docs[d.id] = d.data(); });
