@@ -27,6 +27,9 @@ test('CA-164 navegador: columnas de §10.21 visibles y sin filtro ni columna de 
   const tabla=page.getByRole('table');await tabla.waitFor().catch(async e=>{throw new Error(e.message+' | pantalla: '+(await page.locator('main').innerText()).slice(0,300));});
   for(const col of['Folio','Enviado','Canal','Cliente','Dentista','Paciente','Trabajos','Fecha deseada','Estado'])await tabla.getByRole('columnheader',{name:col,exact:true}).waitFor();
   const r1=tabla.getByRole('row').filter({hasText:'ORD-90001'});
+  // El folio abre la orden con el contexto de la bandeja: sin él, Captura no muestra la orden ni la revisión (David, 2026-12-07).
+  const enlace=new URL(await r1.getByRole('link',{name:'ORD-90001',exact:true}).getAttribute('href'),base);
+  assert.equal(enlace.pathname,'/ordenes/00000000-0000-4000-8000-000000000001');assert.ok(enlace.searchParams.get('context'),enlace.search);
   await r1.getByText('Paciente SINTÉTICO 1').waitFor();await r1.getByText('Fija ×1 y Removible ×1').waitFor();await r1.getByText('20 mar 2031').waitFor();
   // Urgencia retirada (David, 2026-12-06): ni columna «Urgentes» ni filtro «Urgencia», y la consulta no lleva `urgentes`.
   assert.equal(await tabla.getByRole('columnheader',{name:'Urgentes'}).count(),0);
