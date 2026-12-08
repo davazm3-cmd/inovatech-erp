@@ -10,3 +10,6 @@ export const PRUEBAS_EXOCAD_ROTULOS={apertura_dentaldb:'La DentalDB abre un arch
 export const RESULTADOS_PRUEBA_EXOCAD={aprobada:'Aprobada',fallida:'Fallida'};
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export function prepararPruebaExocad(form){if(!PRUEBAS_EXOCAD_ROTULOS[form.test_kind])return{error:'Elige la prueba.'};if(!RESULTADOS_PRUEBA_EXOCAD[form.result])return{error:'Elige el resultado.'};const attachment_id=form.attachment_id.trim();if(!UUID.test(attachment_id))return{error:'Indica el identificador del archivo de la prueba.'};const reason=form.reason.trim();if(!reason||longitudTexto(reason)>500)return{error:'Indica un motivo de 1 a 500 caracteres.'};return{path:'/captura/exocad/pruebas',body:{test_kind:form.test_kind,result:form.result,attachment_id,reason}};}
+// David, 2026-12-08: «oculta la opción de "Exportar a exocad" que no se va a hacer en esta primera etapa». Solo la pantalla: la API, los permisos y las
+// pruebas del exportador siguen. Para volver a mostrarlo basta con cambiar esta constante.
+export const EXOCAD_VISIBLE=false;

@@ -21,8 +21,9 @@ const html=(props)=>renderToStaticMarkup(React.createElement(CotizacionCaptura,{
 test('CA-114: la línea de la cotización muestra la versión del concepto; sin versión no inventa texto',()=>{
  assert.equal(textoVersionConceptoCaptura(linea()),'versión 3');
  assert.equal(textoVersionConceptoCaptura(linea({catalog_item_version:null})),'');
- assert.match(html({current:inicial}),/Incrustación · versión 3/);
- assert.doesNotMatch(html({current:registro(1,'900.00',[linea({catalog_item_version:null})])}),/versión/);
+ // David, 2026-12-08: la cotización ya no muestra «· versión N» junto al concepto.
+ assert.doesNotMatch(html({current:inicial}),/versión/);
+ assert.match(html({current:inicial}),/Incrustación/);
 });
 test('CA-115: comparación lado a lado con línea nueva, totales inicial y actual',()=>{
  const c=comparacionCotizacionCaptura(inicial,actual);
@@ -41,7 +42,8 @@ test('CA-113: sin recotización (misma revisión o sin inicial) no hay comparaci
  assert.equal(comparacionCotizacionCaptura(inicial,null),null);
  const solo=html({initial:inicial,current:inicial});assert.doesNotMatch(solo,/Cotización inicial y actual/);
  const con=html({initial:inicial,current:actual});
- assert.match(con,/Desglose de cotización inicial/);assert.match(con,/Desglose de cotización actual/);
+ assert.match(con,/Ver cotización inicial/);assert.match(con,/Desglose de cotización inicial/);assert.match(con,/Desglose de cotización actual/);
+ assert.doesNotMatch(solo,/Ver cotización inicial|Desglose de cotización inicial/,'la inicial no se repite si es la vigente');
  assert.match(con,/Comparación de la cotización inicial con la actual/);assert.match(con,/Total inicial: \$900\.00/);assert.match(con,/Total actual: \$1,150\.00/);assert.match(con,/línea nueva/);
 });
 test('CA-113 (DEC-CAP-76): quien no ve importes no recibe la comparación ni ningún importe',()=>{

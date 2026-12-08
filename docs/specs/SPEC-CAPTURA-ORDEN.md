@@ -1117,6 +1117,8 @@ Un caso puede ser una orden con varios trabajos o un grupo de órdenes del mismo
 
 ### 4.15 Exportación a exocad
 
+> **Oculta en la primera etapa (David, 2026-12-08):** «oculta la opción de "Exportar a exocad" que no se va a hacer en esta primera etapa». La pantalla de la orden no la muestra (interruptor `EXOCAD_VISIBLE` en `exocadUI.mjs`); la API, los permisos y el exportador siguen como están y no se borran.
+
 **Pasos**
 
 1. Un usuario del laboratorio que puede leer el detalle clínico y además tiene el permiso de exportación
@@ -4367,6 +4369,10 @@ en la clínica ve precios, y al guardar o enviar se guarda la que aceptaron (R-2
   neto; estado (con precio, sin cargo, sin precio, incluido).
 - Rótulos de la comparación de cotizaciones: cada línea se rotula «{concepto} · versión N»; las dos cotizaciones, «Cotización
   inicial» y «Cotización actual»; el desglose tiene las columnas «Trabajo» y «Repetición» (decisión 21 de cierre, David 2026-10-21).
+  **Presentación (David, 2026-12-08):** la pantalla de la orden muestra una sola cotización, la vigente («Cotización actual»);
+  la inicial solo si es otra y plegada, con «Ver cotización inicial» (y su comparación). La línea se muestra sin «· versión N»
+  (la versión sigue guardada en la línea y en la comparación de la API). El desglose se agrupa por trabajo, con su subtotal
+  en el encabezado del grupo. La vista previa no se repite si coincide con la vigente.
 - Hay una línea de precio por concepto cobrable y clave de precio: la mano de obra y su material son dos líneas, la del
   material ligada a la que lo pide; un puente por papel son dos (pilares y pónticos). El descuento del dentista y el
   recargo son de cada trabajo y van en sus totales (R-108).
@@ -5759,7 +5765,7 @@ taller; y la referencia a la orden y al caso.
 ##### R-190 · Documento para la clínica
 
 El presupuesto y la orden se imprimen o se descargan para la clínica con su
-cotización guardada. Los importes salen solo para quien puede verlos; quien no está autorizado a ver el presupuesto tampoco lo imprime: el documento responde 403 (V-310) (decisión 38 de cierre, David 2026-10-21). El documento dice «sin validez fiscal» y no lleva
+cotización guardada. **En pantalla (David, 2026-12-08):** un solo botón, «Imprimir orden», con el selector «Documento»; al pulsarlo se registra la impresión (rastro) y se abre el documento para imprimir. Ya no hay «Consultar hoja», «Registrar impresión» ni «Registrar descarga», ni el aviso de que el registro no acredita una impresión física. Los importes salen solo para quien puede verlos; quien no está autorizado a ver el presupuesto tampoco lo imprime: el documento responde 403 (V-310) (decisión 38 de cierre, David 2026-10-21). El documento dice «sin validez fiscal» y no lleva
 datos fiscales.
 
 - **Origen:** Decisión de David: C18 y DP21.
@@ -8098,26 +8104,26 @@ el pedido lo envió alguien que no ve precios, antes de que el sistema cotice ve
 laboratorio revise su pedido.»; el dentista y el
 personal de la clínica, nunca, salvo en el presupuesto con la casilla «Mis dentistas ven los precios» encendida (R-231).
 
-**Líneas:**
+**Líneas (presentación de David, 2026-12-08):** una sola cotización visible, la vigente. «Mira cómo se ve en la orden: corrige la
+info de la cotización que está duplicada y ponlo en un diseño agradable a la vista». El desglose se agrupa por trabajo
+(«Trabajo 2: Corona» con su subtotal) y cada fila lleva:
 
 | Columna | Contenido |
 |---|---|
-| Trabajo | Posición y tipo |
-| Concepto | Nombre congelado de la línea |
-| Dientes o arcada | Los de la línea, en orden de boca |
-| Unidad de cobro | Las de R-91: por pieza · por unidad de puente · por papel · por aparato · por arcada · por prótesis · por gancho · por cantidad · celda «por prótesis» o «por pieza» (removible con tamaño) · incluido |
-| Cantidad | Deducida o tecleada, según la unidad; vacía con «incluido» |
-| Precio unitario | Texto del servidor, con formato es-MX |
-| Origen del precio | «Lista» · «Precio especial». Las cotizaciones guardadas antes de C1 (David 2026-11-09) siguen mostrando «Segmento {nombre}: {regla}» o «Segmento {nombre}: excepción» tal cual |
-| Importe | Bruto: precio × cantidad, al centavo |
-| Repetición | Trato de la repetición, si la orden lo es: «Repetición · {motivo} · {trato}» y su monto (R-203) |
-| Descuento | Porcentaje o monto de la línea, con su motivo de la lista y su texto (R-236) |
-| Ajuste (motivo) | Ajuste con signo y su motivo (R-106) |
-| Neto | Importe − repetición − descuento ± ajuste, al centavo, mitad hacia arriba (por ejemplo, 2,998.80 en CASO-021 y 1,910 en CASO-022) |
+| Concepto | Nombre congelado de la línea, con los dientes o la arcada de la línea (en orden de boca) debajo, y etiquetas discretas: «Material», «Concepto desactivado», «Precio conservado» y el origen del precio solo si no es «lista» («Precio especial», «Precio de la orden»; las cotizaciones guardadas antes de C1 siguen mostrando su origen anterior) |
+| Cantidad | Cantidad con su unidad de cobro (R-91) y precio unitario: «1 pieza × $1,400.00»; vacía con «incluido»; solo la cantidad si no hay precio |
+| Repetición | Solo si la orden es una repetición: el monto del trato (R-203); el rótulo «Repetición · {motivo} · {trato}» va en el encabezado |
+| Descuento | Solo si alguna línea tiene un descuento distinto de cero; con el texto de su motivo (R-236) |
+| Ajuste | Solo si alguna línea tiene un ajuste distinto de cero (R-106) |
+| Importe | Neto de la línea (importe − repetición − descuento ± ajuste, al centavo, mitad hacia arriba), alineado a la derecha; o la marca de R-103 |
+
+No se muestran columnas de «Unidad» ni de «Origen» aparte, ni el precio unitario separado: salen dentro de Concepto y Cantidad. Son la
+misma información que decían R-91, R-99 y R-102, en menos columnas; el servidor sigue guardando y entregando todas.
 
 **Marcas** (R-103): «Sin precio» · «Sin cargo» · «Incluido en {concepto}» · «No se cobra» · «Sin cotizar».
 
-**Pie:** Subtotal · Descuento del dentista ({x} %), solo si el laboratorio lo activó · «Urgencia {x} % sobre ${base}» por
+**Pie (David, 2026-12-08):** Subtotal por trabajo, «Cargos manuales de la orden» si los hay y el Total, destacado.
+Lo que sigue es la regla anterior: Subtotal · Descuento del dentista ({x} %), solo si el laboratorio lo activó · «Urgencia {x} % sobre ${base}» por
 cada trabajo urgente · Total. Sin impuestos (sin reglas fiscales). El importe manual que hoy permite Inovatech no tiene
 lugar en este desglose: R-106 retira el importe manual de toda la orden (el cargo manual de la orden se presenta aparte, 2026-12-07);
 el precio de un rubro sin precio en la lista se escribe al aceptar y vale solo en esa orden (DEC-CAP-86 sustituida, R-102).

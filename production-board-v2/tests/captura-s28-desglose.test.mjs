@@ -14,21 +14,21 @@ before(async()=>{
 after(async()=>vite?.close());
 
 const linea=extra=>({line_no:1,work_id:'w1',work_line_key:'k1',line_kind:'concepto',display_name:'Provisional PMMA fresado',material_mode:'incluye_material',teeth:[45,37],charge_unit:'pieza',quantity:'2.0000',unit_price:'450.00',price_status:'con_precio',price_origin:'lista',gross_amount:'900.00',line_amount:'900.00',...extra});
+const plano=h=>h.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
 const acceso={canRead:true,canEdit:false};
 const html=(current,props={})=>renderToStaticMarkup(React.createElement(CotizacionCaptura,{commercialAccess:acceso,current,...props}));
 
-test('CA-090: la línea dice concepto (incluye material), dientes, unidad, cantidad × precio, origen e importe; el pie, subtotal y total',()=>{
+test('CA-090 (rediseño, David 2026-12-08): concepto con sus dientes, unidad dentro de la cantidad, importe; sin columna de origen cuando es lista; pie con subtotal y total',()=>{
  const current={quote:{total:'900.00'},lines:[linea()],works:[{work_id:'w1',work_type:'fija',subtotal:'900.00'}]};
  const out=html(current);
  assert.match(out,/Provisional PMMA fresado \(incluye material\)/);
- assert.match(out,/<td>45, 37<\/td>/);
- assert.match(out,/<td>por pieza<\/td>/);
- assert.match(out,/2 × \$450\.00/);
- assert.match(out,/<td>lista<\/td>/);
- assert.match(out,/<td>\$900\.00<\/td>/);
+ assert.match(plano(out),/Dientes 45, 37/);
+ assert.match(plano(out),/2 piezas × \$450\.00/);
+ assert.doesNotMatch(out,/<td[^>]*>lista<|<th[^>]*>Origen|Cantidad y precio|Unidad<\/th>/);
+ assert.match(out,/>\$900\.00<\/td>/);
  assert.match(out,/Subtotal: \$900\.00/);
  assert.doesNotMatch(out,/Urgencia/);
- assert.match(out,/Total: \$900\.00/);
+ assert.match(plano(out),/Total: \$900\.00/);
  assert.doesNotMatch(out,/Descuento del dentista/);
 });
 
@@ -63,10 +63,10 @@ test('CA-102 y CA-103: sin precio, sin cargo, incluido y sin cotizar; nunca $0.0
  assert.equal(cantidadPrecioCaptura({price_status:'incluido',charge_unit:'incluido',quantity:'1'}),'');
  const current={quote:{total:null},lines:[sinPrecio,sinCargo],works:[{work_id:'w1',work_type:'fija',subtotal:null,included_annotations:[{nombre:'Material zirconia',work_line_key:'k1'}]}]};
  const out=html(current);
- assert.match(out,/Total: Sin cotizar/);
+ assert.match(plano(out),/Total: Sin cotizar/);
  assert.match(out,/Subtotal: Sin cotizar/);
- assert.match(out,/<td>Sin precio<\/td>/);
- assert.match(out,/<td>Sin cargo<\/td>/);
+ assert.match(out,/>Sin precio<\/td>/);
+ assert.match(out,/>Sin cargo<\/td>/);
  assert.doesNotMatch(out,/\$0\.00 · sin cargo|sin cargo[^<]*\$0\.00/);
  assert.match(out,/Material zirconia: incluido en Metal-porcelana/);
  assert.doesNotMatch(out,/Sin precio[^<]*\$0\.00/);
@@ -105,10 +105,10 @@ test('punto 17: los importes siempre llevan dos decimales y signo de pesos',()=>
 });
 test('punto 20: el ajuste sin motivo tiene su texto literal',()=>{assert.equal(textoAjusteSinMotivo(),'Escribe el motivo del ajuste.');});
 test('punto 21: rótulos «{concepto} · versión N», cotización inicial/actual y columna Trabajo',()=>{
- assert.equal(textoRotuloVersionConcepto({concepto:'Corona',version:3}),'Corona · versión 3');
+ assert.equal(textoRotuloVersionConcepto({concepto:'Corona',version:3}),'Corona · versión 3');// el rótulo existe, pero la cotización ya no lo muestra (David, 2026-12-08)
  assert.equal(textoCotizacionInicial(),'Cotización inicial');assert.equal(textoCotizacionActual(),'Cotización actual');
  const works=[{work_id:'w0',display_name:'Puente'},{work_id:'w1',display_name:'Corona'}];
  assert.equal(trabajoDeLineaCaptura({work_id:'w1'},works),'Trabajo 2: Corona');
  const out=html({quote:{total:'900.00'},lines:[linea({catalog_item_version:'3'})],works:[{work_id:'w1',work_type:'fija',subtotal:'900.00'}]},{works});
- assert.match(out,/<th>Trabajo<\/th><th>Concepto<\/th>/);assert.match(out,/<td>Trabajo 2: Corona<\/td>/);assert.match(out,/ · versión 3/);
+ assert.match(out,/<th[^>]*>Concepto<\/th>/);assert.match(out,/Trabajo 2: Corona/);assert.doesNotMatch(out,/versión 3/);
 });
