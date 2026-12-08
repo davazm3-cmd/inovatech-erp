@@ -261,7 +261,7 @@ export const SettingRow = ({ field, onNavigateModule, error, children }) => {
 export const ConfigSection = ({ section, children, defaultOpen = true, meta }) => {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <section aria-label={section.title} className="overflow-hidden rounded-xl border bg-card">
+    <section id={section.id ? `config-${section.id}` : undefined} aria-label={section.title} className="scroll-mt-4 overflow-hidden rounded-xl border bg-card">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
