@@ -6,7 +6,7 @@ import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, opt
 import {unidadParaActualizar, avanzarUnidad, adelantarUnidad, regresarUnidad, iniciarUnidad, bloquearEnviosDe, ponerEnEspera, liberarEspera} from '../dominio/flujo.js';
 import {ambito} from '../ajustes/index.js';
 import {estadoMaterialesSql} from '../dominio/inventarios.js';
-import {crearCacheLectura,congelarLectura} from '../dominio/salud-cache.js';
+import {crearCacheLectura,congelarLectura,UNIDADES_DISPONIBLE_SQL} from '../dominio/salud-cache.js';
 import {filtroUnidadesSql} from '../dominio/unidades-elegibles.js';
 import {leerTiempos, aplicarTiempos} from '../dominio/tiempos.js';
 
@@ -159,6 +159,68 @@ const LISTA_UNIDADES_D20_SQL=LISTA_UNIDADES_SQL.replace(estadoMaterialesSql('w',
 const sinDetalleEntregadas=sql=>[INSPECCION_SQL,EVENTO_SQL,TECNICO_SQL].reduce((text,expr)=>
   text.replace(expr,`CASE WHEN pu.status='entregada' THEN NULL ELSE ${expr} END`),sql);
 const lecturasUnidades=new WeakMap();
+// Lectura incremental de la lista de UP (LIS-30, opción 1, David 2026-12-08): con la ventana de 30 días llena (≈10 800 UP
+// en la copia de 26 000 órdenes) releer todas las filas tras cada escritura costaba ≈1,4 s de base por producción. La
+// última lista producida queda como base con su instantánea; la siguiente producción relee solo las UP que marcaron
+// cambios (unit_changes: UP, orden o trabajo) desde esa instantánea, quita las que salieron de la ventana por tiempo y
+// conserva el resto. Cualquier marca global, otra instancia de PostgreSQL, marcas no válidas, una instantánea que no
+// incluya a la base o un aislamiento distinto de REPEATABLE READ vuelven a la lectura completa. Las filas no dependen
+// del reloj (solo la pertenencia a la ventana), así que el resultado es idéntico al de la lectura completa;
+// ERP_UNIDADES_VERIFICAR=1 lo comprueba en cada producción (pruebas).
+const basesUnidades=new WeakMap();
+const DELTA_MAXIMO=2000;
+const incremental={completas:0,incrementales:0,filas_releidas:0,motivos:{}};
+export const estadisticasUnidadesIncrementales=()=>structuredClone(incremental);
+const FILTRO_DELTA_SQL=`${FILTRO_UNIDADES_SQL} AND pu.id=ANY($4::uuid[])`;
+const conDelta=sql=>{
+  const n=sql.split(FILTRO_UNIDADES_SQL).length-1;
+  if(n<2)throw new Error('Consulta de UP sin filtro de elegibles');
+  return sql.replaceAll(FILTRO_UNIDADES_SQL,FILTRO_DELTA_SQL);
+};
+const contarMotivo=m=>{incremental.motivos[m]=(incremental.motivos[m]??0)+1;};
+async function leerBaseUnidades(c,config,dias,detalleEntregadas,base) {
+  const fallar=m=>{contarMotivo(m);return null;};
+  if(!base)return fallar('sin_base');
+  const estado=(await c.query(`SELECT current_setting('transaction_isolation') AS aislamiento,pg_current_snapshot()::text AS instantanea,
+    pg_postmaster_start_time()::text AS instancia`)).rows[0];
+  if(!['repeatable read','serializable'].includes(estado.aislamiento))return fallar('aislamiento');
+  if(estado.instancia!==base.instancia)return fallar('instancia');
+  if(!(await c.query(UNIDADES_DISPONIBLE_SQL)).rows[0].disponible)return fallar('marcas_no_disponibles');
+  const delta=(await c.query(`SELECT public.unit_change_valid() AS valida,transaction_timestamp()>=$5::timestamptz AS reloj,
+    pg_snapshot_xmax($2::pg_snapshot)>=pg_snapshot_xmax($3::pg_snapshot) AND NOT EXISTS(SELECT 1 FROM pg_snapshot_xip($2::pg_snapshot) x
+      WHERE x<pg_snapshot_xmax($3::pg_snapshot) AND pg_visible_in_snapshot(x,$3::pg_snapshot)) AS incluye,
+    coalesce((SELECT json_agg(DISTINCT jsonb_build_array(h.scope_kind,h.scope_id)) FROM public.unit_changes h
+      WHERE h.laboratory_id=$1 AND h.instance_started=$4::timestamptz AND h.transaction_id>=pg_snapshot_xmin($3::pg_snapshot)
+        AND NOT pg_visible_in_snapshot(h.transaction_id,$3::pg_snapshot)),'[]') AS marcas`,
+    [config.labId,estado.instantanea,base.instantanea,base.instancia,base.ahora])).rows[0];
+  if(!delta.valida)return fallar('marcas_no_validas');
+  // Con un reloj anterior al de la base la ventana sería más amplia que la suya: lectura completa.
+  if(!delta.reloj)return fallar('reloj_anterior');
+  if(!delta.incluye)return fallar('instantanea_anterior');
+  const porTipo={global:[],order:[],work:[],unit:[]};
+  for(const [tipo,id] of delta.marcas)porTipo[tipo].push(id);
+  if(porTipo.global.length)return fallar('marca_global');
+  // La validez de la proyección de materiales (D20) decide la variante de la consulta; si cambió, lectura completa.
+  const valida=await proyeccionMaterialesValida(c,config);
+  if(valida!==base.valida)return fallar('proyeccion_materiales');
+  const {ids,salen}=(await c.query(`SELECT
+    coalesce((SELECT array_agg(DISTINCT pu.id) FROM production_units pu WHERE pu.laboratory_id=$1
+      AND (pu.id=ANY($2::uuid[]) OR pu.order_id=ANY($3::uuid[]) OR pu.work_id=ANY($4::uuid[]))),'{}') AS ids,
+    coalesce((SELECT array_agg(pu.id) FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.status='entregada'
+      AND pu.delivered_at>$5::timestamptz-make_interval(days=>$6) AND pu.delivered_at<=transaction_timestamp()-make_interval(days=>$6)),'{}') AS salen`,
+    [config.labId,porTipo.unit,porTipo.order,porTipo.work,base.ahora,dias])).rows[0];
+  const releer=[...new Set([...ids,...porTipo.unit])];
+  if(releer.length>DELTA_MAXIMO)return fallar('delta_grande');
+  const filas=new Map(base.filas),numeros=new Map(base.numeros);
+  for(const id of [...releer,...salen]){filas.delete(id);numeros.delete(id);}
+  if(releer.length){
+    const r=await consultaListaUnidades(c,config,dias,{detalleEntregadas,valida,ids:releer});
+    for(const row of r.rows){numeros.set(row.unit_id,row.__unit_number);delete row.__unit_number;delete row.__cycle_seconds;filas.set(row.unit_id,row);}
+  }
+  incremental.incrementales++;incremental.filas_releidas+=releer.length;
+  return {filas,numeros,valida,instantanea:estado.instantanea,instancia:estado.instancia};
+}
+const ordenarFilas=(filas,numeros)=>[...filas.values()].sort((a,b)=>numeros.get(a.unit_id)-numeros.get(b.unit_id));
 const unidadesSinImportes=new WeakMap();
 export function sinImportesUnidades(rows) {
   // listaUnidades publica árboles JSON congelados. La identidad del arreglo
@@ -175,38 +237,82 @@ export async function listaUnidades(c,config,dias,{detalleEntregadas=true}={}) {
   let cache=lecturasUnidades.get(config);
   if(!cache){cache=crearCacheLectura({nombre:'unidades',limite:4,fuente:'unidades',vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms});lecturasUnidades.set(config,cache);}
   const {ahora}=(await c.query('SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora')).rows[0];
+  let bases=basesUnidades.get(config);
+  if(!bases){bases=new Map();basesUnidades.set(config,bases);}
+  const claveBase=`${dias}:${detalleEntregadas}`;
   const result=await cache(c,{lab:config.labId,tz:config.laboratoryTimezone,dias,detalleEntregadas,ahora},async client=>{
     const bounds=(await client.query(`SELECT
       (extract(epoch FROM (SELECT min(delivered_at)+make_interval(days=>$2) FROM production_units WHERE laboratory_id=$1 AND status='entregada'
         AND delivered_at>transaction_timestamp()-make_interval(days=>$2)))*1000)::text AS vence,
       (extract(epoch FROM (SELECT max(delivered_at)+make_interval(days=>$2) FROM production_units WHERE laboratory_id=$1 AND status='entregada'
         AND delivered_at<=transaction_timestamp()-make_interval(days=>$2)))*1000)::text AS desde`,[config.labId,dias])).rows[0];
-    return congelarLectura({rows:(await listaUnidadesCanonica(client,config,dias,{detalleEntregadas})).rows,
+    const {ahora:ahoraTexto}=(await client.query('SELECT transaction_timestamp()::text AS ahora')).rows[0];
+    let base=await leerBaseUnidades(client,config,dias,detalleEntregadas,bases.get(claveBase));
+    if(!base){
+      incremental.completas++;
+      const estado=(await client.query(`SELECT current_setting('transaction_isolation') AS aislamiento,pg_current_snapshot()::text AS instantanea,
+        pg_postmaster_start_time()::text AS instancia`)).rows[0];
+      const valida=await proyeccionMaterialesValida(client,config);
+      const r=await consultaListaUnidades(client,config,dias,{detalleEntregadas,valida});
+      const filas=new Map(),numeros=new Map();
+      for(const row of r.rows){numeros.set(row.unit_id,row.__unit_number);delete row.__unit_number;delete row.__cycle_seconds;filas.set(row.unit_id,row);}
+      // Fuera de REPEATABLE READ la instantánea cambia por sentencia: esa lectura no sirve de base.
+      base=['repeatable read','serializable'].includes(estado.aislamiento)?{filas,numeros,valida,instantanea:estado.instantanea,instancia:estado.instancia}:{filas,numeros,valida};
+    }
+    const rows=ordenarFilas(base.filas,base.numeros);
+    if(process.env.ERP_UNIDADES_VERIFICAR==='1'){
+      const completa=(await listaUnidadesCanonica(client,config,dias,{detalleEntregadas})).rows;
+      const a=JSON.stringify(completa),b=JSON.stringify(rows);
+      if(a!==b)throw new Error(`Lista incremental de UP distinta de la completa (${rows.length} contra ${completa.length} filas)`);
+    }
+    if(base.instantanea){
+      const anterior=bases.get(claveBase);
+      // La base solo avanza: un productor lento con una instantánea anterior no la reemplaza.
+      if(!anterior||anterior.instancia!==base.instancia||(await incluyeInstantaneaTexto(client,base.instantanea,anterior.instantanea)))
+        bases.set(claveBase,{...base,ahora:ahoraTexto});
+    }
+    return congelarLectura({rows,
       vence_ms:bounds.vence===null?Infinity:Math.floor(Number(bounds.vence))-1,desde_ms:bounds.desde===null?-Infinity:Math.ceil(Number(bounds.desde))+1});
   });
   return {rows:result.rows};
 }
 
-async function listaUnidadesCanonica(c, config, dias,{detalleEntregadas=true}={}) {
+async function incluyeInstantaneaTexto(c,actual,anterior) {
+  return (await c.query(`SELECT pg_snapshot_xmax($1::pg_snapshot)>=pg_snapshot_xmax($2::pg_snapshot)
+    AND NOT EXISTS(SELECT 1 FROM pg_snapshot_xip($1::pg_snapshot) x
+      WHERE x<pg_snapshot_xmax($2::pg_snapshot) AND pg_visible_in_snapshot(x,$2::pg_snapshot)) AS incluye`,[actual,anterior])).rows[0].incluye;
+}
+
+async function proyeccionMaterialesValida(c,config) {
   const {acceso}=(await c.query(`SELECT
     has_function_privilege(current_user,'public.health_material_valid(uuid)','EXECUTE')
     AND has_function_privilege(current_user,'public.health_material_fingerprint()','EXECUTE')
     AND has_table_privilege(current_user,'public.health_material_state','SELECT')
     AND has_table_privilege(current_user,'public.health_material_facts','SELECT') AS acceso`)).rows[0];
-  const valida=acceso ? (await c.query('SELECT public.health_material_valid($1) AS valida',[config.labId])).rows[0].valida : false;
+  return acceso ? (await c.query('SELECT public.health_material_valid($1) AS valida',[config.labId])).rows[0].valida : false;
+}
+
+async function listaUnidadesCanonica(c, config, dias,{detalleEntregadas=true}={}) {
+  const valida=await proyeccionMaterialesValida(c,config);
+  const r=await consultaListaUnidades(c,config,dias,{detalleEntregadas,valida});
+  for(const row of r.rows){delete row.__unit_number;delete row.__cycle_seconds;}
+  return r;
+}
+
+async function consultaListaUnidades(c,config,dias,{detalleEntregadas,valida,ids=null}) {
   await c.query('SET LOCAL plan_cache_mode = force_generic_plan');
-  const sql=valida ? LISTA_UNIDADES_D20_SQL : LISTA_UNIDADES_SQL;
+  const base=valida ? LISTA_UNIDADES_D20_SQL : LISTA_UNIDADES_SQL;
+  const sql=ids?conDelta(base):base;
   const traceStart=process.env.P7_PHASE_TRACE==='1'?performance.now():null;
-  const r = await c.query({name: `produccion-lista-unidades${valida?'-d20':''}${detalleEntregadas?'':'-metricas'}`,
-    text: detalleEntregadas ? sql : sinDetalleEntregadas(sql), values: [config.labId, dias, config.laboratoryTimezone]});
+  const r = await c.query({name: `produccion-lista-unidades${valida?'-d20':''}${detalleEntregadas?'':'-metricas'}${ids?'-delta':''}`,
+    text: detalleEntregadas ? sql : sinDetalleEntregadas(sql), values: ids?[config.labId, dias, config.laboratoryTimezone,ids]:[config.labId, dias, config.laboratoryTimezone]});
   if(traceStart!==null){
     try{console.info(JSON.stringify({event:'p7_units_sql_trace',scope:'client_roundtrip_including_decode',
       ms:Math.round((performance.now()-traceStart)*1000)/1000,rows:r.rows.length,
-      material_projection_valid:valida,delivered_detail:detalleEntregadas}));}
+      material_projection_valid:valida,delivered_detail:detalleEntregadas,delta:ids?ids.length:null}));}
     catch{/* La instrumentación nunca altera la lectura. */}
   }
   await c.query('SET LOCAL plan_cache_mode TO DEFAULT');
-  for(const row of r.rows){delete row.__unit_number;delete row.__cycle_seconds;}
   return r;
 }
 

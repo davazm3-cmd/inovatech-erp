@@ -117,7 +117,7 @@ const VERSION_UNIDADES_SQL=reemplazarUnaVez(reemplazarUnaVez(VERSION_SQL
  .replaceAll('public.health_changes','public.unit_changes').replaceAll('health_changes_immutable','unit_changes_immutable'),
  ' AS completa,',' AND public.unit_change_valid() AS completa,'),
  '(SELECT h.transaction_id::text FROM public.unit_changes h WHERE h.laboratory_id=$1 AND h.instance_started=pg_postmaster_start_time() ORDER BY h.transaction_id DESC LIMIT 1)',`(${HORIZONTE_UNIDADES_SQL})`);
-const UNIDADES_DISPONIBLE_SQL=`SELECT
+export const UNIDADES_DISPONIBLE_SQL=`SELECT
   to_regclass('public.unit_changes') IS NOT NULL AND to_regclass('public.unit_change_state') IS NOT NULL
   AND to_regprocedure('public.unit_change_valid()') IS NOT NULL
   AND to_regprocedure('public.unit_change_fingerprint()') IS NOT NULL
