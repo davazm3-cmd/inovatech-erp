@@ -14,7 +14,7 @@ const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`;
 const ADMIN='a0000000-0000-4000-8000-000000000001';
 
 test('Pantalla de nueva orden estable (David, 2026-12-08): nada se mueve al elegir doctor ni al marcar piezas, la cotización no muestra cifras viejas ni recalcula por campos sin precio',{timeout:180000},async()=>{
- const db=new pg.Pool(ownerDb(cargarConfig()));let browser;
+ const db=new pg.Pool(ownerDb(cargarConfig()));let browser,restaurar=null; // sucursal y asignación que la prueba crea en la clínica de la semilla
  try{
   await instalarCalendarioSintetico(db,LAB_ID,ADMIN);
   const c=await db.connect();let customer,dentist,context,items=[],list;const sucursal=randomUUID();
@@ -74,6 +74,7 @@ test('Pantalla de nueva orden estable (David, 2026-12-08): nada se mueve al eleg
   const pos=async nombre=>(await page.getByRole('combobox',{name:nombre}).boundingBox()??await page.getByRole('textbox',{name:nombre}).boundingBox());
   const prioridad=await page.getByRole('combobox',{name:'Prioridad de la orden'}).boundingBox(),paciente=await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).first().boundingBox();
   assert.ok(prioridad.y>paciente.y+paciente.height&&Math.abs(prioridad.x-paciente.x)<2,'Prioridad va debajo del paciente, en su misma columna');
+  restaurar={customer,sucursal,dentista:opcion.id,previa:(await db.query('SELECT customer_branch_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND dentist_id=$3',[LAB_ID,customer,opcion.id])).rows[0]?.customer_branch_id??null};
   await db.query("INSERT INTO customer_branches(laboratory_id,id,customer_id,name,address,phone,email,active,revision)VALUES($1,$2,$3,'Sucursal ESTABLE SINTÉTICA',NULL,NULL,NULL,true,1)",[LAB_ID,sucursal,customer]);
   await db.query('UPDATE customer_dentists SET customer_branch_id=$3 WHERE laboratory_id=$1 AND dentist_id=$2',[LAB_ID,opcion.id,sucursal]);
   await page.goto(`${base}/captura/ordenes?context=${context}`);await boca.waitFor();
@@ -143,5 +144,12 @@ test('Pantalla de nueva orden estable (David, 2026-12-08): nada se mueve al eleg
   assert.match(await faltas.locator('.captura-lista-recomendaciones').innerText(),/^Opcional:/);
   if(S)await page.screenshot({path:`${S}/alta-2-despues-11y21.png`,fullPage:true});
   assert.deepEqual(errors,[]);
- }finally{await browser?.close();await db.end();}
+ }finally{
+  if(restaurar){
+   await db.query('UPDATE customer_dentists SET customer_branch_id=$4 WHERE laboratory_id=$1 AND customer_id=$2 AND dentist_id=$3',[LAB_ID,restaurar.customer,restaurar.dentista,restaurar.previa]);
+   await db.query('UPDATE customer_dentists SET customer_branch_id=NULL WHERE laboratory_id=$1 AND customer_branch_id=$2',[LAB_ID,restaurar.sucursal]);
+   await db.query('UPDATE customer_branches SET active=false,revision=revision+1 WHERE laboratory_id=$1 AND id=$2',[LAB_ID,restaurar.sucursal]);
+  }
+  await browser?.close();await db.end();
+ }
 });

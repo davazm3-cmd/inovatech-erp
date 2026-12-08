@@ -39,7 +39,7 @@ export async function opcionesDentista(page,{buscar=''}={}){
  const lista=page.getByRole('listbox',{name:ETIQUETA_DENTISTA});
  await lista.getByRole('status').waitFor({state:'detached',timeout:30000}).catch(()=>{});
  await page.waitForLoadState('networkidle');
- const textos=(await lista.getByRole('option').allTextContents()).map(t=>t.trim()).filter(t=>t&&t!=='Selecciona el doctor');
+ const textos=(await lista.locator('[role="option"]:not([data-accion-lista])').allTextContents()).map(t=>t.trim()).filter(t=>t&&t!=='Selecciona el doctor');
  return textos;
 }
 
@@ -47,7 +47,7 @@ export async function opcionesDentista(page,{buscar=''}={}){
 export async function elegirPrimerDentista(page){
  const caja=page.getByRole('combobox',{name:ETIQUETA_DENTISTA});
  await caja.waitFor();await caja.click();
- const opcion=page.getByRole('listbox',{name:ETIQUETA_DENTISTA}).getByRole('option').filter({hasNotText:'Selecciona el doctor'}).first();
+ const opcion=page.getByRole('listbox',{name:ETIQUETA_DENTISTA}).locator('[role="option"]:not([data-accion-lista])').filter({hasNotText:'Selecciona el doctor'}).first();
  await opcion.waitFor({timeout:30000});const texto=(await opcion.textContent()).trim();await opcion.click();
  return texto;
 }
@@ -56,8 +56,8 @@ export async function elegirPrimerDentista(page){
 export async function abrirAltaDentista(page){
  const caja=page.getByRole('combobox',{name:ETIQUETA_DENTISTA});
  await caja.waitFor();await caja.click();
- const opciones=page.getByRole('listbox',{name:ETIQUETA_DENTISTA}).getByRole('option');
- await opciones.nth(1).waitFor();
- return opciones.filter({hasText:'+ Nuevo dentista'}).first().click();
+ const lista=page.getByRole('listbox',{name:ETIQUETA_DENTISTA});
+ await lista.locator('[data-accion-lista]').waitFor();
+ return lista.locator('[data-accion-lista="nuevo-dentista"]').click();
 }
 

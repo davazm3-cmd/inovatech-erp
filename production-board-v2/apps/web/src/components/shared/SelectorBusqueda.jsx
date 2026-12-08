@@ -100,7 +100,7 @@ export default function SelectorBusqueda({
             <li role="option" aria-selected={!value} className="cursor-pointer rounded px-2 py-1 hover:bg-accent" onMouseDown={(e) => { e.preventDefault(); onChange?.('', null); setAbierto(false); setTexto(''); }}>{vacio}</li>
           )}
           {accionInicial && !multiple && (
-            <li role="option" aria-selected={false} className="cursor-pointer rounded px-2 py-1 font-semibold text-primary hover:bg-accent" onMouseDown={(e) => { e.preventDefault(); setAbierto(false); setTexto(''); accionInicial.onElegir(); }}>{accionInicial.etiqueta}</li>
+            <li role="option" data-accion-lista="nuevo-dentista" aria-selected={false} className="cursor-pointer rounded px-2 py-1 font-semibold text-primary hover:bg-accent" onMouseDown={(e) => { e.preventDefault(); setAbierto(false); setTexto(''); accionInicial.onElegir(); }}>{accionInicial.etiqueta}</li>
           )}
           {opciones.map((item) => {
             const marcado = ids.includes(idDe(item));

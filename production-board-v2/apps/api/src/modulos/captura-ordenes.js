@@ -125,7 +125,9 @@ export async function registrar({app,pool,config}){
   // Decisión 10 y 13 de David (2026-10-21): conectores mayores activos del laboratorio y si falta llenar el aviso unilateral.
   const conectores_mayores=await listarConectoresMayores(c,config,{soloActivos:true});
   const aviso_unilateral_pendiente=typeof (await currentSettings(c,config,'captura.removible'))?.payload?.mostrar_aviso_unilateral!=='boolean';
-  return {customers,technical_catalog,proof_policy,tope_por_linea,terminacion_cervical,conectores_mayores,aviso_unilateral_pendiente,sites,date_reasons,configuracion_pendiente,laboratory_today:await labToday(c,config)};
+  // «+ Nuevo dentista» → «Independiente» (David, 2026-12-08): solo se ofrece si la configuración lo admite (V-314: permitir_independientes y estado inicial «activo»).
+  const independientes_permitidos=(await currentSettings(c,config,'clientes.independientes'))?.payload?.permitir_independientes===true&&((await currentSettings(c,config,'clientes.transiciones'))?.payload?.estados_iniciales??[]).includes('activo');
+  return {customers,technical_catalog,independientes_permitidos,proof_policy,tope_por_linea,terminacion_cervical,conectores_mayores,aviso_unilateral_pendiente,sites,date_reasons,configuracion_pendiente,laboratory_today:await labToday(c,config)};
  });
  read('/api/v1/captura/ordenes/:id',null,async(c,req,auth)=>{
   const selected=contextId(req);await customerContext(c,auth,selected);

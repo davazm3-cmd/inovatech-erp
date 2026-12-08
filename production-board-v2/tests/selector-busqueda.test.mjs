@@ -58,3 +58,9 @@ test('David 2026-12-08 · doctores en orden alfabético sin título, sin acentos
   const igual = [{nombre: 'Dr. Ana Paz', cliente: 'Clínica B'}, {nombre: 'Dra. Ana Paz', cliente: 'Clínica A'}];
   assert.deepEqual(igual.sort(compararDentistas).map((x) => x.cliente), ['Clínica A', 'Clínica B']);
 });
+
+test('orden con «ñ»: va después de «n» y antes de «o», con o sin mayúscula, y el servidor solo decide la primera página (la lista se reordena en el cliente)', () => {
+  const nombres = ['Dr. Óscar Díaz', 'Dra. ÑANDÚ Soto', 'Dr. Nicolás Paz', 'Dr. zeta', 'Dra. ñoño Ruiz', 'Dra. Nora Vega'].map((nombre) => ({nombre}));
+  assert.deepEqual(nombres.sort(compararDentistas).map((x) => x.nombre),
+    ['Dr. Nicolás Paz', 'Dra. Nora Vega', 'Dra. ÑANDÚ Soto', 'Dra. ñoño Ruiz', 'Dr. Óscar Díaz', 'Dr. zeta']);
+});

@@ -38,3 +38,19 @@ test('Órdenes: pestaña «Por aceptar» entre «Todas» y «Borradores», con l
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
+
+// Un rol sin `ordenes.revisar` no ve la pestaña, y la dirección con `estado=por-aceptar` cae en «Todas».
+test('Órdenes: sin «ordenes.revisar» no aparece «Por aceptar» y ?estado=por-aceptar cae en «Todas»',{timeout:240000},async()=>{
+ const browser=await chromium.launch(),errors=[];
+ try{
+  const page=await browser.newPage();page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(30000);await page.setViewportSize({width:1440,height:900});
+  const llamadas=[];page.on('request',r=>{if(r.url().includes('/captura/bandeja/por-aceptar'))llamadas.push(r.url());});
+  await page.goto(`${base}/?estado=por-aceptar`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
+  await page.locator('#username').fill('finanzas');await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();await page.waitForURL(u=>u.toString().startsWith(base));
+  const grupo=page.getByRole('group',{name:'Estado de la orden'});await grupo.waitFor();
+  assert.equal(await grupo.getByRole('button',{name:/^Por aceptar/}).count(),0,'sin permiso de revisión no hay pestaña');
+  assert.equal(await grupo.getByRole('button',{name:/^Todas/}).getAttribute('aria-pressed'),'true','la dirección con estado=por-aceptar cae en «Todas»');
+  assert.deepEqual(llamadas,[],'sin permiso tampoco se consulta la bandeja');
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
