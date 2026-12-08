@@ -93,20 +93,30 @@ test('commit tardío: una transacción en curso al tomar la base que confirma de
   }
 });
 
-test('una transacción con escrituras propias no usa ni deja base; a lo sumo cuatro bases por configuración',async()=>{
+test('una transacción con escrituras propias lee incremental (con sus escrituras) pero no deja base; a lo sumo cuatro bases por configuración',async()=>{
   const cfg={...config};
   await leer(cfg);
   // Una marca de orden obliga a producir (si no, la caché acierta y el productor no corre).
-  const marcar=()=>owner.query(`UPDATE order_admin SET revision=revision+1 WHERE laboratory_id=$1
-    AND order_id=(SELECT order_id FROM production_units WHERE laboratory_id=$1 AND status='en_flujo' LIMIT 1)`,[lab]);
+  const ordenFlujo=(await owner.query(`SELECT order_id FROM production_units WHERE laboratory_id=$1 AND status='en_flujo' ORDER BY unit_number LIMIT 1`,[lab])).rows[0].order_id;
+  const marcar=()=>owner.query('UPDATE order_admin SET revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2',[lab,ordenFlujo]);
   await marcar();
+  // Dentro de la transacción con escrituras: cambia la fecha comprometida de esa orden (tabla marcada) y la lista la ve.
   const c=await runtime.connect(),e0=estadisticasUnidadesIncrementales();
   try{
     await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
-    await c.query('SELECT pg_current_xact_id()');
-    await listaUnidades(c,cfg,30);
+    const fecha=(await c.query(`UPDATE order_admin SET committed_due_date=current_date+77,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2
+      RETURNING committed_due_date::text AS d`,[lab,ordenFlujo])).rows[0]?.d;
+    const filas=(await listaUnidades(c,cfg,30)).rows;
+    assert.ok(fecha,'la transacción escribió');assert.ok(filas.some(r=>r.order_id===ordenFlujo&&r.committed_due_date===fecha),'ve su propia escritura');
   }finally{await c.query('ROLLBACK');c.release();}
-  assert.deepEqual(delta(e0,estadisticasUnidadesIncrementales()).motivos,{transaccion_con_escrituras:1});
+  assert.deepEqual(delta(e0,estadisticasUnidadesIncrementales()),{completas:0,incrementales:1,motivos:{}});
+  // Lo deshecho no quedó como base: la siguiente producción (verificada contra la lectura completa) no lo trae.
+  await marcar();
+  const e1b=estadisticasUnidadesIncrementales();
+  const despues=await leer(cfg);
+  const deshecha=(await owner.query("SELECT (current_date+77)::text AS d")).rows[0].d;
+  assert.ok(!despues.some(r=>r.order_id===ordenFlujo&&r.committed_due_date===deshecha));
+  assert.deepEqual(delta(e1b,estadisticasUnidadesIncrementales()),{completas:0,incrementales:1,motivos:{}});
   // Cinco ventanas distintas: la primera base se expulsa; la quinta y la cuarta siguen.
   for(const dias of [31,32,33,34,35]){
     const c2=await runtime.connect();

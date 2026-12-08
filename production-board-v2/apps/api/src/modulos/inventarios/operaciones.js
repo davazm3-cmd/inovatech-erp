@@ -15,6 +15,7 @@ import {crearCacheLectura,frescuraDeLista,congelarLectura} from '../../dominio/s
 import {opcionesLista} from '../../dominio/marca-autor.js';
 import {crearTrazaFases} from '../../dominio/p7-phase-trace.js';
 import {unidadesConsumoSql} from '../../dominio/consumo-unidades.js';
+import {unidadesConsumoIncrementales,verificarConsumo} from '../../dominio/consumo-incremental.js';
 import {guardarConsulta,paginaConsulta} from '../../consultas-lectura.js';
 import {compactarBloqueOrdenes,expandirBloqueOrdenes} from '../../dominio/corte-ordenes.js';
 import {fechaDiaTexto, fechaDiaTextoSql} from '../../../../../shared/fechas-texto.js';
@@ -171,6 +172,28 @@ const consumoReceipt = receiptFrom({operation_id: z.string(), unit_id: z.string(
     unit: z.string(), applied_to_reservation: z.string(), delivery_movement_id: z.string().nullable().optional(), excess_quantity: z.string().optional(),
     excess_reason_code: z.string().nullable().optional(), covered_accepted_quantity: z.string().optional()})), reservations: z.array(z.object({reservation_id: z.string(), fulfilled: z.string(), quantity: z.string(), status: z.string()})),
   open_unit_id: z.string().nullable(), remaining: z.string().nullable()});
+
+// Lectura de Consumo por UP lista para publicar: el texto completo y los bloques de 50 filas de la consulta paginada.
+function empaquetarConsumo(datos,vence,desde) {
+  const {items:filas,...summary}=datos;
+  const encodedChunks=Array.from({length:Math.ceil(filas.length/50)},(_,i)=>compactarBloqueOrdenes(filas.slice(i*50,(i+1)*50)));
+  return congelarLectura({__vence_ms:vence,__desde_ms:desde,texto:JSON.stringify(datos),
+    paginado:{summary,totalItems:filas.length,chunkSize:50,encodedChunks}});
+}
+// Quien no ve costos recibe la lectura producida con costos sin ellos: lo mismo que su cálculo directo con método nulo
+// (costos de UP y materiales nulos, sin indicadores de costo ni costo por estación). Una derivación por lectura publicada.
+const lecturasSinCostos=new WeakMap();
+function sinCostosConsumo(value) {
+  let derivada=lecturasSinCostos.get(value);
+  if(derivada)return derivada;
+  const d=JSON.parse(value.texto);
+  derivada=empaquetarConsumo({...d,costs:{visible:false,method:null,pending:false},
+    kpis:{...d.kpis,costo_en_proceso:null,costo_total:null,costo_retrabajo:null,ups_con_material:null},by_station:[],
+    items:d.items.map(i=>({...i,cost:null,materials:i.materials.map(m=>({...m,costo:null,costo_retrabajo:null}))}))},
+  value.__vence_ms,value.__desde_ms);
+  lecturasSinCostos.set(value,derivada);
+  return derivada;
+}
 
 export function registrarOperaciones({read, command, config, app}) {
   // Refrescable (sprint 4a): el productor solo usa el cliente y el contexto que recibe.
@@ -504,11 +527,11 @@ export function registrarOperaciones({read, command, config, app}) {
   const filtrosConsumo=z.strictObject({estado:z.enum(['activas','todas']).optional().default('activas'),q:z.string().trim().max(100).optional(),
     dias_entregadas:z.coerce.number().int().min(0).max(3650).optional().default(30)});
   // `opciones` ({foto, meta}): la foto de la lista y la hora de su instantánea (LIS-30); sin ellas, exacto.
-  const consumoPorUP=async(c,auth,q,trace=null,opciones={})=>{
-    q={...q,q:q.q||undefined};
-    const metodo = await metodoCosteo(c, config, auth);
-    const {ahora}=(await c.query('SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora')).rows[0];
-    const result=await leerConsumo(c,{lab:config.labId,metodo,costos:verCostos(auth),filtros:q,ahora},async c=>{
+  // Un solo cálculo por filtros (LIS-30, sprint de Consumo, David 2026-12-08): se produce con el método de costeo vigente
+  // y quien no ve costos recibe la misma lectura sin ellos (`sinCostosConsumo`), en lugar de un segundo cálculo.
+  // Productor: `incremental` usa la base de la lista de UP (dominio/consumo-incremental.js); sin él, la lectura completa.
+  // `costosVisibles:false` con `metodo` nulo es el cálculo directo de quien no ve costos (solo para verificar).
+  const producirConsumo=async(c,q,metodo,{trace=null,info=null,incremental=true,costosVisibles=true}={})=>{
     // El productor usa el cliente que le da la caché (el de la petición, o el del refrescador de lecturas).
     const queryMeasured=(name,sql,params)=>trace ? trace.measure(name,()=>c.query(sql,params)) : c.query(sql,params);
     const proyeccionD20 = await proyeccionMaterialValida(c, config.labId);
@@ -518,8 +541,10 @@ export function registrarOperaciones({read, command, config, app}) {
       FROM production_units WHERE laboratory_id=$1 AND status NOT IN ('en_flujo','lista')
       `,[config.labId,q.dias_entregadas])).rows[0];
     // Por conjuntos (sprint 4a de P7): mismo resultado fila a fila que las subconsultas por UP (dominio/consumo-unidades.js).
-    const units = (await queryMeasured('unidades_sql',unidadesConsumoSql({proyeccionD20}),
-      [config.labId, q.estado, q.dias_entregadas, q.q ? `%${q.q}%` : null])).rows;
+    const parametros=[config.labId, q.estado, q.dias_entregadas, q.q ? `%${q.q}%` : null];
+    const units = incremental
+      ? await unidadesConsumoIncrementales(c,config,{parametros,proyeccionD20,catalogo:info?.catalogo??null,medir:queryMeasured})
+      : (await queryMeasured('unidades_sql',unidadesConsumoSql({proyeccionD20}),parametros)).rows;
     const workIds = [...new Set(units.map(u => u.work_id))];
     // «surtido» es lo entregado a la custodia de producción; «consumo», lo consumido (directo o desde la custodia); «en
     // custodia», lo que sigue en producción sin consumir; «neto», lo cargado al trabajo (inventory_material_charges: consumo,
@@ -573,22 +598,31 @@ export function registrarOperaciones({read, command, config, app}) {
     const kpi = metodo ? calculo?.kpi : null, porEstacion = metodo ? calculo?.estaciones ?? [] : [];
     const lotes = workIds.length ? (await queryMeasured('lotes_sql',`SELECT count(DISTINCT lot_id)::int AS n FROM inventory_consumptions_net WHERE laboratory_id=$1 AND quantity>0
       AND work_id=ANY($2::uuid[])`, [config.labId, workIds])).rows[0].n : 0;
-    const datos={costs: {visible: verCostos(auth), method: metodo, pending: verCostos(auth) && !metodo},
+    const datos={costs: {visible: costosVisibles, method: metodo, pending: costosVisibles && !metodo},
       kpis: {ups: units.length, ups_en_flujo: units.filter(u => ['en_flujo', 'lista'].includes(u.status)).length, lotes_consumidos: lotes,
         costo_en_proceso: kpi?.en_proceso ?? (metodo ? '0.00' : null), costo_total: kpi?.total ?? (metodo ? '0.00' : null),
         costo_retrabajo: kpi?.retrabajo ?? (metodo ? '0.00' : null), ups_con_material: kpi?.ups_con_material ?? null,
         retrabajos: units.reduce((a, u) => a + u.reworks, 0)},
       by_station: porEstacion, items};
-    const {items:filas,...summary}=datos;
-    const prepararBloques=()=>{
-      const encodedChunks=Array.from({length:Math.ceil(filas.length/50)},(_,i)=>compactarBloqueOrdenes(filas.slice(i*50,(i+1)*50)));
-      return congelarLectura({__vence_ms:bounds?.vence==null?Infinity:Math.floor(Number(bounds.vence))-1,
-        __desde_ms:bounds?.desde==null?-Infinity:Math.ceil(Number(bounds.desde))+1,texto:JSON.stringify(datos),
-        paginado:{summary,totalItems:filas.length,chunkSize:50,encodedChunks}});
-    };
-    return trace ? trace.measure('preparar_bloques',prepararBloques) : prepararBloques();
-    },opciones);
-    return result;
+    const prepararBloques=()=>empaquetarConsumo(datos,bounds?.vence==null?Infinity:Math.floor(Number(bounds.vence))-1,
+      bounds?.desde==null?-Infinity:Math.ceil(Number(bounds.desde))+1);
+    const value=trace ? await trace.measure('preparar_bloques',prepararBloques) : prepararBloques();
+    // ERP_CONSUMO_VERIFICAR=1 (pruebas): en la misma instantánea, la lectura sin costos derivada debe ser idéntica al
+    // cálculo directo de quien no ve costos (método nulo, lectura completa).
+    if(verificarConsumo()&&incremental&&costosVisibles){
+      const directa=await producirConsumo(c,q,null,{incremental:false,costosVisibles:false});
+      const derivada=sinCostosConsumo(value);
+      if(directa.texto!==derivada.texto||JSON.stringify(directa.paginado)!==JSON.stringify(derivada.paginado))
+        throw new Error('Consumo sin costos distinto del cálculo directo');
+    }
+    return value;
+  };
+  const consumoPorUP=async(c,auth,q,trace=null,opciones={})=>{
+    q={...q,q:q.q||undefined};
+    const metodo = await metodoCosteo(c, config, null);
+    const {ahora}=(await c.query('SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora')).rows[0];
+    const result=await leerConsumo(c,{lab:config.labId,metodo,filtros:q,ahora},(c,_ctx,info)=>producirConsumo(c,q,metodo,{trace,info}),opciones);
+    return verCostos(auth) ? result : sinCostosConsumo(result);
   };
   read('/api/v1/inventario/consumo-up', LEER, async (c,req,auth,reply)=>{
     const result=await consumoPorUP(c,auth,parse(filtrosConsumo,req.query??{}));
