@@ -12,8 +12,11 @@ if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^
 const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`;
 const privatePatient='PACIENTE-CA228-SINTETICO-PRIVADO';
 
+async function redQuieta(page,silencioMs=1000,maximoMs=15000){let ultimo=Date.now();const alVer=()=>{ultimo=Date.now();};page.on('request',alVer);try{const limite=Date.now()+maximoMs;while(Date.now()-ultimo<silencioMs){if(Date.now()>=limite)throw Error(`la red no quedó quieta en ${maximoMs} ms`);await page.waitForTimeout(100);}}finally{page.off('request',alVer);}}
 async function consultarSinFiltracion(page,help,prompt,{publicGuide=false}={}){
- await page.waitForLoadState('networkidle');
+ // waitForLoadState('networkidle') se resuelve al instante si la página ya lo alcanzó una vez; tras guardar, los paneles de la orden
+ // piden sus lecturas después. Se espera a que no haya peticiones nuevas durante un rato antes de medir la consulta.
+ await redQuieta(page);
  const requests=[];
  const observe=request=>requests.push(request.url());
  page.on('request',observe);
@@ -31,6 +34,12 @@ async function consultarSinFiltracion(page,help,prompt,{publicGuide=false}={}){
  }finally{page.off('request',observe);}
 }
 
+// Con la ayuda abierta, enfocar el radio cambia el tema activo y el panel crece: se espera a que el radio deje de moverse
+// (misma caja en dos lecturas seguidas) antes de marcarlo, en lugar de una espera fija.
+// El tema activo de la ayuda sigue al foco. Si la pantalla aún se está montando, el campo puede rehacerse y perder el foco antes
+// de que la ayuda lo registre: se vuelve a enfocar hasta que el tema sea el esperado (máximo 5 intentos de 3 s).
+async function enfocarConTema(campo,help,guia){for(let i=0;;i++){await campo.blur().catch(()=>{});await campo.focus();try{await help.locator(`#ayuda-tema-activo[data-guide-id="${guia}"]`).waitFor({timeout:3000});return;}catch(e){if(i>=4)throw e;}}}
+async function elegirFija(grupo){const radio=grupo.getByRole('radio',{name:'Fija',exact:true});await radio.focus();const page=radio.page();let antes=null;const limite=Date.now()+5000;for(;;){const caja=JSON.stringify(await radio.boundingBox());if(caja===antes)break;if(Date.now()>=limite)throw Error('el radio «Fija» no dejó de moverse');antes=caja;await page.waitForTimeout(80);}await radio.check();}
 test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{timeout:120000},async()=>{
  let browser;
  const db=new pg.Pool(ownerDb(cargarConfig()));
@@ -73,15 +82,16 @@ test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{ti
    return duplicates;
   });
   assert.deepEqual(await duplicateIds(page),[],'ids de pantalla, campo y mensaje sin duplicados efectivos');
-  await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).focus();
   const active=help.locator('#ayuda-tema-activo');
-  await help.locator('#ayuda-tema-activo[data-guide-id="captura.paciente"]').waitFor();
+  await enfocarConTema(page.getByRole('textbox',{name:/Nombre o referencia del paciente/}),help,'captura.paciente');
   assert.equal(await active.getAttribute('data-guide-id'),'captura.paciente');
   assert.match(await active.innerText(),/300 caracteres/);
   assert.equal(await help.locator('[id="ayuda-captura.paciente"]').getAttribute('data-guide-id'),'captura.paciente');
-  await page.getByRole('radiogroup',{name:'Tipo del trabajo 1'}).getByRole('radio',{name:'Fija',exact:true}).check();
-  await page.getByRole('combobox',{name:'Material del trabajo 1'}).focus();
-  await help.locator('#ayuda-tema-activo[data-guide-id="captura.trabajos"]').waitFor();
+  // Con la ayuda abierta, enfocar el radio cambia el tema activo y la ayuda crece una línea (el texto de «Tipo del trabajo» es más largo
+  // desde 2026-12-06): el contenido baja entre el mousedown y el mouseup y el clic no marca. Se enfoca primero, se espera a que la ayuda
+  // se asiente y luego se marca.
+  await elegirFija(page.getByRole('radiogroup',{name:'Tipo del trabajo 1'}));
+  await enfocarConTema(page.getByRole('combobox',{name:'Material del trabajo 1'}),help,'captura.trabajos');
   assert.equal(await active.getAttribute('data-guide-id'),'captura.trabajos');
   await page.getByRole('button',{name:'Agregar trabajo'}).first().click();
   await page.getByRole('heading',{name:'Trabajo 2',exact:true}).waitFor();
@@ -102,7 +112,7 @@ test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{ti
   await elegirPrimerDentista(page);
   const works=page.locator('article[aria-label^="Trabajo "]');
   for(const [index,work] of (await works.all()).entries()){
-   await work.getByRole('radiogroup',{name:`Tipo del trabajo ${index+1}`}).getByRole('radio',{name:'Fija',exact:true}).check();
+   await elegirFija(work.getByRole('radiogroup',{name:`Tipo del trabajo ${index+1}`}));
    await work.getByRole('combobox',{name:`Material del trabajo ${index+1}`}).selectOption(item);
    await work.getByRole('button',{name:index===0?'11':'21',exact:true}).click();
   }
@@ -152,8 +162,7 @@ test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{ti
   await portalPatient.waitFor();
   await portal.waitForFunction(()=>{const fieldset=document.querySelector('form[data-help-id="captura.guardar"] fieldset');return fieldset&&!fieldset.disabled;});
   assert.equal(await portalPatient.isDisabled(),false,'política sintética habilita captura del personal');
-  await portalPatient.focus();
-  await portalHelp.locator('#ayuda-tema-activo[data-guide-id="captura.paciente"]').waitFor();
+  await enfocarConTema(portalPatient,portalHelp,'captura.paciente');
   await portalPatient.fill(privatePatient+'X'.repeat(301-privatePatient.length));
   const portalLimit=portal.locator('[data-capture-instance="captura.paciente"] [data-capture-id="captura.captura-orden-page.error-contador-texto"]');
   assert.match(await portalLimit.innerText(),/300 caracteres.*Acorte el texto/);

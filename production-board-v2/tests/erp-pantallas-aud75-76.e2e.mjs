@@ -18,6 +18,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
 import {abrirModulo, barraInventarios, esperarVistaInventarios, modulosVisibles, barraFinanzas, esperarVistaFinanzas, esperarEmergenteListo} from './_modulos.mjs';
+import {darPagosYCostos, quitarPagosYCostos} from './_pagos-costos.mjs';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -37,8 +38,9 @@ const LAB = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const DIRECCION = 'a0000000-0000-4000-8000-000000000008';
 const DIRECCION_ROL = 'Dirección';
 let browser;
-before(async () => {browser = await MOTOR.launch();});
-after(async () => {await browser?.close(); await db.end();});
+// Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+before(async () => { await darPagosYCostos(db);browser = await MOTOR.launch();});
+after(async () => { await quitarPagosYCostos(db);await browser?.close(); await db.end();});
 
 // Sesión del navegador con el registro de errores de página, de toda respuesta de la API con error (4xx/5xx) y de las consultas
 // de estado de cuenta (el cliente de cada una).

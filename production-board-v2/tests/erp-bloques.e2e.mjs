@@ -15,6 +15,7 @@ import {LAB_ID} from '../apps/api/src/config.js';
 
 import {abrirVistaProduccion, BUSCAR_ORDENES, BUSCAR_TABLERO} from './_produccion.mjs';
 import {fecha} from '../apps/web/src/lib/fechas.js';
+import {darPagosYCostos, quitarPagosYCostos} from './_pagos-costos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -47,8 +48,9 @@ async function emitirDemandaLegada(orderId, operationId, actorId) {
 }
 const tag = randomUUID().slice(0, 6).toUpperCase();
 let browser;
-before(async () => {browser = await chromium.launch();});
-after(async () => {await browser?.close(); await db.end();});
+// Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+before(async () => { await darPagosYCostos(db);browser = await chromium.launch();});
+after(async () => { await quitarPagosYCostos(db);await browser?.close(); await db.end();});
 
 async function login(usuario) {
   const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
 import pg from 'pg';
-import {dentistaDeCliente,elegirDentista,dentistaMostrado} from './_selector-dentista.mjs';
+import {dentistaDeCliente,elegirDentista,dentistaMostrado,abrirAltaDentista} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 
 const env=process.env;
@@ -56,7 +56,7 @@ test('CA-032 navegador: dentista parecido avisa (V-048), cancelar no crea, confi
   await patient.fill('Paciente S45 dentista SINTÉTICO');await instr.fill('Instrucciones S45 que no deben perderse');
   const nombre=`Ana S45 ${sufijo} López SINTÉTICA`,parecido=`Dra. ${nombre}`;
   const abrir=async valor=>{
-   await page.getByRole('button',{name:'+ Nuevo dentista'}).click();
+   await abrirAltaDentista(page);
    await page.getByRole('textbox',{name:'Nombre del nuevo dentista'}).fill(valor);
    await page.getByRole('combobox',{name:'Sucursal del nuevo dentista'}).selectOption(branchId);
   };

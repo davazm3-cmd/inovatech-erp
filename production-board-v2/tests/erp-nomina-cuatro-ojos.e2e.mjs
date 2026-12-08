@@ -28,6 +28,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 
 import {abrirModulo, abrirVistaFinanzas, esperarVistaFinanzas} from './_modulos.mjs';
+import {darPagosYCostos, quitarPagosYCostos} from './_pagos-costos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -44,7 +45,8 @@ const q = async (sql, params = []) => (await db.query(sql, params)).rows;
 const USUARIO = {coordinador: 'a0000000-0000-4000-8000-000000000002', finanzas: 'a0000000-0000-4000-8000-000000000007', recepcion: 'a0000000-0000-4000-8000-000000000009'};
 const REGLA = 'Cancelar un periodo con ajustes de otra persona (o en la ficha propia) lo autoriza otra persona';
 let browser, adm;
-before(async () => {
+// Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+before(async () => { await darPagosYCostos(db);
   browser = await chromium.launch();
   // Administración da «Pagos y costos» a Finanzas y a Coordinación (comando real asignarRol), como lo haría en Configuración.
   adm = await login('admin-lab');
@@ -54,7 +56,7 @@ before(async () => {
     assert.equal(r.status, 200, JSON.stringify(r.body));
   }
 });
-after(async () => {
+after(async () => { await quitarPagosYCostos(db);
   if (adm) {
     const rol = (await q("SELECT id FROM roles WHERE label='Pagos y costos'"))[0].id;
     for (const u of ['finanzas', 'coordinador']) await comando(adm.page, `/configuracion/usuarios/${USUARIO[u]}/roles`, {role_id: rol, miembro: false});

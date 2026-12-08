@@ -3,10 +3,12 @@ import {alternarId, consultaLimpia, guardaDeSecuencia, opcionesConSeleccion, RET
 
 // ARR-06 · selector con búsqueda en el servidor. No recibe la lista completa: pide `buscar(texto)` con retardo corto.
 // `resolver(id)` trae el elemento ya guardado aunque no esté en la página de resultados. `multiple` maneja varios ids.
+// `accionInicial` ({etiqueta, onElegir}) agrega una acción como primera opción (después de «vacio»), p. ej. «+ Nuevo dentista».
+// `comparar` (a, b) ordena la lista sin fijar arriba al elegido.
 // Cada item necesita `id`; `etiqueta(item)` da el texto y `detalle(item)` un texto secundario opcional.
 export default function SelectorBusqueda({
   buscar, resolver, etiqueta, detalle, value = '', values = [], onChange, onChangeMany, multiple = false, ariaLabel, placeholder = 'Escribe para buscar…',
-  vacio = null, clave = '', disabled = false, elegido = null, idDe = (x) => x.id, className = '', inputProps = {},
+  vacio = null, accionInicial = null, comparar = null, clave = '', disabled = false, elegido = null, idDe = (x) => x.id, className = '', inputProps = {},
 }) {
   const [texto, setTexto] = useState(''), [abierto, setAbierto] = useState(false), [items, setItems] = useState([]);
   const [cargando, setCargando] = useState(false), [error, setError] = useState('');
@@ -61,7 +63,9 @@ export default function SelectorBusqueda({
 
   const mapa = useMemo(() => ({...conocidos, ...(elegido ? {[idDe(elegido)]: elegido} : {})}), [conocidos, elegido, idDe]);
   const seleccionados = ids.map((id) => mapa[id]).filter(Boolean);
-  const opciones = opcionesConSeleccion(items, multiple ? [] : seleccionados, idDe);
+  // Con `comparar` la lista va en ese orden y el elegido no se fija arriba: ocupa su lugar.
+  const base = opcionesConSeleccion(items, multiple ? [] : seleccionados, idDe);
+  const opciones = comparar ? [...base].sort(comparar) : base;
   const actual = !multiple && value ? (mapa[value] ? etiqueta(mapa[value]) : '…') : (vacio ?? '');
 
   const elegir = (item) => {
@@ -94,6 +98,9 @@ export default function SelectorBusqueda({
         <ul role="listbox" aria-label={ariaLabel} className="absolute z-20 mt-1 max-h-60 w-full overflow-auto rounded-md border bg-popover p-1 text-sm shadow-md">
           {vacio !== null && !multiple && (
             <li role="option" aria-selected={!value} className="cursor-pointer rounded px-2 py-1 hover:bg-accent" onMouseDown={(e) => { e.preventDefault(); onChange?.('', null); setAbierto(false); setTexto(''); }}>{vacio}</li>
+          )}
+          {accionInicial && !multiple && (
+            <li role="option" data-accion-lista="nuevo-dentista" aria-selected={false} className="cursor-pointer rounded px-2 py-1 font-semibold text-primary hover:bg-accent" onMouseDown={(e) => { e.preventDefault(); setAbierto(false); setTexto(''); accionInicial.onElegir(); }}>{accionInicial.etiqueta}</li>
           )}
           {opciones.map((item) => {
             const marcado = ids.includes(idDe(item));

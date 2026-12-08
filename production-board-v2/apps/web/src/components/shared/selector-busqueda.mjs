@@ -31,3 +31,15 @@ export function guardaDeSecuencia() {
 
 // Valor de selección múltiple tras marcar o desmarcar un id.
 export const alternarId = (ids, id) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+
+// David, 2026-12-08: la lista de doctores va en orden alfabético por el nombre sin título (Dr., Dra., Lic., C.D., Mtro.…), sin importar acentos ni
+// mayúsculas; empata por cliente. La API ordena parecido (captura-ordenes.js, ORDER BY sin título ni acentos) solo para elegir la primera página; la lista
+// se REORDENA aquí al recibirla, porque el servidor pliega «ñ» como «n» y el colador español la separa (va después de «n»).
+const TITULO_PROFESIONAL = /^\s*(?:(?:dra?|lic|c\.?\s?d|mtra?|mtro|esp|od|ing)\.?(?=\s)\s*)+/i;
+export const sinTituloProfesional = (nombre) => String(nombre ?? '').replace(TITULO_PROFESIONAL, '').trim();
+const ES = new Intl.Collator('es', {sensitivity: 'base'});
+export function compararDentistas(a, b) {
+  return ES.compare(sinTituloProfesional(a.nombre), sinTituloProfesional(b.nombre))
+    || ES.compare(String(a.cliente ?? ''), String(b.cliente ?? ''))
+    || ES.compare(String(a.nombre ?? ''), String(b.nombre ?? ''));
+}

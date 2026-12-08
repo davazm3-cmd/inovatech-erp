@@ -8,12 +8,13 @@ import {asegurarUsuarioSistema} from '../usuario-sistema.js';
 import {AJUSTES_DE_FABRICA} from '../ajustes-fabrica.js';
 
 // Semilla base del entorno de desarrollo: roles, personal, sedes, catálogos técnicos y configuración de EJEMPLO. Los roles
-// salen de src/roles-propuestos.js (los mismos que propone la instalación real). En esta semilla, «Pagos y costos» solo lo tiene
-// Recepción (quien da de alta las órdenes en el laboratorio y reparte el trabajo en fija, removible e implante); el
-// administrador del laboratorio se lo quita o se lo da a otro usuario, incluidos supervisores de estación.
+// salen de src/roles-propuestos.js (los mismos que propone la instalación real). En esta semilla nadie recibe «Pagos y costos»
+// por defecto (David, 2026-12-08): Recepción ve Órdenes, Logística y Dentistas, nada de Finanzas ni Inventarios. Las pruebas que
+// necesitan ese rol lo asignan al usuario que usan (el administrador del laboratorio puede dárselo a cualquiera, DEC-5).
 export {PAGOS_Y_COSTOS, ROLES} from '../roles-propuestos.js';
-// Quién recibe «Pagos y costos» en esta semilla (DEC-5): la cuenta de Recepción.
-const CON_PAGOS_Y_COSTOS = ['recepcion'];
+// Quién recibe «Pagos y costos» en esta semilla (DEC-5): nadie. Hasta 2026-12-08 era la cuenta de Recepción; David lo quitó
+// («Recepción debe ver Órdenes, Logística y Dentistas»; antecedente ACC-01 del laboratorio).
+const CON_PAGOS_Y_COSTOS = [];
 
 export async function sembrar(c, config) {
   const lab = config.labId;

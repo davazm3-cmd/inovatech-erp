@@ -22,6 +22,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
 import {abrirModulo, abrirVistaFinanzas, modulosVisibles, abrirVistaInventarios, barraInventarios, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
+import {darPagosYCostos, quitarPagosYCostos} from './_pagos-costos.mjs';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -38,8 +39,9 @@ const q = async (sql, params = []) => (await db.query(sql, params)).rows;
 const tag = randomUUID().slice(0, 6).toUpperCase();
 const LAB = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', ALMACEN = 'a0000000-0000-4000-8000-000000000005';
 let browser;
-before(async () => {browser = await chromium.launch();});
-after(async () => {await browser?.close(); await db.end();});
+// Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+before(async () => { await darPagosYCostos(db);browser = await chromium.launch();});
+after(async () => { await quitarPagosYCostos(db);await browser?.close(); await db.end();});
 
 // Sesión del navegador con el registro de errores de página y de toda respuesta de la API con error (4xx/5xx).
 async function login(usuario) {

@@ -144,7 +144,7 @@ test('D2 (a): Coordinación cancela una orden aprobada sin producción: libera r
   r = await http.post(S.almacen, '/api/v1/inventario/surtidos', {contract_version: '1', order_id: orderId, warehouse_id: PRINCIPAL,
     lines: [{reservation_id: disco.id, lot_id: lote, quantity: '1'}]});
   assert.equal(r.status, 201, JSON.stringify(r.body));
-  assert.equal((await cancelar(S.recepcion, orderId)).status, 403, 'cancelar es de Coordinación');
+  assert.equal((await cancelar(S.almacen, orderId)).status, 403, 'cancelar exige ordenes.cancelar (Recepción, Coordinación y Administración); Almacén no lo tiene');
   r = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cancelacion`, {expected_revision: '1', reason: 'Revisión vieja (prueba)'});
   assert.deepEqual([r.status, r.body.code], [409, 'REVISION_CAMBIO']);
   const abiertas = (await reservasDe(orderId)).filter(x => ['reservada', 'faltante'].includes(x.status));
@@ -231,7 +231,9 @@ test('D2 (a): una orden en revisión se cancela sin aviso a Almacén; su demanda
 
 // ── D2 (b) ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 test('D2 (b): con los días configurados se listan las órdenes aprobadas con reservas sin avance; la evaluación avisa una vez al día a quien cancela', async () => {
-  assert.equal((await http.get(S.recepcion, '/api/v1/tablero/ordenes/sin-avance')).status, 403);
+  // Recepción cancela (David, 2026-12-08, ACC-01) y por eso ve la lista.
+  assert.equal((await http.get(S.recepcion, '/api/v1/tablero/ordenes/sin-avance')).status, 200);
+  assert.equal((await http.get(S.admin, '/api/v1/tablero/ordenes/sin-avance')).status, 200);
   await ajuste('inventario.reservas', {dias_sin_avance: 365});
   let l = (await http.get(S.coordinador, '/api/v1/tablero/ordenes/sin-avance')).body;
   assert.deepEqual([l.configured, l.dias_sin_avance, l.items], [true, 365, []]);

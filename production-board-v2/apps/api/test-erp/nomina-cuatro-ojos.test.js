@@ -38,7 +38,7 @@ const P = {};
 const N = {};
 const lab = config.labId;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
-const CON_PAGOS = ['finanzas', 'coordinador'];
+const CON_PAGOS = ['recepcion', 'finanzas', 'coordinador'];
 const staff = code => owner.query('SELECT id FROM staff_members WHERE laboratory_id=$1 AND employee_code=$2', [lab, code]).then(r => r.rows[0].id);
 const nombre = async id => (await owner.query('SELECT display_name FROM users WHERE laboratory_id=$1 AND id=$2', [lab, id])).rows[0].display_name;
 

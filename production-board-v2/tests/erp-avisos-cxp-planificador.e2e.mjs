@@ -15,6 +15,7 @@ import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
 import {abrirModulo, abrirVistaFinanzas} from './_modulos.mjs';
 import {nuevaApp, cliente, sesion, owner, config, USERS, ALMACEN_PRINCIPAL, capturarOrden, aprobarOrden} from '../apps/api/test-erp/helpers.js';
+import {darPagosYCostos, quitarPagosYCostos} from './_pagos-costos.mjs';
 
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
@@ -28,13 +29,14 @@ const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r
 const uno = async (sql, args = []) => (await owner.query(sql, args)).rows[0];
 let browser, app, http;
 const S = {};
-before(async () => {
+// Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+before(async () => { await darPagosYCostos(owner);
   browser = await MOTOR.launch();
   app = await nuevaApp({planificador: {iniciar: false}});
   http = cliente(app);
   for (const u of ['admin', 'coordinador', 'recepcion', 'almacen', 'finanzas']) S[u] = await sesion(u);
 });
-after(async () => {await browser?.close(); await app?.close(); await owner.end();});
+after(async () => { await quitarPagosYCostos(owner);await browser?.close(); await app?.close(); await owner.end();});
 
 async function login(usuario) {
   const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});

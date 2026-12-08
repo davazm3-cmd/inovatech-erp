@@ -52,6 +52,15 @@ test('CA-164 la bandeja pagina con cursor y no repite filas',async()=>{
  const b=await getBandeja(admin,context,`?limit=1&cursor=${a.body.next_cursor}`);assert.equal(b.status,200,JSON.stringify(b.body));
  assert.notEqual(b.body.items[0].order_id,a.body.items[0].order_id);
 });
+test('CA-164 el total de la bandeja es exacto en la primera página, con más de una página, y respeta los filtros',async()=>{
+ await create({count:1});await create({count:1});await create({count:1});
+ const todas=await getBandeja(admin,context,'?limit=50');assert.equal(todas.status,200,JSON.stringify(todas.body));assert.equal(todas.body.next_cursor??null,null,'la prueba exige menos de 50 pedidos');
+ const n=todas.body.items.length;assert.ok(n>=3);
+ const p1=await getBandeja(admin,context,'?limit=1');assert.ok(p1.body.next_cursor);assert.equal(p1.body.total,n,'el total cuenta todos, no solo la página');
+ const p2=await getBandeja(admin,context,`?limit=1&cursor=${p1.body.next_cursor}`);assert.equal(p2.body.total??null,null,'las páginas siguientes no recalculan el total');
+ assert.equal(todas.body.total,n);
+ const ninguno=await getBandeja(admin,context,'?limit=1&deseada_desde=2099-01-01&deseada_hasta=2099-01-02');assert.equal(ninguno.body.total,0);assert.equal(ninguno.body.items.length,0);
+});
 test('CA-164 una orden aceptada sale de la bandeja',async()=>{
  const f=await create({count:1});const ok=await post(`${base}/${f.id}/aceptacion`,await body(f));assert.equal(ok.status,200,JSON.stringify(ok.body));
  const r=await getBandeja(admin,context,'?limit=50');assert.ok(!r.body.items.some(x=>x.order_id===f.id));

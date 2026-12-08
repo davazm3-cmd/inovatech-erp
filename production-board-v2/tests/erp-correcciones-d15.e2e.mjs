@@ -10,6 +10,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 
 import {abrirModulo, abrirVistaInventarios} from './_modulos.mjs';
+import {darPagosYCostos, quitarPagosYCostos} from './_pagos-costos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -25,8 +26,9 @@ const db = new pg.Pool({host: '127.0.0.1', port: Number(env.ERP_DB_PORT || 55441
 const q = async (sql, params = []) => (await db.query(sql, params)).rows;
 const sufijo = Date.now().toString(36).slice(-5).toUpperCase();
 let browser;
-before(async () => {browser = await chromium.launch();});
-after(async () => {await browser?.close(); await db.end();});
+// Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+before(async () => { await darPagosYCostos(db);browser = await chromium.launch();});
+after(async () => { await quitarPagosYCostos(db);await browser?.close(); await db.end();});
 
 async function login(usuario) {
   const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});

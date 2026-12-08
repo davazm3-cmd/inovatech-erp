@@ -1,7 +1,7 @@
 import{ESTADOS_ORDEN_CAPTURA}from '../../shared/captura-estados.mjs';
 import {readFileSync,readdirSync,existsSync} from 'node:fs';
 import path from 'node:path';
-import {GUIAS_CAPTURA,validarAyudaCaptura,LIMITES_AYUDA_CAPTURA,TIPOS_AYUDA_CAPTURA} from '../../shared/captura-ayuda.mjs';
+import {TODAS_LAS_GUIAS_CAPTURA as GUIAS_CAPTURA,validarAyudaCaptura,LIMITES_AYUDA_CAPTURA,TIPOS_AYUDA_CAPTURA} from '../../shared/captura-ayuda.mjs';
 import {inventariarAyudaCaptura,erroresIdentificadoresAyudaCaptura} from './inventariar-ayuda-captura.mjs';
 import {REGLAS_POR_GUIA_CAPTURA,FILAS_POR_GUIA_CAPTURA} from '../../shared/captura-contratos-ayuda.mjs';
 // Only explicit source locations; no .env, sessions, histories, credentials, fixtures or network.

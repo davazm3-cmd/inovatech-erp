@@ -131,8 +131,8 @@ que ese documento marca «Decide David» (§3 de ese documento) esperan su respu
 **Decisiones de David del 2026-10-06, tras la auditoría técnica.** Cambian o precisan estas reglas. El detalle está en
 `production-board-v2/docs/ERP-DECISIONES-PENDIENTES.md` §4.13 (AUD-01 a AUD-20).
 
-- **Cancelar (AUD-13):** exige `ordenes.cancelar` y lo tienen solo Coordinación y Administración (L9); Recepción no
-  cancela. Una orden entregada responde 409 `TRANSICION_INVALIDA` (CA-186; decisión de David, 2026-10-21); una terminada,
+- **Cancelar (AUD-13):** exige `ordenes.cancelar` y lo tienen Recepción, Coordinación y Administración (L9; Recepción desde el
+  2026-12-08, David, ACC-01). Una orden entregada responde 409 `TRANSICION_INVALIDA` (CA-186; decisión de David, 2026-10-21); una terminada,
   `ORDEN_TERMINADA` (V-348).
 - **Orden terminada (AUD-04):** una orden que llegó alguna vez a Terminada no se cancela, aunque vuelva a producción por un
   regreso (R-192). Regresar una unidad lista o terminada exige supervisión de producción y motivo; rehacerla es retrabajo
@@ -571,13 +571,13 @@ Retirada el 2026-12-04: era historial.
 |---|---|---|---|---|---|
 | L1 | Ver órdenes | `ordenes.leer` | Todos | Alcance laboratorio | R-12 |
 | L2 | Capturar una orden, guardarla como borrador privado o publicarla como presupuesto | `ordenes.crear` y un contexto de captura de recepción para ese cliente; publicar un presupuesto exige además ver importes (R-160) | Recepción | Cliente elegido de forma explícita; dentista vinculado y activo; nunca sin dentista | R-27, R-30 y R-31 |
-| L3 | Alta rápida de un dentista desde la captura | `dentistas.gestionar` | Administración, Recepción | Dentista de directorio, sin usuario; aviso si hay uno parecido | R-32 |
+| L3 | Alta rápida de un dentista desde la captura («+ Nuevo dentista», primera opción de la lista «Nombre del doctor») | `dentistas.gestionar` | Administración, Recepción | Dentista de directorio, sin usuario, en una clínica o independiente (pregunta «¿Dónde trabaja?»); aviso si hay uno parecido | R-32 |
 | L4 | Aceptar un pedido: fijar fecha compromiso y sede, aceptar o cambiar la fecha deseada | `ordenes.revisar`; «Registrar y aceptar» del alta, quien captura en el laboratorio y además tiene ese permiso por sus roles (R-160; DEC-CAP-100) | Administración, Coordinación | Pedido completo y sin conceptos sin precio; número de revisión esperado | R-127 y R-170 |
 | L5 | Devolver un pedido con observaciones | `ordenes.revisar` | Administración, Coordinación | Antes de aceptar | R-169 |
 | L6 | Agregar o quitar un **cargo manual** de la orden (renglón libre de la orden: monto mayor que 0 y motivo; David, 2026-12-07; R-106) y **escribir al aceptar el precio** de un rubro que no tiene precio en la lista (queda solo en esa orden; la lista no cambia; R-102, R-171). La cotización la guarda sola el sistema (R-113); sin descuentos por línea ni ajuste «−» (C5) ni ajuste «+» por línea (el cargo manual lo sustituye) | `ordenes.revisar` y además `ordenes.economia` o `finanzas.leer` (decisión de David, 2026-10-05, DEC-CAP-101) | Administración | Solo antes del paso a producción | R-120 |
 | L7 | Cambiar fecha compromiso, prioridad o sede después de aceptar | `ordenes.gestionar` u `ordenes.revisar` | Administración, Coordinación, Recepción | Con motivo; el de la fecha compromiso sale de la lista del sistema, más texto (R-236) | R-127 y R-236 |
 | L8 | Cambio administrativo de la fecha de recepción o de la fecha deseada | `ordenes.gestionar` u `ordenes.revisar` | Administración, Coordinación, Recepción | Con motivo; nueva versión de la cabecera | R-127 |
-| L9 | Cancelar | `ordenes.cancelar` (Decisión de David, 2026-10-06, AUD-13); quién cancela en cada estado lo decidió David (DEC-CAP-37, tabla de R-192) | Administración y Coordinación (AUD-13; Recepción no cancela) | Motivo de catálogo y aviso a la clínica; también en producción; nunca terminada (ni un trabajo suelto de ella: V-348) ni entregada; la cancelada no cuenta para finanzas | R-192 y R-195 |
+| L9 | Cancelar | `ordenes.cancelar` (Decisión de David, 2026-10-06, AUD-13); quién cancela en cada estado lo decidió David (DEC-CAP-37, tabla de R-192) | Administración, Coordinación y Recepción (AUD-13; Recepción desde el 2026-12-08, David, ACC-01) | Motivo de catálogo y aviso a la clínica; también en producción; nunca terminada (ni un trabajo suelto de ella: V-348) ni entregada; la cancelada no cuenta para finanzas | R-192 y R-195 |
 | L10 | Descancelar, reabrir o corregir un estado | Adición `ordenes.administrar`: la tiene el administrador del laboratorio o quien él designe en roles para administrar órdenes (DEC-CAP-101) | Administración | Con motivo y solo mientras la orden no esté terminada; reabrir la revisión, solo antes de pasar a producción (DEC-CAP-71) | R-197 y R-198 |
 | L11 | Archivar en su propia vista | `ordenes.leer`; la vista es de cada usuario, igual que en la clínica (decisión de David, 2026-10-05, DEC-CAP-69) | Todos | En cualquier momento; no cambia estado ni dinero | R-201 |
 | L12 | Iniciar una repetición | `ordenes.crear` y el contexto de captura del cliente de la orden original (decisión de David, 2026-10-05, DEC-CAP-101) | Recepción | Liga la orden y el trabajo originales; motivo de catálogo | R-202 |
@@ -1117,6 +1117,8 @@ Un caso puede ser una orden con varios trabajos o un grupo de órdenes del mismo
 
 ### 4.15 Exportación a exocad
 
+> **Oculta en la primera etapa (David, 2026-12-08):** «oculta la opción de "Exportar a exocad" que no se va a hacer en esta primera etapa». La pantalla de la orden no la muestra (interruptor `EXOCAD_VISIBLE` en `shared/captura-interruptores.mjs`, que también oculta su tema de la ayuda); la API, los permisos y el exportador siguen como están y no se borran.
+
 **Pasos**
 
 1. Un usuario del laboratorio que puede leer el detalle clínico y además tiene el permiso de exportación
@@ -1149,6 +1151,8 @@ Un caso puede ser una orden con varios trabajos o un grupo de órdenes del mismo
 
 **Qué queda.** Imprimir y descargar son lecturas, y se registran (Decisión de David, 2026-10-05, CLI-04; R-189). Abrir la
 pantalla no se registra.
+
+**Desde la pantalla solo se imprime (David, 2026-12-08: «solo deja "Imprimir orden"»).** El diálogo de impresión del navegador permite guardar como PDF. La API de descarga y su registro se conservan, sin interfaz.
 
 | Paso | Registro | Lo ve |
 |---|---|---|
@@ -3379,6 +3383,10 @@ diente puede tener el suyo. Las guías y sus tonos salen de una lista que config
 1 a 100 caracteres). Ningún color se exige por defecto: lo exige el concepto que lo pida, y nadie tiene que inventar un
 color para poder guardar.
 
+Regla de guía y tono (David, 2026-12-08): una guía elegida exige su tono; sin guía no se exige color. Con la guía elegida y sin
+tono, guardar, publicar, registrar y enviar quedan apagados y «Revisa antes de guardar» dice «Elige un tono de la guía {guía}
+o quita la guía.». «Otro» (texto) no lleva tono. En Barras el color completo sigue siendo obligatorio.
+
 - **Origen:** Decisión de David. exocad lleva `ToothColor` por orden y `Color` por diente. DP25 («Otro», 100).
 
 ### 6.4 Tipos de trabajo
@@ -4367,6 +4375,10 @@ en la clínica ve precios, y al guardar o enviar se guarda la que aceptaron (R-2
   neto; estado (con precio, sin cargo, sin precio, incluido).
 - Rótulos de la comparación de cotizaciones: cada línea se rotula «{concepto} · versión N»; las dos cotizaciones, «Cotización
   inicial» y «Cotización actual»; el desglose tiene las columnas «Trabajo» y «Repetición» (decisión 21 de cierre, David 2026-10-21).
+  **Presentación (David, 2026-12-08):** la pantalla de la orden muestra una sola cotización, la vigente («Cotización actual»);
+  la inicial solo si es otra y plegada, con «Ver cotización inicial» (y su comparación). La línea se muestra sin «· versión N»
+  (la versión sigue guardada en la línea y en la comparación de la API). El desglose se agrupa por trabajo, con su subtotal
+  en el encabezado del grupo. La vista previa no se repite si coincide con la vigente.
 - Hay una línea de precio por concepto cobrable y clave de precio: la mano de obra y su material son dos líneas, la del
   material ligada a la que lo pide; un puente por papel son dos (pilares y pónticos). El descuento del dentista y el
   recargo son de cada trabajo y van en sus totales (R-108).
@@ -5353,6 +5365,14 @@ la misma clave con otro contenido responde 409 `OPERACION_REUTILIZADA`.
 El alta del laboratorio no se publica sola a la
 clínica: el borrador es privado hasta que alguien lo publica o lo registra.
 
+Ubicación y estado de los botones (David, 2026-12-08): «Guardar borrador», «Publicar presupuesto» y «Registrar orden»
+viven solo en el panel derecho (fijo mientras se captura); «Agregar trabajo» solo después del último trabajo. «Registrar
+orden», «Publicar presupuesto» y «Enviar pedido» se habilitan únicamente cuando la orden pasa las mismas validaciones que
+al pulsarlos; apagados, dicen qué falta (título del botón y lista «Revisa antes de guardar»). Bajo «Registrar orden» y
+«Publicar presupuesto» va una línea que dice qué hace cada uno. Nada de lo que aparece al elegir doctor, paciente, pieza o
+trabajo empuja el contenido de abajo (se reserva su espacio), y los montos que se ven mientras se recalculan se atenúan
+y no se dan por vigentes; solo cuenta la respuesta de la última petición y solo los campos que entran al precio la provocan.
+
 | Botón | Resultado | Quién puede | La clínica lo ve |
 |---|---|---|---|
 | Guardar borrador | Borrador | captura | no |
@@ -5414,6 +5434,11 @@ trabajos, los urgentes y la fecha deseada, con filtros por cliente (el del conte
 fecha (§10.21) (decisión 33 de cierre, David 2026-10-21). Un borrador nunca
 entra. La pantalla de aceptación junta en una vista lo que hay que decidir y una lista viva de lo que falta para aceptar;
 el botón «Aceptar orden» se activa solo cuando esa lista está vacía, y su confirmación explica qué pasará (§10.21).
+
+La lista de Órdenes de trabajo muestra esa misma bandeja como la pestaña «Por aceptar», después de «Todas» y antes de «Borradores»: la
+vé quien tiene `ordenes.revisar` en el contexto del laboratorio, su lista y su conteo salen del mismo servicio (sin otro filtro) y el
+folio abre la revisión de la orden (David, 2026-12-08). «En revisión» no cambia: sigue incluyendo las devueltas a la clínica. El
+enlace «Por aceptar» de las pestañas de Captura se conserva.
 
 
 #### 6.9.2 Presupuesto
@@ -5753,6 +5778,7 @@ taller; y la referencia a la orden y al caso.
   registrada: quién, cuándo, qué orden y qué salió (Decisión de David, 2026-10-05, CLI-04). No se registra cada vez que
   alguien abre la pantalla. El registro es una tabla de solo alta (§5.10) y se consulta desde la historia de la
   orden. Vale también para lo que imprime o descarga un usuario del portal.
+- **Desde la pantalla solo se imprime (David, 2026-12-08):** «Imprimir orden» registra la impresión (`kind` = `impresion`) y abre el documento; guardar como PDF se hace desde el diálogo del navegador. La descarga (`kind` = `descarga`) se conserva en la API, sin interfaz.
 - El contenido de la hoja está en §10.23.
 
 - **Origen:** Decisión de David (2026-10-04, R-24): el laboratorio ve exactamente lo mismo que el dentista, también en la hoja. Decisión de David (2026-10-05, CLI-04): se registran las impresiones y las descargas del detalle clínico, de la hoja de producción y de los archivos, no cada vez que se abre la pantalla.
@@ -5761,7 +5787,7 @@ taller; y la referencia a la orden y al caso.
 ##### R-190 · Documento para la clínica
 
 El presupuesto y la orden se imprimen o se descargan para la clínica con su
-cotización guardada. Los importes salen solo para quien puede verlos; quien no está autorizado a ver el presupuesto tampoco lo imprime: el documento responde 403 (V-310) (decisión 38 de cierre, David 2026-10-21). El documento dice «sin validez fiscal» y no lleva
+cotización guardada. **En pantalla (David, 2026-12-08):** un solo botón, «Imprimir orden», con el selector «Documento»; al pulsarlo se registra la impresión (rastro) y se abre el documento para imprimir. Ya no hay «Consultar hoja», «Registrar impresión» ni «Registrar descarga», ni el aviso de que el registro no acredita una impresión física. Los importes salen solo para quien puede verlos; quien no está autorizado a ver el presupuesto tampoco lo imprime: el documento responde 403 (V-310) (decisión 38 de cierre, David 2026-10-21). El documento dice «sin validez fiscal» y no lleva
 datos fiscales.
 
 - **Origen:** Decisión de David: C18 y DP21.
@@ -7012,7 +7038,7 @@ V-354 y V-355).
 | V-323 | **Sustituida por AUD-24 (2026-10-06); número conservado.** Antes exigía 403 al exportar un CSV con el nombre del paciente sin `ordenes.exportar_pacientes`. Ahora el CSV y «Imprimir / PDF» del listado se generan sin la columna Paciente; con el permiso, la incluyen. | — | — | 200 · listado con las columnas permitidas | — | R-34 |
 | V-317 | Crear la cuenta del portal de un dentista independiente con `clientes.independientes.portal_independientes` apagada | S | Bloqueo | 422 › OPCION_NO_DISPONIBLE | [L] «Este laboratorio no ofrece el portal a sus dentistas independientes: el laboratorio captura sus pedidos.» | R-28 y R-229; el texto literal rige también al crear la cuenta del portal, no el de la migración 166 (decisión 3 de cierre, David 2026-10-21) |
 
-Notas de la tabla: V-048 es el alta rápida («+ Nuevo dentista (no está en la lista)») con aviso de parecido. V-049 aplica la política
+Notas de la tabla: V-048 es el alta rápida («+ Nuevo dentista», primera opción de la lista «Nombre del doctor», justo debajo de «Selecciona el doctor»; David, 2026-12-08) con aviso de parecido. El formulario pregunta «¿Dónde trabaja?»: «En una clínica» (se elige la clínica; con sucursal si la clínica la maneja) o «Independiente» (cuenta propia con su nombre, como la importación, ARR-06); al terminar el dentista queda elegido con su cliente. En un contexto de cliente fijo solo se ofrece su clínica. V-049 aplica la política
 `who_creates_orders` que Inovatech ya guarda y que hoy
 no se aplica. V-047 quedó retirada por decisión de David (2026-10-05, DEC-CAP-72); V-309, por
 decisión de David (2026-10-05, segunda ronda: solo el laboratorio aprueba cargos); V-307 y V-308, por decisión de David (2026-11-09, CAP-12). V-304 a V-306 y
@@ -7159,6 +7185,7 @@ tabla completa de combinaciones están en .
 | V-130 | Conector entre dientes de las dos arcadas | P, S | Bloqueo | 422 › CONECTOR_INVALIDO | «Un conector une dos dientes de la misma arcada.» | R-57 |
 | V-131 | Conector entre dientes que no son vecinos | P, S | Aviso | — | «El conector une el {a} y el {b}, que no son vecinos. Revise el diseño.» | R-57 |
 | V-132 | Color por diente con un tono que no es de su guía | P, S | Bloqueo | 422 › COLOR_INVALIDO | «Elija un tono de la guía {guía}.» | R-58 |
+| V-132b | Color del trabajo con guía elegida y sin tono | P | Bloqueo | — (la pantalla no deja enviarlo) | «Elige un tono de la guía {guía} o quita la guía.» | R-58 |
 
 Notas: V-131 es, coherente con «dientes no seguidos: aviso» de DP24 D. V-132 conserva la regla vigente de Inovatech
 ( — «Seleccione una guía y tono compatibles para ${use}.») sobre las
@@ -8100,26 +8127,26 @@ el pedido lo envió alguien que no ve precios, antes de que el sistema cotice ve
 laboratorio revise su pedido.»; el dentista y el
 personal de la clínica, nunca, salvo en el presupuesto con la casilla «Mis dentistas ven los precios» encendida (R-231).
 
-**Líneas:**
+**Líneas (presentación de David, 2026-12-08):** una sola cotización visible, la vigente. «Mira cómo se ve en la orden: corrige la
+info de la cotización que está duplicada y ponlo en un diseño agradable a la vista». El desglose se agrupa por trabajo
+(«Trabajo 2: Corona» con su subtotal) y cada fila lleva:
 
 | Columna | Contenido |
 |---|---|
-| Trabajo | Posición y tipo |
-| Concepto | Nombre congelado de la línea |
-| Dientes o arcada | Los de la línea, en orden de boca |
-| Unidad de cobro | Las de R-91: por pieza · por unidad de puente · por papel · por aparato · por arcada · por prótesis · por gancho · por cantidad · celda «por prótesis» o «por pieza» (removible con tamaño) · incluido |
-| Cantidad | Deducida o tecleada, según la unidad; vacía con «incluido» |
-| Precio unitario | Texto del servidor, con formato es-MX |
-| Origen del precio | «Lista» · «Precio especial». Las cotizaciones guardadas antes de C1 (David 2026-11-09) siguen mostrando «Segmento {nombre}: {regla}» o «Segmento {nombre}: excepción» tal cual |
-| Importe | Bruto: precio × cantidad, al centavo |
-| Repetición | Trato de la repetición, si la orden lo es: «Repetición · {motivo} · {trato}» y su monto (R-203) |
-| Descuento | Porcentaje o monto de la línea, con su motivo de la lista y su texto (R-236) |
-| Ajuste (motivo) | Ajuste con signo y su motivo (R-106) |
-| Neto | Importe − repetición − descuento ± ajuste, al centavo, mitad hacia arriba (por ejemplo, 2,998.80 en CASO-021 y 1,910 en CASO-022) |
+| Concepto | Nombre congelado de la línea, con los dientes o la arcada de la línea (en orden de boca) debajo, y etiquetas discretas: «Material», «Concepto desactivado», «Precio conservado» y el origen del precio solo si no es «lista» («Precio especial», «Precio de la orden»; las cotizaciones guardadas antes de C1 siguen mostrando su origen anterior) |
+| Cantidad | Cantidad con su unidad de cobro (R-91) y precio unitario: «1 pieza × $1,400.00»; vacía con «incluido»; solo la cantidad si no hay precio |
+| Repetición | Solo si la orden es una repetición: el monto del trato (R-203); el rótulo «Repetición · {motivo} · {trato}» va en el encabezado |
+| Descuento | Solo si alguna línea tiene un descuento distinto de cero; con el texto de su motivo (R-236) |
+| Ajuste | Solo si alguna línea tiene un ajuste distinto de cero (R-106) |
+| Importe | Neto de la línea (importe − repetición − descuento ± ajuste, al centavo, mitad hacia arriba), alineado a la derecha; o la marca de R-103 |
+
+No se muestran columnas de «Unidad» ni de «Origen» aparte, ni el precio unitario separado: salen dentro de Concepto y Cantidad. Son la
+misma información que decían R-91, R-99 y R-102, en menos columnas; el servidor sigue guardando y entregando todas.
 
 **Marcas** (R-103): «Sin precio» · «Sin cargo» · «Incluido en {concepto}» · «No se cobra» · «Sin cotizar».
 
-**Pie:** Subtotal · Descuento del dentista ({x} %), solo si el laboratorio lo activó · «Urgencia {x} % sobre ${base}» por
+**Pie (David, 2026-12-08):** Subtotal por trabajo, «Cargos manuales de la orden» si los hay y el Total, destacado.
+Lo que sigue es la regla anterior: Subtotal · Descuento del dentista ({x} %), solo si el laboratorio lo activó · «Urgencia {x} % sobre ${base}» por
 cada trabajo urgente · Total. Sin impuestos (sin reglas fiscales). El importe manual que hoy permite Inovatech no tiene
 lugar en este desglose: R-106 retira el importe manual de toda la orden (el cargo manual de la orden se presenta aparte, 2026-12-07);
 el precio de un rubro sin precio en la lista se escribe al aceptar y vale solo en esa orden (DEC-CAP-86 sustituida, R-102).
@@ -8348,7 +8375,9 @@ y qué salió (R-189; CLI-04).
 
 **No lleva:** precios, descuentos, % de urgencia ni notas internas.
 
-**Documento para la clínica** (R-190): el presupuesto o la orden, para imprimir o descargar.
+**Desde la pantalla solo se imprime** (David, 2026-12-08): un botón «Imprimir orden» que registra la impresión y abre el documento; el diálogo del navegador permite guardar como PDF. La descarga existe solo en la API, sin interfaz.
+
+**Documento para la clínica** (R-190): el presupuesto o la orden, para imprimir.
 
 | Parte | Contenido |
 |---|---|

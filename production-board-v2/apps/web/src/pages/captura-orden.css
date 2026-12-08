@@ -685,3 +685,46 @@
 #captura-maqueta .captura-terminar-orden>[role="alert"]{flex-basis:100%;margin:0}
 html:has(#captura-maqueta .captura-terminar-orden){scroll-padding-top:9rem}
 #captura-maqueta :is(input,textarea,select,button,[tabindex]){scroll-margin-top:9rem}
+/* David, 2026-12-08: ningún elemento que aparece por una acción empuja lo de abajo. «Cliente:», «+ Nuevo dentista» y la sucursal salen dentro de este
+   espacio, ya reservado, así que el odontograma no se mueve al elegir doctor. */
+/* David, 2026-12-08: mientras se recalculan los montos las cifras anteriores se atenúan (no se dan por vigentes) y el aviso tiene su alto reservado. */
+#captura-maqueta .captura-monto-atenuado{opacity:.4;transition:opacity .15s}
+/* David, 2026-12-08: los botones viven solo en el panel; en pantallas angostas el panel baja debajo del formulario, así que su fila de acciones queda fija al fondo. */
+@media (max-width:1100px){
+ #captura-maqueta .captura-barra-acciones{position:sticky;bottom:0;z-index:15;background:#fff;padding:10px 0;border-top:1px solid var(--m-linea)}
+}
+#captura-maqueta .captura-barra-ayuda{display:block;margin:-4px 0 4px;font-size:13px;line-height:1.35;color:var(--m-suave)}
+/* David, 2026-12-08: lo que no bloquea se presenta como recomendación (otro color), y «Publicar presupuesto» es secundario. */
+#captura-maqueta .captura-barra-recomendaciones{margin:14px 0 8px;font-size:15px;font-weight:700;color:var(--m-texto)}
+#captura-maqueta .captura-barra-pendientes .captura-lista-recomendaciones li::before{background:#8A97AB}
+#captura-maqueta .captura-barra-acciones button[data-testid="captura-alta-directa-publicar"]{background:#fff;border-color:#2C64C9;color:#2C64C9;font-size:16px}
+/* David, 2026-12-08: en un paso (columna) el «flex:1 1 240px» de los campos se leía como alto y dejaba un hueco bajo Colorímetro. */
+#captura-maqueta .captura-simple-paso>.captura-simple-material-campos{flex:0 0 auto}
+/* David, 2026-12-08: «Calculando…» ocupa el lugar de «Vista previa» (ancho fijo); no deja línea vacía bajo TOTAL ni mueve nada. */
+#captura-maqueta .captura-barra-insignia{display:inline-block;min-width:112px;text-align:center}
+/* David, 2026-12-08: «Cliente» y «+ Nuevo dentista» van en una línea y la sucursal debajo, en un espacio ya reservado (la tarjeta no crece al
+   elegir doctor). «Prioridad de la orden» va bajo el paciente, en la columna derecha; en una columna queda después del paciente. */
+#captura-maqueta .captura-dentista-reserva{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 12px;min-height:3.1rem;align-content:flex-start}
+#captura-maqueta .captura-dentista-reserva>p{margin:0}
+#captura-maqueta .captura-dentista-reserva>[data-testid="captura-alta-rapida-dentista"]{margin:0;padding:0;flex:0 1 auto}
+#captura-maqueta .captura-dentista-reserva>[data-testid="captura-alta-rapida-dentista"]:has(>div){flex:1 1 100%}
+#captura-maqueta .captura-dentista-reserva>p[data-capture-id$="mensaje-07"]{flex:1 1 100%}
+#captura-maqueta .captura-datos-paciente{display:flex;flex-direction:column;gap:20px;min-width:0}
+.captura-orden-page .captura-datos>div.captura-datos-paciente{grid-column:auto}
+/* David, 2026-12-08: «+ Nuevo dentista» vive en la lista de doctores; sin su botón la reserva baja a las dos líneas de «Cliente» y sucursal. */
+#captura-maqueta .captura-alta-recuadro,.captura-orden-page .captura-alta-recuadro{display:flex;flex-direction:column;gap:12px;flex:1 1 100%;margin-top:6px;padding:14px 16px;border:1px solid var(--cap-campo,#cbd5e1);border-radius:10px;background:hsl(var(--muted)/.45)}
+.captura-orden-page .captura-alta-cabecera{display:flex;align-items:center;justify-content:space-between}
+.captura-orden-page .captura-alta-cabecera h4{margin:0;font-size:15px;font-weight:700}
+.captura-orden-page .captura-alta-x{border:0;background:transparent;font-size:22px;line-height:1;cursor:pointer;padding:0 6px;color:hsl(var(--muted-foreground))}
+.captura-orden-page .captura-alta-campo{display:flex;flex-direction:column;gap:6px;margin:0}
+.captura-orden-page .captura-alta-etiqueta{font-size:13px;font-weight:600;color:#3b475a;letter-spacing:0;text-transform:none}
+.captura-orden-page .captura-alta-recuadro .captura-tipo-pastilla{white-space:nowrap}
+.captura-orden-page .captura-alta-acciones{display:flex;justify-content:flex-end;gap:8px;margin-top:2px}
+.captura-orden-page .captura-alta-acciones button{min-height:2.4rem;padding:.35rem 1rem;border-radius:8px;font-size:.88rem;font-weight:600;cursor:pointer}
+.captura-orden-page .captura-alta-primario{background:var(--cap-primario);border:1px solid var(--cap-primario);color:#fff}
+.captura-orden-page .captura-alta-primario:disabled{opacity:.55;cursor:not-allowed}
+.captura-orden-page .captura-alta-cancelar{background:transparent;border:1px solid var(--cap-campo,#cbd5e1);color:inherit}
+.captura-orden-page .captura-alta-recuadro .captura-alta-etiqueta{font-size:13px;font-weight:600;color:#3b475a;letter-spacing:0;text-transform:none}
+.captura-orden-page .captura-alta-acciones button{white-space:nowrap;flex:0 0 auto}
+/* Cargar referencias al elegir doctor no empuja la pantalla (David, 2026-12-08: nada se mueve): el aviso flota sin ocupar espacio. */
+.captura-orden-page .captura-estado-carga{position:fixed;left:1rem;bottom:1rem;z-index:30;margin:0;padding:4px 12px;border-radius:999px;background:hsl(var(--card));border:1px solid hsl(var(--border));font-size:12px;font-weight:600;color:hsl(var(--muted-foreground));box-shadow:0 1px 4px rgb(0 0 0/.18)}

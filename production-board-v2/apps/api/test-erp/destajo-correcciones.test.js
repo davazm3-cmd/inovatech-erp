@@ -26,7 +26,7 @@ const S = {};
 const P = {};
 const lab = config.labId;
 const staff = code => owner.query('SELECT id FROM staff_members WHERE laboratory_id=$1 AND employee_code=$2', [lab, code]).then(r => r.rows[0].id);
-const CON_PAGOS = ['finanzas'];
+const CON_PAGOS = ['recepcion', 'finanzas'];
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);

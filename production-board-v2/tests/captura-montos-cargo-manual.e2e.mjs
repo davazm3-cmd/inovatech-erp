@@ -73,6 +73,9 @@ test('M4: el monto de cada rubro se ve al capturar, el cargo manual suma al tota
   assert.match(await barra.getByTestId('captura-monto-cargos').innerText(),/\$300\.00.*Flete especial SINTÉTICO/);
   await cot.getByText(/Cargos manuales de la orden: \$300\.00/).waitFor({timeout:30000});
   await cot.getByText(/Subtotal: \$100\.00/).waitFor({timeout:30000});
+  // Capturas de pantalla para revisión visual (solo si se pide con ERP_CAPTURAS_DIR; no es parte de la verificación).
+  if(env.ERP_CAPTURAS_DIR){await page.setViewportSize({width:1440,height:1000});await cot.scrollIntoViewIfNeeded();await cot.screenshot({path:`${env.ERP_CAPTURAS_DIR}/cotizacion-orden.png`});
+   const imp=page.getByRole('region',{name:'Impresión clínica'});if(await imp.count()){await imp.scrollIntoViewIfNeeded();await imp.screenshot({path:`${env.ERP_CAPTURAS_DIR}/impresion-orden.png`});}}
   const total=(await db.query('SELECT q.total::text FROM order_admin a JOIN order_quotes q ON(q.laboratory_id,q.order_id,q.quote_revision)=(a.laboratory_id,a.order_id,a.current_quote_revision) WHERE a.laboratory_id=$1 AND a.order_id=$2',[LAB_ID,borrador])).rows[0].total;
   assert.equal(total,'400.00','al guardar, la orden queda con su precio y su cargo manual');
   // 3) Precio al aceptar: el rubro sin precio en la lista se escribe en la revisión; aceptar deja de estar bloqueado.

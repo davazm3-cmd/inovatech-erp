@@ -18,6 +18,7 @@ import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
 import {abrirModulo, abrirVistaFinanzas} from './_modulos.mjs';
 import {nuevaApp, cliente, sesion, owner, config, ALMACEN_PRINCIPAL} from '../apps/api/test-erp/helpers.js';
+import {darPagosYCostos, quitarPagosYCostos} from './_pagos-costos.mjs';
 
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(process.env.ERP_DB_NAME || '')) {
   throw new Error('Esta suite modifica datos: exige ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');
@@ -34,13 +35,14 @@ const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r
 const uno = async (sql, args = []) => (await owner.query(sql, args)).rows[0];
 let browser, app, http;
 const S = {};
-before(async () => {
+// Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+before(async () => { await darPagosYCostos(owner);
   browser = await MOTOR.launch();
   app = await nuevaApp({planificador: {iniciar: false}});
   http = cliente(app);
   for (const u of ['admin', 'recepcion', 'almacen', 'finanzas']) S[u] = await sesion(u);
 });
-after(async () => {await browser?.close(); await app?.close(); await owner.end();});
+after(async () => { await quitarPagosYCostos(owner);await browser?.close(); await app?.close(); await owner.end();});
 
 // Rol de prueba sin costos ni cuentas por pagar: desde la respuesta 42 (2026-10-22) Administración y Dirección traen todo, así que
 // el actor «solo lee» es Calidad con este rol, que el administrador asignaría por usuario; se retira al terminar.
