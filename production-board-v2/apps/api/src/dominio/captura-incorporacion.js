@@ -36,7 +36,7 @@ export async function incorporarOrdenCaptura(c,config,auth,{orderId,contextId,ex
  const units=await incorporarTrabajos(c,config,{orderId,auth,operation:key,works:lista});
  await registrarAjustesRuta(c,config,{orderId,auth,key,lista,created:units});
  // David (2026-12-07): el material que falta no impide pasar a producción; las unidades esperan «Falta de material».
- await retenerPorMaterial(c,config,{orderId,respaldo:{actor:auth.user_id,operation:key}});
+ await retenerPorMaterial(c,config,{orderId});
  const revision=(await c.query('UPDATE orders SET revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text',[config.labId,orderId])).rows[0].revision;
  const adminRevision=(await c.query('UPDATE order_admin SET incorporation_status=$3,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2 RETURNING revision::text',[config.labId,orderId,selection.remaining?'parcial':'incorporada'])).rows[0].revision;
  await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'orden_en_produccion',title:selection.remaining?'Incorporación parcial a producción':'Orden en producción',data:{unit_ids:units.map(u=>u.unit_id),quote_revision:quoteRevision}});await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:orderId,action:'orden_en_produccion',data:{unit_ids:units.map(u=>u.unit_id),quote_revision:quoteRevision,first_incorporation:!admin.frozen_at}});

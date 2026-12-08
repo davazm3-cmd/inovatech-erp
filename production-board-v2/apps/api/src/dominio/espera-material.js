@@ -1,5 +1,6 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {audit} from '../comun.js';
+import {ApiError} from '../security.js';
 import {usuarioSistema} from '../usuario-sistema.js';
 import {bloquearClaves, compara, disponibilidad, fechaLaboratorio} from './inventarios.js';
 import {liberarEspera, ponerEnEspera} from './flujo.js';
@@ -15,45 +16,61 @@ import {liberarEspera, ponerEnEspera} from './flujo.js';
 //    y el trabajo sigue detenido, y no hace falta un consumidor aparte. Las esperas con otro motivo no se tocan.
 export const MOTIVO_FALTA_MATERIAL = 'Falta de material';
 
-// Operación propia del sistema (la espera exige una operación de quien la pone). Sin cuenta del sistema (base sin migrar) usa al
-// actor y la operación del llamador, si los hay.
-async function operacionSistema(c, config, command, respaldo) {
+// Operación propia del sistema (la espera exige una operación de quien la pone). Sin la cuenta del sistema (base sin migrar ni
+// instalar) falla con un error claro: la acción nunca se atribuye a una persona.
+async function operacionSistema(c, config, command) {
   const actor = await usuarioSistema(c, config.labId);
-  if (!actor) return respaldo?.actor ? {actor: respaldo.actor, operation: respaldo.operation} : null;
+  if (!actor) throw new ApiError(409, 'USUARIO_SISTEMA_AUSENTE', 'falta la cuenta «Sistema (planificador)»: migra o instala la base para retener y liberar trabajos por material');
   const operation = randomUUID();
   await c.query(`INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,status,http_status,result) VALUES($1,$2,$3,$4,$5,'confirmed',200,$6)`,
     [config.labId, actor, operation, command, createHash('sha256').update(`${command}:${operation}`).digest('hex'), {operation_id: operation}]);
   return {actor, operation};
 }
 
-const unidadesAbiertas = (c, config, orderId, filtro) => c.query(`SELECT id,code,order_id,node_ordinal,station_id,on_hold_at,hold_reason FROM production_units
-  WHERE laboratory_id=$1 AND order_id=$2 AND status IN ('en_flujo','lista') ${filtro} ORDER BY id FOR UPDATE`, [config.labId, orderId]).then(r => r.rows);
+// Unidades abiertas de la orden, con candado sin esperar: el consumo y la cancelación toman la unidad y después las claves de
+// inventario, y aquí ya se tienen las claves (orden inverso), así que una unidad ocupada se omite en vez de arriesgar un
+// interbloqueo. Devuelve las bloqueadas y cuántas se omitieron.
+async function unidadesAbiertas(c, config, orderId, filtro, params = []) {
+  const base = `FROM production_units WHERE laboratory_id=$1 AND order_id=$2 AND status IN ('en_flujo','lista') ${filtro}`;
+  const total = (await c.query(`SELECT count(*)::int AS n ${base}`, [config.labId, orderId, ...params])).rows[0].n;
+  const rows = (await c.query(`SELECT id,code,work_id,order_id,node_ordinal,station_id,on_hold_at,on_hold_by,hold_reason ${base} ORDER BY id FOR UPDATE SKIP LOCKED`,
+    [config.labId, orderId, ...params])).rows;
+  return {rows, omitidas: total - rows.length};
+}
 
-// Retiene en producción las unidades de la orden si tiene reservas «faltante». Devuelve cuántas quedaron en espera.
-export async function retenerPorMaterial(c, config, {orderId, respaldo = null}) {
+// Retiene en producción las unidades de los trabajos de la orden a los que les falta material (reserva «faltante» de ese
+// trabajo). No retiene una unidad cuya espera por material alguien ya liberó a mano. Devuelve cuántas quedaron en espera.
+// `exigir`: con unidades ocupadas por otra operación lanza el error, para que el llamador reintente (el consumidor).
+export async function retenerPorMaterial(c, config, {orderId, exigir = false}) {
   const falta = (await c.query("SELECT 1 FROM stock_reservations WHERE laboratory_id=$1 AND order_id=$2 AND status='faltante' LIMIT 1", [config.labId, orderId])).rowCount;
   if (!falta) return 0;
-  const unidades = await unidadesAbiertas(c, config, orderId, 'AND on_hold_at IS NULL');
+  const {rows: unidades, omitidas} = await unidadesAbiertas(c, config, orderId, `AND on_hold_at IS NULL
+    AND work_id IN (SELECT work_id FROM stock_reservations r WHERE r.laboratory_id=$1 AND r.order_id=$2 AND r.status='faltante')
+    AND NOT EXISTS(SELECT 1 FROM production_unit_events e JOIN users u ON (u.laboratory_id,u.id)=(e.laboratory_id,e.actor_id)
+      WHERE e.laboratory_id=$1 AND e.unit_id=production_units.id AND e.type='espera_liberada' AND e.cause=$3 AND u.system_kind IS NULL)`, [MOTIVO_FALTA_MATERIAL]);
+  if (omitidas && exigir) throw new Error(`UNIDAD_OCUPADA: ${omitidas} unidad(es) de la orden ${orderId} las usa otra operación; se reintenta`);
   if (!unidades.length) return 0;
-  const op = await operacionSistema(c, config, 'retenerPorMaterial', respaldo);
-  if (!op) return 0;
+  const op = await operacionSistema(c, config, 'retenerPorMaterial');
   for (const unit of unidades) await ponerEnEspera(c, config, {unit, auth: {user_id: op.actor}, operation: op.operation, motivo: MOTIVO_FALTA_MATERIAL});
   await audit(c, config, {actor: op.actor, operation: op.operation, module: 'ordenes', entity: 'orden', entityId: orderId, action: 'orden_retenida_por_material',
-    data: {unidades: unidades.map(u => u.code)}});
+    data: {unidades: unidades.map(u => u.code), omitidas}});
   return unidades.length;
 }
 
-// Libera las unidades de la orden retenidas por material si ya no le queda ninguna reserva «faltante».
-export async function liberarPorMaterial(c, config, {orderId, respaldo = null}) {
-  if ((await c.query("SELECT 1 FROM stock_reservations WHERE laboratory_id=$1 AND order_id=$2 AND status='faltante' LIMIT 1", [config.labId, orderId])).rowCount) return 0;
-  const unidades = (await unidadesAbiertas(c, config, orderId, 'AND on_hold_at IS NOT NULL')).filter(u => u.hold_reason === MOTIVO_FALTA_MATERIAL);
-  if (!unidades.length) return 0;
-  const op = await operacionSistema(c, config, 'liberarPorMaterial', respaldo);
-  if (!op) return 0;
-  for (const unit of unidades) await liberarEspera(c, config, {unit, auth: {user_id: op.actor}, operation: op.operation, nota: 'El material llegó'});
+// Libera las unidades que el sistema retuvo por material (misma cuenta y motivo exacto; una espera manual con ese texto no se
+// toca) cuando a su trabajo ya no le queda ninguna reserva «faltante».
+export async function liberarPorMaterial(c, config, {orderId}) {
+  const sistema = await usuarioSistema(c, config.labId);
+  if (!sistema) return 0;
+  const {rows, omitidas} = await unidadesAbiertas(c, config, orderId, `AND on_hold_at IS NOT NULL AND hold_reason=$3 AND on_hold_by=$4
+    AND NOT EXISTS(SELECT 1 FROM stock_reservations r WHERE r.laboratory_id=$1 AND r.order_id=$2 AND r.work_id=production_units.work_id AND r.status='faltante')`,
+  [MOTIVO_FALTA_MATERIAL, sistema]);
+  if (!rows.length) return 0;
+  const op = await operacionSistema(c, config, 'liberarPorMaterial');
+  for (const unit of rows) await liberarEspera(c, config, {unit, auth: {user_id: op.actor}, operation: op.operation, nota: 'El material llegó'});
   await audit(c, config, {actor: op.actor, operation: op.operation, module: 'ordenes', entity: 'orden', entityId: orderId, action: 'orden_liberada_por_material',
-    data: {unidades: unidades.map(u => u.code)}});
-  return unidades.length;
+    data: {unidades: rows.map(u => u.code), omitidas}});
+  return rows.length;
 }
 
 // Entra material en una clave (almacén, artículo): reintenta sus reservas «faltante» en orden FIFO y libera lo que quedó cubierto.
@@ -79,6 +96,6 @@ export async function reintentarFaltantes(c, config, {sku_id, warehouse_id, acto
     ordenes.add(r.order_id);
   }
   let liberadas = 0;
-  for (const orderId of ordenes) liberadas += await liberarPorMaterial(c, config, {orderId, respaldo: {actor, operation}});
+  for (const orderId of ordenes) liberadas += await liberarPorMaterial(c, config, {orderId});
   return {ordenes: ordenes.size, liberadas};
 }

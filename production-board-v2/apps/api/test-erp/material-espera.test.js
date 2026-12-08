@@ -5,6 +5,7 @@ import {owner, sesion, nuevaApp, cliente, capturarOrden, config, ALMACEN_PRINCIP
 import {createDispatcher} from '../src/dispatcher.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 import {poolRuntime} from '../src/conexiones.js';
+import {retenerPorMaterial} from '../src/dominio/espera-material.js';
 
 // David (2026-12-07; migración 259): «Quítalo, el sistema internamente debe validar que exista el material y aun si no hay deja
 // guardar la orden pero la detiene en producción por falta de material». Se liberan solos al llegar el material.
@@ -17,7 +18,8 @@ const S = {};
 const lab = config.labId;
 const PRINCIPAL = ALMACEN_PRINCIPAL;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
-let seq = 0;
+let seq = 0, nOrden = 0;
+// Cada orden pide cuatro veces más que la anterior: lo recibido por las pruebas previas (2×) nunca cubre la demanda siguiente.
 const ZIRCONIO = 'Corona de zirconio · EJEMPLO', CARILLA = 'Carilla de porcelana · EJEMPLO', GUARDA = 'Prótesis parcial acrílica · EJEMPLO';
 const MOTIVO = 'Falta de material';
 
@@ -55,7 +57,7 @@ async function recibir(skuId, quantity) {
 }
 // Orden aprobada y en producción sin material en existencia: cada demanda queda «faltante».
 async function ordenSinMaterial(variant) {
-  const {orderId} = await capturarOrden(http, S.recepcion, {variant, quantity: '900', patient: paciente('Paciente ME')});
+  const {orderId} = await capturarOrden(http, S.recepcion, {variant, quantity: String(100 * 4 ** ++nOrden), patient: paciente('Paciente ME')});
   await procesar(orderId);
   const r = await aprobar(orderId);
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -66,7 +68,7 @@ const eventosEspera = async unitId => (await owner.query("SELECT e.type,e.cause,
 test('aprobar e incorporar con material insuficiente procede: reserva «faltante» y unidades en espera «Falta de material» a nombre del sistema', async () => {
   const orderId = await ordenSinMaterial(ZIRCONIO);
   const rs = await reservasDe(orderId);
-  assert.ok(rs.length > 0 && rs.every(r => r.status === 'faltante'), JSON.stringify(rs));
+  assert.ok(rs.some(r => r.status === 'faltante'), JSON.stringify(rs));
   const us = await unidadesDe(orderId);
   assert.ok(us.length > 0);
   for (const u of us) {
@@ -165,4 +167,84 @@ test('si la reserva llega después de que ya hay unidades (consumidor asíncrono
   assert.ok(rs.length > 0 && rs.some(x => x.status === 'faltante'), JSON.stringify(rs));
   const us = await unidadesDe(orderId);
   assert.ok(us.length > 0 && us.every(u => u.on_hold_at && u.hold_reason === MOTIVO && u.system_kind === 'planificador'));
+});
+
+const skuDe = async code => (await owner.query('SELECT id FROM skus WHERE laboratory_id=$1 AND code=$2', [lab, code])).rows[0].id;
+async function conTx(fn) {
+  const c = await owner.connect();
+  try {
+    await c.query('BEGIN');
+    const r = await fn(c);
+    await c.query('COMMIT');
+    return r;
+  } catch (e) {await c.query('ROLLBACK'); throw e;} finally {c.release();}
+}
+const liberarAMano = async (u, nota = 'A mano (prueba)') => {
+  const rev = (await unidadesDe((await owner.query('SELECT order_id FROM production_units WHERE id=$1', [u.id])).rows[0].order_id)).find(x => x.id === u.id).revision;
+  return http.post(S.coordinador, `/api/v1/produccion/unidades/${u.id}/liberar-espera`, {expected_revision: rev, nota});
+};
+
+test('solo se libera lo que retuvo el sistema: una espera manual con el mismo motivo se queda', async () => {
+  const orderId = await ordenSinMaterial(CARILLA);
+  const [u] = await unidadesDe(orderId);
+  let r = await liberarAMano(u);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const rev = (await unidadesDe(orderId))[0].revision;
+  r = await http.post(S.coordinador, `/api/v1/produccion/unidades/${u.id}/espera`, {expected_revision: rev, motivo: MOTIVO});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  for (const x of await reservasDe(orderId)) await recibir(x.sku_id, (Number(x.quantity) * 2).toFixed(4));
+  assert.ok((await reservasDe(orderId)).every(x => x.status === 'reservada'));
+  const [d] = await unidadesDe(orderId);
+  assert.ok(d.on_hold_at, 'la espera manual no se libera sola');
+  assert.equal(d.system_kind, null);
+});
+
+test('una liberación manual de la retención por material no se vuelve a retener', async () => {
+  const orderId = await ordenSinMaterial(GUARDA);
+  const [u] = await unidadesDe(orderId);
+  assert.equal((await liberarAMano(u)).status, 200);
+  assert.equal(await conTx(c => retenerPorMaterial(c, config, {orderId})), 0);
+  assert.equal((await unidadesDe(orderId))[0].on_hold_at, null);
+});
+
+test('retiene solo las unidades de los trabajos a los que les falta material', async () => {
+  const orderId = await ordenSinMaterial(ZIRCONIO);
+  const [u] = await unidadesDe(orderId);
+  assert.ok(u.on_hold_at);
+  const workId = (await owner.query('SELECT work_id FROM production_units WHERE id=$1', [u.id])).rows[0].work_id;
+  // Si las reservas de ese trabajo dejan de faltar (aquí: se cancelan), la unidad ya no se retiene de nuevo.
+  assert.equal((await liberarAMano(u)).status, 200);
+  await owner.query("UPDATE stock_reservations SET status='cancelada' WHERE laboratory_id=$1 AND work_id=$2", [lab, workId]);
+  assert.equal(await conTx(c => retenerPorMaterial(c, config, {orderId})), 0);
+});
+
+test('una entrada de otro artículo o de otro almacén no toca las reservas ajenas', async () => {
+  const orderId = await ordenSinMaterial(CARILLA);
+  const rs = await reservasDe(orderId);
+  const ajeno = await skuDe('SKU-TORNILLO');
+  assert.ok(!rs.some(x => x.sku_id === ajeno));
+  await recibir(ajeno, '5000');
+  assert.ok((await reservasDe(orderId)).every(x => x.status === 'faltante'));
+  assert.ok((await unidadesDe(orderId)).every(u => u.on_hold_at));
+  // Mismo artículo, otro almacén: no cubre la reserva del almacén principal.
+  const otro = (await owner.query(`SELECT w.id FROM warehouses w LEFT JOIN inventory_warehouse_profiles p ON (p.laboratory_id,p.warehouse_id)=(w.laboratory_id,w.id)
+    WHERE w.laboratory_id=$1 AND w.id<>$2 AND w.active AND coalesce(p.kind,'') NOT IN ('cuarentena') ORDER BY w.code LIMIT 1`, [lab, PRINCIPAL])).rows[0];
+  if (otro) {
+    const r = await http.post(S.almacen, '/api/v1/inventario/recepciones', {contract_version: '1', warehouse_id: otro.id, reference: `ME-otro ${sufijo}`,
+      lines: [{sku_id: rs[0].sku_id, new_lot: {code: `MEO-${sufijo}-${++seq}`, expires_at: await fechaMas(300)}, quantity: (Number(rs[0].quantity) * 3).toFixed(4)}]});
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.ok((await reservasDe(orderId)).every(x => x.status === 'faltante'), 'otro almacén no cubre');
+    assert.ok((await unidadesDe(orderId)).every(u => u.on_hold_at));
+  }
+});
+
+test('dos recepciones concurrentes del mismo artículo: sin interbloqueo, la reserva se restablece y la unidad se libera una sola vez', async () => {
+  const orderId = await ordenSinMaterial(GUARDA);
+  const rs = await reservasDe(orderId);
+  await Promise.all(rs.flatMap(x => [recibir(x.sku_id, (Number(x.quantity) * 2).toFixed(4)), recibir(x.sku_id, (Number(x.quantity) * 2).toFixed(4))]));
+  assert.ok((await reservasDe(orderId)).every(x => x.status === 'reservada'));
+  for (const u of await unidadesDe(orderId)) {
+    assert.equal(u.on_hold_at, null);
+    assert.deepEqual((await eventosEspera(u.id)).map(e => e.type), ['espera_iniciada', 'espera_liberada']);
+  }
 });
