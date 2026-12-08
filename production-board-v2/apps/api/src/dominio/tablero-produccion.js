@@ -156,6 +156,9 @@ const historialLecturas={paralelo:0,serie:0};
 export const estadisticasHistorialParalelo=()=>({...historialLecturas});
 async function historialEnParalelo(c,config,auth,auxiliar,trace){
   if(!auxiliar||(auxiliar.totalCount>0&&auxiliar.idleCount===0))return null;
+  // Guarda explícita, no solo por convención: los comandos (SAVEPOINT business) registran alConfirmar en su estado de
+  // transacción; ahí pg_export_snapshot fallaría y dejaría la transacción abortada.
+  if((c.cliente??c).transaccion?.alConfirmar)return null;
   let segunda=null,descartar=false;
   try {
     const {snapshot}=(await c.query('SELECT pg_export_snapshot() AS snapshot')).rows[0];
@@ -164,6 +167,11 @@ async function historialEnParalelo(c,config,auth,auxiliar,trace){
     segunda=await auxiliar.connect();
     await segunda.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     await segunda.query(`SET TRANSACTION SNAPSHOT '${snapshot}'`);
+    // El historial toma «hoy» de transaction_timestamp(), que en la auxiliar es el de su propio BEGIN: si las dos
+    // transacciones quedaron en días distintos del laboratorio (medianoche en medio), se lee en serie.
+    const dia=`SELECT (transaction_timestamp() AT TIME ZONE $1)::date::text AS d`;
+    const [d1,d2]=[(await c.query(dia,[config.laboratoryTimezone])).rows[0].d,(await segunda.query(dia,[config.laboratoryTimezone])).rows[0].d];
+    if(d1!==d2)throw Error('día distinto');
     // Misma instantánea: comparte el estado por transacción de las cachés (huella de catálogo) en vez de recalcularlo.
     const estado=(c.cliente??c).transaccion;
     if(estado)segunda.transaccion=estado;
