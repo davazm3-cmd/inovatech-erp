@@ -92,7 +92,7 @@ export async function registrar({app,pool,config}){
      AND ($2::uuid IS NULL OR cd.customer_id=$2) AND ($3::uuid IS NULL OR d.id=$3) AND ($4::uuid IS NULL OR d.id=$4)
      AND ($5::uuid[] IS NULL OR d.id=ANY($5)) AND ($6::uuid[] IS NULL OR cd.customer_branch_id=ANY($6))
      AND ($7::text IS NULL OR strpos(${fold("concat_ws(' ',d.display_name,cu.display_name)")},$7)>0)
-    ORDER BY d.display_name,cu.display_name,d.id LIMIT $8`,[config.labId,target??null,ctx.dentist_id??null,q.id??null,restrictDent,restrictBranch,term,q.limit])).rows
+    ORDER BY ${fold("regexp_replace(d.display_name,'^\\s*((dra?|lic|c\\.?\\s?d|mtra?|mtro|esp|od|ing)\\.?(?=\\s)\\s*)+','','i')")},d.display_name,cu.display_name,d.id LIMIT $8`,[config.labId,target??null,ctx.dentist_id??null,q.id??null,restrictDent,restrictBranch,term,q.limit])).rows
     .filter(d=>dentroAlcancePersonal(ctx,d.id,d.customer_branch_id));
   return {items:rows};
  });

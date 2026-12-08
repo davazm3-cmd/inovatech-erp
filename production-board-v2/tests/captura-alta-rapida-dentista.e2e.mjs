@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
 import pg from 'pg';
 import {dentistaDeCliente,elegirDentista,dentistaMostrado,abrirAltaDentista} from './_selector-dentista.mjs';
+import {compararDentistas} from '../apps/web/src/components/shared/selector-busqueda.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 
 const env=process.env;
@@ -82,6 +83,9 @@ test('«+ Nuevo dentista» desde la lista: clínica elegida en el formulario e i
   await opciones.nth(1).waitFor();
   assert.equal((await opciones.nth(0).innerText()).trim(),'Selecciona el doctor');assert.equal((await opciones.nth(1).innerText()).trim(),'+ Nuevo dentista');
   assert.equal(await page.getByRole('button',{name:'+ Nuevo dentista'}).count(),0,'el botón suelto desapareció: un solo lugar');
+  for(let i=0;i<50&&(await opciones.count())<4;i++)await page.waitForTimeout(100); // la lista llega del servidor
+  const doctores=(await opciones.allInnerTexts()).slice(2).map(t=>({nombre:t.trim()}));
+  assert.ok(doctores.length>=2);assert.deepEqual(doctores.map(x=>x.nombre),[...doctores].sort(compararDentistas).map(x=>x.nombre),'los doctores van en orden alfabético sin título, bajo «Selecciona el doctor» y «+ Nuevo dentista»');
   if(S)await page.screenshot({path:`${S}/nuevo-dentista-1-lista.png`});
   const nuevo=async()=>{await opciones.nth(1).click();};
   const patient=page.getByRole('textbox',{name:/Nombre o referencia del paciente/});await patient.fill('Paciente nuevo dentista SINTÉTICO');
