@@ -2990,6 +2990,7 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
   también para Recepción, como interpretación (H-94).
 - **Decidida por David (2026-10-06):**
   - se queda `ordenes.cancelar`, propio, solo para Coordinación y Administración; Recepción no cancela;
+  - **Cambió el 2026-12-08 (David, ACC-01): Recepción también cancela** (`ordenes.cancelar`); lo demás de esta decisión sigue.
   - se corrigen en la SPEC el permiso de L9, el «hoy» de R-191 y el código de una orden entregada (`ORDEN_ENTREGADA`).
 
 **AUD-14 [M] · Devolución por excedente y facturas de proveedor**

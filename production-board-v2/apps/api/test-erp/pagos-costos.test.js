@@ -140,4 +140,14 @@ test('Recepción (David, 2026-12-08): ve Órdenes, Logística y Dentistas; ning�
   assert.deepEqual(await pagosDe(S.recepcion), []);
   for (const url of [...PAGOS, '/api/v1/destajo/unidades']) assert.equal(await estado(S.recepcion, url), 403, url);
   assert.equal(await estado(S.recepcion, '/api/v1/tablero/ordenes'), 200);
+  // Cancelar (David, 2026-12-08, ACC-01) le abre la lista «sin avance» (herramienta para decidir qué cancelar): sin columnas de costo y sin
+  // abrirle Inventarios; el ajuste inventario.reservas lo puede leer pero no escribir.
+  const sinAvance = await http.get(S.recepcion, '/api/v1/tablero/ordenes/sin-avance');
+  assert.equal(sinAvance.status, 200, JSON.stringify(sinAvance.body));
+  assert.equal(sinAvance.body.can_cancel, true);
+  assert.deepEqual(JSON.stringify(sinAvance.body).match(/"[a-z_]*(cost|precio|price|amount|importe|valor)[a-z_]*"/gi) ?? [], []);
+  assert.ok(!caps.has('inventario.leer') && !caps.has('inventario.configurar') && !caps.has('configuracion.gestionar'));
+  const ajuste = await http.get(S.admin, '/api/v1/configuracion/ajustes/inventario.reservas');
+  const escritura = await http.post(S.recepcion, '/api/v1/configuracion/ajustes/inventario.reservas', {expected_revision: ajuste.body.revision, payload: {dias_sin_avance: 30}, reason: 'Prueba SINTÉTICA'});
+  assert.equal(escritura.status, 403, JSON.stringify(escritura.body));
 });

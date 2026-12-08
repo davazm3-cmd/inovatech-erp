@@ -90,6 +90,13 @@ test('R-193 (David, 2026-12-08, ACC-01): Recepción cancela una orden cancelable
  const b=await create({count:1}),inc=await incorporate(b);await makeReady(inc.units[0].unit_id);
  const antes=await dto(b.id);r=await cancelRec(b);assert.equal(r.status,409,JSON.stringify(r.body));assert.equal(codigo(r),'ORDEN_TERMINADA');
  const despues=await dto(b.id);assert.equal(despues.admin_revision,antes.admin_revision);assert.equal(despues.cycle.cancelled_at,null);assert.equal(await cancelaciones(b.id),0);
+ // Entregada: 409 TRANSICION_INVALIDA, también para Recepción, sin cambios.
+ await entregarUnidad(inc.units[0].unit_id);await owner.query('UPDATE order_admin SET delivered_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2',[config.labId,b.id]);
+ const antesE=await dto(b.id);r=await cancelRec(b);assert.equal(r.status,409,JSON.stringify(r.body));assert.equal(codigo(r),'TRANSICION_INVALIDA');
+ assert.equal((await dto(b.id)).admin_revision,antesE.admin_revision);assert.equal(await cancelaciones(b.id),0);
+ // Ya cancelada (la orden `a`): segundo intento de Recepción, 409 ORDEN_CANCELADA y la cancelación sigue siendo una sola.
+ const antesC=await dto(a.id);r=await cancelRec(a);assert.equal(r.status,409,JSON.stringify(r.body));assert.equal(codigo(r),'ORDEN_CANCELADA');
+ assert.equal((await dto(a.id)).admin_revision,antesC.admin_revision);assert.equal(await cancelaciones(a.id),1);
 });
 test('CA-186: dos transiciones no listadas más (descancelar una viva, anular devolución de una no devuelta) dan 409 TRANSICION_INVALIDA',async()=>{
  await reasonFixture();const f=await create({count:1});await accept(f);
