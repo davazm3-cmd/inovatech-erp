@@ -113,10 +113,12 @@ test('S2 L4/L5/L9/L10 y S2-A VL06: acciones por permiso y notas internas privada
     else{await review.getByRole('button',{name:'Aceptar orden'}).waitFor();await review.getByRole('button',{name:'Devolver para corrección'}).waitFor();}
     const quotation=actor.page.getByRole('region',{name:'Cotización de la orden'});
     if(role==='admin'){
-     await quotation.getByRole('region',{name:'Vista previa'}).getByText(`Total: ${new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(Number(quotedTotal))}`).waitFor();
+     // David, 2026-12-08: la vista previa no se repite si su total es el de la cotización vigente; el total se lee en la cotización actual.
+     await quotation.locator('p',{hasText:new RegExp(`^Total:\\s*${new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(Number(quotedTotal)).replace(/[$.]/g,'\\$&')}$`)}).waitFor();
+     assert.equal(await quotation.getByRole('region',{name:'Vista previa'}).count(),0,'sin vista previa repetida');
      await quotation.getByRole('heading',{name:'Cotización actual'}).waitFor();
      const breakdown=quotation.getByRole('table',{name:'Desglose de cotización actual'});
-     assert.match(await breakdown.innerText(),/lista/);
+     assert.doesNotMatch(await breakdown.innerText(),/lista|Origen/,'el origen «lista» no se muestra (David, 2026-12-08)');
      assert.match(await breakdown.innerText(),/\$10\.00/);
      assert.doesNotMatch(await quotation.innerText(),/Urgencia/);
     }else assert.equal(await quotation.count(),0,`${role}: sin desglose económico`);
@@ -150,12 +152,13 @@ test('S2 L4/L5/L9/L10 y S2-A VL06: acciones por permiso y notas internas privada
    const quotation=finance.page.getByRole('region',{name:'Cotización de la orden'});
    await quotation.getByRole('heading',{name:'Cotización actual'}).waitFor();
    await quotation.getByText(new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(Number(quotedTotal)),{exact:false}).first().waitFor();
-   assert.match(await quotation.getByRole('table',{name:'Desglose de cotización actual'}).innerText(),/lista[\s\S]*\$10\.00/);
+   assert.match(await quotation.getByRole('table',{name:'Desglose de cotización actual'}).innerText(),/Ajuste[\s\S]*\$10\.00/);
    assert.doesNotMatch(await quotation.innerText(),/Urgencia/);
-   // Respuesta 42 (2026-10-22): Dirección tiene los permisos de Administración y cotiza, así que ve la vista previa;
-   // Finanzas solo consulta el importe guardado.
-   assert.equal(await quotation.getByRole('region',{name:'Vista previa'}).count(),role==='direccion'?1:0,
-    role==='direccion'?'direccion: cotiza como Administración y ve la vista previa':`${role}: consulta el importe guardado sin vista previa`);
+   // Respuesta 42 (2026-10-22): Dirección cotiza como Administración y Finanzas solo consulta el importe guardado. David, 2026-12-08: la vista
+   // previa solo aparece si dice algo distinto de la cotización vigente; aquí coincide, así que nadie la ve repetida.
+   assert.equal(await quotation.getByRole('region',{name:'Vista previa'}).count(),0,`${role}: sin vista previa repetida`);
+   // Dirección cotiza como Administración (ve el formulario de cargo manual); Finanzas solo consulta el importe guardado.
+   assert.equal(await quotation.getByRole('form',{name:'Cargo manual'}).count(),role==='direccion'?1:0,role==='direccion'?'direccion: edita el cargo manual':`${role}: consulta el importe guardado sin formulario de cargo`);
    assert.equal(await quotation.getByRole('alert').count(),0,'sin error al cargar cotización guardada');
    assert.deepEqual(finance.errors,[]);
   }finally{await finance.context.close();}
@@ -166,7 +169,7 @@ test('S2 L4/L5/L9/L10 y S2-A VL06: acciones por permiso y notas internas privada
    await portal.page.getByRole('heading',{name:'Captura de orden'}).waitFor();
    const portalQuote=portal.page.getByRole('region',{name:'Cotización de la orden'});
    await portalQuote.getByRole('heading',{name:'Cotización actual'}).waitFor();
-   assert.match(await portalQuote.getByRole('table',{name:'Desglose de cotización actual'}).innerText(),/lista[\s\S]*\$10\.00/);
+   assert.match(await portalQuote.getByRole('table',{name:'Desglose de cotización actual'}).innerText(),/Ajuste[\s\S]*\$10\.00/);
    assert.doesNotMatch(await portalQuote.innerText(),/Urgencia/);
    await portalQuote.getByText(new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(Number(quotedTotal)),{exact:false}).first().waitFor();
    assert.equal(await portal.page.getByRole('region',{name:'Notas internas'}).count(),0);

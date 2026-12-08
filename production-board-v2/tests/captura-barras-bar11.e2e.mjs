@@ -59,7 +59,9 @@ test('BAR-11: la barra pide implante y pilar del implante por implante, copia el
   await tabla.getByRole('textbox',{name:'Diámetro del pilar del implante 16 en milímetros'}).fill('');
   await trabajo.getByRole('button',{name:'¿Tienes dudas sobre esta barra?'}).click();
   await trabajo.getByRole('textbox',{name:'Dudas sobre la barra del trabajo 1'}).fill('¿El 16 lleva multiunit?');
-  await page.getByTestId('captura-alta-directa-registrar').click();
+  // David, 2026-12-08: con lo anterior sin completar el botón está apagado y dice qué falta (antes se pulsaba y mostraba los errores).
+  const registrar=page.getByTestId('captura-alta-directa-registrar');
+  await registrar.waitFor();assert.equal(await registrar.isDisabled(),true);assert.match(await registrar.getAttribute('title'),/^Falta: /);
   await page.getByText('Trabajo 1 · implante 16: falta el diámetro del pilar del implante.').waitFor();
   await page.getByText('Trabajo 1: elige el color en el colorímetro.').first().waitFor();
   assert.equal((await db.query("SELECT count(*)::int n FROM work_versions WHERE laboratory_id=$1 AND dentist_questions='¿El 16 lleva multiunit?'",[LAB_ID])).rows[0].n,0,'no se registró nada');

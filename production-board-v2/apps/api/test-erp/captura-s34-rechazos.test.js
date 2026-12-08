@@ -1,6 +1,6 @@
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
-import {owner,sesion,nuevaApp,cliente,config} from './helpers.js';
+import {owner,sesion,nuevaApp,cliente,config,USERS} from './helpers.js';
 import {capturarConfiguracion,restaurarConfiguracion} from './captura-configuracion-fixture.js';
 
 // S34-T2 · CA-229 (código y texto literal de la SPEC): V-305, V-306, V-314.
@@ -46,5 +46,21 @@ test('V-314: alta de independiente con permitir_independientes apagada → 422 O
   const sinClinica=await http.post(recepcion,'/api/v1/dentistas/doctores',{nombre:`Dra. S34b ${sufijo} · SINTÉTICA`,codigo:`S34B-${sufijo}`,especialidad:'implantologia',telefono:null,email:null,canal:null,segmento:null,clinicas:[],cuenta_independiente:null});
   assert.equal(sinClinica.status,422,JSON.stringify(sinClinica.body));
   assert.equal(sinClinica.body.code,'OPCION_NO_DISPONIBLE');
+ }finally{await restaurarConfiguracion(owner,lab,admin.user,snapshot);}
+});
+
+test('«Independiente» del alta rápida: las referencias dicen si la configuración lo admite (permitir_independientes y estado inicial «activo»)',async()=>{
+ const snapshot=await capturarConfiguracion(owner,lab,['clientes.independientes','clientes.transiciones']);
+ assert.equal(snapshot.length,2);
+ const contexto=(await owner.query("SELECT id FROM order_contexts WHERE laboratory_id=$1 AND user_id=$2 AND kind='lab_staff' AND capture_duty='reception' AND customer_id IS NULL AND active LIMIT 1",[lab,USERS.recepcion])).rows[0]?.id;
+ assert.ok(contexto,'contexto de recepción global SINTÉTICO');
+ const leer=async()=>(await http.raw(recepcion,{url:`/api/v1/captura/referencias?context_id=${contexto}`,headers:{'x-order-context':contexto}})).body.independientes_permitidos;
+ const ajustar=async(ambito,cambio)=>{const cfg=(await http.get(admin,`/api/v1/configuracion/ajustes/${ambito}`)).body;
+  const r=await http.post(admin,`/api/v1/configuracion/ajustes/${ambito}`,{expected_revision:cfg.revision,payload:{...cfg.payload,...cambio},reason:'Prueba SINTÉTICA'});assert.equal(r.status,200,JSON.stringify(r.body));return cfg.payload;};
+ try{
+  assert.equal(await leer(),true,'de fábrica se admiten');
+  const previo=await ajustar('clientes.independientes',{permitir_independientes:false});assert.equal(await leer(),false);
+  await ajustar('clientes.independientes',{permitir_independientes:previo.permitir_independientes});assert.equal(await leer(),true);
+  await ajustar('clientes.transiciones',{estados_iniciales:['prospecto']});assert.equal(await leer(),false,'sin «activo» entre los estados iniciales');
  }finally{await restaurarConfiguracion(owner,lab,admin.user,snapshot);}
 });

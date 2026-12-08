@@ -1,4 +1,28 @@
 import{uuid,parse}from'../contracts.js';import{z}from'zod';import{readRoute,requireAny,labToday,labScope,cursorFor,cursorParam,limitParam,page,atText}from'../comun.js';import{faltantesAceptacionCaptura}from'../dominio/captura-revision.js';import{ApiError}from'../security.js';import{customerContext}from'../customer-access.js';import{leerOrdenCaptura}from'../dominio/captura-ordenes.js';import{cargarCatalogoOdontograma}from'../dominio/captura-odontograma.js';import{proponerFechasCaptura}from'../dominio/captura-fechas.js';
+// Un solo WHERE para la lista y el conteo (David, 2026-12-08): $1 laboratorio, $2 cliente del contexto, $3 cliente, $4 dentista, $5 canal, $6-$7 enviado, $8-$9 deseada, $10 zona horaria.
+const BANDEJA_DESDE=`
+   FROM orders o JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id)
+   JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+   JOIN customers cu ON(cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
+   LEFT JOIN dentists d ON(d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id)
+   LEFT JOIN users u ON(u.laboratory_id,u.id)=(o.laboratory_id,o.submitted_by)
+   LEFT JOIN LATERAL(SELECT count(*)::int AS works_count,min(coalesce(v.requested_due_date,h.requested_due_date)) AS desired_date,
+     (SELECT coalesce(json_agg(json_build_object('type',g.category,'count',g.n)ORDER BY g.category),'[]'::json) FROM(SELECT i2.category,count(*)::int AS n FROM works w2
+       JOIN work_versions v2 ON(v2.laboratory_id,v2.work_id,v2.work_revision)=(w2.laboratory_id,w2.id,w2.work_revision) JOIN catalog_items i2 ON(i2.laboratory_id,i2.id)=(v2.laboratory_id,v2.catalog_item_id)
+       WHERE w2.laboratory_id=o.laboratory_id AND w2.order_id=o.id GROUP BY i2.category)g) AS work_types
+     FROM works w JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision) WHERE w.laboratory_id=o.laboratory_id AND w.order_id=o.id)t ON true
+   WHERE o.laboratory_id=$1 AND o.capture_schema='captura-v1' AND o.submitted_at IS NOT NULL AND a.review_status='en_revision'
+    AND a.approved_at IS NULL AND a.cancelled_at IS NULL AND a.delivered_at IS NULL AND a.discarded_at IS NULL
+    AND($2::uuid IS NULL OR o.customer_id=$2::uuid)
+    AND($3::text IS NULL OR position(lower($3::text) IN lower(cu.display_name))>0)
+    AND($4::text IS NULL OR position(lower($4::text) IN lower(coalesce(d.display_name,'')))>0)
+    AND($5::text IS NULL OR lower(coalesce(h.origin_channel,''))=lower($5::text))
+    AND($6::date IS NULL OR(o.submitted_at AT TIME ZONE $10::text)::date>=$6::date)
+    AND($7::date IS NULL OR(o.submitted_at AT TIME ZONE $10::text)::date<=$7::date)
+    AND($8::date IS NULL OR t.desired_date>=$8::date)
+    AND($9::date IS NULL OR t.desired_date<=$9::date)
+`;
+const parametrosBandeja=(config,ctx,q)=>[config.labId,ctx.customer_id??null,q.cliente??null,q.dentista??null,q.canal??null,q.enviado_desde??null,q.enviado_hasta??null,q.deseada_desde??null,q.deseada_hasta??null,config.laboratoryTimezone];
 export async function registrar({app,pool,config}){
  const read=readRoute(app,pool,config);
  read('/api/v1/captura/ordenes/:id/revision',['ordenes.revisar'],async(c,req,auth)=>{
@@ -48,28 +72,11 @@ export async function registrar({app,pool,config}){
   const rows=(await c.query(`SELECT o.id AS order_id,a.folio,cu.display_name AS customer_name,d.display_name AS dentist_name,h.origin_channel,u.display_name AS submitted_by_name,
     ${atText('o.submitted_at')} AS sent_at,${atText('o.submitted_at')} AS sent_key,
     h.patient_reference AS patient_name,t.works_count,t.work_types,t.desired_date::text AS desired_date
-   FROM orders o JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id)
-   JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
-   JOIN customers cu ON(cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
-   LEFT JOIN dentists d ON(d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id)
-   LEFT JOIN users u ON(u.laboratory_id,u.id)=(o.laboratory_id,o.submitted_by)
-   LEFT JOIN LATERAL(SELECT count(*)::int AS works_count,min(coalesce(v.requested_due_date,h.requested_due_date)) AS desired_date,
-     (SELECT coalesce(json_agg(json_build_object('type',g.category,'count',g.n)ORDER BY g.category),'[]'::json) FROM(SELECT i2.category,count(*)::int AS n FROM works w2
-       JOIN work_versions v2 ON(v2.laboratory_id,v2.work_id,v2.work_revision)=(w2.laboratory_id,w2.id,w2.work_revision) JOIN catalog_items i2 ON(i2.laboratory_id,i2.id)=(v2.laboratory_id,v2.catalog_item_id)
-       WHERE w2.laboratory_id=o.laboratory_id AND w2.order_id=o.id GROUP BY i2.category)g) AS work_types
-     FROM works w JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision) WHERE w.laboratory_id=o.laboratory_id AND w.order_id=o.id)t ON true
-   WHERE o.laboratory_id=$1 AND o.capture_schema='captura-v1' AND o.submitted_at IS NOT NULL AND a.review_status='en_revision'
-    AND a.approved_at IS NULL AND a.cancelled_at IS NULL AND a.delivered_at IS NULL AND a.discarded_at IS NULL
-    AND($5::uuid IS NULL OR o.customer_id=$5::uuid)
-    AND($6::text IS NULL OR position(lower($6::text) IN lower(cu.display_name))>0)
-    AND($7::text IS NULL OR position(lower($7::text) IN lower(coalesce(d.display_name,'')))>0)
-    AND($8::text IS NULL OR lower(coalesce(h.origin_channel,''))=lower($8::text))
-    AND($9::date IS NULL OR(o.submitted_at AT TIME ZONE $13::text)::date>=$9::date)
-    AND($10::date IS NULL OR(o.submitted_at AT TIME ZONE $13::text)::date<=$10::date)
-    AND($11::date IS NULL OR t.desired_date>=$11::date)
-    AND($12::date IS NULL OR t.desired_date<=$12::date)
-    AND($2::timestamptz IS NULL OR(o.submitted_at,o.id)>($2::timestamptz,$3::uuid))
-   ORDER BY o.submitted_at,o.id LIMIT $4`,[config.labId,after?.[0]??null,after?.[1]??null,q.limit+1,resolved.context.customer_id??null,q.cliente??null,q.dentista??null,q.canal??null,q.enviado_desde??null,q.enviado_hasta??null,q.deseada_desde??null,q.deseada_hasta??null,config.laboratoryTimezone])).rows;
+   ${BANDEJA_DESDE}
+    AND($11::timestamptz IS NULL OR(o.submitted_at,o.id)>($11::timestamptz,$12::uuid))
+   ORDER BY o.submitted_at,o.id LIMIT $13`,[...parametrosBandeja(config,resolved.context,q),after?.[0]??null,after?.[1]??null,q.limit+1])).rows;
+  // Total exacto de la bandeja (solo en la primera página): mismo filtro, sin cursor ni límite.
+  const total=q.cursor?null:(await c.query(`SELECT count(*)::int AS n ${BANDEJA_DESDE}`,parametrosBandeja(config,resolved.context,q))).rows[0].n;
   const shown=rows.slice(0,q.limit);
   for(const r of shown){
    const order=await leerOrdenCaptura(c,config,auth,r.order_id,contextId);
@@ -77,6 +84,6 @@ export async function registrar({app,pool,config}){
    const missing=await faltantesAceptacionCaptura(c,config,auth,{dto:order,contextId,quoteRevision:rev});
    r.missing_count=missing.length;r.has_missing=missing.length>0;
   }
-  return page(rows,q.limit,codec,r=>[r.sent_key,r.order_id],['sent_key']);
+  return{...page(rows,q.limit,codec,r=>[r.sent_key,r.order_id],['sent_key']),total};
  });
 }
