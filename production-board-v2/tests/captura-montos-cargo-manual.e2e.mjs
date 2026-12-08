@@ -66,7 +66,13 @@ test('M4: el monto de cada rubro se ve al capturar, el cargo manual suma al tota
   const guardado=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api/v1/captura/ordenes/${borrador}/cargo-manual`);
   await form.getByRole('button',{name:'Agregar cargo manual'}).click();assert.equal((await guardado).status(),200);
   await page.waitForFunction(()=>/\$400\.00/.test(document.querySelector('[data-testid="captura-monto-total"]')?.textContent?.replace(/\s+/g,'')??''),null,{timeout:30000});
+  // El cargo es de la orden, no de un renglón: el renglón y el subtotal del trabajo siguen en $100 y solo el total lo suma.
+  assert.equal(dinero(await barra.getByTestId('captura-monto-subtotal').innerText()),'$100.00');
+  assert.equal(dinero(await barra.getByTestId('captura-monto-renglon').first().innerText()).includes('$100.00'),true);
+  assert.equal(dinero(await barra.getByTestId('captura-monto-renglon').first().innerText()).includes('$400.00'),false);
   assert.match(await barra.getByTestId('captura-monto-cargos').innerText(),/\$300\.00.*Flete especial SINTÉTICO/);
+  await cot.getByText(/Cargos manuales de la orden: \$300\.00/).waitFor({timeout:30000});
+  await cot.getByText(/Subtotal: \$100\.00/).waitFor({timeout:30000});
   const total=(await db.query('SELECT q.total::text FROM order_admin a JOIN order_quotes q ON(q.laboratory_id,q.order_id,q.quote_revision)=(a.laboratory_id,a.order_id,a.current_quote_revision) WHERE a.laboratory_id=$1 AND a.order_id=$2',[LAB_ID,borrador])).rows[0].total;
   assert.equal(total,'400.00','al guardar, la orden queda con su precio y su cargo manual');
   // 3) Precio al aceptar: el rubro sin precio en la lista se escribe en la revisión; aceptar deja de estar bloqueado.

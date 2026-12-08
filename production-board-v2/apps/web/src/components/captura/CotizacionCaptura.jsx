@@ -30,6 +30,7 @@ function Desglose({title,record,verImportes=true,works=[]}){
    {incluidosCaptura(w,lines).map((a,i)=><p key={i}>{a.nombre}: {a.incluidoEn?`incluido en ${a.incluidoEn}`:'incluido'}</p>)}
    <p>Subtotal: {w.subtotal==null?'Sin cotizar':dineroCaptura(w.subtotal)}</p>
    </div>)}
+  {record.manual_charges_total&&Number(record.manual_charges_total)>0&&<p data-capture-id="captura.cotizacion-captura.mensaje-09" data-capture-kind="mensaje">Cargos manuales de la orden: {dineroCaptura(record.manual_charges_total)}</p>}
   <p><strong>Total: {sinCotizar?'Sin cotizar':dineroCaptura(record.quote?.total)}</strong></p>
  </section>;
 }

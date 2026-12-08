@@ -169,7 +169,7 @@ captura:
   - Solo cuando falta un precio, con motivo, con permiso de economía y en la bitácora.
   - Puede ser 0, y entonces la orden se aprueba sin cargo. No admite negativos ni más de dos decimales.
   - La cotización dice qué concepto no tiene precio.
-  - Esta SPEC lo sigue retirando en la captura nueva (R-106 y DEC-CAP-86). David decidió el cruce el 2026-10-07 (AUD-41):
+  - Esta SPEC lo sigue retirando en la captura nueva (R-106; DEC-CAP-86 quedó sustituida el 2026-12-07). David decidió el cruce el 2026-10-07 (AUD-41):
     en la captura nueva manda esta SPEC, y AUD-27 y AUD-28 se retiran cuando F3 sustituya la aprobación del tablero.
 
 ## Cómo leer este documento
@@ -440,11 +440,11 @@ como lo pide esta SPEC.
 | **Cotización** | Cálculo del importe con el catálogo y las reglas vigentes, hecho por el servidor. | `cotizar` | |
 | **Cotización previa** | La cotización que el servidor calcula antes de guardarla. En el portal la ven, mientras capturan, el dentista independiente y quien en la clínica ve precios, y guardar o enviar es aceptarla (R-22, R-233); el personal y los dentistas de la clínica no la ven. | Lectura `…/cotizacion`, solo con `ordenes.revisar` | DP26; decisión de David (2026-10-05) |
 | **Desglose** | Las líneas con unidad, cantidad, precio, origen, descuentos, recargo y total. | `order_price_lines`, sin nombre ni origen: cambia | C3 |
-| **Origen del precio** | De dónde sale cada precio: lista o precio especial (lista propia del cliente); las cotizaciones guardadas con origen «segmento» se siguen mostrando tal cual (C1, David 2026-11-09). No hay precio manual por línea (DEC-CAP-86): lo que falte se resuelve en el catálogo. | Solo por orden (`order_admin.amount_source`, `price_list_id`, `discount_pct`): cambia | C3 |
+| **Origen del precio** | De dónde sale cada precio: lista o precio especial (lista propia del cliente); las cotizaciones guardadas con origen «segmento» se siguen mostrando tal cual (C1, David 2026-11-09). Un rubro sin precio en la lista lleva el precio que el revisor escribe al aceptar, solo en esa orden (R-102; sustituye a DEC-CAP-86, 2026-12-07); la lista no cambia. | Solo por orden (`order_admin.amount_source`, `price_list_id`, `discount_pct`): cambia | C3 |
 | **Redondeo** | Al centavo por línea, mitad hacia arriba. El recargo se redondea al mostrar la cotización. | `comercial.precios.redondeo`, sobre el total: cambia | DP1 |
 | **Recotizar** | Volver a calcular con el catálogo, los precios, los descuentos y el recargo vigentes, viendo la cotización inicial junto a la nueva. Lo hace el sistema solo («Cotización automática», R-113), nunca una persona con un botón, y solo antes de producción. | — | DP22; DEC-CAP-36; David, 2026-12-07 |
 | **Congelamiento** | Al pasar a producción el precio de toda la orden queda fijo para siempre, en el único paso a producción, que siempre es de la orden completa (CAP-03, David, 2026-10-30/2026-11-10); cada línea conserva su nombre y su precio. | C2; DP22; DEC-CAP-36 |
-| **Precio manual** | Importe de toda la orden que el laboratorio fijaba con motivo cuando el catálogo no lo daba. Esta SPEC lo retira: no hay total libre (R-106), y tampoco hay precio manual por línea (DEC-CAP-86): lo que falte se resuelve en el catálogo. | `amount_source='manual'`, motivo en `order_reviews`: cambia | C2 |
+| **Precio manual** | Importe de toda la orden que el laboratorio fijaba con motivo cuando el catálogo no lo daba. Esta SPEC lo retira: no hay total libre (R-106). Quedan dos cosas distintas, dictadas el 2026-12-07: el cargo manual de la orden (renglón libre que suma al total) y el precio de un rubro sin precio en la lista, escrito al aceptar y válido solo en esa orden (R-102). | `amount_source='manual'`, motivo en `order_reviews`: cambia | C2 |
 
 ### 2.5 Fechas y urgencia
 
@@ -2027,9 +2027,26 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
   compara esa revisión, así la cotización guardada queda desactualizada y el sistema guarda otra (R-113).
 - Se escribe solo con `capture_guardar_asiento_comercial` (SECURITY DEFINER): exige `ordenes.revisar` y economía como el resto
   del bloque comercial, orden no congelada ni cerrada, revisión esperada, monto mayor que 0 y, en `precio_rubro`, una línea vigente de la orden.
-- El motor suma los cargos manuales al total como un ajuste «+» de la orden que lleva en la primera línea cotizable (el
-  usuario no elige la línea) y toma el precio de `precio_rubro` como precio de esa línea (`order_price_lines.price_origin`
-  `orden`). Ninguno cambia la lista de precios.
+- Los cargos manuales son de la orden, no de un renglón. Se suman **al total**; el importe de cada renglón y el subtotal de cada
+  trabajo **no** los incluyen, y la cotización los presenta aparte («Cargos manuales de la orden»). Solo porque la base exige
+  total = suma de trabajos = suma de líneas, cada cotización guardada los lleva internamente en la primera línea cotizable
+  (el usuario no elige la línea); toda lectura (`leerCotizacionCaptura`, vista previa de montos, impresión) los resta de esa
+  línea y del subtotal de su trabajo y los devuelve en `manual_charges_total`. Una orden sin renglones cotizables rechaza el
+  cargo (`CARGO_SIN_RENGLON`, 422) y no lo pierde en silencio.
+- El precio de `precio_rubro` solo vale en un rubro que la lista no resuelve (ni precio de lista, ni especial, ni conservado): el
+  servidor y la base rechazan con 422 `PRECIO_DE_LISTA` si ya lo tiene, porque sería una rebaja por línea (C5). Queda en
+  `order_price_lines.price_origin` `orden`. Se puede quitar («Quitar precio de esta orden») mientras la orden no esté
+  congelada; después, 409. Ninguno de los dos cambia la lista de precios.
+- **Visibilidad:** el motivo, las claves y los asientos son internos del laboratorio. `GET …/cotizacion` los entrega solo al
+  laboratorio con economía; al portal de la clínica solo le llega el monto de los cargos (`manual_charges_total`), sin motivo,
+  quién ni cuándo, ni los precios escritos por rubro. Sin economía, nada de esto es visible y la llamada directa da 403.
+- **Límites:** monto mayor que 0 y menor de 100 000 000.00 (con más, 400). La baja de un cargo o de un precio lleva su motivo
+  automático («Cargo quitado», «Precio quitado»). Con la orden en producción (hay unidades de producción, R-117) la base
+  rechaza el asiento (409 `ORDEN_EN_PRODUCCION`), igual que si está congelada o cerrada.
+- **Vista previa de montos (pedido sin guardar):** guarda el borrador en un savepoint y lo deshace; no deja órdenes,
+  cotizaciones, eventos, bitácora, avisos ni marca de cambio de Salud (`vistaPreviaMontosLaboratorio` va en
+  `COMANDOS_SIN_MARCA`, como las consultas de lectura) y no avisa a las cachés de versión. Solo queda la fila de la
+  operación, con el resultado, igual que las consultas de lectura.
 
 #### Totales de cada trabajo en cada cotización (R-108)
 - Cada cotización **debe** guardar, por trabajo vigente, su subtotal, el descuento del dentista, la base y el monto del
@@ -4040,8 +4057,10 @@ precio hasta que se capture.
   tiene precio en la lista, la pantalla de revisión pide su precio a quien revisa pedidos y además ve importes (L6) y lo
   guarda **solo en esa orden**: la lista de precios no cambia y otra orden con el mismo concepto sigue sin precio. Lleva su
   motivo, que puede ser automático («Precio capturado al aceptar»), quién y cuándo, y queda en la bitácora
-  (`precio_rubro_capturado`). Es mayor que 0: un 0 sigue siendo «sin precio» (R-103). El precio escrito manda sobre el de
-  la lista de ese rubro en esa orden y la cotización lo marca como «precio de la orden» (`price_origin` `orden`).
+  (`precio_rubro_capturado`). Es mayor que 0: un 0 sigue siendo «sin precio» (R-103). Solo se escribe en un rubro **sin** precio
+  en la lista (ni de lista ni especial): con precio, el servidor responde 422 `PRECIO_DE_LISTA`, porque sería una rebaja por línea
+  (C5). La cotización lo marca como «precio de la orden» (`price_origin` `orden`) y se puede quitar («Quitar precio de esta
+  orden», `precio_rubro_quitado`) mientras la orden no esté congelada.
   Quien no ve importes no puede escribirlo: la aceptación sigue bloqueada con el aviso de que falta el precio (V-080).
 - Los mensajes de §8.7 aplican estas reglas de precio junto con R-103 a R-106 y R-115.
 
@@ -8093,8 +8112,8 @@ personal de la clínica, nunca, salvo en el presupuesto con la casilla «Mis den
 
 **Pie:** Subtotal · Descuento del dentista ({x} %), solo si el laboratorio lo activó · «Urgencia {x} % sobre ${base}» por
 cada trabajo urgente · Total. Sin impuestos (sin reglas fiscales). El importe manual que hoy permite Inovatech no tiene
-lugar en este desglose: R-106 retira el importe manual de toda la orden, y no hay precio manual por línea (DEC-CAP-86):
-lo que falte se resuelve en el catálogo.
+lugar en este desglose: R-106 retira el importe manual de toda la orden (el cargo manual de la orden se presenta aparte, 2026-12-07);
+el precio de un rubro sin precio en la lista se escribe al aceptar y vale solo en esa orden (DEC-CAP-86 sustituida, R-102).
 
 **Panel «¿Cómo se calcula?»: retirado (David, 2026-12-05, «NINGUNA nota con fórmulas»).** El modelo de precio que sigue lo
 aplica el servidor y no se explica en pantalla.
@@ -9853,8 +9872,8 @@ aprobar».
   es por trabajo o por orden ya la decidió DP14: la urgencia es por trabajo. No se pregunta.)
 - **Respuesta de David (2026-10-05):** «No te entendí, así que dejo la regla una vez más: el costo por urgencia es después del cálculo de TODA la orden (esto incluye si por su segmento el cliente tiene un precio con descuento especial), así que si el monto bruto es 1500, a eso se le agrega costo por urgencia.»
 - **Lectura aplicada:** (b) No se excluye ninguna línea: la base del recargo es el importe ya calculado completo, después de todo (precio del segmento o precio especial, descuento del dentista si está activo, descuentos y ajustes por línea). (c) El recargo se suma al final, como renglón propio con %, base y monto (R-109 deja de ser en eso). Como la urgencia es por trabajo (DP14), la base es el importe completo de cada trabajo urgente; en una orden de un solo trabajo, o si todos sus trabajos son urgentes, es toda la orden. Ejemplo de David: importe calculado 1,500; con 20 % se agregan 300 y el total es 1,800. No cambia ningún total de los 70 casos. (R-108, R-109; sonda S-42.)
-- **(a), resuelta por DEC-CAP-86 (aprobada, 2026-10-04):** ya no aplica: no hay precio manual por línea; lo que falte se
-  resuelve en el catálogo, como DP9 (R-106).
+- **(a), resuelta por DEC-CAP-86 (aprobada, 2026-10-04; sustituida el 2026-12-07):** el precio escrito al aceptar es de un rubro sin precio y
+  no es una rebaja; no entra en ninguna base de recargo (la urgencia ya no existe, 257) (R-106).
 - **(d), resuelta por DEC-CAP-36 (aprobada, 2026-10-04):** antes de producción, cada guardado cotiza la orden con el
   recargo vigente en una versión nueva: se recalcula con el mismo % y se muestra antes de guardar (R-109, R-115; DP1).
 - **Cambio:** Código + migración.
@@ -9872,7 +9891,7 @@ aprobar».
   clínica que prevalezca sobre el de la clínica; (b) el precio especial excluye el
   segmento (R-98); (c) FIN-16 (a) queda sustituida
   por la regla del segmento con excepciones (C3); (b), por DP1: no se redondea el total; (c) sin cambio. El precio manual
-  de FIN-16 (d) lo resuelve DEC-CAP-86 (aprobada): no hay precio manual por línea.
+  de FIN-16 (d) lo resolvió DEC-CAP-86 (sustituida el 2026-12-07 por el precio escrito al aceptar, R-102).
 - **Cambio:** Código + migración.
 - **Relación:** DEC-CAP-04, DEC-CAP-06; R-96; FIN-16. Reúne P-DAT-05 y DEC-CAP-PRE-2.
 
@@ -10077,6 +10096,7 @@ dice de qué pendientes viene (correspondencia completa en §15.6).
 - **Relación:** R-149. Viene de P-DAT-11, PEND-CLI-08, PEND-CLI-23 y P-VAL-19.
 
 **DEC-CAP-86 [M] · Precio manual por línea**
+- **SUSTITUIDA el 2026-12-07 (David, «Pedir el precio al aceptar»; R-102, R-106): un rubro sin precio en la lista lleva el precio que se escribe al aceptar, solo en esa orden. El texto de abajo es antecedente.**
 - **Estado (2026-10-04):** **aprobada por David**: no hay precio manual por línea; lo que falte se resuelve en el catálogo.
 - **Pregunta:** ¿Se permite un precio manual por línea, con motivo, para aceptar una orden sin esperar al catálogo? El
   importe manual de toda la orden de hoy desaparece (R-106).

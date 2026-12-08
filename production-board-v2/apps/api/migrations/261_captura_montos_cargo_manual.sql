@@ -19,7 +19,8 @@ CREATE TABLE public.capture_order_commercial_entries(
  PRIMARY KEY(laboratory_id,order_id,revision),
  FOREIGN KEY(laboratory_id,order_id) REFERENCES public.orders(laboratory_id,id),
  FOREIGN KEY(laboratory_id,actor_id,operation_id) REFERENCES public.operations(laboratory_id,actor_id,operation_id),
- CHECK(removed OR (amount IS NOT NULL AND reason IS NOT NULL AND length(btrim(reason)) BETWEEN 1 AND 500)),
+ CHECK(reason IS NOT NULL AND length(btrim(reason)) BETWEEN 1 AND 500),
+ CHECK(removed OR amount IS NOT NULL),
  CHECK(kind='cargo_manual' OR (work_line_key IS NOT NULL AND line_kind IS NOT NULL AND price_key IS NOT NULL)),
  CHECK(kind<>'cargo_manual' OR (work_line_key IS NULL AND line_kind IS NULL AND price_key IS NULL))
 );
@@ -38,6 +39,39 @@ CREATE POLICY rls_laboratorio ON public.capture_order_commercial_entries AS PERM
 GRANT SELECT ON public.capture_order_commercial_entries TO innovatech_api;
 INSERT INTO public.commands(name) VALUES('guardarCargoManualCaptura'),('guardarPrecioRubroCaptura'),('vistaPreviaMontosLaboratorio');
 
+-- La vista previa de montos guarda el pedido dentro de un savepoint y lo deshace: no deja marca de cambio (como las consultas de
+-- lectura). Misma función que la 096 con un comando más en la lista; COMANDOS_SIN_MARCA (commands.js) debe seguir igual.
+CREATE OR REPLACE FUNCTION public.health_record_change() RETURNS trigger
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
+BEGIN
+ IF TG_TABLE_NAME='operations' AND TG_OP<>'TRUNCATE' THEN
+   IF TG_OP IN ('INSERT','UPDATE') AND NEW.command NOT IN ('consultarOrdenes','consultarProduccion','consultarTrazabilidad','consultarNoConformidades','consultarRetrabajos','consultarConsumoUP','vistaPreviaMontosLaboratorio') THEN
+     NULL;
+   ELSIF TG_OP IN ('DELETE','UPDATE') AND OLD.command NOT IN ('consultarOrdenes','consultarProduccion','consultarTrazabilidad','consultarNoConformidades','consultarRetrabajos','consultarConsumoUP','vistaPreviaMontosLaboratorio') THEN
+     NULL;
+   ELSE
+     RETURN NULL;
+   END IF;
+ END IF;
+ IF TG_OP='TRUNCATE' THEN
+   INSERT INTO public.health_changes(laboratory_id,id,instance_started,transaction_id)
+     SELECT id,extract(epoch FROM pg_postmaster_start_time())::text||':'||pg_current_xact_id()::text,pg_postmaster_start_time(),pg_current_xact_id()
+     FROM public.laboratory_context ON CONFLICT DO NOTHING;
+ ELSE
+   IF TG_OP IN ('UPDATE','DELETE') THEN
+     INSERT INTO public.health_changes(laboratory_id,id,instance_started,transaction_id)
+       SELECT id,extract(epoch FROM pg_postmaster_start_time())::text||':'||pg_current_xact_id()::text,pg_postmaster_start_time(),pg_current_xact_id()
+       FROM public.laboratory_context WHERE id=OLD.laboratory_id ON CONFLICT DO NOTHING;
+   END IF;
+   IF TG_OP IN ('INSERT','UPDATE') THEN
+     INSERT INTO public.health_changes(laboratory_id,id,instance_started,transaction_id)
+       SELECT id,extract(epoch FROM pg_postmaster_start_time())::text||':'||pg_current_xact_id()::text,pg_postmaster_start_time(),pg_current_xact_id()
+       FROM public.laboratory_context WHERE id=NEW.laboratory_id ON CONFLICT DO NOTHING;
+   END IF;
+ END IF;
+ RETURN NULL;
+END $$;
+
 -- Alta o baja de un asiento. Misma autoridad que el bloque comercial (ordenes.revisar y economía) y mismas reglas de estado
 -- (borrador ajeno, congelada, cerrada). `kind_` y los datos de la línea llegan ya validados por el servidor; aquí se vuelve a
 -- comprobar lo que protege los datos (monto, motivo, línea existente, baja de algo vigente).
@@ -50,8 +84,12 @@ BEGIN
   OR (command='guardarCargoManualCaptura')<>(kind_='cargo_manual') OR entry IS NULL
  THEN RAISE EXCEPTION USING ERRCODE='23514',CONSTRAINT='DATOS_INVALIDOS',MESSAGE='DATOS_INVALIDOS';END IF;
  PERFORM public.capture_require_commercial(lab,actor,operation,command,ord);
+ -- R-117: con la orden ya en producción (hay unidades de producción) el precio no se toca; también se rechaza aquí, no solo en la pantalla.
+ IF EXISTS(SELECT 1 FROM public.production_units WHERE laboratory_id=lab AND order_id=ord)
+ THEN RAISE EXCEPTION USING ERRCODE='23514',CONSTRAINT='ORDEN_EN_PRODUCCION',MESSAGE='ORDEN_EN_PRODUCCION';END IF;
  IF NOT remove_ AND (amount_ IS NULL OR amount_<=0 OR why IS NULL OR length(btrim(why)) NOT BETWEEN 1 AND 500)
  THEN RAISE EXCEPTION USING ERRCODE='23514',CONSTRAINT='DATOS_INVALIDOS',MESSAGE='DATOS_INVALIDOS';END IF;
+ -- capture_require_commercial ya bloquea la orden: dos escritores se turnan aunque aún no haya fila de estado comercial.
  SELECT revision INTO current_rev FROM public.capture_commercial_state WHERE laboratory_id=lab AND order_id=ord FOR UPDATE;
  current_rev:=coalesce(current_rev,0);
  IF current_rev<>expected THEN RAISE EXCEPTION USING ERRCODE='23514',CONSTRAINT='REVISION_CAMBIO',MESSAGE='REVISION_CAMBIO';END IF;
@@ -67,9 +105,20 @@ BEGIN
    ON(l.laboratory_id,l.work_id,l.work_revision)=(w.laboratory_id,w.id,w.work_revision)
    WHERE w.laboratory_id=lab AND w.order_id=ord AND w.retired_at IS NULL AND l.line_key=linekey)
  THEN RAISE EXCEPTION USING ERRCODE='23514',CONSTRAINT='LINEA_INEXISTENTE',MESSAGE='LINEA_INEXISTENTE';END IF;
+ -- C5: el precio escrito en la orden no es una rebaja por línea. Solo vale en un rubro que la lista no resuelve (ni la del cliente
+ -- ni la predeterminada); si la lista ya da precio, se rechaza aquí y no solo en la pantalla.
+ IF kind_='precio_rubro' AND NOT remove_ AND EXISTS(SELECT 1 FROM public.works w
+   JOIN public.work_lines l ON(l.laboratory_id,l.work_id,l.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+   JOIN public.orders o ON(o.laboratory_id,o.id)=(w.laboratory_id,w.order_id)
+   LEFT JOIN public.customer_profiles cp ON(cp.laboratory_id,cp.customer_id)=(o.laboratory_id,o.customer_id)
+   JOIN public.price_list_items p ON p.laboratory_id=w.laboratory_id AND p.price_key=pkey AND p.retired_at IS NULL
+    AND p.catalog_item_id=CASE WHEN linekind='material' THEN l.material_item_id ELSE l.catalog_item_id END
+    AND(p.price_list_id=cp.price_list_id OR p.price_list_id IN(SELECT id FROM public.price_lists WHERE laboratory_id=lab AND active AND is_default))
+   WHERE w.laboratory_id=lab AND w.order_id=ord AND w.retired_at IS NULL AND l.line_key=linekey)
+ THEN RAISE EXCEPTION USING ERRCODE='23514',CONSTRAINT='PRECIO_DE_LISTA',MESSAGE='PRECIO_DE_LISTA';END IF;
  next_rev:=current_rev+1;
  INSERT INTO public.capture_order_commercial_entries(laboratory_id,order_id,revision,entry_id,kind,removed,amount,reason,work_line_key,line_kind,price_key,actor_id,operation_id)
- VALUES(lab,ord,next_rev,entry,kind_,remove_,CASE WHEN remove_ THEN NULL ELSE amount_ END,CASE WHEN remove_ THEN NULL ELSE btrim(why) END,
+ VALUES(lab,ord,next_rev,entry,kind_,remove_,CASE WHEN remove_ THEN NULL ELSE amount_ END,CASE WHEN remove_ THEN coalesce(nullif(btrim(why),''),CASE kind_ WHEN 'cargo_manual' THEN 'Cargo quitado' ELSE 'Precio quitado' END) ELSE btrim(why) END,
   CASE WHEN kind_='precio_rubro' THEN linekey END,CASE WHEN kind_='precio_rubro' THEN linekind END,CASE WHEN kind_='precio_rubro' THEN pkey END,actor,operation);
  INSERT INTO public.capture_commercial_state(laboratory_id,order_id,revision) VALUES(lab,ord,next_rev)
  ON CONFLICT(laboratory_id,order_id) DO UPDATE SET revision=excluded.revision;

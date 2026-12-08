@@ -21,11 +21,13 @@ const conDetalle=esquema=>z.unknown().transform(valor=>{
   throw error;}
 });
 // David, 2026-12-07: cargo manual como renglón libre de la orden y precio de un rubro escrito al aceptar.
-const montoPositivo=amount.refine(v=>Number(v)>0,'El monto debe ser mayor que cero.');
+// Tope razonable (menos de cien millones): un cargo o un precio mayor es casi seguro un error de captura y no debe acercarse al límite numeric(14,2).
+const montoPositivo=z.string().regex(/^(?:0|[1-9][0-9]{0,7})(?:\.[0-9]{1,2})?$/,'El monto debe ser menor de 100 000 000.00 y tener a lo sumo dos decimales.').refine(v=>Number(v)>0,'El monto debe ser mayor que cero.');
 const schemaCargo=z.discriminatedUnion('action',[
  z.strictObject({context_id:uuid,expected_revision:rev,action:z.literal('agregar'),amount:montoPositivo,reason:motivoCaptura().optional()}),
  z.strictObject({context_id:uuid,expected_revision:rev,action:z.literal('quitar'),entry_id:uuid})]);
-const schemaPrecio=z.strictObject({...identity,amount:montoPositivo,reason:motivoCaptura().optional()});
+const schemaPrecio=z.union([z.strictObject({...identity,action:z.literal('guardar').optional(),amount:montoPositivo,reason:motivoCaptura().optional()}),
+ z.strictObject({...identity,action:z.literal('quitar')})]);
 export async function registrar({app,pool,config}){
  const secured={post:(path,opts,handler)=>app.post(path,opts,async(req,reply)=>{
   await readOnly(pool,async c=>permisosComerciales(await authFor(c,config,req.cookies.innovatech_session)));

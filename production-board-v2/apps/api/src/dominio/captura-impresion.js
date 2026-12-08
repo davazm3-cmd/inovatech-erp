@@ -87,10 +87,10 @@ export async function leerDocumentoClinica(c,config,auth,{orderId,contextId,lock
  // Current authority only; read the pointer that the order actually uses, not latest/new quotation.
  if(order.commercial_access&&!order.cycle.cancelled_at){
   const pointer=(await c.query('SELECT current_quote_revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,orderId])).rows[0]?.current_quote_revision;
-  const saved=pointer?await leerCotizacionCaptura(c,config,{orderId,quoteRevision:pointer}):null;
+  const saved=pointer?await leerCotizacionCaptura(c,config,{orderId,quoteRevision:pointer,portal:true}):null;
   document.commercial={quote:saved?{quote_revision:saved.quote.quote_revision,total:saved.quote.total}:null,
    lines:saved?.lines.map(l=>({name:l.display_name,quantity:l.quantity,unit_price:l.unit_price,line_amount:l.line_amount,line_discount_amount:l.line_discount_amount,line_discount_reason:l.line_discount_reason,adjustment_amount:l.adjustment_amount,adjustment_reason:l.adjustment_reason}))??[],
-   works:saved?.works.map(w=>({work_id:w.work_id,subtotal:w.subtotal,total:w.total}))??[]};
+   works:saved?.works.map(w=>({work_id:w.work_id,subtotal:w.subtotal,total:w.total}))??[],manual_charges_total:saved?.manual_charges_total??'0.00'};
  }
  return document;
 }

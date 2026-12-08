@@ -157,8 +157,11 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
   entries.push({id:work.id,revision:work.revision,tipo:work.tipo,lineas:financial,incluidas:included,faltantes});
  }
  // David, 2026-12-07: el cargo manual es un renglón libre de la orden. Se suma al total como un ajuste «+» que el motor lleva en la
- // primera línea cotizable (sin elegirla el usuario); se reconstruye en cada cotización, así sobrevive a la recotización automática.
+ // primera línea cotizable, solo porque la base exige total = suma de trabajos = suma de líneas. No es un cargo de esa línea: el usuario no la
+ // elige y todo lo que lo muestra (leerCotizacionCaptura, montos) lo resta del renglón y del subtotal del trabajo y lo presenta aparte.
+ // Se reconstruye en cada cotización, así sobrevive a la recotización automática.
  const ancla=entries.flatMap(w=>w.lineas)[0];
+ if(asientos.cargos.length&&!ancla)fail('CARGO_SIN_RENGLON',409,'La orden ya no tiene renglones cotizables: quita el cargo manual para poder cotizarla.');
  if(ancla)ancla.ajustes=[...(ancla.ajustes??[]).filter(a=>!a.cargo_id),...asientos.cargos.map(g=>({monto:g.amount,signo:'mas',motivo:g.reason,actor_id:g.actor_id,registrado_en:g.at.toISOString(),cargo_id:g.entry_id}))];
  return {input:{politicas:{precios:{...pricing.payload,revision:pricing.revision},},
   cliente:{id:order.customer_id},dentista:{id:order.requesting_dentist_id},trabajos:entries},
@@ -174,7 +177,8 @@ export async function comprobarVigenciaCotizacionCaptura(c,config,{orderId,quote
  if(!(await c.query('SELECT captura_cotizacion_vigente($1,$2,$3) AS valid',[config.labId,orderId,quoteRevision])).rows[0].valid)fail('COTIZACION_DESACTUALIZADA');
  if(complete&&(q.total==null||q.missing_count!==0))fail('ACEPTACION_INCOMPLETA');return q;
 }
-export async function leerCotizacionCaptura(c,config,{orderId,quoteRevision=null}){
+import {toCents,fmtCents,centsDeCargos} from './captura-dinero-centavos.js';
+export async function leerCotizacionCaptura(c,config,{orderId,quoteRevision=null,portal=false}){
  const q=(await c.query(`SELECT q.*,q.quote_revision::text,q.total::text FROM order_quotes q WHERE q.laboratory_id=$1 AND q.order_id=$2
   AND($3::bigint IS NULL OR q.quote_revision=$3) ORDER BY q.quote_revision DESC LIMIT 1`,[config.labId,orderId,quoteRevision])).rows[0];
  if(!q)return null;
@@ -189,12 +193,23 @@ export async function leerCotizacionCaptura(c,config,{orderId,quoteRevision=null
  for(const line of lines){line.material_mode=modes.find(m=>m.item_id===line.catalog_item_id&&m.version===String(line.catalog_item_version))?.material_mode??null;}
  for(const line of lines){const ref=line.source_metadata?.origen_referencias;
   line.origin_list_price=ref?.precio_lista??null;}
+ // El cargo manual de la orden no pertenece a ningún renglón: se resta de la línea que lo lleva y del subtotal de su trabajo, y se
+ // devuelve aparte. `quote.total` conserva el total real de la orden.
+ let cargosCents=0n;
+ for(const line of lines){
+  const c1=centsDeCargos(line.source_metadata?.ajustes_aplicados);line.cargo_manual_amount=fmtCents(c1);
+  if(c1){cargosCents+=c1;for(const k of ['line_amount','adjustment_amount'])if(line[k]!=null)line[k]=fmtCents(toCents(line[k])-c1);
+   if(portal){ // El motivo, quién y cuándo del cargo son internos: la clínica solo ve el monto.
+    line.source_metadata={...line.source_metadata,ajustes_aplicados:(line.source_metadata?.ajustes_aplicados??[]).filter(a=>!a.cargo_id)};
+    const resto=line.source_metadata.ajustes_aplicados[0];line.adjustment_reason=resto?.motivo??null;line.adjustment_by=resto?.actor_id??null;line.adjustment_at=resto?.registrado_en??null;}
+   const work=works.find(w=>w.work_id===line.work_id);if(work){for(const k of ['subtotal','total'])if(work[k]!=null)work[k]=fmtCents(toCents(work[k])-c1);}}
+ }
  // R-203: la etiqueta «Repetición de #folio · motivo · trato» se arma con lo congelado al crear la repetición.
  const link=(await c.query(`SELECT r.original_order_id,r.reason_label,r.charge_treatment,r.discount_pct::text AS discount_pct,a.folio AS original_folio
   FROM order_repetitions r LEFT JOIN order_admin a ON(a.laboratory_id,a.order_id)=(r.laboratory_id,r.original_order_id)
   WHERE r.laboratory_id=$1 AND r.order_id=$2`,[config.labId,orderId])).rows[0];
  const repetition=link?{original_order_id:link.original_order_id,original_folio:link.original_folio??null,reason_label:link.reason_label,charge_treatment:link.charge_treatment,discount_pct:link.discount_pct}:null;
- return{quote:q,works,lines,repetition};
+ return{quote:q,works,lines,repetition,manual_charges_total:fmtCents(cargosCents)};
 }
 async function guardarCotizacionCapturaInterna(c,config,{orderId,auth,key,contextId,kind='guardada',reason=null,expectedRevision=null,compoundRepetition=false,compoundInitialAcceptance=false,compoundAutomatic=false,portalReference=null,referenceContext=null,newPortalQuote=false,editPortalQuote=false,acceptedReferenceHash=null,preparedQuote=null}) {
  let allowed;

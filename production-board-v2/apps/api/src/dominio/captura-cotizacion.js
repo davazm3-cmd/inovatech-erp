@@ -108,8 +108,9 @@ export async function cotizarCaptura(c, entrada) {
         || typeof carried.quote_revision!=='string' || !/^[1-9][0-9]{0,17}$/.test(carried.quote_revision)
         || !carried.referencias || typeof carried.referencias!=='object' || Array.isArray(carried.referencias)))reject('DATOS_INVALIDOS');
       const especial = pendingCell||line.precio_especial == null ? null : money(line.precio_especial);
-      // David, 2026-12-07: el precio que el revisor escribió al aceptar vale solo en esa orden y manda sobre la lista.
-      const deOrden = pendingCell||line.precio_orden == null ? null : money(line.precio_orden);
+      // David, 2026-12-07: el precio que el revisor escribió al aceptar vale solo en esa orden, para un rubro sin precio en la lista.
+      // C5: no es una rebaja por línea. Solo vale en un rubro que la lista no resuelve (sin precio de lista, especial ni conservado).
+      const deOrden = pendingCell||line.precio_orden == null||line.precio_lista != null||line.precio_especial != null||carried ? null : money(line.precio_orden);
       if (deOrden != null && cents(deOrden) === 0n) reject('DATOS_INVALIDOS', 'El precio escrito en la orden debe ser mayor que cero.');
       const lista = pendingCell||line.precio_lista == null ? null : money(line.precio_lista);
       const origen = deOrden != null ? 'orden' : carried?.origen ?? (especial != null ? 'especial' : 'lista');

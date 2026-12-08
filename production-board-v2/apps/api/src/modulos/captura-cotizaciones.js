@@ -13,7 +13,7 @@ export async function registrar({app,pool,config}) {
   const allowed=await autorizarCotizacionCaptura(c,config,auth,{orderId:id,contextId:req.headers['x-order-context']});
   if(!allowed.portal)requireAny(auth,'ordenes.revisar');
   if(allowed.order.cancelled_at)return null;
-  if(allowed.budget.isBudget){const saved=await leerCotizacionCaptura(c,config,{orderId:id});if(!saved)return null;await comprobarVigenciaCotizacionCaptura(c,config,{orderId:id,quoteRevision:saved.quote.quote_revision});return saved.quote;}
+  if(allowed.budget.isBudget){const saved=await leerCotizacionCaptura(c,config,{orderId:id,portal:allowed.portal});if(!saved)return null;await comprobarVigenciaCotizacionCaptura(c,config,{orderId:id,quoteRevision:saved.quote.quote_revision});return saved.quote;}
   const vista=await vistaPreviaCotizacionCaptura(c,config,id,{portal:allowed.portal});
   return allowed.portal?vista.quote:{...vista.quote,montos:montosDeCotizacion(vista)};
  }));
@@ -23,14 +23,17 @@ export async function registrar({app,pool,config}) {
   const allowed=await autorizarCotizacionCaptura(c,config,auth,{orderId:id,contextId:req.headers['x-order-context']});
   // Historical quotes stay in the order history; cancellation has no current amount.
   if(allowed.order.cancelled_at)return {current:null,initial:null,manual_charges:[],order_prices:[]};
-  const current=await leerCotizacionCaptura(c,config,{orderId:id});
+  const current=await leerCotizacionCaptura(c,config,{orderId:id,portal:allowed.portal});
   if(current&&allowed.portal)await comprobarVigenciaCotizacionCaptura(c,config,{orderId:id,quoteRevision:current.quote.quote_revision});
   const milestone=(await c.query("SELECT data FROM order_events WHERE laboratory_id=$1 AND order_id=$2 AND type='presupuesto_convertido' ORDER BY at,id LIMIT 1",[config.labId,id])).rows[0];
   const first=milestone?milestone.data.initial_quote_revision:
    (await c.query(`SELECT q.quote_revision::text AS rev FROM orders o JOIN order_quotes q ON(q.laboratory_id,q.order_id)=(o.laboratory_id,o.id)
     WHERE o.laboratory_id=$1 AND o.id=$2 AND o.submitted_at IS NOT NULL AND q.at<=o.submitted_at ORDER BY q.quote_revision DESC LIMIT 1`,[config.labId,id])).rows[0]?.rev??null;
-  const asientos=await leerAsientosComerciales(c,config,id);
-  return {current,initial:first?await leerCotizacionCaptura(c,config,{orderId:id,quoteRevision:first}):null,
+  // El motivo, las claves y los asientos son internos del laboratorio: el portal de la clínica solo recibe el monto de los cargos
+  // (en `manual_charges_total` de cada cotización) y nunca la lista de asientos ni los precios escritos por rubro.
+  const asientos=allowed.portal?{cargos:[],precios:[]}:await leerAsientosComerciales(c,config,id);
+  const opts={orderId:id,portal:allowed.portal};
+  return {current,initial:first?await leerCotizacionCaptura(c,config,{...opts,quoteRevision:first}):null,
    manual_charges:asientos.cargos.map(g=>({entry_id:g.entry_id,amount:g.amount,reason:g.reason,at:g.at})),
    order_prices:asientos.precios.map(p=>({entry_id:p.entry_id,work_line_key:p.work_line_key,line_kind:p.line_kind,price_key:p.price_key,amount:p.amount,reason:p.reason}))};
  }));
