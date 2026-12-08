@@ -8,6 +8,7 @@ import {ambito} from '../ajustes/index.js';
 import {estadoMaterialesSql} from '../dominio/inventarios.js';
 import {crearCacheLectura,congelarLectura,UNIDADES_DISPONIBLE_SQL} from '../dominio/salud-cache.js';
 import {filtroUnidadesSql} from '../dominio/unidades-elegibles.js';
+import {trazaIncremental} from '../dominio/p7-phase-trace.js';
 import {leerTiempos, aplicarTiempos} from '../dominio/tiempos.js';
 
 // Producción · Torre de Control. Las métricas del tablero (espera, capacidad consumida, riesgo, restricción) se
@@ -164,7 +165,8 @@ const lecturasUnidades=new WeakMap();
 // última lista producida queda como base con su instantánea; la siguiente producción relee solo las UP que marcaron
 // cambios (unit_changes: UP, orden o trabajo) desde esa instantánea, quita las que salieron de la ventana por tiempo y
 // conserva el resto. Cualquier marca global, otra instancia de PostgreSQL, marcas no válidas, una instantánea que no
-// incluya a la base o un aislamiento distinto de REPEATABLE READ vuelven a la lectura completa. Las filas no dependen
+// incluya a la base o un aislamiento distinto de REPEATABLE READ vuelven a la lectura completa. Una transacción con
+// escrituras propias (el corte de quien acaba de escribir) lee incremental, pero su resultado no queda como base. Las filas no dependen
 // del reloj (solo la pertenencia a la ventana), así que el resultado es idéntico al de la lectura completa;
 // ERP_UNIDADES_VERIFICAR=1 lo comprueba en cada producción (pruebas).
 const basesUnidades=new WeakMap();
@@ -178,8 +180,8 @@ const conDelta=sql=>{
   return sql.replaceAll(FILTRO_UNIDADES_SQL,FILTRO_DELTA_SQL);
 };
 const contarMotivo=m=>{incremental.motivos[m]=(incremental.motivos[m]??0)+1;};
-async function leerBaseUnidades(c,config,dias,detalleEntregadas,base,catalogo) {
-  const fallar=m=>{contarMotivo(m);return null;};
+async function leerBaseUnidades(c,config,dias,detalleEntregadas,base,catalogo,salida={}) {
+  const fallar=m=>{contarMotivo(m);salida.motivo=m;return null;};
   if(!base)return fallar('sin_base');
   // DDL, disparadores o base distinta (la huella del catálogo de la caché): las marcas no cubren esos cambios.
   if(!catalogo)return fallar('sin_huella');
@@ -187,7 +189,6 @@ async function leerBaseUnidades(c,config,dias,detalleEntregadas,base,catalogo) {
   const estado=(await c.query(`SELECT current_setting('transaction_isolation') AS aislamiento,pg_current_snapshot()::text AS instantanea,
     pg_postmaster_start_time()::text AS instancia,pg_current_xact_id_if_assigned() IS NOT NULL AS escribio`)).rows[0];
   if(!['repeatable read','serializable'].includes(estado.aislamiento))return fallar('aislamiento');
-  if(estado.escribio)return fallar('transaccion_con_escrituras');
   if(estado.instancia!==base.instancia)return fallar('instancia');
   if(!(await c.query(UNIDADES_DISPONIBLE_SQL)).rows[0].disponible)return fallar('marcas_no_disponibles');
   const delta=(await c.query(`SELECT public.unit_change_valid() AS valida,transaction_timestamp()>=$5::timestamptz AS reloj,
@@ -221,8 +222,9 @@ async function leerBaseUnidades(c,config,dias,detalleEntregadas,base,catalogo) {
     const r=await consultaListaUnidades(c,config,dias,{detalleEntregadas,valida,ids:releer});
     for(const row of r.rows){numeros.set(row.unit_id,row.__unit_number);delete row.__unit_number;delete row.__cycle_seconds;filas.set(row.unit_id,row);}
   }
-  incremental.incrementales++;incremental.filas_releidas+=releer.length;
-  return {filas,numeros,valida,instantanea:estado.instantanea,instancia:estado.instancia};
+  incremental.incrementales++;incremental.filas_releidas+=releer.length;salida.releidas=releer.length;
+  // Con escrituras propias el resultado vale para esta transacción, pero no como base: podrían deshacerse.
+  return {filas,numeros,valida,instantanea:estado.escribio?null:estado.instantanea,instancia:estado.instancia};
 }
 const ordenarFilas=(filas,numeros)=>[...filas.values()].sort((a,b)=>numeros.get(a.unit_id)-numeros.get(b.unit_id));
 const unidadesSinImportes=new WeakMap();
@@ -252,7 +254,8 @@ export async function listaUnidades(c,config,dias,{detalleEntregadas=true}={}) {
       (extract(epoch FROM (SELECT max(delivered_at)+make_interval(days=>$2) FROM production_units WHERE laboratory_id=$1 AND status='entregada'
         AND delivered_at<=transaction_timestamp()-make_interval(days=>$2)))*1000)::text AS desde`,[config.labId,dias])).rows[0];
     const {ahora:ahoraTexto}=(await client.query('SELECT transaction_timestamp()::text AS ahora')).rows[0];
-    let base=await leerBaseUnidades(client,config,dias,detalleEntregadas,bases.get(claveBase),catalogo);
+    const salida={};
+    let base=await leerBaseUnidades(client,config,dias,detalleEntregadas,bases.get(claveBase),catalogo,salida);
     if(!base){
       incremental.completas++;
       const estado=(await client.query(`SELECT current_setting('transaction_isolation') AS aislamiento,pg_current_snapshot()::text AS instantanea,
@@ -267,6 +270,8 @@ export async function listaUnidades(c,config,dias,{detalleEntregadas=true}={}) {
         ?{filas,numeros,valida,instantanea:estado.instantanea,instancia:estado.instancia}:{filas,numeros,valida};
     }
     const rows=ordenarFilas(base.filas,base.numeros);
+    trazaIncremental('unidades',{modo:salida.motivo?'completa':'incremental',motivo:salida.motivo??null,
+      releidas:salida.motivo?rows.length:salida.releidas??0,filas:rows.length});
     if(process.env.ERP_UNIDADES_VERIFICAR==='1'){
       const completa=(await listaUnidadesCanonica(client,config,dias,{detalleEntregadas})).rows;
       const a=JSON.stringify(completa),b=JSON.stringify(rows);
