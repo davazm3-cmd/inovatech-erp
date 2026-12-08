@@ -704,11 +704,15 @@ html:has(#captura-maqueta .captura-terminar-orden){scroll-padding-top:9rem}
 #captura-maqueta .captura-barra-insignia{display:inline-block;min-width:112px;text-align:center}
 /* David, 2026-12-08: «Cliente» y «+ Nuevo dentista» van en una línea y la sucursal debajo, en un espacio ya reservado (la tarjeta no crece al
    elegir doctor). «Prioridad de la orden» va bajo el paciente, en la columna derecha; en una columna queda después del paciente. */
-#captura-maqueta .captura-dentista-reserva{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 12px;min-height:4.4rem;align-content:flex-start}
+#captura-maqueta .captura-dentista-reserva{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 12px;min-height:3.1rem;align-content:flex-start}
 #captura-maqueta .captura-dentista-reserva>p{margin:0}
 #captura-maqueta .captura-dentista-reserva>[data-testid="captura-alta-rapida-dentista"]{margin:0;padding:0;flex:0 1 auto}
 #captura-maqueta .captura-dentista-reserva>[data-testid="captura-alta-rapida-dentista"]:has(>div){flex:1 1 100%}
 #captura-maqueta .captura-dentista-reserva>p[data-capture-id$="mensaje-07"]{flex:1 1 100%}
 #captura-maqueta .captura-datos-paciente{display:flex;flex-direction:column;gap:20px;min-width:0}
 .captura-orden-page .captura-datos>div.captura-datos-paciente{grid-column:auto}
+/* David, 2026-12-08: «+ Nuevo dentista» vive en la lista de doctores; sin su botón la reserva baja a las dos líneas de «Cliente» y sucursal. */
+#captura-maqueta .captura-alta-donde{display:flex;flex-wrap:wrap;gap:6px 18px;border:0;padding:0;margin:0 0 8px}
+#captura-maqueta .captura-alta-donde legend{font-weight:700;font-size:14px;padding:0;margin-bottom:4px}
+#captura-maqueta .captura-alta-donde label{display:inline-flex;flex-direction:row;align-items:center;gap:6px;font-weight:600;font-size:15px}
 

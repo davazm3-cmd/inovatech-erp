@@ -3,10 +3,11 @@ import {alternarId, consultaLimpia, guardaDeSecuencia, opcionesConSeleccion, RET
 
 // ARR-06 · selector con búsqueda en el servidor. No recibe la lista completa: pide `buscar(texto)` con retardo corto.
 // `resolver(id)` trae el elemento ya guardado aunque no esté en la página de resultados. `multiple` maneja varios ids.
+// `accionInicial` ({etiqueta, onElegir}) agrega una acción como primera opción (después de «vacio»), p. ej. «+ Nuevo dentista».
 // Cada item necesita `id`; `etiqueta(item)` da el texto y `detalle(item)` un texto secundario opcional.
 export default function SelectorBusqueda({
   buscar, resolver, etiqueta, detalle, value = '', values = [], onChange, onChangeMany, multiple = false, ariaLabel, placeholder = 'Escribe para buscar…',
-  vacio = null, clave = '', disabled = false, elegido = null, idDe = (x) => x.id, className = '', inputProps = {},
+  vacio = null, accionInicial = null, clave = '', disabled = false, elegido = null, idDe = (x) => x.id, className = '', inputProps = {},
 }) {
   const [texto, setTexto] = useState(''), [abierto, setAbierto] = useState(false), [items, setItems] = useState([]);
   const [cargando, setCargando] = useState(false), [error, setError] = useState('');
@@ -94,6 +95,9 @@ export default function SelectorBusqueda({
         <ul role="listbox" aria-label={ariaLabel} className="absolute z-20 mt-1 max-h-60 w-full overflow-auto rounded-md border bg-popover p-1 text-sm shadow-md">
           {vacio !== null && !multiple && (
             <li role="option" aria-selected={!value} className="cursor-pointer rounded px-2 py-1 hover:bg-accent" onMouseDown={(e) => { e.preventDefault(); onChange?.('', null); setAbierto(false); setTexto(''); }}>{vacio}</li>
+          )}
+          {accionInicial && !multiple && (
+            <li role="option" aria-selected={false} className="cursor-pointer rounded px-2 py-1 font-semibold text-primary hover:bg-accent" onMouseDown={(e) => { e.preventDefault(); setAbierto(false); setTexto(''); accionInicial.onElegir(); }}>{accionInicial.etiqueta}</li>
           )}
           {opciones.map((item) => {
             const marcado = ids.includes(idDe(item));

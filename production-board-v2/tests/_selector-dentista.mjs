@@ -51,3 +51,13 @@ export async function elegirPrimerDentista(page){
  await opcion.waitFor({timeout:30000});const texto=(await opcion.textContent()).trim();await opcion.click();
  return texto;
 }
+
+// «+ Nuevo dentista» es la primera opción de la lista de «Nombre del doctor» (David, 2026-12-08): abre el formulario de alta rápida.
+export async function abrirAltaDentista(page){
+ const caja=page.getByRole('combobox',{name:ETIQUETA_DENTISTA});
+ await caja.waitFor();await caja.click();
+ const opciones=page.getByRole('listbox',{name:ETIQUETA_DENTISTA}).getByRole('option');
+ await opciones.nth(1).waitFor();
+ return opciones.filter({hasText:'+ Nuevo dentista'}).first().click();
+}
+

@@ -1,37 +1,45 @@
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {api,describeError} from '@/lib/api';
 import {useCommand} from '@/lib/useApi';
 import {dentistaParecido,palabraDeBusqueda} from './alta-rapida-dentista.mjs';
 
-export default function AltaRapidaDentista({customerId,customerName,contextId,onCreated,onPendingChange,disabled}) {
-  const [open,setOpen]=useState(false),[name,setName]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+// David, 2026-12-08: «+ Nuevo dentista» es la primera opción de la lista de «Nombre del doctor» (la abre el padre con `abierto`). El formulario
+// pregunta «¿Dónde trabaja?»: en una clínica (flujo con sucursal) o independiente (cuenta propia, como la importación: mismo nombre, estado «activo»).
+export default function AltaRapidaDentista({clinicas=[],clinicaInicial='',permitirIndependiente=false,contextId,abierto=false,onCerrar,onCreated,onPendingChange,disabled}) {
+  const [donde,setDonde]=useState('clinica'),[clinicaId,setClinicaId]=useState('');
+  const customerId=clinicaId,customerName=clinicas.find(c=>c.id===clinicaId)?.display_name;
+  const [name,setName]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const [uncertain,setUncertain]=useState(false),[confirmed,setConfirmed]=useState(null),[meta,setMeta]=useState(null),[branchId,setBranchId]=useState(''),[branchAssigned,setBranchAssigned]=useState(false);
   const attempt=useRef(null),sending=useRef(false);
   const {enviarComando}=useCommand();
   const pending=busy||uncertain||Boolean(confirmed);
   const markPending=value=>onPendingChange?.(value);
-  const openForm=async()=>{
-    setOpen(true);setBusy(true);markPending(true);setError('');
-    try{
-      const branches=await api(`/captura/clientes/${customerId}/sucursales`);
-      setMeta({required:branches.items.some(b=>b.active),branches:branches.items.filter(b=>b.active)});
-    }catch(e){setError(describeError(e));}
-    finally{setBusy(false);markPending(false);}
-  };
+  const open=abierto;
+  const cerrarTodo=()=>{setName('');setError('');setConfirmed(null);setMeta(null);setBranchId('');setBranchAssigned(false);setDonde('clinica');setClinicaId('');markPending(false);onCerrar?.();};
+  // Al abrirse propone la clínica del doctor elegido; cada cambio de clínica trae sus sucursales.
+  useEffect(()=>{if(abierto)setClinicaId(c=>c||clinicaInicial||(clinicas.length===1?clinicas[0].id:''));},[abierto]);// eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{
+    if(!abierto||donde!=='clinica'||!clinicaId){setMeta(null);return undefined;}
+    let vivo=true;setBusy(true);markPending(true);setError('');setBranchId('');
+    api(`/captura/clientes/${clinicaId}/sucursales`).then(branches=>{if(vivo)setMeta({required:branches.items.some(b=>b.active),branches:branches.items.filter(b=>b.active)});})
+      .catch(e=>{if(vivo)setError(describeError(e));}).finally(()=>{if(vivo){setBusy(false);markPending(false);}});
+    return()=>{vivo=false;};
+  },[abierto,donde,clinicaId]);// eslint-disable-line react-hooks/exhaustive-deps
   const recover=async receipt=>{
     setBusy(true);markPending(true);setError('');
     try{
-      if(branchId&&!branchAssigned){
+      const clienteDelAlta=receipt.customer_id??customerId;
+      if(branchId&&!branchAssigned&&donde==='clinica'){
         await enviarComando(`/captura/clientes/${customerId}/dentistas/sucursal`,{dentist_id:receipt.dentist_id,branch_id:branchId,reason:'Alta rápida durante captura de orden'});
         setBranchAssigned(true);setUncertain(false);
       }
       // ARR-06: se resuelve solo el dentista creado (por id), sin traer la lista completa.
-      const query=new URLSearchParams({context_id:contextId,customer_id:customerId,id:receipt.dentist_id});
+      const query=new URLSearchParams({context_id:contextId,customer_id:clienteDelAlta,id:receipt.dentist_id});
       const found=await api(`/captura/dentistas?${query}`,{headers:{'X-Order-Context':contextId}});
       const created=found.items.find(d=>d.id===receipt.dentist_id);
       if (!created) throw new Error('El dentista se creó, pero aún no aparece entre las opciones autorizadas. Revisa el contexto antes de continuar.');
       onCreated(created);
-      setConfirmed(null);setOpen(false);setName('');setError('');setMeta(null);setBranchId('');setBranchAssigned(false);markPending(false);
+      cerrarTodo();
     }catch(e){setUncertain(Boolean(e.incierto));setError(describeError(e));}
     finally{setBusy(false);}
   };
@@ -47,31 +55,36 @@ export default function AltaRapidaDentista({customerId,customerName,contextId,on
     } finally {sending.current=false;setBusy(false);}
   };
   const submit=async()=>{
-    if(pending||!meta)return;
+    if(pending||(donde==='clinica'&&!meta))return;
     const value=name.trim();if(!value||value.length>160){setError('Escribe el nombre del dentista (1 a 160 caracteres).');return;}
-    if(meta.required===true&&!branchId){setError('Selecciona la sucursal obligatoria de este dentista.');return;}
+    if(donde==='clinica'&&!clinicaId){setError('Elige la clínica donde trabaja.');return;}
+    if(donde==='clinica'&&meta.required===true&&!branchId){setError('Selecciona la sucursal obligatoria de este dentista.');return;}
     let similar=null;
     const palabra=palabraDeBusqueda(value);
     if(palabra){
       try{
-        const query=new URLSearchParams({context_id:contextId,customer_id:customerId,q:palabra,limit:'50'});
+        const query=new URLSearchParams({context_id:contextId,q:palabra,limit:'50'});if(donde==='clinica')query.set('customer_id',customerId);
         similar=dentistaParecido(value,(await api(`/captura/dentistas?${query}`,{headers:{'X-Order-Context':contextId}})).items);
       }catch(e){setError(describeError(e));return;}
     }
-    if(similar&&!window.confirm(`Ya existe un dentista parecido en ${customerName??'este cliente'}: ${similar.display_name}. ¿Es el mismo?`))return;
-    attempt.current={nombre:value,codigo:null,especialidad:null,telefono:null,email:null,canal:null,segmento:null,clinicas:[customerId],cuenta_independiente:null};
+    if(similar&&!window.confirm(`Ya existe un dentista parecido${donde==='clinica'?` en ${customerName??'este cliente'}`:''}: ${similar.display_name}. ¿Es el mismo?`))return;
+    attempt.current={nombre:value,codigo:null,especialidad:null,telefono:null,email:null,canal:null,segmento:null,clinicas:donde==='clinica'?[customerId]:[],cuenta_independiente:donde==='clinica'?null:{nombre:value,estado:'activo',tipo:'independiente'}};
     await send();
   };
   return <div data-testid="captura-alta-rapida-dentista">
-    {!open&&<button type="button" disabled={disabled} onClick={openForm}>+ Nuevo dentista</button>}
-    {open&&<div><label>Nombre del nuevo dentista<input data-capture-id="captura.alta-rapida-dentista.campo-01" data-help-id="captura.solicitante" value={name} maxLength={160} disabled={disabled||pending} onChange={e=>setName(e.target.value)}/></label>
+    {open&&<div>
+      {permitirIndependiente&&<fieldset className="captura-alta-donde" disabled={disabled||pending}><legend>¿Dónde trabaja?</legend>
+        <label><input type="radio" name="alta-donde" data-capture-id="captura.alta-rapida-dentista.campo-03" data-help-id="captura.solicitante" checked={donde==='clinica'} onChange={()=>setDonde('clinica')}/>En una clínica</label>
+        <label><input type="radio" name="alta-donde" data-capture-id="captura.alta-rapida-dentista.campo-04" data-help-id="captura.solicitante" checked={donde==='independiente'} onChange={()=>setDonde('independiente')}/>Independiente</label></fieldset>}
+      {donde==='clinica'&&clinicas.length!==1&&<label>Clínica del nuevo dentista<select data-capture-id="captura.alta-rapida-dentista.campo-05" data-help-id="captura.solicitante" value={clinicaId} disabled={disabled||pending} onChange={e=>setClinicaId(e.target.value)}><option value="">Elige la clínica</option>{clinicas.map(c=><option key={c.id} value={c.id}>{c.display_name}</option>)}</select></label>}
+      <label>Nombre del nuevo dentista<input data-capture-id="captura.alta-rapida-dentista.campo-01" data-help-id="captura.solicitante" value={name} maxLength={160} disabled={disabled||pending} onChange={e=>setName(e.target.value)}/></label>
       {meta?.branches.length>0&&<label>Sucursal del nuevo dentista<select data-capture-id="captura.alta-rapida-dentista.campo-02" data-help-id="captura.solicitante" value={branchId} disabled={pending} onChange={e=>setBranchId(e.target.value)}><option value="">{meta.required?'Selecciona la sucursal obligatoria':'Sin sucursal'}</option>{meta.branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
       {meta?.required===true&&!meta.branches.length&&<p data-capture-id="captura.alta-rapida-dentista.estado-01" data-help-id="captura.solicitante" role="status">Esta clínica exige sucursal y no tiene una activa. Configura una sucursal antes de crear al dentista.</p>}
       {meta?.required===null&&meta.branches.length>0&&<p data-capture-id="captura.alta-rapida-dentista.estado-02" data-help-id="captura.solicitante" role="status">La clínica tiene sucursales y aún no define si son obligatorias. Completa esa política en Dentistas.</p>}
       {error&&<p data-capture-id="captura.alta-rapida-dentista.error-01" data-help-id="captura.solicitante" role="alert">{error}</p>}
       {confirmed?<button type="button" disabled={busy} onClick={()=>recover(confirmed)}>Recuperar dentista creado</button>
-        :<button type="button" disabled={disabled||busy||!meta||meta.required===true&&!meta.branches.length||meta.required===null&&meta.branches.length>0} onClick={uncertain?send:submit}>{uncertain?'Reintentar alta':'Crear y seleccionar dentista'}</button>}
-      <button type="button" disabled={busy||uncertain} onClick={()=>{setOpen(false);setName('');setError('');setConfirmed(null);setMeta(null);setBranchId('');setBranchAssigned(false);markPending(false);}}>Cerrar</button>
+        :<button type="button" disabled={disabled||busy||donde==='clinica'&&(!meta||meta.required===true&&!meta.branches.length||meta.required===null&&meta.branches.length>0)} onClick={uncertain?send:submit}>{uncertain?'Reintentar alta':'Crear y seleccionar dentista'}</button>}
+      <button type="button" disabled={busy||uncertain} onClick={cerrarTodo}>Cerrar</button>
     </div>}
   </div>;
 }
