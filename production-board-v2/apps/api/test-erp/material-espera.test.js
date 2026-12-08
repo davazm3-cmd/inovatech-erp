@@ -68,7 +68,8 @@ const eventosEspera = async unitId => (await owner.query("SELECT e.type,e.cause,
 test('aprobar e incorporar con material insuficiente procede: reserva «faltante» y unidades en espera «Falta de material» a nombre del sistema', async () => {
   const orderId = await ordenSinMaterial(ZIRCONIO);
   const rs = await reservasDe(orderId);
-  assert.ok(rs.some(r => r.status === 'faltante'), JSON.stringify(rs));
+  // El disco de zirconio no alcanza; lo demás (colorante) lo cubre la existencia de la semilla.
+  assert.deepEqual(rs.map(r => [r.code, r.status]), [['SKU-COLORANTE', 'reservada'], ['SKU-ZIR-DISCO', 'faltante']], JSON.stringify(rs));
   const us = await unidadesDe(orderId);
   assert.ok(us.length > 0);
   for (const u of us) {
@@ -247,4 +248,25 @@ test('dos recepciones concurrentes del mismo artículo: sin interbloqueo, la res
     assert.equal(u.on_hold_at, null);
     assert.deepEqual((await eventosEspera(u.id)).map(e => e.type), ['espera_iniciada', 'espera_liberada']);
   }
+});
+
+test('una unidad ocupada por otra operación durante la entrada se libera sola con la siguiente entrada', async () => {
+  const orderId = await ordenSinMaterial(GUARDA);
+  const rs = await reservasDe(orderId);
+  const [u] = await unidadesDe(orderId);
+  // Otra operación tiene tomada la unidad mientras entra el material: la liberación la omite (SKIP LOCKED).
+  const otra = await owner.connect();
+  try {
+    await otra.query('BEGIN');
+    await otra.query('SELECT 1 FROM production_units WHERE id=$1 FOR UPDATE', [u.id]);
+    for (const x of rs) await recibir(x.sku_id, (Number(x.quantity) * 2).toFixed(4));
+    await otra.query('COMMIT');
+  } finally {otra.release();}
+  assert.ok((await reservasDe(orderId)).every(x => x.status === 'reservada'), 'la reserva sí se restableció');
+  assert.ok((await unidadesDe(orderId))[0].on_hold_at, 'la unidad ocupada se omitió y sigue retenida');
+  // Siguiente entrada de cualquiera de sus artículos: ya sin faltantes, barre y libera.
+  await recibir(rs[0].sku_id, '1');
+  const [libre] = await unidadesDe(orderId);
+  assert.equal(libre.on_hold_at, null);
+  assert.deepEqual((await eventosEspera(u.id)).map(e => [e.type, e.system_kind]), [['espera_iniciada', 'planificador'], ['espera_liberada', 'planificador']]);
 });

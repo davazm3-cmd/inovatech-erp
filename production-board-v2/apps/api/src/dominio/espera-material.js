@@ -77,9 +77,9 @@ export async function liberarPorMaterial(c, config, {orderId}) {
 // Mismo criterio que la creación (cantidad pendiente completa ≤ L, sin protección parcial); FIFO estricto: si la más antigua no
 // cabe, las siguientes esperan, para que una orden grande no se quede sin material por las chicas que llegaron después.
 // El llamador ya tiene (o aquí se toma) el candado de la clave; actor y operación son los del comando que metió el material.
-export async function reintentarFaltantes(c, config, {sku_id, warehouse_id, actor, operation}) {
+async function restablecerFaltantes(c, config, {sku_id, warehouse_id, actor, operation}) {
   if (!(await c.query("SELECT 1 FROM stock_reservations WHERE laboratory_id=$1 AND sku_id=$2 AND warehouse_id=$3 AND status='faltante' LIMIT 1",
-    [config.labId, sku_id, warehouse_id])).rowCount) return {ordenes: 0, liberadas: 0};
+    [config.labId, sku_id, warehouse_id])).rowCount) return new Set();
   await bloquearClaves(c, config, [{sku_id, warehouse_id}]);
   const fecha = await fechaLaboratorio(c, config);
   const faltantes = (await c.query(`SELECT r.id,r.order_id,(r.quantity-r.fulfilled)::text AS pending FROM stock_reservations r
@@ -94,6 +94,24 @@ export async function reintentarFaltantes(c, config, {sku_id, warehouse_id, acto
     await c.query(`INSERT INTO inventory_reservation_actions(laboratory_id,id,reservation_id,action,previous_status,reason,actor_id,operation_id)
       VALUES($1,$2,$3,'protegida','faltante','Entró material que cubre la reserva',$4,$5)`, [config.labId, randomUUID(), r.id, actor, operation]);
     ordenes.add(r.order_id);
+  }
+  return ordenes;
+}
+
+// Una entrada de material en una clave: restablece sus reservas «faltante» (FIFO) y libera las unidades que el sistema retuvo por
+// material. El barrido de liberación no depende de lo restablecido ahora: también recoge las unidades que una entrada anterior dejó
+// retenidas porque estaban ocupadas por otra operación (SKIP LOCKED) o cuya reserva ya se había restablecido. Son las unidades
+// retenidas por el sistema, de trabajos con reserva en esta clave y sin ninguna `faltante`.
+export async function reintentarFaltantes(c, config, {sku_id, warehouse_id, actor, operation}) {
+  const ordenes = await restablecerFaltantes(c, config, {sku_id, warehouse_id, actor, operation});
+  const sistema = await usuarioSistema(c, config.labId);
+  if (sistema) {
+    const pendientes = (await c.query(`SELECT DISTINCT pu.order_id FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.on_hold_at IS NOT NULL
+      AND pu.hold_reason=$2 AND pu.on_hold_by=$3 AND pu.status IN ('en_flujo','lista')
+      AND EXISTS(SELECT 1 FROM stock_reservations r WHERE r.laboratory_id=pu.laboratory_id AND r.work_id=pu.work_id AND r.sku_id=$4 AND r.warehouse_id=$5 AND r.status<>'cancelada')
+      AND NOT EXISTS(SELECT 1 FROM stock_reservations r WHERE r.laboratory_id=pu.laboratory_id AND r.work_id=pu.work_id AND r.status='faltante')`,
+    [config.labId, MOTIVO_FALTA_MATERIAL, sistema, sku_id, warehouse_id])).rows;
+    for (const p of pendientes) ordenes.add(p.order_id);
   }
   let liberadas = 0;
   for (const orderId of ordenes) liberadas += await liberarPorMaterial(c, config, {orderId});
