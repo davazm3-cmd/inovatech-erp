@@ -911,7 +911,7 @@ catálogo completo de eventos está en §9.8.
 
 | Paso | Registro | Lo ve |
 |---|---|---|
-| Recotizar o guardar una edición (antes de producción) | O, V (cotización nueva con el catálogo, los precios, los descuentos y el recargo vigentes, junto a la cotización inicial, línea por línea; motivo si cambia el total), E `orden_recotizada`, A, N a los roles de la clínica que ven importes | laboratorio; la clínica ve el total nuevo, según su rol |
+| Recotizar o guardar una edición (antes de producción) | O, V (cotización nueva con el catálogo, los precios, los descuentos y el recargo vigentes, junto a la cotización inicial, línea por línea; al guardar una edición, el motivo es opcional también si cambia el total y vacío queda «Completada por el laboratorio al revisar», R-172), E `orden_recotizada`, A, N a los roles de la clínica que ven importes | laboratorio; la clínica ve el total nuevo, según su rol |
 
 ---
 
@@ -1907,7 +1907,7 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
 - Antes de producción, cada cotización que guarda el laboratorio cotiza la orden con el catálogo, los precios, los
   descuentos y el recargo vigentes, en una versión nueva; al editar, el laboratorio ve la cotización inicial (la que
   aceptó en el portal quien ve precios al enviar, R-233; si no la hay, la primera que guardó el laboratorio) junto a la
-  nueva, línea por línea. Si el total cambia, indica el motivo (R-115; DEC-CAP-36).
+  nueva, línea por línea. Al guardar una edición, si el total cambia el motivo es opcional y vacío queda «Completada por el laboratorio al revisar» (R-115, R-172; DEC-CAP-36).
 
 | Columna de `order_quotes` (nueva) | Tipo | Restricción |
 |---|---|---|
@@ -1983,7 +1983,7 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
 
 #### El precio se congela al pasar a producción (R-117)
 - Antes de producción, solo el laboratorio cotiza: una cotización nueva con los precios vigentes, viendo la inicial, y
-  con motivo si cambia el total (R-115).
+  con motivo si cambia el total (R-115); al guardar una edición del laboratorio el motivo es opcional y vacío queda «Completada por el laboratorio al revisar» (R-172).
 - En el primer paso a producción se congela la cotización vigente de **toda la orden**, que debe estar completa y
   actualizada: `order_admin.frozen_at` se llena y cada trabajo vigente recibe en la misma transacción su
   `work_admin.frozen_quote_revision`. No cambia más. Todos los trabajos entran a la vez: la incorporación es siempre de la orden completa (CAP-03, David,
@@ -4298,7 +4298,7 @@ Después del alta es común que al dentista se le olviden cosas. Antes de que la
   la primera que guardó el laboratorio.
 - Al guardar, la orden **debe** quedar cotizada con el catálogo, los precios, los descuentos y el recargo vigentes, en una
   versión nueva de la cotización. La inicial y las anteriores se conservan (solo alta) y siguen visibles.
-- Si el total cambia, el laboratorio indica el motivo y queda en la bitácora (C16).
+- Si el total cambia, el laboratorio indica el motivo y queda en la bitácora (C16); en la edición del laboratorio el motivo es opcional y vacío queda «Completada por el laboratorio al revisar» (R-172).
 - Solo el laboratorio cotiza, con permiso de economía. La clínica **nunca** cotiza ni fija precios: acepta, si ve
   precios, la cotización que el servidor calcula con el catálogo del laboratorio (R-233); la edición del personal o de un
   dentista de la clínica no guarda cotización (R-113, R-173).
@@ -5453,7 +5453,7 @@ evento y su auditoría (R-214). La pantalla muestra qué cambió entre versiones
 
 - Un campo que se vacía se guarda vacío: vaciar es un valor explícito, distinto de «sin cambio». Vaciar uno obligatorio se
   bloquea.
-- El motivo de una edición del laboratorio es opcional (hasta 500; decisión de David, 2026-12-07). Si no lo escribe, el
+- El motivo de una edición del laboratorio es opcional (hasta 500; decisión de David, 2026-12-07), también cuando la edición cambia el total. Si no lo escribe, el
   servidor guarda el texto automático «Completada por el laboratorio al revisar» en el evento y en la auditoría, y la
   clínica recibe el aviso igual. La clínica que reenvía una corrección sigue obligada a decir qué corrigió.
 - Dónde se edita (decisión de David, 2026-12-07): una orden «Por aceptar» abre con los pasos 3 a 8 deshabilitados. Hasta
@@ -6753,7 +6753,7 @@ Cada diferencia es una corrección intencional:
 | Comando o lectura | Quién | Qué hace | Rechazos (§8) |
 |---|---|---|---|
 | Vista previa de la cotización (lectura) | quien captura | Cotiza sin escribir; devuelve importes solo a quien puede verlos (R-20) y nunca al portal (R-22) | 409 `CONFIGURACION_PENDIENTE` |
-| Guardar alta o edición del laboratorio; «Guardar cotización» | laboratorio con permiso de economía | Guarda una cotización nueva con el catálogo, los precios, los descuentos y el recargo vigentes, mostrando la cotización inicial junto a la nueva, línea por línea; motivo si cambia el total (R-115); la edición de la clínica no guarda cotización (R-113) | 409 `PRECIO_CONGELADO` después de producción; 409 `REVISION_CAMBIO`; 422 › `DESCUENTO_MAYOR_QUE_LINEA` si un descuento o ajuste heredado deja una línea en negativo (R-104, R-105, V-083); un descuento cuya línea cambió de concepto, material o celda se quita, con aviso (R-235, V-319) |
+| Guardar alta o edición del laboratorio; «Guardar cotización» | laboratorio con permiso de economía | Guarda una cotización nueva con el catálogo, los precios, los descuentos y el recargo vigentes, mostrando la cotización inicial junto a la nueva, línea por línea; en la edición del laboratorio el motivo es opcional también cuando cambia el total; vacío queda «Completada por el laboratorio al revisar» (R-172); la edición de la clínica no guarda cotización (R-113) | 409 `PRECIO_CONGELADO` después de producción; 409 `REVISION_CAMBIO`; 422 › `DESCUENTO_MAYOR_QUE_LINEA` si un descuento o ajuste heredado deja una línea en negativo (R-104, R-105, V-083); un descuento cuya línea cambió de concepto, material o celda se quita, con aviso (R-235, V-319) |
 | Recotizar | laboratorio con `ordenes.revisar` y economía | Cotiza toda la orden con los precios vigentes, viendo la cotización inicial, con motivo; solo antes de producción | 409 `PRECIO_CONGELADO`, 409 `REVISION_CAMBIO`, 422 › `DESCUENTO_MAYOR_QUE_LINEA` (descuento heredado, R-105; sonda S-41) |
 | Fijar % de urgencia de un trabajo | laboratorio con `ordenes.revisar` y economía | Fija o cambia el %, de 0 a 100 con hasta 2 decimales; al quitar la marca, el % se quita (R-130) | 400 › `FORMATO_INVALIDO` (V-089), 422 › `URGENCIA_NO_MARCADA` (V-088), 409 `PRECIO_CONGELADO` |
 | Aplicar o quitar descuento de línea | laboratorio con `ordenes.revisar` y economía | % o monto, con motivo de la lista del sistema y texto (R-236) | 422 › `MOTIVO_REQUERIDO` (V-324, V-326), 422 › `MOTIVO_FUERA_DE_LISTA` (V-325), 422 › `DESCUENTO_DOBLE` (V-082), 422 › `DESCUENTO_MAYOR_QUE_LINEA` (V-083) |
@@ -7660,7 +7660,7 @@ Cada prueba corre contra el servidor y la base; donde aplica, también desde la 
 | AC-FLU-08 | Pedido del personal o de un dentista de la clínica antes de que el laboratorio guarde · pedido del administrador de la clínica o del dentista independiente | Ninguna respuesta del portal trae precios · cada renglón trae el precio del laboratorio y, al enviar, queda la cotización aceptada con quién y cuándo (R-233) |
 | AC-FLU-09 | Aceptar con un trabajo urgente sin porcentaje, un concepto sin precio o un removible sin celda activa | 409 `ACEPTACION_INCOMPLETA` con la lista completa de lo que falta; nada cambia |
 | AC-FLU-10 | Aceptar · aceptar otra vez con la revisión vieja | Queda quién, cuándo, la versión aceptada y la versión de cotización · 409 `REVISION_CAMBIO` |
-| AC-FLU-11 | Recotizar antes · después de pasar a producción · (retirado por CAP-03: un trabajo que aún no entra) | Versión nueva con los precios vigentes, junto a la cotización inicial línea por línea, motivo si cambia el total, y aviso a la clínica con importes · 409 `PRECIO_CONGELADO`; el precio congelado no cambia · (retirado por CAP-03) |
+| AC-FLU-11 | Recotizar antes · después de pasar a producción · (retirado por CAP-03: un trabajo que aún no entra) | Versión nueva con los precios vigentes, junto a la cotización inicial línea por línea, motivo si cambia el total al recotizar (en la edición del laboratorio es opcional, R-172), y aviso a la clínica con importes · 409 `PRECIO_CONGELADO`; el precio congelado no cambia · (retirado por CAP-03) |
 | AC-FLU-12 | La clínica edita su pedido antes · después de aceptado | Versión nueva; si edita el personal, el precio deja de mostrarse hasta que el laboratorio guarde; si edita quien ve precios, ve los recalculados y los vuelve a aceptar (R-173) · 409 `PEDIDO_ACEPTADO`; la pantalla ofrece «Solicitar cambio» |
 | AC-FLU-13 | Cancelar sin motivo · con motivo · «duplicada» sin la original | Rechazo · Cancelada, sin importe ni saldo, pruebas abiertas cerradas con evento y aviso a la otra parte · rechazo |
 | AC-FLU-14 | Descancelar sin `ordenes.administrar` · con el permiso y motivo · reabrir una orden en producción · corregir una terminada | 403 · vuelve al estado anterior derivado · 409 `TRANSICION_INVALIDA` (restricción en producción aprobada por David, DEC-CAP-71) · 409 `ORDEN_TERMINADA` |
@@ -8164,7 +8164,7 @@ En una orden entregada o cancelada el chat se lee sin caja de texto, con el mens
   (opcional para el laboratorio, R-172; obligatorio para la clínica, V-260).
 - En el laboratorio, antes de producción, quien ve importes edita conceptos del catálogo, descuentos y recargo de
   urgencia viendo la cotización inicial de la orden junto a la nueva, línea por línea, con el total anterior y el nuevo;
-  al guardar, la orden queda cotizada con los precios vigentes y, si el total cambia, pide el motivo (R-115).
+  al guardar, la orden queda cotizada con los precios vigentes; si el total cambia, el motivo es opcional en esta edición y, vacío, queda «Completada por el laboratorio al revisar» (R-115, R-172).
 - En el portal, quien ve precios edita viendo los precios recalculados y los vuelve a aceptar al guardar (R-173,
   R-233); el personal y los dentistas de la clínica editan sin precios.
 - Si la edición cambia el concepto, el material o la celda de una línea con descuento, antes de guardar la pantalla
