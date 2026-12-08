@@ -108,6 +108,10 @@ test('Pantalla de nueva orden estable (David, 2026-12-08): nada se mueve al eleg
   const registrarTono=page.getByTestId('captura-alta-directa-registrar');
   assert.equal(await registrarTono.isDisabled(),true,'con guía y sin tono no se puede registrar');
   assert.match(await page.getByRole('region',{name:'Revisa antes de guardar'}).innerText(),/Elige un tono de la guía Vita SINTÉTICA o quita la guía\./);
+  // El tono no entra al precio: con guía sin tono el total sigue a la vista y no vuelve el aviso de «Completa la orden».
+  await page.waitForTimeout(1500);
+  assert.match((await total.innerText()).replace(/\s+/g,''),/\$2,800\.00/,'con guía sin tono el total sigue visible');
+  assert.equal(await page.locator('.captura-barra').getByText(/Completa la orden para ver los montos/).count(),0);
   await trabajo.getByRole('combobox',{name:'Tono del trabajo 1'}).selectOption({label:'A2'});
   await page.waitForFunction(()=>!document.querySelector('[data-testid="captura-alta-directa-registrar"]')?.disabled);
   assert.ok(medidas.hueco<=30,`entre el último campo del Colorímetro y el paso siguiente solo cabe su separación (${medidas.hueco}px)`);

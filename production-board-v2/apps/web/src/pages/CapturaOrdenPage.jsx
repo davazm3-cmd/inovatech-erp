@@ -102,22 +102,24 @@ export function cantidadesSinCambioCaptura(form,saved){
 }
 // V-078: con el catálogo ya cargado, un tipo elegido sin ningún concepto activo no se puede capturar.
 export const tipoSinConceptosCaptura=(catalog,category)=>Boolean(category&&Array.isArray(catalog)&&catalog.length&&!catalog.some(i=>i.category===category));
-export function erroresFormularioCaptura(form,catalog,{contextId,customerId,today,maximoPorLinea=null,cantidadesSinCambio=new Set(),esLaboratorio=true,guias=[]}={}){
- const errors=erroresTextosCaptura({patient:form.header.patient_reference,instructions:form.header.instructions,works:form.works});
+export function erroresFormularioCaptura(form,catalog,{contextId,customerId,today,maximoPorLinea=null,cantidadesSinCambio=new Set(),esLaboratorio=true,guias=[],soloPrecio=false}={}){
+ // `soloPrecio` deja solo las faltas que cambian el cálculo de los montos (cliente, dentista, dentición, concepto, cantidad y piezas, los
+ // mismos datos que entran a `firmaPrecioMontos`); tono, color, textos, fechas, dudas y paciente no ocultan los montos (David, 2026-12-08).
+ const errors=soloPrecio?[]:erroresTextosCaptura({patient:form.header.patient_reference,instructions:form.header.instructions,works:form.works});
  if(!contextId)errors.push('Selecciona el contexto de captura.');if(!customerId)errors.push('Selecciona el cliente responsable.');
- if(!form.header.patient_reference.trim())errors.push('Escribe el nombre o referencia del paciente.');
+ if(!soloPrecio&&!form.header.patient_reference.trim())errors.push('Escribe el nombre o referencia del paciente.');
  if(!form.header.requesting_dentist_id)errors.push('Selecciona el dentista solicitante.');if(!form.header.dentition)errors.push('Selecciona la dentición.');
- if(form.header.received_at&&!instanteRecepcion(form.header.received_at))errors.push('Revisa la fecha y hora de recepción.');
+ if(!soloPrecio&&form.header.received_at&&!instanteRecepcion(form.header.received_at))errors.push('Revisa la fecha y hora de recepción.');
  if(!form.works.length)errors.push('Agrega al menos un trabajo.');
  for(const [i,w]of form.works.entries()){
   if(!w.catalog_item_id&&tipoSinConceptosCaptura(catalog,w.category))errors.push(mensajeTipoSinConceptos(w.category,esLaboratorio)); // V-078: no deja guardar
   else if(!w.catalog_item_id)errors.push(`Selecciona el concepto principal del trabajo ${i+1}.`);
   const qty=errorCantidadTrabajo(w.quantity);if(qty)errors.push(`Trabajo ${i+1}: ${qty}`);
-  const sinTono=faltaTonoDeGuiaCaptura(w,guias);if(sinTono)errors.push(form.works.length>1?`Trabajo ${i+1}: ${sinTono[0].toLowerCase()}${sinTono.slice(1)}`:sinTono);
-  if(longitudTexto(w.dentist_questions??'')>LIMITE_DUDAS_BARRA)errors.push(`Trabajo ${i+1}: las dudas admiten hasta ${LIMITE_DUDAS_BARRA} caracteres; acórtalas para guardar.`);
-  if(w.requested_due_date&&today&&w.requested_due_date<today)errors.push(`La fecha deseada del trabajo ${i+1} (${fechaLab(w.requested_due_date)}) ya pasó. Elige hoy o una fecha posterior.`);
+  const sinTono=soloPrecio?null:faltaTonoDeGuiaCaptura(w,guias);if(sinTono)errors.push(form.works.length>1?`Trabajo ${i+1}: ${sinTono[0].toLowerCase()}${sinTono.slice(1)}`:sinTono);
+  if(!soloPrecio&&longitudTexto(w.dentist_questions??'')>LIMITE_DUDAS_BARRA)errors.push(`Trabajo ${i+1}: las dudas admiten hasta ${LIMITE_DUDAS_BARRA} caracteres; acórtalas para guardar.`);
+  if(!soloPrecio&&w.requested_due_date&&today&&w.requested_due_date<today)errors.push(`La fecha deseada del trabajo ${i+1} (${fechaLab(w.requested_due_date)}) ya pasó. Elige hoy o una fecha posterior.`);
  }
- if(form.header.requested_due_date&&today&&form.header.requested_due_date<today)errors.push(mensajeFechaDeseadaPasada(form.header.requested_due_date));
+ if(!soloPrecio&&form.header.requested_due_date&&today&&form.header.requested_due_date<today)errors.push(mensajeFechaDeseadaPasada(form.header.requested_due_date));
  if(form.header.dentition&&form.works.every(w=>w.catalog_item_id))errors.push(...validarCapturaOdontograma(odontogramaFormularioCaptura(form),catalogoEditor(catalog),{tope_por_linea:maximoPorLinea,cantidades_sin_cambio:cantidadesSinCambio}).errors.map(e=>e.mensaje));
  return errors;
 }
@@ -285,7 +287,7 @@ export default function CapturaOrdenPage(){
  const portalQuote=useCotizacionPortal({request:portalRequest,enviarComando,money:true,enabled:portalMoney&&(!saved||portalDraft)&&!readOnly&&!busy&&!uncertain&&!recoveryRequired&&!reviewIncomplete&&!budgetIncomplete&&!stateIncomplete&&!repetitionIncomplete&&!(printIncomplete||exocadIncomplete)&&!changeRequestsIncomplete&&!workValidityIncomplete&&(!saved||!dirty)&&!filesIncomplete&&!proofPending,validate:validatePortal});
  // David, 2026-12-07: el laboratorio con acceso económico ve el monto de cada rubro mientras captura (orden nueva o guardada).
  const montosPermitidos=Boolean(labContext&&labEconomy&&permission&&!readOnly&&(!saved||!dirty));
- const montosLab=useMontosLaboratorio({enabled:montosPermitidos,contextId,saved,body:saved?null:payloadCaptura(form,contextId,chosenCustomer),valid:Boolean(saved)||(Boolean(chosenCustomer)&&validatePortal().length===0),refreshToken:`${saved?.revision??''}:${saved?.admin_revision??''}:${saved?.commercialAccess?.commercialRevision??''}`,enviarComando});
+ const montosLab=useMontosLaboratorio({enabled:montosPermitidos,contextId,saved,body:saved?null:payloadCaptura(form,contextId,chosenCustomer),valid:Boolean(saved)||(Boolean(chosenCustomer)&&erroresFormularioCaptura(form,catalogClinical,{contextId,customerId:chosenCustomer,today:refs?.laboratory_today,maximoPorLinea:refs?.tope_por_linea,cantidadesSinCambio,esLaboratorio:['lab_staff','lab_admin','technician'].includes(selected?.kind),guias,soloPrecio:true}).length===0),refreshToken:`${saved?.revision??''}:${saved?.admin_revision??''}:${saved?.commercialAccess?.commercialRevision??''}`,enviarComando});
  const quotePending=portalQuote.busy||portalQuote.uncertain,locked=editorLocked||quotePending;
  const navigationPending=casePending||nativePending||busy||preparingDirect||uncertain||quickDentistPending||recoveryRequired||reviewIncomplete||budgetIncomplete||stateIncomplete||repetitionIncomplete||printIncomplete||exocadIncomplete||changeRequestsIncomplete||workValidityIncomplete||filesIncomplete||proofPending||quotePending||hasStaged;
  // Única excepción a la regla única de cambios sin guardar (David, 2026-11-22; FUERA_DE_LA_REGLA en lib/recargaSegura.js):
