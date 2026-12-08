@@ -142,9 +142,9 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
       if(['segmento','segmento_excepcion'].includes(previous.source_metadata.origen)){entry.precio_lista=null;entry.precio_especial=null;entry.sin_cargo=false;entry.motivo_sin_cargo=null;entry.precio_segmento_retirado=true;}
       else entry.precio_conservado={precio:previous.unit_price,origen:previous.source_metadata.origen,referencias:previous.source_metadata.origen_referencias,quote_revision:previous.quote_revision};}
      if(previous?.source_metadata?.descuento_aplicado){const source=previous.source_metadata;entry.descuento_heredado={pct:source.descuento_aplicado.pct,monto:source.descuento_aplicado.monto,motivo:source.descuento_aplicado.motivo,motivo_codigo:source.descuento_aplicado.motivo_codigo,motivo_etiqueta:source.descuento_aplicado.motivo_etiqueta,actor_id:source.descuento_aplicado.actor_id,revision:source.descuento_aplicado.revision,registrado_en:source.descuento_aplicado.registrado_en,objetivo:{id:source.id,concepto_id:source.concepto_id,material_id:source.material_id,celda_id:source.celda_id}};}
-     if(previous?.source_metadata?.ajustes_aplicados?.length)entry.ajustes=previous.source_metadata.ajustes_aplicados.filter(a=>!a.cargo_id);
+     if(previous?.source_metadata?.ajustes_aplicados?.length)entry.ajustes=previous.source_metadata.ajustes_aplicados;
      const commercial=commercialLines.find(v=>v.work_line_key===line.line_key&&v.line_kind===def.kind&&v.price_key===key);
-     if(commercial){delete entry.descuento_heredado;if(commercial.discount)entry.descuento_heredado={...commercial.discount,objetivo:commercial.identity};entry.ajustes=(commercial.adjustments??[]).filter(a=>!a.cargo_id);}
+     if(commercial){delete entry.descuento_heredado;if(commercial.discount)entry.descuento_heredado={...commercial.discount,objetivo:commercial.identity};entry.ajustes=commercial.adjustments??[];}
      const precioRubro=preciosRubro.get(id);if(precioRubro!=null)entry.precio_orden=precioRubro;
      if(repetition)entry.repeticion={trato:repetition.charge_treatment==='cobro_completo'?'completo':repetition.charge_treatment,pct:repetition.discount_pct,motivo:repetition.reason_text??repetition.reason_label,actor_id:repetition.created_by,revision:repetition.settings_revision,original_id:repetition.original_order_id};
      financial.push(entry);metadata.set(id,{work_id:work.id,work_revision:work.revision,work_line_key:line.line_key,
@@ -156,16 +156,17 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
   }
   entries.push({id:work.id,revision:work.revision,tipo:work.tipo,lineas:financial,incluidas:included,faltantes});
  }
- // David, 2026-12-07: el cargo manual es un renglón libre de la orden. Se suma al total como un ajuste «+» que el motor lleva en la
- // primera línea cotizable, solo porque la base exige total = suma de trabajos = suma de líneas. No es un cargo de esa línea: el usuario no la
- // elige y todo lo que lo muestra (leerCotizacionCaptura, montos) lo resta del renglón y del subtotal del trabajo y lo presenta aparte.
- // Se reconstruye en cada cotización, así sobrevive a la recotización automática.
- const ancla=entries.flatMap(w=>w.lineas)[0];
- if(asientos.cargos.length&&!ancla)fail('CARGO_SIN_RENGLON',409,'La orden ya no tiene renglones cotizables: quita el cargo manual para poder cotizarla.');
- if(ancla)ancla.ajustes=[...(ancla.ajustes??[]).filter(a=>!a.cargo_id),...asientos.cargos.map(g=>({monto:g.amount,signo:'mas',motivo:g.reason,actor_id:g.actor_id,registrado_en:g.at.toISOString(),cargo_id:g.entry_id}))];
+ // David, 2026-12-07: el cargo manual es un renglón libre de la ORDEN: no se ancla en ninguna línea ni trabajo; el motor lo suma solo al total.
  return {input:{politicas:{precios:{...pricing.payload,revision:pricing.revision},},
-  cliente:{id:order.customer_id},dentista:{id:order.requesting_dentist_id},trabajos:entries},
+  cliente:{id:order.customer_id},dentista:{id:order.requesting_dentist_id},trabajos:entries,
+  cargos:asientos.cargos.map(g=>({monto:g.amount,motivo:g.reason,actor_id:g.actor_id,registrado_en:g.at.toISOString(),cargo_id:g.entry_id}))},
   metadata,pricing,order,defaultList,commercialRevision,cargos:asientos.cargos};
+}
+// Lo que la clínica puede ver de una cotización calculada: importes y el monto de los cargos manuales (`cargos_manuales_total`); nunca el
+// motivo, quién ni los identificadores de un cargo o de un ajuste. Misma regla para toda salida del motor hacia el portal.
+export function sanearCotizacionParaPortal(quote){
+ return {...quote,trabajos:(quote.trabajos??[]).map(w=>({...w,lineas:(w.lineas??[]).map(l=>({...l,
+  ajustes_aplicados:(l.ajustes_aplicados??[]).filter(a=>!a.cargo_id).map(({monto,signo})=>({monto,signo}))}))}))};
 }
 export async function vistaPreviaCotizacionCaptura(c,config,orderId,{portal=false}={}){
  const built=await construirEntradaCotizacionCaptura(c,config,orderId);
@@ -177,8 +178,7 @@ export async function comprobarVigenciaCotizacionCaptura(c,config,{orderId,quote
  if(!(await c.query('SELECT captura_cotizacion_vigente($1,$2,$3) AS valid',[config.labId,orderId,quoteRevision])).rows[0].valid)fail('COTIZACION_DESACTUALIZADA');
  if(complete&&(q.total==null||q.missing_count!==0))fail('ACEPTACION_INCOMPLETA');return q;
 }
-import {toCents,fmtCents,centsDeCargos} from './captura-dinero-centavos.js';
-export async function leerCotizacionCaptura(c,config,{orderId,quoteRevision=null,portal=false}){
+export async function leerCotizacionCaptura(c,config,{orderId,quoteRevision=null}){
  const q=(await c.query(`SELECT q.*,q.quote_revision::text,q.total::text FROM order_quotes q WHERE q.laboratory_id=$1 AND q.order_id=$2
   AND($3::bigint IS NULL OR q.quote_revision=$3) ORDER BY q.quote_revision DESC LIMIT 1`,[config.labId,orderId,quoteRevision])).rows[0];
  if(!q)return null;
@@ -193,23 +193,12 @@ export async function leerCotizacionCaptura(c,config,{orderId,quoteRevision=null
  for(const line of lines){line.material_mode=modes.find(m=>m.item_id===line.catalog_item_id&&m.version===String(line.catalog_item_version))?.material_mode??null;}
  for(const line of lines){const ref=line.source_metadata?.origen_referencias;
   line.origin_list_price=ref?.precio_lista??null;}
- // El cargo manual de la orden no pertenece a ningún renglón: se resta de la línea que lo lleva y del subtotal de su trabajo, y se
- // devuelve aparte. `quote.total` conserva el total real de la orden.
- let cargosCents=0n;
- for(const line of lines){
-  const c1=centsDeCargos(line.source_metadata?.ajustes_aplicados);line.cargo_manual_amount=fmtCents(c1);
-  if(c1){cargosCents+=c1;for(const k of ['line_amount','adjustment_amount'])if(line[k]!=null)line[k]=fmtCents(toCents(line[k])-c1);
-   if(portal){ // El motivo, quién y cuándo del cargo son internos: la clínica solo ve el monto.
-    line.source_metadata={...line.source_metadata,ajustes_aplicados:(line.source_metadata?.ajustes_aplicados??[]).filter(a=>!a.cargo_id)};
-    const resto=line.source_metadata.ajustes_aplicados[0];line.adjustment_reason=resto?.motivo??null;line.adjustment_by=resto?.actor_id??null;line.adjustment_at=resto?.registrado_en??null;}
-   const work=works.find(w=>w.work_id===line.work_id);if(work){for(const k of ['subtotal','total'])if(work[k]!=null)work[k]=fmtCents(toCents(work[k])-c1);}}
- }
  // R-203: la etiqueta «Repetición de #folio · motivo · trato» se arma con lo congelado al crear la repetición.
  const link=(await c.query(`SELECT r.original_order_id,r.reason_label,r.charge_treatment,r.discount_pct::text AS discount_pct,a.folio AS original_folio
   FROM order_repetitions r LEFT JOIN order_admin a ON(a.laboratory_id,a.order_id)=(r.laboratory_id,r.original_order_id)
   WHERE r.laboratory_id=$1 AND r.order_id=$2`,[config.labId,orderId])).rows[0];
  const repetition=link?{original_order_id:link.original_order_id,original_folio:link.original_folio??null,reason_label:link.reason_label,charge_treatment:link.charge_treatment,discount_pct:link.discount_pct}:null;
- return{quote:q,works,lines,repetition,manual_charges_total:fmtCents(cargosCents)};
+ return{quote:q,works,lines,repetition,manual_charges_total:q.manual_charges_total};
 }
 async function guardarCotizacionCapturaInterna(c,config,{orderId,auth,key,contextId,kind='guardada',reason=null,expectedRevision=null,compoundRepetition=false,compoundInitialAcceptance=false,compoundAutomatic=false,portalReference=null,referenceContext=null,newPortalQuote=false,editPortalQuote=false,acceptedReferenceHash=null,preparedQuote=null}) {
  let allowed;
@@ -269,13 +258,13 @@ async function guardarCotizacionCapturaInterna(c,config,{orderId,auth,key,contex
  await c.query(`INSERT INTO order_quotes(laboratory_id,order_id,quote_revision,kind,base_order_revision,priced_customer_id,priced_dentist_id,
   default_price_list_id,customer_price_list_id,
   pricing_settings_revision,total,missing_count,reason,created_by,context_id,operation_id,
-  accepted_by,accepted_context_id,accepted_at,commercial_revision)
+  accepted_by,accepted_context_id,accepted_at,commercial_revision,manual_charges_total)
   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,
-   CASE WHEN $4='aceptada_portal' THEN clock_timestamp() ELSE NULL END,$19)`,
+   CASE WHEN $4='aceptada_portal' THEN clock_timestamp() ELSE NULL END,$19,$20)`,
   [config.labId,orderId,rev,kind,String(allowed.order.revision),built.order.customer_id,built.order.requesting_dentist_id,
    built.defaultList,built.order.customer_list,built.pricing.revision,
    quote.total,quote.pendientes.length,reason?.trim()||null,auth.user_id,contextId,key,
-   kind==='aceptada_portal'?auth.user_id:null,kind==='aceptada_portal'?contextId:null,built.commercialRevision]);
+   kind==='aceptada_portal'?auth.user_id:null,kind==='aceptada_portal'?contextId:null,built.commercialRevision,quote.cargos_manuales_total??'0.00']);
  let n=0;const mainNumbers=new Map();
  for(const work of quote.trabajos){
   const original=built.input.trabajos.find(w=>w.id===work.id);
@@ -320,7 +309,7 @@ export async function guardarCotizacionCaptura(c,config,args) {
    const code=e.message.split(':')[0];
    if(['PRECIO_CONGELADO','ORDEN_CERRADA','REVISION_CAMBIO','COTIZACION_DESACTUALIZADA','ACEPTACION_INCOMPLETA'].includes(code))fail(code);
    if(code==='NO_AUTORIZADO')fail(code,403);
-   if(['COTIZACION_TOTAL_INVALIDO','COTIZACION_TRABAJO_INVALIDO','MATERIAL_SIN_LINEA_PRINCIPAL'].includes(code))fail(code,422);
+   if(['COTIZACION_TOTAL_INVALIDO','COTIZACION_CARGOS_INVALIDOS','COTIZACION_TRABAJO_INVALIDO','MATERIAL_SIN_LINEA_PRINCIPAL'].includes(code))fail(code,422);
   }throw e;
  }
 }

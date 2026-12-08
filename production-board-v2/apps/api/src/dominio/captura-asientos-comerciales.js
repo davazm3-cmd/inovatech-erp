@@ -31,9 +31,6 @@ export async function guardarCargoManual(c,config,{auth,key,orderId,contextId,bo
  permisosComerciales(auth);await autorizarCotizacionCaptura(c,config,auth,{orderId,contextId,write:true});
  const remove=body.action==='quitar';
  if(!remove&&!body.reason?.trim())throw new ApiError(422,'MOTIVO_REQUERIDO',textoAjusteSinMotivo());
- // El cargo se suma al total, así que la orden necesita al menos un renglón cotizable donde llevarlo: nunca se pierde en silencio.
- if(!remove&&!(await construirEntradaCotizacionCaptura(c,config,orderId)).input.trabajos.some(w=>w.lineas.length))
-  throw new ApiError(422,'CARGO_SIN_RENGLON','La orden no tiene renglones cotizables: el cargo manual no tendría dónde sumarse.');
  const entry=remove?body.entry_id:randomUUID();
  const revision=await escribir(c,config,{auth,key,orderId,command:'guardarCargoManualCaptura',kind:'cargo_manual',expected:body.expected_revision,entry,remove,
   amount:remove?null:dosDecimales(body.amount),reason:remove?MOTIVO_CARGO_QUITADO:body.reason});

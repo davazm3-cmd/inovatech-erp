@@ -146,7 +146,7 @@ export async function cotizarCaptura(c, entrada) {
         trato_aplicado: repetition ? {trato: repetition.trato, pct: repetition.pct ?? null,
           motivo: repetition.motivo, actor_id: repetition.actor_id ?? null,
           revision: repetition.revision ?? null, original_id: repetition.original_id ?? null} : null,
-        ajustes_aplicados: adjustments.map(a => ({...(a.cargo_id ? {cargo_id: a.cargo_id} : {}), monto: a.monto, signo: a.signo,
+        ajustes_aplicados: adjustments.map(a => ({monto: a.monto, signo: a.signo,
           motivo: a.motivo, actor_id: a.actor_id ?? null, revision: a.revision ?? null, registrado_en: a.registrado_en ?? null})),
         carried_from_quote_revision:carried?.quote_revision??null, origen, origen_referencias: {lista_id: line.referencias?.lista_id ?? null,
           lista_revision: line.referencias?.lista_revision ?? null,
@@ -161,6 +161,10 @@ export async function cotizarCaptura(c, entrada) {
       }
     }
   });
+  // David, 2026-12-07: cargos manuales de la ORDEN (no de un renglón ni de un trabajo): suman al total y nada más.
+  if (entrada.cargos != null && !Array.isArray(entrada.cargos)) reject('DATOS_INVALIDOS');
+  const cargos = (entrada.cargos ?? []).map(g => {const monto = money(g?.monto); reason(g?.motivo);
+    if (cents(monto) <= 0n) reject('DATOS_INVALIDOS', 'El cargo manual debe ser mayor que cero.');return monto;});
   const computed = (await numericQuery(c, LINES_SQL, [JSON.stringify(rows)])).rows;
   for (const r of computed) {
     if (r.negativo) {
@@ -186,6 +190,8 @@ export async function cotizarCaptura(c, entrada) {
   const sum = (await numericQuery(c, `SELECT sum(x.subtotal::numeric)::numeric(14,2)::text AS subtotal,
     sum(x.subtotal::numeric)::numeric(14,2)::text AS total
     FROM jsonb_to_recordset($1::jsonb) AS x(subtotal text)`, [JSON.stringify(totals)])).rows[0];
+  const cargosTotal = (await numericQuery(c, `SELECT coalesce(sum(x::numeric),0)::numeric(14,2)::text AS cargos,
+    (coalesce(sum(x::numeric),0)+$2::numeric)::numeric(14,2)::text AS total FROM unnest($1::text[]) AS x`, [cargos, sum.total])).rows[0];
   const missingWorkPrice = wi => computed.some(l=>l.trabajo===wi&&l.neto==null);
   const missingPrice = pending.some(p=>p.codigo==='PRECIOS_PENDIENTES');
   return {estado: pending.length ? 'sin_cotizar' : 'cotizada', pendientes: pending, avisos: warnings,
@@ -208,5 +214,5 @@ export async function cotizarCaptura(c, entrada) {
           precio_unitario: l.neto == null ? null : l.precio_unitario, importe: l.importe,
           trato_repeticion: l.trato_repeticion, descuento: l.descuento, ajuste: l.ajuste, neto: l.neto};
       })})),
-    ...sum, subtotal: missingPrice?null:sum.subtotal, total: pending.length ? null : sum.total};
+    ...sum, subtotal: missingPrice?null:sum.subtotal, cargos_manuales_total: cargosTotal.cargos, total: pending.length ? null : cargosTotal.total};
 }

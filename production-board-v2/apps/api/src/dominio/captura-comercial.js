@@ -27,7 +27,7 @@ export async function guardarComercial(c,config,{auth,key,orderId,contextId,body
  const previous=state.lines.find(l=>l.work_line_key===body.work_line_key&&l.line_kind===body.line_kind&&l.price_key===body.price_key);
  // C5 (David, 2026-11-10): ya no hay descuento por línea ni ajuste «−». Cualquier escritura quita el descuento guardado o
  // heredado y los ajustes «−» que la línea traía; `retirar_descuento` queda solo para quitar uno viejo sin tocar otra cosa.
- const discount=null;let adjustments=(previous?.adjustments??entry.ajustes??[]).filter(a=>a?.signo!=='menos'&&!a?.cargo_id);
+ const discount=null;let adjustments=(previous?.adjustments??entry.ajustes??[]).filter(a=>a?.signo!=='menos');
  if(body.action==='retirar_descuento'){/* el descuento ya quedó fuera arriba */}
  else if(body.action==='ajuste'){
   if(!body.reason?.trim())fail('MOTIVO_REQUERIDO',422,textoAjusteSinMotivo());

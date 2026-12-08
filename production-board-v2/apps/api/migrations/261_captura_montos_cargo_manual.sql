@@ -116,6 +116,14 @@ BEGIN
     AND(p.price_list_id=cp.price_list_id OR p.price_list_id IN(SELECT id FROM public.price_lists WHERE laboratory_id=lab AND active AND is_default))
    WHERE w.laboratory_id=lab AND w.order_id=ord AND w.retired_at IS NULL AND l.line_key=linekey)
  THEN RAISE EXCEPTION USING ERRCODE='23514',CONSTRAINT='PRECIO_DE_LISTA',MESSAGE='PRECIO_DE_LISTA';END IF;
+ -- Tampoco con un precio conservado: concepto desactivado cuya última cotización lo tomó de la lista o de la lista del cliente.
+ IF kind_='precio_rubro' AND NOT remove_ AND EXISTS(SELECT 1 FROM public.order_price_lines p
+   JOIN public.catalog_items ci ON(ci.laboratory_id,ci.id)=(p.laboratory_id,p.catalog_item_id)
+   JOIN public.catalog_item_versions cv ON(cv.laboratory_id,cv.item_id,cv.version)=(ci.laboratory_id,ci.id,ci.current_version)
+   WHERE p.laboratory_id=lab AND p.order_id=ord AND p.work_line_key=linekey AND p.line_kind=linekind AND p.price_key=pkey
+    AND p.quote_revision=(SELECT max(quote_revision) FROM public.order_quotes WHERE laboratory_id=lab AND order_id=ord)
+    AND p.unit_price IS NOT NULL AND p.price_origin IN('lista','especial') AND NOT cv.enabled)
+ THEN RAISE EXCEPTION USING ERRCODE='23514',CONSTRAINT='PRECIO_DE_LISTA',MESSAGE='PRECIO_DE_LISTA';END IF;
  next_rev:=current_rev+1;
  INSERT INTO public.capture_order_commercial_entries(laboratory_id,order_id,revision,entry_id,kind,removed,amount,reason,work_line_key,line_kind,price_key,actor_id,operation_id)
  VALUES(lab,ord,next_rev,entry,kind_,remove_,CASE WHEN remove_ THEN NULL ELSE amount_ END,CASE WHEN remove_ THEN coalesce(nullif(btrim(why),''),CASE kind_ WHEN 'cargo_manual' THEN 'Cargo quitado' ELSE 'Precio quitado' END) ELSE btrim(why) END,
@@ -126,6 +134,42 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.capture_guardar_asiento_comercial(uuid,uuid,uuid,text,uuid,bigint,text,uuid,boolean,numeric,text,uuid,text,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.capture_guardar_asiento_comercial(uuid,uuid,uuid,text,uuid,bigint,text,uuid,boolean,numeric,text,uuid,text,text) TO innovatech_api;
+
+-- El cargo manual no se ancla en ningún renglón: la cotización guarda su suma aparte y el total de la orden es suma de trabajos
+-- (que suman sus líneas) más ese monto. Solo cambia la comprobación del total; el resto es la función de la 257.
+ALTER TABLE public.order_quotes ADD manual_charges_total numeric(14,2) NOT NULL DEFAULT 0 CHECK(manual_charges_total>=0);
+CREATE OR REPLACE FUNCTION public.capture_check_quote_total() RETURNS trigger
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
+DECLARE q public.order_quotes;total_work numeric;missing boolean;cargos numeric;w record;line_total numeric;line_missing boolean;
+BEGIN
+ SELECT * INTO q FROM public.order_quotes WHERE laboratory_id=NEW.laboratory_id AND order_id=NEW.order_id AND quote_revision=NEW.quote_revision;
+ IF q.kind='legado' THEN RETURN NULL;END IF;
+ IF NOT public.captura_cotizacion_vigente(q.laboratory_id,q.order_id,q.quote_revision) THEN RAISE EXCEPTION 'COTIZACION_DESACTUALIZADA';END IF;
+ IF EXISTS(SELECT 1 FROM public.order_price_lines p LEFT JOIN public.order_price_lines main
+  ON(main.laboratory_id,main.order_id,main.quote_revision,main.line_no)=(p.laboratory_id,p.order_id,p.quote_revision,p.material_for_line_no)
+  WHERE p.laboratory_id=q.laboratory_id AND p.order_id=q.order_id AND p.quote_revision=q.quote_revision AND p.line_kind='material'
+   AND(main.line_no IS NULL OR main.line_kind<>'concepto' OR main.work_id<>p.work_id OR main.work_line_key<>p.work_line_key))
+ THEN RAISE EXCEPTION 'MATERIAL_SIN_LINEA_PRINCIPAL';END IF;
+ SELECT sum(total),bool_or(total IS NULL) INTO total_work,missing FROM public.order_quote_works
+  WHERE laboratory_id=q.laboratory_id AND order_id=q.order_id AND quote_revision=q.quote_revision;
+ -- David, 2026-12-07: el cargo manual es de la orden, no de un renglón ni de un trabajo: total de la orden = suma de trabajos + cargos
+ -- manuales vigentes, y la cotización guarda ese monto aparte (`manual_charges_total`), igual a la suma de los asientos vigentes.
+ SELECT coalesce(sum(x.amount),0) INTO cargos FROM(SELECT DISTINCT ON(entry_id) kind,removed,amount FROM public.capture_order_commercial_entries
+   WHERE laboratory_id=q.laboratory_id AND order_id=q.order_id ORDER BY entry_id,revision DESC)x WHERE NOT x.removed AND x.kind='cargo_manual';
+ IF q.manual_charges_total IS DISTINCT FROM cargos THEN RAISE EXCEPTION 'COTIZACION_CARGOS_INVALIDOS';END IF;
+ IF (NOT coalesce(missing,false) AND q.total IS DISTINCT FROM coalesce(total_work,0)+q.manual_charges_total)
+  OR (coalesce(missing,false) AND q.total IS NOT NULL)
+ THEN RAISE EXCEPTION 'COTIZACION_TOTAL_INVALIDO';END IF;
+ FOR w IN SELECT * FROM public.order_quote_works WHERE laboratory_id=q.laboratory_id AND order_id=q.order_id AND quote_revision=q.quote_revision LOOP
+  SELECT sum(line_amount),bool_or(line_amount IS NULL) INTO line_total,line_missing FROM public.order_price_lines
+   WHERE laboratory_id=q.laboratory_id AND order_id=q.order_id AND quote_revision=q.quote_revision AND work_id=w.work_id;
+  IF (coalesce(line_missing,false) AND (w.subtotal IS NOT NULL OR w.total IS NOT NULL))
+   OR (NOT coalesce(line_missing,false) AND w.subtotal IS DISTINCT FROM coalesce(line_total,0))
+   OR (w.total IS NOT NULL AND w.total IS DISTINCT FROM w.subtotal)
+  THEN RAISE EXCEPTION 'COTIZACION_TRABAJO_INVALIDO';END IF;
+ END LOOP;
+ RETURN NULL;
+END $$;
 
 -- La procedencia del precio de un rubro escrito en la orden se guarda en la línea de precio.
 ALTER TABLE public.order_price_lines DROP CONSTRAINT order_price_lines_price_origin_check,

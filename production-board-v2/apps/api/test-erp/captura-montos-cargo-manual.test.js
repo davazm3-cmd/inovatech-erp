@@ -61,6 +61,7 @@ async function ordenLab(count=1,{routing=false}={}){
 const cuerpoEdicion=(f,d,cambios={})=>{const b={...f.body,context_id:d.cx??f.cx??context,expected_revision:d.revision,reason:'Edición SINTÉTICA S36',works:f.body.works.map((w,i)=>({...w,work_id:d.works[i]?.work_id})),...cambios};return{...b,header:{...b.header,received_at:d.header?.received_at??null}};};
 const editar=(f,d,edit,{s=admin,cx=context,adminRevision=d.admin_revision,extra={}}={})=>http.post(s,`${API}/${f.id}/edicion`,{edit,expected_admin_revision:adminRevision,reenviar:false,quote_reference:null,...extra},{extraHeaders:{'x-order-context':cx}});
 
+const CODIGO_OTRO_CLIENTE=403;
 const sinEconomia=async()=>sesion(sinEco);
 
 // ---- Montos por rubro, cargo manual y precio al aceptar (David, 2026-12-07; migración 261).
@@ -130,6 +131,10 @@ test('M4 el portal de la clínica con precios no recibe el motivo, las claves ni
  assert.equal(cl.status,200,JSON.stringify(cl.body));
  const texto=JSON.stringify(cl.body);
  assert.doesNotMatch(texto,/Motivo interno|XYZ|entry_id|cargo_id/,'sin motivo ni identificadores de asiento del laboratorio');
+ const pv=await http.raw(portal,{url:`${API}/${f.id}/cotizacion/preview`,headers:{'x-order-context':ctxA}});
+ assert.equal(pv.status,200,JSON.stringify(pv.body));assert.doesNotMatch(JSON.stringify(pv.body),/Motivo interno|XYZ|entry_id|cargo_id|montos/,'la vista previa del portal tampoco lleva motivo ni asientos');
+ assert.equal(pv.body.total,'400.00');assert.equal(pv.body.cargos_manuales_total,'300.00');assert.equal(pv.body.trabajos[0].subtotal,'100.00');assert.equal(pv.body.trabajos[0].lineas[0].neto,'100.00');
+ const glab=await http.raw(admin,{url:`${API}/${f.id}/cotizacion/preview`,headers:{'x-order-context':context}});assert.equal(glab.body.trabajos[0].lineas[0].importe,'100.00','el importe bruto del renglón no incluye el cargo');
  assert.deepEqual(cl.body.manual_charges,[]);assert.deepEqual(cl.body.order_prices,[]);
  assert.equal(cl.body.current.manual_charges_total,'300.00','solo el monto del cargo');
  for(const l of cl.body.current.lines){assert.equal(l.adjustment_reason??null,null);assert.equal(l.adjustment_by??null,null);}
@@ -159,14 +164,23 @@ test('M4 el cargo manual no es de ningún renglón: renglón y subtotal quedan e
  assert.equal(cur.lines[0].line_amount,'100.00');assert.equal(cur.lines[0].adjustment_amount,'0.00');
  const p=await http.raw(admin,{url:`${API}/${f.id}/cotizacion/preview`,headers:{'x-order-context':context}}),m=p.body.montos;
  assert.equal(m.total,'400.00');assert.equal(m.trabajos[0].subtotal,'100.00');assert.equal(m.trabajos[0].lineas[0].importe,'100.00');assert.equal(m.cargos[0].amount,'300.00');
- // En la base el cargo viaja en la primera línea solo para cuadrar los totales; ninguna lectura lo presenta como suyo.
- assert.equal((await owner.query('SELECT line_amount::text FROM order_price_lines WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3',[config.labId,f.id,cur.quote.quote_revision])).rows[0].line_amount,'400.00');
+ // El cargo es de la orden, también en la base: líneas y trabajos quedan limpios y solo el total (y la columna propia) lo llevan.
+ const q=(await owner.query(`SELECT q.total::text total,q.manual_charges_total::text cargos,(SELECT sum(total)::text FROM order_quote_works w WHERE (w.laboratory_id,w.order_id,w.quote_revision)=(q.laboratory_id,q.order_id,q.quote_revision)) trabajos,
+  (SELECT sum(gross_amount)::text FROM order_price_lines l WHERE (l.laboratory_id,l.order_id,l.quote_revision)=(q.laboratory_id,q.order_id,q.quote_revision)) bruto,
+  (SELECT sum(line_amount)::text FROM order_price_lines l WHERE (l.laboratory_id,l.order_id,l.quote_revision)=(q.laboratory_id,q.order_id,q.quote_revision)) lineas,
+  (SELECT amount::text FROM order_admin a WHERE (a.laboratory_id,a.order_id)=(q.laboratory_id,q.order_id)) importe_orden
+  FROM order_quotes q WHERE q.laboratory_id=$1 AND q.order_id=$2 AND q.quote_revision=$3`,[config.labId,f.id,cur.quote.quote_revision])).rows[0];
+ assert.deepEqual(q,{total:'400.00',cargos:'300.00',trabajos:'100.00',bruto:'100.00',lineas:'100.00',importe_orden:'400.00'});
+ // Otras lecturas del laboratorio (tablero, desglose por renglón) tampoco ven el cargo en el renglón; el importe de la orden sí lo incluye.
+ const tab=await http.raw(admin,{url:`/api/v1/tablero/ordenes/${f.id}`});assert.equal(tab.status,200,JSON.stringify(tab.body));
+ for(const l of tab.body.economy?.price_lines??[])assert.equal(l.line_amount,'100.00');
 });
-test('M4 el cargo manual no se pierde en silencio: una orden sin renglones cotizables lo rechaza con un mensaje claro',async()=>{
+test('M4 el cargo manual no necesita renglón: una orden sin renglones cotizables lo suma igual al total',async()=>{
  const items=await nuevosConceptos(1,{incluido:true}),made=await post(API,cuerpo(context,items));assert.equal(made.status,201,JSON.stringify(made.body));
- const d=await dto(made.body.order_id),r=await cargo(made.body.order_id,admin,context,{expected_revision:d.commercialAccess?.commercialRevision??'0',action:'agregar',amount:'50',reason:'Flete SINTÉTICO'});
- assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code??r.body.error?.code,'CARGO_SIN_RENGLON');
- assert.equal((await owner.query('SELECT count(*)::int n FROM capture_order_commercial_entries WHERE laboratory_id=$1 AND order_id=$2',[config.labId,made.body.order_id])).rows[0].n,0);
+ const id=made.body.order_id,d=await dto(id),r=await cargo(id,admin,context,{expected_revision:d.commercialAccess?.commercialRevision??'0',action:'agregar',amount:'50',reason:'Flete SINTÉTICO'});
+ assert.equal(r.status,200,JSON.stringify(r.body));const v=await cotizacionVigente(id);assert.equal(v.total,'50.00');assert.equal(v.missing_count,0);
+ const q=await cargo(id,admin,context,{expected_revision:(await dto(id)).commercialAccess.commercialRevision,action:'quitar',entry_id:r.body.entry_id});assert.equal(q.status,200,JSON.stringify(q.body));
+ assert.equal((await cotizacionVigente(id)).total,'0.00');
 });
 test('M4 precio al aceptar: solo para un rubro sin precio de lista (C5); se puede quitar antes de aceptar; después de aceptar es 409',async()=>{
  // Con precio de lista, el servidor rechaza: sería una rebaja por línea.
@@ -202,9 +216,9 @@ test('M4 quitar un asiento de otro tipo es 404 y la vista previa de montos con e
  d=await dto(f.id);const entry=p.body.entry_id;
  const q=await cargo(f.id,admin,context,{expected_revision:d.commercialAccess.commercialRevision,action:'quitar',entry_id:entry});assert.equal(q.status,404,'un precio escrito no se quita como cargo manual');
  // Contexto de otro cliente: la pantalla manda un cliente que no es el del contexto.
- const otro=(await owner.query('SELECT customer_id FROM customer_profiles WHERE laboratory_id=$1 AND customer_id<>$2 LIMIT 1',[config.labId,customer])).rows[0]?.customer_id;
- if(otro){const items=await nuevosConceptos(1),body={...cuerpo(context,items),customer_id:otro};
-  const r=await post(`${API}/montos-previos`,body);assert.ok([403,404,422].includes(r.status),`otro cliente: ${r.status} ${JSON.stringify(r.body)}`);assert.doesNotMatch(JSON.stringify(r.body),/montos|100\.00/);}
+ const otro=(await owner.query('SELECT id FROM customers WHERE laboratory_id=$1 AND id<>$2 ORDER BY id LIMIT 1',[config.labId,customer])).rows[0]?.id;assert.ok(otro,'el laboratorio de ejemplo tiene más de un cliente');
+ const items=await nuevosConceptos(1),body={...cuerpo(context,items),customer_id:otro};
+ const r=await post(`${API}/montos-previos`,body);assert.equal(r.status,CODIGO_OTRO_CLIENTE,JSON.stringify(r.body));assert.doesNotMatch(JSON.stringify(r.body),/montos|100\.00/);
 });
 test('M4 cargo manual: validaciones y autoridad',async()=>{
  const f=await ordenLab(1),d=await dto(f.id),base={expected_revision:d.commercialAccess.commercialRevision,action:'agregar'};

@@ -5,7 +5,7 @@ import {parse,uuid,motivoCaptura} from '../contracts.js';
 import {commandRoute,readOnly,receiptFrom,revision,requireAny} from '../comun.js';
 import {montosDeCotizacion} from '../dominio/captura-montos-previos.js';
 import {leerAsientosComerciales} from '../dominio/captura-asientos-comerciales.js';
-import {autorizarCotizacionCaptura,vistaPreviaCotizacionCaptura,guardarCotizacionCaptura,leerCotizacionCaptura,comprobarVigenciaCotizacionCaptura} from '../dominio/captura-cotizacion-registro.js';
+import {autorizarCotizacionCaptura,vistaPreviaCotizacionCaptura,sanearCotizacionParaPortal,guardarCotizacionCaptura,leerCotizacionCaptura,comprobarVigenciaCotizacionCaptura} from '../dominio/captura-cotizacion-registro.js';
 export async function registrar({app,pool,config}) {
  app.get('/api/v1/captura/ordenes/:id/cotizacion/preview',{config:{acceso:{sesion:'contexto del portal o ordenes.revisar (autorizarCotizacionCaptura)'}}},async req=>readOnly(pool,async c=>{
   const auth=await authFor(c,config,req.cookies.innovatech_session);
@@ -13,9 +13,9 @@ export async function registrar({app,pool,config}) {
   const allowed=await autorizarCotizacionCaptura(c,config,auth,{orderId:id,contextId:req.headers['x-order-context']});
   if(!allowed.portal)requireAny(auth,'ordenes.revisar');
   if(allowed.order.cancelled_at)return null;
-  if(allowed.budget.isBudget){const saved=await leerCotizacionCaptura(c,config,{orderId:id,portal:allowed.portal});if(!saved)return null;await comprobarVigenciaCotizacionCaptura(c,config,{orderId:id,quoteRevision:saved.quote.quote_revision});return saved.quote;}
+  if(allowed.budget.isBudget){const saved=await leerCotizacionCaptura(c,config,{orderId:id});if(!saved)return null;await comprobarVigenciaCotizacionCaptura(c,config,{orderId:id,quoteRevision:saved.quote.quote_revision});return saved.quote;}
   const vista=await vistaPreviaCotizacionCaptura(c,config,id,{portal:allowed.portal});
-  return allowed.portal?vista.quote:{...vista.quote,montos:montosDeCotizacion(vista)};
+  return allowed.portal?sanearCotizacionParaPortal(vista.quote):{...vista.quote,montos:montosDeCotizacion(vista)};
  }));
  app.get('/api/v1/captura/ordenes/:id/cotizacion',{config:{acceso:{sesion:'contexto del portal o ordenes.revisar (autorizarCotizacionCaptura)'}}},async req=>readOnly(pool,async c=>{
   const auth=await authFor(c,config,req.cookies.innovatech_session);
@@ -23,7 +23,7 @@ export async function registrar({app,pool,config}) {
   const allowed=await autorizarCotizacionCaptura(c,config,auth,{orderId:id,contextId:req.headers['x-order-context']});
   // Historical quotes stay in the order history; cancellation has no current amount.
   if(allowed.order.cancelled_at)return {current:null,initial:null,manual_charges:[],order_prices:[]};
-  const current=await leerCotizacionCaptura(c,config,{orderId:id,portal:allowed.portal});
+  const current=await leerCotizacionCaptura(c,config,{orderId:id});
   if(current&&allowed.portal)await comprobarVigenciaCotizacionCaptura(c,config,{orderId:id,quoteRevision:current.quote.quote_revision});
   const milestone=(await c.query("SELECT data FROM order_events WHERE laboratory_id=$1 AND order_id=$2 AND type='presupuesto_convertido' ORDER BY at,id LIMIT 1",[config.labId,id])).rows[0];
   const first=milestone?milestone.data.initial_quote_revision:
@@ -32,8 +32,7 @@ export async function registrar({app,pool,config}) {
   // El motivo, las claves y los asientos son internos del laboratorio: el portal de la clínica solo recibe el monto de los cargos
   // (en `manual_charges_total` de cada cotización) y nunca la lista de asientos ni los precios escritos por rubro.
   const asientos=allowed.portal?{cargos:[],precios:[]}:await leerAsientosComerciales(c,config,id);
-  const opts={orderId:id,portal:allowed.portal};
-  return {current,initial:first?await leerCotizacionCaptura(c,config,{...opts,quoteRevision:first}):null,
+  return {current,initial:first?await leerCotizacionCaptura(c,config,{orderId:id,quoteRevision:first}):null,
    manual_charges:asientos.cargos.map(g=>({entry_id:g.entry_id,amount:g.amount,reason:g.reason,at:g.at})),
    order_prices:asientos.precios.map(p=>({entry_id:p.entry_id,work_line_key:p.work_line_key,line_kind:p.line_kind,price_key:p.price_key,amount:p.amount,reason:p.reason}))};
  }));

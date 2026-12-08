@@ -2028,19 +2028,21 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
   compara esa revisión, así la cotización guardada queda desactualizada y el sistema guarda otra (R-113).
 - Se escribe solo con `capture_guardar_asiento_comercial` (SECURITY DEFINER): exige `ordenes.revisar` y economía como el resto
   del bloque comercial, orden no congelada ni cerrada, revisión esperada, monto mayor que 0 y, en `precio_rubro`, una línea vigente de la orden.
-- Los cargos manuales son de la orden, no de un renglón. Se suman **al total**; el importe de cada renglón y el subtotal de cada
-  trabajo **no** los incluyen, y la cotización los presenta aparte («Cargos manuales de la orden»). Solo porque la base exige
-  total = suma de trabajos = suma de líneas, cada cotización guardada los lleva internamente en la primera línea cotizable
-  (el usuario no elige la línea); toda lectura (`leerCotizacionCaptura`, vista previa de montos, impresión) los resta de esa
-  línea y del subtotal de su trabajo y los devuelve en `manual_charges_total`. Una orden sin renglones cotizables rechaza el
-  cargo (`CARGO_SIN_RENGLON`, 422) y no lo pierde en silencio.
+- Los cargos manuales son de la orden, no de un renglón ni de un trabajo. Se suman **solo al total de la orden**: cada
+  cotización guarda su suma aparte (`order_quotes.manual_charges_total`, igual a la suma de los asientos vigentes) y la base
+  exige total de la orden = suma de los totales de sus trabajos + `manual_charges_total` (la comprobación de totales de la 257,
+  reemplazada en la 261; los trabajos siguen sumando sus líneas). Líneas y trabajos quedan limpios en **todas** las lecturas
+  (desglose, impresión, historial, tablero, rentabilidad, Clientes, Producción): el importe de un renglón y el subtotal de un
+  trabajo nunca incluyen un cargo. El importe de la orden (`order_admin.amount`, el cargo que se congela al aprobar) sí lo
+  incluye. El ingreso por UP sigue siendo el de su trabajo: el cargo es de la orden y no se reparte entre sus UP (igual que
+  las notas de crédito). Una orden sin renglones cotizables admite el cargo: su total es el cargo.
 - El precio de `precio_rubro` solo vale en un rubro que la lista no resuelve (ni precio de lista, ni especial, ni conservado): el
   servidor y la base rechazan con 422 `PRECIO_DE_LISTA` si ya lo tiene, porque sería una rebaja por línea (C5). Queda en
   `order_price_lines.price_origin` `orden`. Se puede quitar («Quitar precio de esta orden») mientras la orden no esté
   congelada; después, 409. Ninguno de los dos cambia la lista de precios.
 - **Visibilidad:** el motivo, las claves y los asientos son internos del laboratorio. `GET …/cotizacion` los entrega solo al
   laboratorio con economía; al portal de la clínica solo le llega el monto de los cargos (`manual_charges_total`), sin motivo,
-  quién ni cuándo, ni los precios escritos por rubro. Sin economía, nada de esto es visible y la llamada directa da 403.
+  quién ni cuándo, ni los precios escritos por rubro. Lo mismo vale para la vista previa del portal (`…/cotizacion/preview`): pasa por `sanearCotizacionParaPortal`, que quita todo motivo, actor e identificador de ajuste o cargo. Sin economía, nada de esto es visible y la llamada directa da 403.
 - **Límites:** monto mayor que 0 y menor de 100 000 000.00 (con más, 400). La baja de un cargo o de un precio lleva su motivo
   automático («Cargo quitado», «Precio quitado»). Con la orden en producción (hay unidades de producción, R-117) la base
   rechaza el asiento (409 `ORDEN_EN_PRODUCCION`), igual que si está congelada o cerrada.
