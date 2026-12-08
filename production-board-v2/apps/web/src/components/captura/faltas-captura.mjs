@@ -6,6 +6,8 @@ export function claveFaltaCaptura(texto){
  if(/concepto principal/i.test(texto))return `concepto:${trabajoDe(texto)}`;
  if(/piezas en el odontograma|al menos un diente en el trabajo/i.test(texto))return `piezas:${trabajoDe(texto)}`;
  if(/dentista solicitante/i.test(texto))return 'dentista';
+ // Barras: «elige el color en el colorímetro» (BAR-11) y «elige un tono de la guía» dicen lo mismo del color del trabajo.
+ if(/color en el colorímetro|tono de la guía/i.test(texto))return `color:${trabajoDe(texto)}`;
  return `texto:${texto}`;
 }
 export function unirFaltasCaptura(...listas){

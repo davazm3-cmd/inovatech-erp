@@ -22,3 +22,22 @@ test('paciente, color y textos no ocultan los montos; concepto y dentista sí', 
  const sinConcepto = ready(); sinConcepto.works[0].catalog_item_id = null;
  assert.ok(precio(sinConcepto).some(e => /concepto principal/.test(e)));
 });
+// Ronda 2 del revisor: toda falta sobre un campo que entra a la firma (pruebas, piezas, boca) también oculta los montos.
+test('un plan de pruebas inválido o un choque de boca ocultan los montos', () => {
+ const conPlan = ready(); conPlan.works[0].planned_proofs = [{kind: 'otro', other_text: ''}];
+ assert.ok(ui.erroresPrecioCaptura(conPlan, [item], opciones).length > 0, 'pruebas sin texto: sin montos');
+ assert.deepEqual(ui.erroresPrecioCaptura(ready(), [item], opciones), precio(ready()), 'sin faltas de pruebas coincide con el caso base');
+ const choque = ready(); const w2 = structuredClone(choque.works[0]); w2.id = 'w2';
+ choque.works[0].lines = [{line_no: 1, quantity: '1', teeth: [{tooth: 11, role: 'unidad'}]}];
+ w2.lines = [{line_no: 1, quantity: '1', teeth: [{tooth: 11, role: 'diente_repuesto'}]}]; choque.works.push(w2);
+ assert.ok(ui.erroresPrecioCaptura(choque, [item], opciones).some(e => /estados distintos en boca/.test(e)), 'choque de boca: sin montos');
+});
+test('la firma de montos depende de cada campo de CAMPOS_PRECIO_TRABAJO', async () => {
+ const {firmaPrecioMontos, CAMPOS_PRECIO_TRABAJO} = await import('../apps/web/src/components/captura/montos-vigentes.mjs');
+ const base = {customer_id: 'c', header: {}, tooth_states: [], works: [{client_work_key: 'k', selected_type: 'fija', catalog_item_id: 'i', catalog_item_version: '1', quantity: '1', details: {}, planned_proofs: [], cancelled_proofs: [], lines: []}]};
+ for (const campo of CAMPOS_PRECIO_TRABAJO) {
+  const otro = structuredClone(base); otro.works[0][campo] = ['planned_proofs', 'cancelled_proofs', 'lines'].includes(campo) ? [{x: 1}] : {x: 'distinto'};
+  assert.notEqual(firmaPrecioMontos(otro), firmaPrecioMontos(base), `${campo} entra a la firma`);
+ }
+});
+// Guardar con guía sin tono se apaga igual que registrar (SPEC §6.3).

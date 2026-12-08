@@ -107,6 +107,7 @@ test('Pantalla de nueva orden estable (David, 2026-12-08): nada se mueve al eleg
   // David, 2026-12-08: guía elegida exige tono; sin tono «Registrar orden» está apagado y la tarjeta dice qué falta.
   const registrarTono=page.getByTestId('captura-alta-directa-registrar');
   assert.equal(await registrarTono.isDisabled(),true,'con guía y sin tono no se puede registrar');
+  assert.equal(await page.getByRole('button',{name:'Guardar borrador privado',exact:true}).isDisabled(),true,'con guía y sin tono tampoco se guarda (SPEC §6.3)');
   assert.match(await page.getByRole('region',{name:'Revisa antes de guardar'}).innerText(),/Elige un tono de la guía Vita SINTÉTICA o quita la guía\./);
   // El tono no entra al precio: con guía sin tono el total sigue a la vista y no vuelve el aviso de «Completa la orden».
   await page.waitForTimeout(1500);
@@ -114,6 +115,7 @@ test('Pantalla de nueva orden estable (David, 2026-12-08): nada se mueve al eleg
   assert.equal(await page.locator('.captura-barra').getByText(/Completa la orden para ver los montos/).count(),0);
   await trabajo.getByRole('combobox',{name:'Tono del trabajo 1'}).selectOption({label:'A2'});
   await page.waitForFunction(()=>!document.querySelector('[data-testid="captura-alta-directa-registrar"]')?.disabled);
+  assert.equal(await page.getByRole('button',{name:'Guardar borrador privado',exact:true}).isEnabled(),true);
   assert.ok(medidas.hueco<=30,`entre el último campo del Colorímetro y el paso siguiente solo cabe su separación (${medidas.hueco}px)`);
   if(S)await trabajo.locator('section[aria-label="Colorímetro del trabajo 1"]').screenshot({path:`${S}/colorimetro.png`});
   // Congruencia: lo que el servidor no exige es recomendación y no apaga el botón; «Revisa antes de guardar» no lo lista como falta.

@@ -22,3 +22,7 @@ test('una guía sin tono es falta; sin guía, con tono u «Otro» no lo es', () 
  assert.equal(faltaTonoDeGuiaCaptura({shade: {guide: 'g1', tone: 'a2'}}, guias), null);
  assert.equal(faltaTonoDeGuiaCaptura({shade: {other: 'BL1'}}, guias), null);
 });
+test('Barras: el color de BAR-11 y el tono de la guía son una sola falta', () => {
+ assert.deepEqual(unirFaltasCaptura(['Trabajo 1: elige el color en el colorímetro.'], ['Trabajo 1: elige un tono de la guía Vita o quita la guía.']), ['Trabajo 1: elige el color en el colorímetro.']);
+ assert.equal(unirFaltasCaptura(['Trabajo 1: elige el color en el colorímetro.'], ['Trabajo 2: elige un tono de la guía Vita o quita la guía.']).length, 2);
+});
