@@ -156,7 +156,8 @@ async function cotizarOrden(c, config, order) {
   });
   return {customer_id: built.order.customer_id, price_list_id: built.order.customer_list ?? built.defaultList,
     price_source: built.order.customer_list ? 'cliente' : 'predeterminada', discount_pct: '0',
-    lines, missing_prices: missing, total: quote.estado === 'cotizada' ? quote.total : null, reglas_configuradas: true};
+    lines, missing_prices: missing, manual_charges_total: quote.cargos_manuales_total ?? '0.00',
+    total: quote.estado === 'cotizada' ? quote.total : null, reglas_configuradas: true};
 }
 // La base solo acepta o devuelve una orden de Captura con los comandos de Captura (capture_guard_review): compromiso por trabajo,
 // respuesta a la fecha deseada y cotización vigente. El tablero lo dice en vez de fallar dentro de la base.

@@ -87,7 +87,7 @@ export async function leerHistoriaCaptura(c,config,auth,{orderId,contextId,befor
  const outputs=outputRows?.slice(0,limit),outputTail=outputs?.at(-1);
  let cancelled_quotes;
  if(money&&dto.cycle.cancelled_at&&!beforeAt&&!onlyOutputs){
-  const quotes=(await c.query(`SELECT q.quote_revision::text AS revision,q.kind,q.total::text AS total,q.reason,
+  const quotes=(await c.query(`SELECT q.quote_revision::text AS revision,q.kind,q.total::text AS total,q.manual_charges_total::text AS manual_charges_total,q.reason,
    ${isoText('q.at')} AS at,coalesce(u.display_name,'Sistema') AS actor
    FROM order_quotes q LEFT JOIN users u ON(u.laboratory_id,u.id)=(q.laboratory_id,q.created_by)
    WHERE q.laboratory_id=$1 AND q.order_id=$2 ORDER BY q.quote_revision`,[config.labId,orderId])).rows;
