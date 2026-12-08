@@ -71,7 +71,8 @@ test('S2-A L12–L16: acciones y ayuda visibles según facultad y contexto',{tim
      await help.getByText('Pruebas y respuestas').click();assert.match(await help.innerText(),/portal activo/);
      await help.getByText('Archivos y privacidad').click();assert.match(await help.innerText(),/retirar y restaurar exigen gestión/);
      await help.getByText('Notas internas del laboratorio').click();assert.match(await help.innerText(),/permiso de gestión, producción o calidad/);
-     await help.getByText('Exportación a exocad').click();assert.match(await help.innerText(),/permiso de exportación/);
+     assert.equal(await help.getByText('Exportación a exocad').count(),EXOCAD_VISIBLE?1:0,'el tema de ayuda de exocad sigue al interruptor');
+     if(EXOCAD_VISIBLE){await help.getByText('Exportación a exocad').click();assert.match(await help.innerText(),/permiso de exportación/);}
      // David, 2026-12-08: la impresión es un solo botón. Al pulsarlo se registra la impresión (rastro) y se abre el documento.
      const print=page.getByRole('region',{name:'Impresión clínica'});
      assert.equal(await print.getByRole('button',{name:/Consultar hoja|Registrar impresión|Registrar descarga/}).count(),0,'sin los tres botones anteriores');

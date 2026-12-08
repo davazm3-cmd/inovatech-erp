@@ -1,6 +1,8 @@
 import {useState} from 'react';
 import {trabajoDeLineaCaptura,dineroCaptura,accesoComercialCaptura,cuerpoCargoManualCaptura,cuerpoQuitarCargoManualCaptura,nombreLineaCaptura,dientesLineaCaptura,origenLineaCaptura,cantidadConUnidadCaptura,lineaTieneDescuentoCaptura,lineaTieneAjusteCaptura,importeFilaCaptura,incluidosCaptura,textoFaltanPreciosCaptura,pedidoSinCotizarCaptura,avisosDescuentoRetiradoCaptura,comparacionCotizacionCaptura,etiquetaRepeticionCaptura,montoRepeticionLineaCaptura,textoEstadoComparacionCaptura} from './cotizacion-ui.mjs';
 import {Badge} from '@/components/ui/badge';
+import {Button} from '@/components/ui/button';
+import {Input} from '@/components/ui/input';
 import {Table,TableBody,TableCell,TableHead,TableHeader,TableRow} from '@/components/ui/table';
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 
@@ -83,13 +85,19 @@ export default function CotizacionCaptura({verImportes=true,commercialAccess,cur
    {(preview.avisos??[]).filter(a=>a?.codigo!=='DESCUENTO_RETIRADO').map((a,i)=><p data-capture-id="captura.cotizacion-captura.estado-01" data-capture-instance={a.codigo??a.mensaje??String(a)} key={i} role="status">{a.mensaje??a}</p>)}
    {(preview.pendientes??[]).map((p,i)=><p data-capture-id="captura.cotizacion-captura.mensaje-05" data-capture-kind="mensaje" data-capture-instance={p.codigo??p.mensaje??String(p)} key={i}>Precio pendiente: {p.mensaje??p.codigo??'concepto sin precio'}</p>)}
   </section>}
-  {verImportes&&manualCharges.length>0&&<section data-capture-id="captura.cotizacion-captura.cargos-manuales" data-help-id="captura.cotizacion" aria-label="Cargos manuales"><h3>Cargos manuales</h3><p>Se suman al total de la orden.</p>
-   <ul>{manualCharges.map(g=><li key={g.entry_id} data-capture-instance={g.entry_id}>{dineroCaptura(g.amount)} · {g.reason}{editable&&onCommercial&&<> <button type="button" disabled={busy} onClick={()=>onCommercial(cuerpoQuitarCargoManualCaptura({contextId,revision:commercialRevision,entryId:g.entry_id}))}>Quitar cargo manual</button></>}</li>)}</ul></section>}
-  {editable&&onCommercial&&<form aria-label="Cargo manual" onSubmit={submitCharge}>
-   <label>Monto del cargo manual<input data-capture-id="captura.cotizacion-captura.campo-07" required inputMode="decimal" value={value} onChange={e=>setValue(e.target.value)}/></label>
-   <label>Motivo del cargo<textarea data-capture-id="captura.cotizacion-captura.campo-08" required value={reason} aria-invalid={motivoExcedido(reason)} onChange={e=>setReason(e.target.value)}/></label><ContadorMotivo value={reason} field="cargo"/>
-   <button disabled={busy||!montoValido||!motivoValido}>Agregar cargo manual</button>
-  </form>}
+  {((verImportes&&manualCharges.length>0)||(editable&&onCommercial))&&<section data-capture-id="captura.cotizacion-captura.cargos-manuales" data-help-id="captura.cotizacion" aria-label="Cargos manuales" className="space-y-3 rounded-xl border bg-card p-4">
+   <div><h3 className="text-base font-semibold">Cargos manuales</h3><p className="text-xs text-muted-foreground">Se suman al total de la orden.</p></div>
+   {verImportes&&manualCharges.length>0&&<ul className="divide-y rounded-lg border">{manualCharges.map(g=><li key={g.entry_id} data-capture-instance={g.entry_id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+    <span className="min-w-0 flex-1 break-words">{g.reason}</span><span className="whitespace-nowrap font-medium tabular-nums">{dineroCaptura(g.amount)}</span>
+    {editable&&onCommercial&&<Button type="button" variant="ghost" size="sm" disabled={busy} aria-label="Quitar cargo manual" className="h-7 px-2 text-xs text-muted-foreground" onClick={()=>onCommercial(cuerpoQuitarCargoManualCaptura({contextId,revision:commercialRevision,entryId:g.entry_id}))}>Quitar</Button>}</li>)}</ul>}
+   {editable&&onCommercial&&<form aria-label="Cargo manual" onSubmit={submitCharge} className="grid gap-3 sm:grid-cols-[9rem_minmax(0,1fr)_auto] sm:items-start">
+    <label className="space-y-1 text-xs font-medium text-muted-foreground">Monto<span className="relative block"><span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">$</span>
+     <Input data-capture-id="captura.cotizacion-captura.campo-07" aria-label="Monto del cargo manual" required inputMode="decimal" placeholder="0.00" value={value} onChange={e=>setValue(e.target.value)} className="h-9 pl-6 text-right tabular-nums text-foreground"/></span></label>
+    <label className="space-y-1 text-xs font-medium text-muted-foreground">Motivo<Input data-capture-id="captura.cotizacion-captura.campo-08" aria-label="Motivo del cargo" required value={reason} aria-invalid={motivoExcedido(reason)} onChange={e=>setReason(e.target.value)} className="h-9 text-foreground"/>
+     <ContadorMotivo value={reason} field="cargo"/></label>
+    <Button type="submit" size="sm" aria-label="Agregar cargo manual" disabled={busy||!montoValido||!motivoValido} className="h-9 sm:mt-5">Agregar cargo</Button>
+   </form>}
+  </section>}
   {commercialAccess.canPublish===true&&onPublish&&<button disabled={busy} onClick={onPublish}>Publicar presupuesto</button>}
   {commercialAccess.canConvert===true&&onConvert&&<button disabled={busy} onClick={onConvert}>Convertir en pedido</button>}
  </section>;

@@ -1117,7 +1117,7 @@ Un caso puede ser una orden con varios trabajos o un grupo de órdenes del mismo
 
 ### 4.15 Exportación a exocad
 
-> **Oculta en la primera etapa (David, 2026-12-08):** «oculta la opción de "Exportar a exocad" que no se va a hacer en esta primera etapa». La pantalla de la orden no la muestra (interruptor `EXOCAD_VISIBLE` en `exocadUI.mjs`); la API, los permisos y el exportador siguen como están y no se borran.
+> **Oculta en la primera etapa (David, 2026-12-08):** «oculta la opción de "Exportar a exocad" que no se va a hacer en esta primera etapa». La pantalla de la orden no la muestra (interruptor `EXOCAD_VISIBLE` en `shared/captura-interruptores.mjs`, que también oculta su tema de la ayuda); la API, los permisos y el exportador siguen como están y no se borran.
 
 **Pasos**
 

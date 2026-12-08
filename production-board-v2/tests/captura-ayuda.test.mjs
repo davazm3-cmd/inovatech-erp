@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {EXOCAD_VISIBLE} from '../shared/captura-interruptores.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {fuentesAyudaCaptura} from '../dev/erp/verificar-ayuda-captura.mjs';
@@ -41,9 +42,6 @@ test('ayuda de nuevas acciones limita exocad al laboratorio y no promete restaur
  assert.ok(GUIAS_CAPTURA.some(g=>g.id==='captura.repeticion'));
  assert.match(GUIAS_CAPTURA.find(g=>g.id==='captura.estado').text,/no restaura automáticamente/);
  assert.match(GUIAS_CAPTURA.find(g=>g.id==='captura.impresion').text,/no prueba/);
- const exocad=GUIAS_CAPTURA.find(g=>g.id==='captura.exocad');
- assert.ok(exocad);
- assert.match(exocad.text,/el portal nunca exporta/);
- assert.match(exocad.text,/permiso de exportación/);
- assert.match(exocad.text,/pendiente de verificación en DentalDB/);
+ // David, 2026-12-08: el tema de exocad se oculta con EXOCAD_VISIBLE=false; con el interruptor encendido vuelve a leerse su texto.
+ assert.equal(GUIAS_CAPTURA.some(g=>g.id==='captura.exocad'),EXOCAD_VISIBLE);
 });
