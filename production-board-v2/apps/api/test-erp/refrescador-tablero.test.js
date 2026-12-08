@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {owner,config,nuevaApp,nuevaAppListasSinAtraso,cliente,sesion,capturarOrden,aprobarOrden,USERS} from './helpers.js';
 import {estadisticasCache} from '../src/dominio/salud-cache.js';
+import {estadisticasHistorialParalelo} from '../src/dominio/tablero-produccion.js';
 
 const tablero=()=>{const t=estadisticasCache().tablero??{productores:0,hit:0,wait:0,miss:{},fallback:{}};return {productores:t.productores,hit:t.hit,wait:t.wait,esperas_reserva:t.esperas_reserva??0};};
 // Decisión 35 (David, 2026-10-21): la demanda nace al aprobar. El cambio que mueve las lecturas es el de la aprobación real del
@@ -23,10 +24,14 @@ test('una marca, un productor: el refrescador reconstruye al confirmar y los lec
     const o1=await capturarOrden(http,recepcion,{patient:'Refrescador 1 · SINTÉTICO',emitirEvento:false});
     await app.refrescador.esperar();
     const calentar2=await http.get(admin,'/api/v1/produccion/resumen?actualizar=1');assert.equal(calentar2.status,200);
-    const antes=tablero(),refrescosAntes=app.refrescador.contadores.refrescos;
+    const antes=tablero(),refrescosAntes=app.refrescador.contadores.refrescos,paraleloAntes=estadisticasHistorialParalelo();
     await aprobarOrden(http,await sesion('coordinador'),o1.orderId);
     await app.refrescador.esperar();
     assert.equal(app.refrescador.contadores.refrescos-refrescosAntes,1,'un refresco por el commit');
+    // Etapa C de LIS-30: el refrescador lee el historial en la conexión auxiliar, con la misma instantánea.
+    const paralelo=estadisticasHistorialParalelo();
+    assert.equal(paralelo.paralelo-paraleloAntes.paralelo,1,'el refresco leyó el historial en paralelo');
+    assert.equal(paralelo.serie-paraleloAntes.serie,0,'y no en serie');
     const trasRefresco=tablero();
     assert.equal(trasRefresco.productores-antes.productores,1,'el único productor es el refrescador');
     const lecturas=await leer(http,admin,20);
