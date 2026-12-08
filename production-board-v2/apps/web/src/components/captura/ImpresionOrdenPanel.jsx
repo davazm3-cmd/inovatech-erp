@@ -2,7 +2,7 @@ import{descripcionDocumentoCaptura}from'./descripcionDocumento.mjs';
 import {useEffect,useRef,useState} from 'react';
 import {api} from '@/lib/api';
 import {useCommand} from '@/lib/useApi';
-import {abrirHojaProduccion} from './hojaProduccion.mjs';
+import {abrirVentanaImpresion,llenarVentanaImpresion} from './hojaProduccion.mjs';
 import { fechaHora } from '@/lib/fechas';
 // David, 2026-12-08: un solo botón, «Imprimir orden». Por dentro se consulta el documento, se registra la impresión (rastro, R-190) y se abre
 // para imprimir; el registro ya no es un paso aparte. Si la respuesta del registro queda incierta, el mismo botón repite el mismo intento.
@@ -12,7 +12,11 @@ export default function ImpresionOrdenPanel({orderId,contextId,onPendingChange,d
  const attempt=useRef(null),{enviarComando}=useCommand();
  useEffect(()=>{onPendingChange?.({busy,uncertain});},[busy,uncertain,onPendingChange]);
  const imprimir=async()=>{
-  if(disabled||busy)return;setBusy(true);setError('');
+  if(disabled||busy)return;setError('');
+  // La ventana se abre en este mismo clic. Si el navegador la bloquea no se consulta ni se registra nada: así un reintento no duplica registros.
+  const ventana=abrirVentanaImpresion();
+  if(!ventana){setError('Permite abrir ventanas emergentes para imprimir el documento.');return;}
+  setBusy(true);
   try{
    if(!attempt.current){
     const preview=await api(`/captura/ordenes/${orderId}/${suffix}`,{headers:{'X-Order-Context':contextId}});
@@ -20,8 +24,8 @@ export default function ImpresionOrdenPanel({orderId,contextId,onPendingChange,d
    }
    const a=attempt.current,r=await enviarComando(`/captura/ordenes/${orderId}/${a.suffix}/impresion`,a.body,{headers:{'X-Order-Context':contextId}});
    attempt.current=null;setUncertain(false);
-   if(!abrirHojaProduccion(r.document,fechaHora(new Date())))setError('Permite abrir ventanas emergentes para imprimir el documento.');
-  }catch(e){setUncertain(Boolean(e.incierto));setError(e.message);if(!e.incierto)attempt.current=null;}
+   llenarVentanaImpresion(ventana,r.document,fechaHora(new Date()));
+  }catch(e){ventana.close();setUncertain(Boolean(e.incierto));setError(e.message);if(!e.incierto)attempt.current=null;}
   finally{setBusy(false);}
  };
  return <section data-capture-id="captura.impresion-orden-panel.pantalla-01" data-help-id="captura.impresion" aria-label="Impresión clínica"><h2>Impresión de la orden</h2>

@@ -79,7 +79,7 @@ test('S2-A L12–L16: acciones y ayuda visibles según facultad y contexto',{tim
      assert.equal(await print.getByRole('button').count(),1);
      const antes=(await db.query("SELECT count(*)::int n FROM order_output_log WHERE laboratory_id=$1 AND order_id=$2 AND kind='impresion'",[LAB_ID,order])).rows[0].n;
      const [popup]=await Promise.all([page.waitForEvent('popup'),print.getByRole('button',{name:'Imprimir orden',exact:true}).click()]);
-     await popup.waitForLoadState();assert.match(await popup.content(),/Hoja de producción/);
+     await popup.waitForFunction(()=>document.body?.innerText.includes('Hoja de producción'));
      const despues=(await db.query("SELECT count(*)::int n FROM order_output_log WHERE laboratory_id=$1 AND order_id=$2 AND kind='impresion'",[LAB_ID,order])).rows[0].n;
      assert.equal(despues,antes+1,'Imprimir orden registra la impresión');
     }

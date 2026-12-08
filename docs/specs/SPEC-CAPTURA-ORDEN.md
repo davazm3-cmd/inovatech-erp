@@ -1152,6 +1152,8 @@ Un caso puede ser una orden con varios trabajos o un grupo de órdenes del mismo
 **Qué queda.** Imprimir y descargar son lecturas, y se registran (Decisión de David, 2026-10-05, CLI-04; R-189). Abrir la
 pantalla no se registra.
 
+**Desde la pantalla solo se imprime (David, 2026-12-08: «solo deja "Imprimir orden"»).** El diálogo de impresión del navegador permite guardar como PDF. La API de descarga y su registro se conservan, sin interfaz.
+
 | Paso | Registro | Lo ve |
 |---|---|---|
 | Imprimir o descargar el detalle clínico, la hoja de producción o un archivo | fila en el registro de solo alta de impresiones y descargas: quién, cuándo, qué orden y qué salió (§5.10) | laboratorio, en la historia de la orden |
@@ -5757,6 +5759,7 @@ taller; y la referencia a la orden y al caso.
   registrada: quién, cuándo, qué orden y qué salió (Decisión de David, 2026-10-05, CLI-04). No se registra cada vez que
   alguien abre la pantalla. El registro es una tabla de solo alta (§5.10) y se consulta desde la historia de la
   orden. Vale también para lo que imprime o descarga un usuario del portal.
+- **Desde la pantalla solo se imprime (David, 2026-12-08):** «Imprimir orden» registra la impresión (`kind` = `impresion`) y abre el documento; guardar como PDF se hace desde el diálogo del navegador. La descarga (`kind` = `descarga`) se conserva en la API, sin interfaz.
 - El contenido de la hoja está en §10.23.
 
 - **Origen:** Decisión de David (2026-10-04, R-24): el laboratorio ve exactamente lo mismo que el dentista, también en la hoja. Decisión de David (2026-10-05, CLI-04): se registran las impresiones y las descargas del detalle clínico, de la hoja de producción y de los archivos, no cada vez que se abre la pantalla.
@@ -8352,7 +8355,9 @@ y qué salió (R-189; CLI-04).
 
 **No lleva:** precios, descuentos, % de urgencia ni notas internas.
 
-**Documento para la clínica** (R-190): el presupuesto o la orden, para imprimir o descargar.
+**Desde la pantalla solo se imprime** (David, 2026-12-08): un botón «Imprimir orden» que registra la impresión y abre el documento; el diálogo del navegador permite guardar como PDF. La descarga existe solo en la API, sin interfaz.
+
+**Documento para la clínica** (R-190): el presupuesto o la orden, para imprimir.
 
 | Parte | Contenido |
 |---|---|

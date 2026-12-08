@@ -112,3 +112,11 @@ test('punto 21: rótulos «{concepto} · versión N», cotización inicial/actua
  const out=html({quote:{total:'900.00'},lines:[linea({catalog_item_version:'3'})],works:[{work_id:'w1',work_type:'fija',subtotal:'900.00'}]},{works});
  assert.match(out,/<th[^>]*>Concepto<\/th>/);assert.match(out,/Trabajo 2: Corona/);assert.doesNotMatch(out,/versión 3/);
 });
+
+test('rediseño (David, 2026-12-08): un trabajo sin líneas también sale, con su subtotal; las etiquetas de origen dicen «Precio especial» y «Precio de la orden»',()=>{
+ const out=html({quote:{total:null},lines:[],works:[{work_id:'w9',work_type:'fija',subtotal:null},{work_id:'w1',work_type:'fija',subtotal:'900.00'}]},{works:[{work_id:'w9',display_name:'Puente'},{work_id:'w1',display_name:'Corona'}]});
+ assert.match(plano(out),/Trabajo 1: Puente Subtotal: Sin cotizar/);assert.match(plano(out),/Trabajo 2: Corona Subtotal: \$900\.00/);
+ const con=html({quote:{total:'900.00'},lines:[linea({price_origin:'especial'}),linea({line_no:2,work_line_key:'k2',price_origin:'orden'})],works:[{work_id:'w1',subtotal:'900.00'}]});
+ assert.match(con,/Precio especial/);assert.match(con,/Precio de la orden/);assert.doesNotMatch(con,/origen anterior/i);
+ assert.doesNotMatch(html({quote:{total:'900.00'},lines:[linea()],works:[{work_id:'w1',subtotal:'900.00'}]}),/Precio especial|Precio de la orden/);
+});

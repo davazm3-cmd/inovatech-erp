@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {trabajoDeLineaCaptura,dineroCaptura,accesoComercialCaptura,cuerpoCargoManualCaptura,cuerpoQuitarCargoManualCaptura,nombreLineaCaptura,dientesLineaCaptura,origenLineaCaptura,cantidadConUnidadCaptura,lineaTieneDescuentoCaptura,lineaTieneAjusteCaptura,importeFilaCaptura,incluidosCaptura,textoFaltanPreciosCaptura,pedidoSinCotizarCaptura,avisosDescuentoRetiradoCaptura,comparacionCotizacionCaptura,etiquetaRepeticionCaptura,montoRepeticionLineaCaptura,textoEstadoComparacionCaptura} from './cotizacion-ui.mjs';
+import {trabajoDeLineaCaptura,dineroCaptura,accesoComercialCaptura,cuerpoCargoManualCaptura,cuerpoQuitarCargoManualCaptura,nombreLineaCaptura,dientesLineaCaptura,etiquetaOrigenCaptura,cantidadConUnidadCaptura,lineaTieneDescuentoCaptura,lineaTieneAjusteCaptura,importeFilaCaptura,incluidosCaptura,textoFaltanPreciosCaptura,pedidoSinCotizarCaptura,avisosDescuentoRetiradoCaptura,comparacionCotizacionCaptura,etiquetaRepeticionCaptura,montoRepeticionLineaCaptura,textoEstadoComparacionCaptura} from './cotizacion-ui.mjs';
 import {Badge} from '@/components/ui/badge';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
@@ -29,19 +29,20 @@ function Desglose({title,record,verImportes=true,works=[]}){
  if(!verImportes)return <section data-capture-id="captura.cotizacion-captura.pantalla-05" data-capture-instance={title} data-help-id="captura.cotizacion"><h3>{title}</h3>
   {faltan&&<p data-capture-id="captura.cotizacion-captura.mensaje-08" data-capture-kind="mensaje">{faltan}</p>}</section>;
  const conDescuento=lines.some(lineaTieneDescuentoCaptura),conAjuste=lines.some(lineaTieneAjusteCaptura);
- const ids=[...new Set(lines.map(l=>l.work_id))],grupos=ids.map(id=>({id,lines:lines.filter(l=>l.work_id===id),work:(record.works??[]).find(w=>w.work_id===id)}));
+ // Todo trabajo de la cotización sale, también el que no tiene líneas (p. ej. «Sin cotizar»); las líneas sin trabajo conocido van en su propio grupo.
+ const ids=[...new Set([...(record.works??[]).map(w=>w.work_id),...lines.map(l=>l.work_id)])],grupos=ids.map(id=>({id,lines:lines.filter(l=>l.work_id===id),work:(record.works??[]).find(w=>w.work_id===id)}));
  const cargos=Number(record.manual_charges_total)>0?record.manual_charges_total:null;
  const num='whitespace-nowrap text-right tabular-nums align-top';
  return <section data-capture-id="captura.cotizacion-captura.pantalla-02" data-capture-instance={title} data-help-id="captura.cotizacion" className="space-y-3 rounded-xl border bg-card p-4">
   <div className="flex flex-wrap items-center gap-2"><h3 className="text-base font-semibold">{title}</h3>{etiqueta&&<Badge variant="outline">{etiqueta}</Badge>}</div>
   {grupos.map(g=><div key={g.id??'sin-trabajo'} className="overflow-hidden rounded-lg border">
-   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 bg-muted/40 px-3 py-2"><p className="text-sm font-medium">{(()=>{const t=trabajoDeLineaCaptura(g.lines[0],works);return t==='—'?'Trabajo':t;})()}</p>
+   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 bg-muted/40 px-3 py-2"><p className="text-sm font-medium">{(()=>{const t=trabajoDeLineaCaptura({work_id:g.id},works);return t==='—'?'Trabajo':t;})()}</p>
     <p className="text-sm tabular-nums text-muted-foreground">Subtotal: {g.work?.subtotal==null?'Sin cotizar':dineroCaptura(g.work.subtotal)}</p></div>
    <Table><caption className="sr-only">Desglose de {title.toLowerCase()}</caption>
     <TableHeader><TableRow className="text-xs"><TableHead>Concepto</TableHead><TableHead className="text-right">Cantidad</TableHead>{etiqueta&&<TableHead className="text-right">Repetición</TableHead>}{conDescuento&&<TableHead className="text-right">Descuento</TableHead>}{conAjuste&&<TableHead className="text-right">Ajuste</TableHead>}<TableHead className="text-right">Importe</TableHead></TableRow></TableHeader>
     <TableBody>{g.lines.map((l,i)=>{
-     const padre=l.price_status==='incluido'?(g.lines.find(x=>x.work_line_key&&x.work_line_key===l.work_line_key&&x.line_kind==='concepto')):null,origen=origenLineaCaptura(l),dientes=dientesLineaCaptura(l);
-     const etiquetas=[l.line_kind==='material'&&'Material',l.concept_inactive&&'Concepto desactivado',l.carried_from_quote_revision&&'Precio conservado',origen&&origen!=='lista'&&origen!=='sin precio'&&origen].filter(Boolean);
+     const padre=l.price_status==='incluido'?(g.lines.find(x=>x.work_line_key&&x.work_line_key===l.work_line_key&&x.line_kind==='concepto')):null,origen=etiquetaOrigenCaptura(l),dientes=dientesLineaCaptura(l);
+     const etiquetas=[l.line_kind==='material'&&'Material',l.concept_inactive&&'Concepto desactivado',l.carried_from_quote_revision&&'Precio conservado',origen].filter(Boolean);
      return <TableRow key={`${l.quote_revision??''}:${l.line_no??i}`} className="align-top">
       <TableCell className="min-w-[10rem] whitespace-normal"><span className="font-medium">{nombreLineaCaptura(l)}</span>{etiquetas.map(t=><Badge key={t} variant="secondary" className="ml-2 align-middle font-normal">{t}</Badge>)}
        {dientes&&<span className="block text-xs text-muted-foreground">Dientes {dientes}</span>}</TableCell>

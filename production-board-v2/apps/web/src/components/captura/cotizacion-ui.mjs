@@ -56,6 +56,9 @@ export const lineaTieneDescuentoCaptura=l=>distintoDeCero(l?.line_discount_amoun
 export const lineaTieneAjusteCaptura=l=>distintoDeCero(l?.adjustment_amount);
 // Importe que se ve en la fila: el neto de la línea (lo que suma al trabajo); «Sin precio», «Sin cargo» o «Incluido en…» según su estado.
 export const importeFilaCaptura=(l,incluidoEn=null)=>l?.price_status==='con_precio'||l?.price_status==null?dineroCaptura(l?.line_amount??l?.gross_amount):importeLineaCaptura(l,incluidoEn);
+// Etiqueta discreta del origen del precio (SPEC §10.15): solo si no es «lista»; sin etiqueta con «sin precio» (el importe ya lo dice).
+const ORIGENES_ETIQUETA={especial:'Precio especial','precio de la orden':'Precio de la orden','origen anterior (retirado)':'Origen anterior (retirado)'};
+export const etiquetaOrigenCaptura=l=>ORIGENES_ETIQUETA[origenLineaCaptura(l)]??'';
 // Cantidad × precio; vacío con «incluido». Sin precio no hay «× $0.00»: solo la cantidad.
 export function cantidadPrecioCaptura(l){
  if(l?.charge_unit==='incluido'||l?.price_status==='incluido')return '';
