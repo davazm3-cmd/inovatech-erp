@@ -1008,7 +1008,7 @@ test('R13 (P1–P5 historial) dos activaciones con la respuesta retenida, contin
   await tec.context.close();
 });
 
-test('R14 (N05) material en faltante: la recepción no convierte la faltante en reservada; historial y comprobante coherentes; el cierre de sesión retira el acceso', async () => {
+test('R14 (N05, D4 de David 2026-12-07) material en faltante: la recepción que la cubre la pasa a reservada; historial y comprobante coherentes; el cierre de sesión retira el acceso', async () => {
   const [falta] = await q(`SELECT r.id,r.sku_id,s.code,r.status,r.fulfilled::text AS fulfilled,r.quantity::text AS quantity FROM stock_reservations r
     JOIN skus s ON (s.laboratory_id,s.id)=(r.laboratory_id,r.sku_id) WHERE r.laboratory_id=$1 AND r.status='faltante' AND s.active ORDER BY s.code,r.id LIMIT 1`, [L]);
   assert.ok(falta, 'la semilla tiene una reserva en faltante');
@@ -1028,7 +1028,9 @@ test('R14 (N05) material en faltante: la recepción no convierte la faltante en 
   const [nuevo] = await loteDe(falta.sku_id, code);
   assert.equal(await existencia(nuevo.id), '10.0000');
   const [despues] = await q('SELECT status,fulfilled::text AS fulfilled FROM stock_reservations WHERE id=$1', [falta.id]);
-  assert.deepEqual(despues, {status: 'faltante', fulfilled: falta.fulfilled}, 'la recepción no convierte la faltante en reservada');
+  // D4 (David, 2026-12-07): al entrar material que cubre la faltante, pasa sola a reservada (antes N05: la recepción no la convertía).
+  // Si la entrada no la cubre completa sigue faltante; nunca se surte sola (fulfilled no cambia).
+  assert.deepEqual(despues, {status: Number(falta.quantity) <= 10 ? 'reservada' : 'faltante', fulfilled: falta.fulfilled}, 'la recepción restablece la faltante que cubre');
   const movs = await q("SELECT movement_type,quantity::text AS q,actor_id,operation_id FROM stock_movements WHERE lot_id=$1 ORDER BY created_at,id", [nuevo.id]);
   assert.deepEqual(movs.map(x => [x.movement_type, x.q, x.actor_id, x.operation_id]), [['recepcion', '10.0000', alm.id, key]]);
   // Historial y comprobante desde la pantalla.
