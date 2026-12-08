@@ -191,6 +191,7 @@ test('CA-004: todo importe de las tablas de Captura se guarda numeric (nada flot
   const NO_IMPORTE={
     'capture_commercial_versions.discount':'jsonb: política de descuento con sus porcentajes como texto',
     'capture_commercial_versions.price_key':'text: llave de lista de precios',
+    'capture_order_commercial_entries.price_key':'text: llave de lista de precios',
     'removable_size_cells.price_key':'text: llave de lista de precios',
     'order_quotes.customer_price_list_id':'uuid: referencia a lista de precios',
     'order_quotes.default_price_list_id':'uuid: referencia a lista de precios',

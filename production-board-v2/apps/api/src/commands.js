@@ -13,9 +13,9 @@ const attempts=3;
 // Reintentos hechos por código (observabilidad): las pruebas de concurrencia comprueban que un orden de bloqueo no produce
 // interbloqueos que el reintento ocultaría.
 export const reintentosTransitorios=new Map();
-// Comandos que solo guardan cortes temporales de lectura: la migración 096 los exime de dejar marca en health_changes.
+// Comandos que solo guardan cortes temporales de lectura (o una vista previa que se deshace): la migración 096 los exime de dejar marca en health_changes.
 // La prueba tests/comandos-sin-marca.test.mjs mantiene esta lista igual a la del disparador.
-export const COMANDOS_SIN_MARCA=Object.freeze(['consultarOrdenes','consultarProduccion','consultarTrazabilidad','consultarNoConformidades','consultarRetrabajos','consultarConsumoUP']);
+export const COMANDOS_SIN_MARCA=Object.freeze(['consultarOrdenes','consultarProduccion','consultarTrazabilidad','consultarNoConformidades','consultarRetrabajos','consultarConsumoUP','vistaPreviaMontosLaboratorio']);
 
 // Coreografía idempotente compartida por todo comando que escribe.
 // Aquí no vive ninguna regla de negocio: eso va en `authorize` y `execute`.

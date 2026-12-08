@@ -20,7 +20,7 @@ export async function registrar({app,pool,config}){
   authorize:async({client,auth,params,body,lock})=>{const dto=await leerOrdenCaptura(client,config,auth,params.id,body.context_id);if(lock)await bloquearClaveDuplicadoCaptura(client,config,{dentistId:dto.header.requesting_dentist_id,patientReference:dto.header.patient_reference});},
   onRejected:async({client,auth,key,error})=>{if(error.duplicateRejection)await registrarRechazoDuplicadoCaptura(client,config,auth,{key,rejection:error.duplicateRejection});}};
  command('/api/v1/captura/ordenes/:id/aceptacion',{...common,name:'aceptarPedidoCaptura',
-  schema:z.strictObject({...base,quote_revision:revision,priority:z.enum(['normal','alta']),site_id:uuid.nullable(),
+  schema:z.strictObject({...base,quote_revision:revision.nullable().optional().default(null),quote_total_visto:z.string().regex(/^-?[0-9]+\.[0-9]{2}$/).nullable().optional().default(null),priority:z.enum(['normal','alta']),site_id:uuid.nullable(),
    observations:observaciones.nullable(),commitments:z.array(commitment).min(1),pasar_a_produccion:z.boolean().optional().default(false),
    work_ids:z.array(uuid).min(1).max(50).refine(ids=>new Set(ids).size===ids.length).nullable().optional().default(null),
    // Ruta alterna por trabajo al pasar a producción (decisión de David, 2026-11-12, hallazgo 10); motivo obligatorio si cambia la ruta.

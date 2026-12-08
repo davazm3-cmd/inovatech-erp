@@ -86,6 +86,11 @@ const ProductionUnitCard = ({ unit, onComplete, onMove, onOpenTimeline, onReturn
         </div>
       )}
 
+      {unit.espera?.motivo && (
+        <p className="mt-2 rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900" data-testid="up-espera-motivo">
+          <span className="font-semibold">En espera:</span> {unit.espera.motivo}
+        </p>
+      )}
       <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
         <SlaChip sla={unit.sla} />
         {unit.waitingHours != null && !unit.delivered && (
