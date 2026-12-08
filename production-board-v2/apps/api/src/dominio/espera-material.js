@@ -10,6 +10,8 @@ import {liberarEspera, ponerEnEspera} from './flujo.js';
 //  · Guardar, aceptar e incorporar nunca fallan por material: lo que no alcanza queda como reserva «faltante».
 //  · Retener: las unidades de producción de una orden con reservas «faltante» quedan en la espera que ya existe (194), con el
 //    motivo exacto de MOTIVO_FALTA_MATERIAL y a nombre de la cuenta «Sistema (planificador)» (AUD-121).
+//  · Orden: primero las órdenes con prioridad Alta y después las demás (David, 2026-12-08: «Prioridad alta, cuando llega el material
+//    tienen prioridad sobre las demas»); dentro de cada grupo, por fecha de aprobación.
 //  · Liberar: cuando un movimiento positivo del libro mayor deja existencia libre, las «faltante» de esa clave pasan a
 //    «reservada» en orden FIFO (fecha de aprobación de la orden) y, si la orden ya no tiene ninguna, sus unidades en espera
 //    por material se liberan. Va en la misma transacción que la entrada: así no queda una ventana en que el material ya está
@@ -39,16 +41,22 @@ async function unidadesAbiertas(c, config, orderId, filtro, params = []) {
 }
 
 // Retiene en producción las unidades de los trabajos de la orden a los que les falta material (reserva «faltante» de ese
-// trabajo). No retiene una unidad cuya espera por material alguien ya liberó a mano. Devuelve cuántas quedaron en espera.
+// trabajo). No retiene una unidad cuya espera por material alguien liberó a mano mientras siga el mismo faltante. Devuelve cuántas quedaron en espera.
 // Una unidad ocupada por otra operación se omite (la retención nunca puede tirar la reserva ni la incorporación); la recoge el
 // barrido de `reintentarFaltantes` en la siguiente entrada de material de ese trabajo.
 export async function retenerPorMaterial(c, config, {orderId}) {
   const falta = (await c.query("SELECT 1 FROM stock_reservations WHERE laboratory_id=$1 AND order_id=$2 AND status='faltante' LIMIT 1", [config.labId, orderId])).rowCount;
   if (!falta) return 0;
+  // David (2026-12-08): «SI vuelve a faltar material el sistema lo vuelve a detener». La liberación manual exime a la unidad solo del
+  // faltante en curso: se vuelve a retener si, después de esa liberación, aparece un faltante nuevo de su trabajo (una reserva creada
+  // «faltante» o una que se degradó a «faltante»).
+  const HUMANA = `SELECT max(e.at) FROM production_unit_events e JOIN users u ON (u.laboratory_id,u.id)=(e.laboratory_id,e.actor_id)
+    WHERE e.laboratory_id=$1 AND e.unit_id=production_units.id AND e.type='espera_liberada' AND e.cause=$3 AND u.system_kind IS NULL`;
   const {rows: unidades, omitidas} = await unidadesAbiertas(c, config, orderId, `AND on_hold_at IS NULL
     AND work_id IN (SELECT work_id FROM stock_reservations r WHERE r.laboratory_id=$1 AND r.order_id=$2 AND r.status='faltante')
-    AND NOT EXISTS(SELECT 1 FROM production_unit_events e JOIN users u ON (u.laboratory_id,u.id)=(e.laboratory_id,e.actor_id)
-      WHERE e.laboratory_id=$1 AND e.unit_id=production_units.id AND e.type='espera_liberada' AND e.cause=$3 AND u.system_kind IS NULL)`, [MOTIVO_FALTA_MATERIAL]);
+    AND ((${HUMANA}) IS NULL OR EXISTS(SELECT 1 FROM stock_reservations r WHERE r.laboratory_id=$1 AND r.work_id=production_units.work_id AND r.status='faltante'
+      AND (r.created_at>(${HUMANA}) OR EXISTS(SELECT 1 FROM inventory_reservation_actions a WHERE a.laboratory_id=$1 AND a.reservation_id=r.id
+        AND a.action='degradada' AND a.created_at>(${HUMANA})))))`, [MOTIVO_FALTA_MATERIAL]);
   if (!unidades.length) return 0;
   const op = await operacionSistema(c, config, 'retenerPorMaterial');
   for (const unit of unidades) await ponerEnEspera(c, config, {unit, auth: {user_id: op.actor}, operation: op.operation, motivo: MOTIVO_FALTA_MATERIAL});
@@ -84,7 +92,7 @@ async function restablecerFaltantes(c, config, {sku_id, warehouse_id, actor, ope
   const fecha = await fechaLaboratorio(c, config);
   const faltantes = (await c.query(`SELECT r.id,r.order_id,(r.quantity-r.fulfilled)::text AS pending FROM stock_reservations r
     JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(r.laboratory_id,r.order_id)
-    WHERE r.laboratory_id=$1 AND r.sku_id=$2 AND r.warehouse_id=$3 AND r.status='faltante' ORDER BY oa.approved_at NULLS LAST,r.created_at,r.id FOR UPDATE OF r`,
+    WHERE r.laboratory_id=$1 AND r.sku_id=$2 AND r.warehouse_id=$3 AND r.status='faltante' ORDER BY (oa.priority='alta') DESC,oa.approved_at NULLS LAST,r.created_at,r.id FOR UPDATE OF r`,
   [config.labId, sku_id, warehouse_id])).rows;
   const ordenes = new Set();
   for (const r of faltantes) {

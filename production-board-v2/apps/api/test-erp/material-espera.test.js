@@ -40,10 +40,10 @@ async function procesar(orderId) {
   await createDispatcher(runtime, config, {eventIds: ids, batch: ids.length + 1, onError: e => errores.push(e)}).tick();
   assert.deepEqual(errores.map(e => e.message), []);
 }
-async function aprobar(orderId, {incorporar = true} = {}) {
+async function aprobar(orderId, {incorporar = true, priority = 'normal'} = {}) {
   const d = (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}`)).body;
   const q = (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cotizacion`)).body;
-  return http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: d.revision, priority: 'normal',
+  return http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: d.revision, priority,
     committed_due_date: q.suggested_committed_due_date, incorporar});
 }
 const reservasDe = async orderId => (await owner.query(`SELECT r.id,s.id AS sku_id,s.code,r.status,r.quantity::text AS quantity FROM stock_reservations r
@@ -302,4 +302,41 @@ test('una unidad ocupada al llegar la reserva asíncrona no tira la reserva: se 
   const [ahora] = await unidadesDe(orderId);
   assert.ok(ahora.on_hold_at);
   assert.deepEqual([ahora.hold_reason, ahora.system_kind], [MOTIVO, 'planificador']);
+});
+
+test('prioridad Alta: cuando llega el material, las reservas de las órdenes Alta se restablecen primero aunque se aprobaran después', async () => {
+  const q = String(100 * 3 ** ++nOrden);
+  const normal = (await capturarOrden(http, S.recepcion, {variant: GUARDA, quantity: q, patient: paciente('Paciente ME normal')})).orderId;
+  const alta = (await capturarOrden(http, S.recepcion, {variant: GUARDA, quantity: q, patient: paciente('Paciente ME alta')})).orderId;
+  for (const o of [normal, alta]) await procesar(o);
+  assert.equal((await aprobar(normal)).status, 200);
+  assert.equal((await aprobar(alta, {priority: 'alta'})).status, 200);
+  const rn = (await reservasDe(normal)).find(x => x.status === 'faltante'), ra = (await reservasDe(alta)).find(x => x.status === 'faltante');
+  assert.ok(rn && ra && rn.sku_id === ra.sku_id, 'dos faltantes de la misma clave');
+  // Entra material de a poco: solo alcanza para una de las dos, y es la Alta.
+  for (let i = 0; i < 12 && (await reservasDe(alta)).find(x => x.id === ra.id).status !== 'reservada'; i++) await recibir(ra.sku_id, (Number(ra.quantity) / 4).toFixed(4));
+  assert.equal((await reservasDe(alta)).find(x => x.id === ra.id).status, 'reservada');
+  assert.equal((await reservasDe(normal)).find(x => x.id === rn.id).status, 'faltante', 'la normal, aprobada antes, espera a la Alta');
+  assert.ok((await unidadesDe(alta)).every(u => u.on_hold_at === null));
+  assert.ok((await unidadesDe(normal)).every(u => u.on_hold_at));
+});
+
+test('liberación manual: el mismo faltante no se retiene de nuevo; un faltante nuevo después de la liberación sí', async () => {
+  const orderId = await ordenSinMaterial(GUARDA);
+  const [u] = await unidadesDe(orderId);
+  assert.equal((await liberarAMano(u)).status, 200);
+  const f = (await reservasDe(orderId)).find(x => x.status === 'faltante');
+  // Entra material que no cubre: la unidad sigue libre (es el mismo faltante).
+  await recibir(f.sku_id, '1');
+  assert.equal((await unidadesDe(orderId))[0].on_hold_at, null);
+  assert.equal(await conTx(c => retenerPorMaterial(c, config, {orderId})), 0);
+  // Aparece un faltante nuevo (otro artículo) para el mismo trabajo, después de la liberación: se vuelve a retener.
+  const workId = (await owner.query('SELECT work_id FROM production_units WHERE id=$1', [u.id])).rows[0].work_id;
+  const tornillo = await skuDe('SKU-TORNILLO');
+  const base = (await owner.query('SELECT source_event_id,warehouse_id,unit FROM stock_reservations WHERE laboratory_id=$1 AND id=$2', [lab, f.id])).rows[0];
+  await owner.query(`INSERT INTO stock_reservations(laboratory_id,id,order_id,work_id,sku_id,warehouse_id,quantity,unit,status,source_event_id)
+    VALUES($1,$2,$3,$4,$5,$6,7,$7,'faltante',$8)`, [lab, randomUUID(), orderId, workId, tornillo, base.warehouse_id, (await owner.query('SELECT unit FROM skus WHERE laboratory_id=$1 AND id=$2', [lab, tornillo])).rows[0].unit, base.source_event_id]);
+  assert.equal(await conTx(c => retenerPorMaterial(c, config, {orderId})), 1);
+  const [de] = await unidadesDe(orderId);
+  assert.deepEqual([de.hold_reason, de.system_kind], [MOTIVO, 'planificador']);
 });

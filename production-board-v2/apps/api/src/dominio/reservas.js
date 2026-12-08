@@ -4,6 +4,7 @@ import {keyAvailability} from '../stock-availability.js';
 import {bloquearClaves, calcula, compara, disponibilidad, fechaLaboratorio, MODULO} from './inventarios.js';
 import {anotar, bloquearCustodias, moverCustodia} from './custodia.js';
 import {bloquearCuenta} from './finanzas.js';
+import {retenerPorMaterial} from './espera-material.js';
 
 // Ciclo de las reservas según las decisiones de David del 2026-10-04 (migración 048; docs/ERP-PENDIENTES.md §11.16):
 //  · D1: la reserva nace al aprobar la orden (reservarAlAprobar; el consumidor del evento no reserva una orden sin aprobar).
@@ -176,7 +177,7 @@ export async function degradarReservas(c, config, {claves, fecha = null, motivo,
         VALUES($1,$2,$3,'degradada','reservada',$4,$5,$6)`, [config.labId, randomUUID(), r.id,
         `Existencia utilizable ${d.e} por debajo de lo comprometido ${d.c}: ${motivo}`.slice(0, 500), actor, operation]);
       protegido = await calcula(c, '($1::numeric-$2::numeric)::numeric(14,4)', [protegido, r.pending]);
-      aqui.push({reservation_id: r.id, folio: r.folio, quantity: r.pending, unit: r.unit, committed_due_date: r.committed_due_date});
+      aqui.push({reservation_id: r.id, order_id: r.order_id, folio: r.folio, quantity: r.pending, unit: r.unit, committed_due_date: r.committed_due_date});
     }
     if (!aqui.length) continue;
     const s = (await c.query(`SELECT (SELECT code FROM skus WHERE laboratory_id=$1 AND id=$2) AS sku,(SELECT code FROM warehouses WHERE laboratory_id=$1 AND id=$3) AS wh`,
@@ -187,7 +188,9 @@ export async function degradarReservas(c, config, {claves, fecha = null, motivo,
       entity: 'articulo', entityId: k.sku_id, audience: 'inventario.surtir'});
     degradadas.push(...aqui.map(x => ({...x, sku_id: k.sku_id, sku_code: s.sku, warehouse_id: k.warehouse_id, warehouse_code: s.wh})));
   }
-  return degradadas;
+  // David (2026-12-08): si vuelve a faltar material, el sistema vuelve a detener el trabajo.
+  for (const orderId of new Set(degradadas.map(x => x.order_id))) await retenerPorMaterial(c, config, {orderId});
+  return degradadas.map(({order_id, ...resto}) => resto);
 }
 
 // Claves con reservas protegidas de un artículo (todas sus bodegas) o de unos lotes: lo que una retención o un recall pueden
