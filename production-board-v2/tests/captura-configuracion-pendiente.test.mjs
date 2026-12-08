@@ -41,3 +41,28 @@ test('R-132: el aviso de lista faltante orienta al laboratorio y a la clínica',
  assert.match(textoElementosSinLista({tipo:['Fija'],laboratorio:true}),/para Fija \(Configuración › Catálogos técnicos › Lo que envía el dentista\/clínica\)\. Mientras tanto, «Otro» no se acepta/);
  assert.match(textoElementosSinLista({tipo:['Fija']}),/^El laboratorio aún no termina de configurar esta lista\./);
 });
+
+// David (2026-12-08): el aviso no lo ven la clínica ni el dentista; con permiso lleva «Configurar», sin él «Pide a Administración».
+test('Aviso de la captura: solo en contextos del laboratorio; render con y sin enlaces, y «Entendido»',async()=>{
+ const pagina=await readFile(new URL('../apps/web/src/pages/CapturaOrdenPage.jsx',import.meta.url),'utf8');
+ assert.match(pagina,/labContext=\['lab_staff','lab_admin','technician'\]\.includes\(selected\?\.kind\)/);
+ assert.match(pagina,/<AvisoConfiguracionCaptura habilitado=\{labContext\} /);
+ const {createServer}=await import('vite');const React=(await import('react')).default;const {renderToStaticMarkup}=await import('react-dom/server');
+ const vite=await createServer({root:'apps/web',server:{middlewareMode:true,hmr:false,ws:false},appType:'custom',logLevel:'silent'});
+ try{
+  const {default:Aviso}=await vite.ssrLoadModule('/src/components/captura/AvisoConfiguracionCaptura.jsx');
+  const pendiente={ambitos:['ordenes.duplicados'],tipos_sin_elementos:[{label:'Fija'}]};
+  const r=props=>renderToStaticMarkup(React.createElement(Aviso,{pendiente,...props}));
+  assert.equal(r({habilitado:false,capacidades:['configuracion.gestionar']}),'','fuera del laboratorio (clínica, dentista) no hay aviso');
+  const admin=r({habilitado:true,capacidades:['configuracion.gestionar','catalogo.gestionar']});
+  assert.equal((admin.match(/captura\.aviso-configuracion\.enlace-01/g)??[]).length,2);
+  assert.match(admin,/href="\/\?modulo=configuracion&amp;pestana=captura-ordenes#config-ordenes-duplicados"/);
+  assert.doesNotMatch(admin,/Pide a Administración/);
+  assert.match(admin,/>Entendido</);
+  const recep=r({habilitado:true,capacidades:ROLES.recepcion.permisos});
+  assert.doesNotMatch(recep,/enlace-01/);assert.match(recep,/Pide a Administración que lo configure\./);
+  const mixto=r({habilitado:true,capacidades:['catalogo.gestionar']});
+  assert.equal((mixto.match(/enlace-01/g)??[]).length,1);assert.match(mixto,/Lo demás lo configura Administración\./);
+  assert.equal(r({habilitado:true,pendiente:{ambitos:[],tipos_sin_elementos:[]}}),'','sin faltas, sin aviso');
+ }finally{await vite.close();}
+});
