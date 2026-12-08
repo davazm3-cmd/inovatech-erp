@@ -419,7 +419,7 @@ test('R11 recepciones concurrentes al mismo lote y almacén con saldo previo, y 
   assert.equal(x.statusCode, 201, x.body); assert.equal(y.statusCode, 201, y.body); assert.equal(await onHand(a.id), '16.0000'); assert.equal(await onHand(b.id), '13.0000');
 });
 
-test('R12 y R18 recepción concurrente con surtido: resultados según el orden de confirmación; la faltante sigue faltante', async () => {
+test('R12 y R18 recepción concurrente con surtido: resultados según el orden de confirmación; la faltante cubierta por la recepción pasa a reservada', async () => {
   // A) La recepción confirma primero: la faltante puede surtirse después con la existencia libre nueva.
   const s = await articulo();
   const lot = await loteSinExistencia(s.skuId);
@@ -437,12 +437,12 @@ test('R12 y R18 recepción concurrente con surtido: resultados según el orden d
   const [si, sr] = await race('issue', () => surtir(randomUUID(), {order_id: o2.order_id, lines: [{reservation_id: o2.rs[0].id, lot_id: lot2.id, quantity: '5'}]}),
     () => recibir(S.rec2, randomUUID(), {lines: [oldLot(t, lot2, '10')]}), EN_CLAVE_INVENTARIO);
   assert.equal(si.statusCode, 201, si.body); assert.equal(sr.statusCode, 201, sr.body); assert.equal(await onHand(lot2.id), '10.0000');
-  // R18: una recepción sin surtido no convierte la faltante en reservada.
+  // R18 (cambiada por David, 2026-12-07): una recepción sin surtido que cubre la faltante la pasa sola a reservada.
   const u = await articulo();
   const o3 = await reservar(u, '5');
   assert.equal(o3.rs[0].status, 'faltante');
   assert.equal((await recibir(S.rec, randomUUID(), {lines: [newLot(u, 'R18-' + o3.order_id.slice(0, 8), '2099-12-31', '50')]})).statusCode, 201);
-  assert.deepEqual(await reservaDe(o3.rs[0].id), {status: 'faltante', f: '0.0000'});
+  assert.deepEqual(await reservaDe(o3.rs[0].id), {status: 'reservada', f: '0.0000'}, 'sin surtir, pero ya protegida por la entrada');
 });
 
 test('R13 creación concurrente del mismo lote en almacenes distintos: una identidad; un vencimiento discrepante se rechaza', async () => {
