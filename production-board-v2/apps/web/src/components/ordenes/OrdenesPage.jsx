@@ -702,7 +702,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
             {tab === 'borradores'
               ? `${counts.borradores} ${counts.borradores === 1 ? 'borrador' : 'borradores'}`
               : tab === 'por-aceptar'
-              ? `${porAceptar.total}${porAceptar.hayMas ? '+' : ''} por aceptar`
+              ? `${porAceptar.total} por aceptar`
               : `${pagina.data?.total ?? 0} ${pagina.data?.total === 1 ? 'orden' : 'órdenes'}`}
             <span className="ml-1.5 font-normal text-muted-foreground">· {activeTabLabel}</span>
             {pedirPorDecidir && (

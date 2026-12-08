@@ -14,18 +14,18 @@ test('Órdenes: pestaña «Por aceptar» entre «Todas» y «Borradores», con l
  const browser=await chromium.launch(),errors=[];
  try{
   const page=await browser.newPage();page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(30000);await page.setViewportSize({width:1440,height:900});
-  await page.route('**/api/v1/captura/bandeja/por-aceptar*',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({items:[fila(1),fila(2)],next_cursor:null})}));
+  await page.route('**/api/v1/captura/bandeja/por-aceptar*',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({items:[fila(1),fila(2)],next_cursor:'c',total:137})}));
   await page.goto(`${base}/`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
   await page.locator('#username').fill('coordinador');await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();await page.waitForURL(u=>u.toString().startsWith(base));
   const grupo=page.getByRole('group',{name:'Estado de la orden'});await grupo.waitFor();
   const nombres=(await grupo.getByRole('button').allInnerTexts()).map(t=>t.replace(/\s*\d+\+?\s*$/,'').trim());
   assert.deepEqual(nombres.slice(0,4),['Todas','Por aceptar','Borradores','En revisión'],nombres.join(' | '));
   const pestana=grupo.getByRole('button',{name:/^Por aceptar/});
-  await pestana.filter({hasText:'2'}).waitFor();
+  await pestana.filter({hasText:'137'}).waitFor(); // el total exacto de la bandeja, no las filas de la primera página
   const dir=process.env.ERP_CAPTURAS_DIR;if(dir)await grupo.screenshot({path:`${dir}/pestanas-ordenes.png`});
   await pestana.click();
   const lista=page.getByTestId('por-aceptar-lista');await lista.waitFor();
-  assert.equal(await page.getByTestId('por-aceptar-fila').count(),2);
+  assert.equal(await page.getByTestId('por-aceptar-fila').count(),2);await page.getByText('137 por aceptar').waitFor();
   const r1=page.getByTestId('por-aceptar-fila').filter({hasText:'ORD-91001'});
   await r1.getByText('Paciente SINTÉTICO 1').waitFor();await r1.getByText('Lista para aceptar').waitFor();
   await page.getByTestId('por-aceptar-fila').filter({hasText:'ORD-91002'}).getByText('1 pendiente').waitFor();

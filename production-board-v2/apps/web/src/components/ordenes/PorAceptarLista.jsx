@@ -10,13 +10,13 @@ import {CANALES_ORIGEN,EstadoFaltantes,textoTrabajos} from '@/pages/BandejaPorAc
 // Pestaña «Por aceptar» de Órdenes de trabajo (David, 2026-12-08: «Órdenes por aceptar debe ir después de Todas y antes de Borradores»).
 // No duplica el filtro: consume la misma bandeja de Captura (GET /captura/bandeja/por-aceptar, R-164), con el contexto de laboratorio.
 export function usePorAceptar(activo){
- const[estado,setEstado]=useState({contextId:'',items:[],next:null,loading:false,error:''});
+ const[estado,setEstado]=useState({contextId:'',items:[],next:null,total:0,loading:false,error:''});
  const cargar=useCallback(async(ctx,cursor=null)=>{
   setEstado(s=>({...s,loading:true,error:''}));
   try{
    const q=cursor?`?cursor=${encodeURIComponent(cursor)}`:'';
    const r=await api(`/captura/bandeja/por-aceptar${q}`,{headers:{'X-Order-Context':ctx}});
-   setEstado(s=>({...s,contextId:ctx,items:cursor?[...s.items,...r.items]:r.items,next:r.next_cursor,loading:false}));
+   setEstado(s=>({...s,contextId:ctx,items:cursor?[...s.items,...r.items]:r.items,next:r.next_cursor,total:cursor?s.total:r.total??r.items.length,loading:false}));
   }catch(e){setEstado(s=>({...s,loading:false,error:describeError(e)}));}
  },[]);
  const recargar=useCallback(async()=>{
@@ -29,7 +29,7 @@ export function usePorAceptar(activo){
   }catch(e){setEstado(s=>({...s,loading:false,error:describeError(e)}));}
  },[cargar]);
  useEffect(()=>{if(activo)recargar();},[activo,recargar]);
- return{...estado,recargar,verMas:()=>cargar(estado.contextId,estado.next),total:estado.items.length,hayMas:Boolean(estado.next)};
+ return{...estado,recargar,verMas:()=>cargar(estado.contextId,estado.next),hayMas:Boolean(estado.next)};
 }
 
 export default function PorAceptarLista({consulta}){
