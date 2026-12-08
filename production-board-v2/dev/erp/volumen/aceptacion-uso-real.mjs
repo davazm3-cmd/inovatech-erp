@@ -23,16 +23,18 @@ const restar=(a,b)=>Object.fromEntries(Object.entries(a??{}).map(([k,v])=>[k,typ
   :v&&typeof v==='object'&&!Array.isArray(v)?restar(v,b?.[k]):v]));
 
 export function evaluarUsoReal({duracionMs,epochInicio,zona,muestras=[],presupuestos={},plan=[],resultados=[],eventosEscritura=[],
-  navegacion=[],minutosApi=[],lagArnes=[],guarda,porHora=ESCRITURAS_POR_HORA,horario=HORARIO_COPIA,contenido=null}){
+  navegacion=[],minutosApi=[],lagArnes=[],guarda,porHora=ESCRITURAS_POR_HORA,horario=HORARIO_COPIA,contenido=null,desfaseMs=0}){
   const validez=[],meta=[];
   if(!Number.isFinite(duracionMs)||duracionMs<=0||!Number.isFinite(epochInicio)||!zona)return {validez:['Uso real: duración, inicio o zona inválidos'],meta,resumen:null};
-  // Horario activo de la copia: si cabe en él, toda la fase dentro (8:00–16:00, u 8:00–20:00 estirada); si no, desde las 8.
-  const hIni=horaLocal(epochInicio,zona),hFin=horaLocal(epochInicio+duracionMs-1,zona),{inicio,fin}=horario;
-  if(duracionMs<=(fin-inicio)*3_600_000?(hIni<inicio||hFin>=fin||hFin<hIni):hIni!==inicio)validez.push(`Uso real fuera de horario activo (${hIni}:00–${hFin}:59 hora local)`);
+  // Horario activo en el reloj ficticio de la copia (desfaseMs, reanclar.mjs --al-reloj), no en el reloj real: la hora y el
+  // día reales no importan. Si cabe en él, toda la fase dentro (8:00–16:00, u 8:00–20:00 estirada); si no, desde las 8.
+  const hIni=horaLocal(epochInicio,zona,desfaseMs),hFin=horaLocal(epochInicio+duracionMs-1,zona,desfaseMs),{inicio,fin}=horario;
+  if(duracionMs<=(fin-inicio)*3_600_000?(hIni<inicio||hFin>=fin||hFin<hIni):hIni!==inicio)
+    validez.push(`Uso real fuera de horario activo de la copia (${hIni}:00–${hFin}:59 en su reloj ficticio): reanclar.mjs --al-reloj justo antes de medir`);
   // Guarda de la copia: la hora que sale de la ventana de 30 días debe tener al menos la mitad de la actividad de régimen.
   if(!guarda||!Number.isFinite(guarda.mediana)||guarda.mediana<=0)validez.push('Uso real sin guarda de fronteras');
   else if(guarda.franja<guarda.mediana*0.5)validez.push(guarda.dia_semana_frontera>5
-    ?`Uso real sin fronteras: hace 30 días fue fin de semana (${guarda.franja} movimientos frente a ${guarda.mediana}); correr de miércoles a viernes`
+    ?`Uso real sin fronteras: hace 30 días, en el reloj ficticio de la copia, fue fin de semana (${guarda.franja} movimientos frente a ${guarda.mediana}); reanclar.mjs --al-reloj`
     :`Copia envejecida: ${guarda.franja} movimientos en la hora que sale de la ventana frente a ${guarda.mediana} de régimen; reanclar.mjs`);
 
   // Lecturas por ruta: p95 de la fase completa (meta) y peor ventana de 5 min (informativo).
@@ -75,7 +77,7 @@ export function evaluarUsoReal({duracionMs,epochInicio,zona,muestras=[],presupue
   const previstas=plan.length,sostenidas=total('ok')+total('saturadas')+total('errores_sistema');
   // Ritmo nominal de §1 minuto a minuto según la hora local: el plan debe quedar a ±10 %.
   const nominal=Array.from({length:Math.ceil(duracionMs/60_000)},(_,m)=>Math.min(60_000,duracionMs-m*60_000)/3_600_000
-    *Object.values(porHora).reduce((a,b)=>a+b,0)*factorHorario(horaLocal(epochInicio+m*60_000,zona),horario)).reduce((a,b)=>a+b,0);
+    *Object.values(porHora).reduce((a,b)=>a+b,0)*factorHorario(horaLocal(epochInicio+m*60_000,zona,desfaseMs),horario)).reduce((a,b)=>a+b,0);
   if(!previstas)validez.push('Uso real sin plan de escrituras');
   else{
     if(Math.abs(previstas-nominal)>nominal*TOLERANCIA_RITMO)validez.push(`Uso real: plan de ${previstas} escrituras frente a ${Math.round(nominal)} del ritmo nominal (±${TOLERANCIA_RITMO*100} %)`);

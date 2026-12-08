@@ -72,6 +72,10 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   nada reprueba ni se optimiza por memoria o CPU, solo por tiempos de respuesta. Los topes de informes P6/P7 (512 MiB,
   1,25 GiB, 2 vCPU) quedan sin efecto. El límite de 70 MiB por archivo y los límites por IP siguen. Detalle: D-A3 en
   `production-board-v2/docs/ERP-DECISIONES-PENDIENTES.md`.
+- Pruebas de carga (David, 2026-12-07): parten de **días, horarios y datos ficticios**. Lo que importa es medir la
+  velocidad del sistema con la carga de 26 000 órdenes, no el día ni la hora reales. Ninguna medición se condiciona a un
+  día hábil o a un horario real ni se invalida por ellos: si la copia no tiene actividad donde la prueba la necesita, se
+  reancla (`dev/erp/volumen/reanclar.mjs --al-reloj`) y se mide en ese momento.
 
 ## Infraestructura
 - El CI de verificación está autorizado (David, 2026-10-05); sus minutos se pagan. Desde el 2026-11-21 cada PR a `dev`

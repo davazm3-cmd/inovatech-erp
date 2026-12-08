@@ -1,4 +1,6 @@
 #!/bin/sh
+# DÍAS, HORAS Y DATOS FICTICIOS (David, 2026-12-07): se corre a cualquier hora y cualquier día reales. reanclar.mjs --al-reloj
+# deja la copia en una mañana hábil de sus datos y el arnés mide con ese reloj ficticio; importa la velocidad con 26 000 órdenes.
 # Repetición de la jornada 26k, paso 2 de 2, DESPUÉS del reinicio de pgcarga. Corre en el servicio generador; la API medida
 # corre en carga bajo relevo-remoto.mjs (ver lanzar-desacoplado.sh). La base ya existe: no pasa por entorno-prueba.mjs
 # (que la recrearía), así que fija aquí las mismas variables que el arnés y exige una base de prueba.

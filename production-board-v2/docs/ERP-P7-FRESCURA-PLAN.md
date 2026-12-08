@@ -1,5 +1,13 @@
 # P7 · Frescura acotada: resúmenes y reportes calculados una vez y compartidos
 
+> **Días, horas y datos ficticios (David, 2026-12-07).** Las pruebas de carga de 26 000 órdenes parten de días, horarios y
+> datos FICTICIOS: el laboratorio todavía no arranca. Lo que importa es medir la velocidad del sistema con esa carga, no el
+> día de la semana ni la hora reales. Ninguna corrida se condiciona a un día hábil o a un horario real ni se invalida por
+> ellos: `dev/erp/volumen/reanclar.mjs --al-reloj` desplaza la copia justo antes de medir para que «ahora» sea una mañana
+> hábil de sus datos, a cualquier hora y cualquier día reales, y el arnés usa ese reloj ficticio (`reanclar.desfase_s`).
+> Donde este documento diga «de miércoles a viernes», «entre 8:00 y 20:00» o «día hábil» para cuándo medir, se refiere
+> al reloj ficticio de la copia, no al calendario real.
+
 Decisión de David (2026-10-17), tras revisar la estrategia: opción 1, «lo que hace cualquier ERP». Los atrasos son
 provisionales; el laboratorio los confirma (PRO-36 del cuestionario):
 - **Panel principal** (resumen de Órdenes, resumen de Producción, avisos): hasta **1 minuto** de atraso.
@@ -122,9 +130,9 @@ por LIS-30, 2026-11-20: hasta 30 s; ver arriba.)*
 en Salud, se detiene la construcción. Entonces se lleva a David lo medido junto con dos salidas: el tamaño del servidor o
 la opción 3. El tope del total es una semana.
 
-**Cuándo se puede medir.** La guarda de la copia solo da por válido el día de miércoles a viernes, entre 8:00 y 20:00 con
-la copia estirada, porque hace 30 días debe caer en día hábil. La copia debe reanclarse antes del 2026-10-24. Las pruebas
-automáticas no dependen de esto.
+**Cuándo se puede medir.** A cualquier hora y cualquier día (David, 2026-12-07): los días, horas y datos son ficticios.
+`reanclar.mjs --al-reloj` deja la copia en una mañana de miércoles a viernes de sus datos justo antes de medir, de modo que
+hace 30 días cae en día hábil de la copia. *(Antes decía: solo de miércoles a viernes, entre 8:00 y 20:00 reales.)*
 
 ## 4. Lo que no cambia
 - Las escrituras siguen exactas y al momento. El tablero de Producción y los cortes de las listas también, salvo las

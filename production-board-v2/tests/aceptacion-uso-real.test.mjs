@@ -82,9 +82,9 @@ test('lecturas de navegación omitidas: por el trabajo anterior es meta; por el 
   contiene(r.validez,'1 lecturas de navegación omitidas por atraso del reloj');
 });
 
-test('fuera de horario, copia envejecida o fin de semana en la frontera invalidan la corrida',()=>{
+test('fuera del horario o del día hábil de la copia (reloj ficticio) o copia envejecida invalidan la corrida; se corrige reanclando',()=>{
   let e=completo();e.epochInicio=NUEVE-2*HORA;e.plan=planEscrituras({epochInicio:e.epochInicio,duracionMs:HORA,zona:ZONA});
-  contiene(evaluarUsoReal(e).validez,'fuera de horario activo (7:00–7:59');
+  contiene(evaluarUsoReal(e).validez,'fuera de horario activo de la copia (7:00–7:59');
   e=completo();e.guarda={franja:300,mediana:1000,dia_semana_frontera:3};
   contiene(evaluarUsoReal(e).validez,'Copia envejecida');
   e=completo();e.guarda={franja:0,mediana:1000,dia_semana_frontera:6};
@@ -101,10 +101,10 @@ test('con la copia estirada a 8:00–20:00 la tarde es horario activo con el rit
   assert.deepEqual(r.validez.filter(x=>!x.includes('navegación')),[]);
   // El mismo plan contra el horario de la copia sin estirar: fuera de horario y lejos del ritmo nocturno.
   delete e.horario;r=evaluarUsoReal(e);
-  contiene(r.validez,'fuera de horario activo (18:00–18:59');
+  contiene(r.validez,'fuera de horario activo de la copia (18:00–18:59');
   contiene(r.validez,'del ritmo nominal');
   e=completo();e.epochInicio=NUEVE+11*HORA;e.horario=horario;
-  contiene(evaluarUsoReal(e).validez,'fuera de horario activo (20:00–20:59');
+  contiene(evaluarUsoReal(e).validez,'fuera de horario activo de la copia (20:00–20:59');
 });
 
 test('arnés lento, contadores faltantes o plan fuera del ritmo nominal invalidan la corrida',()=>{
@@ -150,4 +150,14 @@ test('todo p95 con menos de 20 muestras va marcado como muestra insuficiente',()
   for(const v of Object.values(r.resumen.rutas))assert.equal(v.muestra_insuficiente,v.n<20);
   for(const v of Object.values(r.resumen.escrituras))assert.equal(v.muestra_insuficiente,v.ok<20);
   assert.ok(Object.values(r.resumen.escrituras).some(v=>'muestra_insuficiente' in v));
+});
+
+test('el reloj ficticio de la copia hace válida una hora real de madrugada o de domingo',()=>{
+  // Domingo 2026-10-18 a las 3:00 reales; reanclar --al-reloj dejó la copia en jueves 9:00 (desfase de 2 días y 18 h).
+  const domingo=Date.parse('2026-10-18T09:00:00Z'),desfaseMs=2*86_400_000+18*HORA;
+  let e=completo();e.epochInicio=domingo;
+  contiene(evaluarUsoReal(e).validez,'fuera de horario activo de la copia');
+  e.desfaseMs=desfaseMs;e.plan=planEscrituras({epochInicio:domingo,duracionMs:HORA,zona:ZONA,desfaseMs});
+  e.resultados=e.plan.map(t=>({...t,estado:'ok',http:200,ms:50,ms_comando:40,conflictos:0}));
+  assert.deepEqual(evaluarUsoReal(e).validez,[]);
 });

@@ -1,4 +1,6 @@
 #!/bin/sh
+# DÍAS, HORAS Y DATOS FICTICIOS (David, 2026-12-07): se corre a cualquier hora y cualquier día reales. reanclar.mjs --al-reloj
+# deja la copia en una mañana hábil de sus datos y el arnés mide con ese reloj ficticio; importa la velocidad con 26 000 órdenes.
 # Hijo de entorno-prueba.mjs (caso vol26k_jornada) para la jornada real de 60 min en Railway. Ver carga-26k.sh jornada.
 # Copia nueva de la base anual, estirada a 8:00–20:00; sondeos en frío de Salud y del tablero, cada uno con su API recién
 # arrancada; estadísticas de consultas en cero; prueba de uso real (20 sesiones, 3600 s); top de consultas y auditoría.
@@ -7,7 +9,7 @@ J=$1; DB=innovatech_erp_local_test_vol26k_jornada
 q() { psql -h 127.0.0.1 -p 55465 -d postgres -v ON_ERROR_STOP=1 -At "$@"; }
 paso() { echo "== $1 $(date -u +%H:%M:%S)"; }
 paso clonar;  node dev/erp/volumen/clonar-evidencia.mjs innovatech_erp_local_test_vol26k_base || exit 10
-paso reanclar; node dev/erp/volumen/reanclar.mjs --semanas 0 --horario 8-20 > "$J/reanclar.json" || exit 11
+paso reanclar; node dev/erp/volumen/reanclar.mjs --al-reloj --horario 8-20 > "$J/reanclar.json" || exit 11
 paso frio-salud;   node dev/erp/railway-carga/sondeo-frio.mjs salud   > "$J/frio-salud.json"   || echo "sondeo salud falló $?"
 paso frio-tablero; node dev/erp/railway-carga/sondeo-frio.mjs tablero > "$J/frio-tablero.json" || echo "sondeo tablero falló $?"
 q -c 'SELECT pg_stat_statements_reset()' > /dev/null || exit 12
