@@ -122,3 +122,14 @@ test('un 5xx queda como error del sistema con su código',async()=>{
 test('un tipo desconocido no se ejecuta',async()=>{
   await assert.rejects(simulado({filas:[],respuestas:[]}).escritor.ejecutar('cancelacion'),/desconocido/);
 });
+
+test('reloj ficticio de la copia: la hora real no importa, manda el desfase de reanclar --al-reloj',()=>{
+  // 2:00 reales; la copia se reancló para que ahora sean las 9:00 de sus datos (desfase de −7 h).
+  const dos=NUEVE-7*3_600_000,desfaseMs=-7*3_600_000,horario=leerHorario('8-20');
+  assert.equal(horaLocal(dos,ZONA),2);
+  assert.equal(horaLocal(dos,ZONA,desfaseMs),9);
+  const deNoche=planEscrituras({epochInicio:dos,duracionMs:3_600_000,zona:ZONA,horario}).length;
+  const conReloj=planEscrituras({epochInicio:dos,duracionMs:3_600_000,zona:ZONA,horario,desfaseMs}).length;
+  assert.ok(deNoche<=3,`sin desfase, ritmo nocturno: ${deNoche}`);
+  assert.ok(Math.abs(conReloj-338)<=8,`con desfase, ritmo de jornada: ${conReloj}`);
+});

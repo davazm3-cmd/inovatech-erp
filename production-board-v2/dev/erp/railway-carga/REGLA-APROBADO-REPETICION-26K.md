@@ -1,5 +1,13 @@
 # Regla de aprobado · repetición de la jornada 26k en Railway
 
+> **Días, horas y datos ficticios (David, 2026-12-07).** Las pruebas de carga de 26 000 órdenes parten de días, horarios y
+> datos FICTICIOS: el laboratorio todavía no arranca. Lo que importa es medir la velocidad del sistema con esa carga, no el
+> día de la semana ni la hora reales. Ninguna corrida se condiciona a un día hábil o a un horario real ni se invalida por
+> ellos: `dev/erp/volumen/reanclar.mjs --al-reloj` desplaza la copia justo antes de medir para que «ahora» sea una mañana
+> hábil de sus datos, a cualquier hora y cualquier día reales, y el arnés usa ese reloj ficticio (`reanclar.desfase_s`).
+> Donde este documento diga «de miércoles a viernes», «entre 8:00 y 20:00» o «día hábil» para cuándo medir, se refiere
+> al reloj ficticio de la copia, no al calendario real.
+
 Escrita el 2026-11-19, antes de correr (punto 7 de David). No se cambia después de ver los números. La aplica el código
 ya en este commit: `dev/erp/volumen/aceptacion-uso-real.mjs` (`evaluarUsoReal`) y las puertas de
 `verificar-concurrencia.mjs` y `puerta-certificado.mjs`. El informe dirá «válida» y «cumple la meta» por separado.
@@ -13,7 +21,7 @@ Si falla una sola de estas condiciones, la corrida no vale, no se informa como c
 | V1 | Puerta 1: `unit_change_valid()` y `history_change_valid()` en `true` y las tres guardas en ALWAYS, al preparar, al empezar a medir y al terminar |
 | V2 | Puerta 2 (en caliente, antes de la hora): Unidades, Historial y el resumen de producción responden 200, las cachés `unidades` e `historial` aciertan y no reconstruyen por `coverage` |
 | V3 | Puerta 3: cero reconstrucciones por `coverage` de `unidades` o `historial` durante la hora |
-| V4 | La hora corre dentro del horario activo de la copia (8:00–20:00) y la guarda de fronteras tiene al menos la mitad de la actividad de régimen |
+| V4 | La hora corre dentro del horario activo de la copia (8:00–20:00 en su reloj ficticio, no en el real) y la guarda de fronteras tiene al menos la mitad de la actividad de régimen. Si falla, se reancla con `--al-reloj` y se repite; nunca se espera a otro día u hora (David, 2026-12-07) |
 | V5 | El plan de escrituras queda a ±10 % del ritmo nominal y se sostiene al menos el 90 % por hora (hecha, o no hecha por la API) |
 | V6 | Ninguna respuesta 4xx en lecturas, ni escrituras rechazadas por el protocolo del arnés (4xx, excepción del escritor) ni sin candidato |
 | V7 | Ninguna lectura de navegación omitida por atraso del reloj del arnés; retraso del generador p99 < 100 ms en cada minuto |

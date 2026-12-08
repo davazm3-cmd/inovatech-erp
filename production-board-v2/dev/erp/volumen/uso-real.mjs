@@ -30,18 +30,29 @@ export function leerHorario(texto){
   return Object.freeze({inicio:8,fin:Number(m[1])});
 }
 
-export function horaLocal(epochMs,zona){
-  return Number(new Intl.DateTimeFormat('en-GB',{timeZone:zona,hour:'2-digit',hourCycle:'h23'}).format(epochMs));
+// Reloj ficticio de la copia (David, 2026-12-07): los días, las horas y los datos de la prueba son ficticios; lo que se
+// mide es la velocidad con la carga de 26 000 órdenes, no el día ni la hora reales. reanclar.mjs --al-reloj desplaza la
+// copia para que «ahora» caiga en una mañana hábil de sus datos, sea cual sea la hora real, y guarda el desplazamiento en
+// la base (reanclar.desfase_s). El reloj de la copia es el real menos ese desfase: con él se eligen el ritmo por hora, el
+// horario activo y los días hábiles de la guarda.
+export function horaLocal(epochMs,zona,desfaseMs=0){
+  return Number(new Intl.DateTimeFormat('en-GB',{timeZone:zona,hour:'2-digit',hourCycle:'h23'}).format(epochMs-desfaseMs));
+}
+export async function leerDesfase(db){
+  const v=(await db.query("SELECT current_setting('reanclar.desfase_s',true) AS s")).rows[0].s;
+  const s=v===null||v===''?0:Number(v);
+  if(!Number.isFinite(s))throw Error(`reanclar.desfase_s inválido: ${v}`);
+  return s;
 }
 export const factorHorario=(hora,horario=HORARIO_COPIA)=>hora>=horario.inicio&&hora<horario.fin
   ?(HORARIO_COPIA.fin-HORARIO_COPIA.inicio)/(horario.fin-horario.inicio):FACTOR_FUERA_DE_HORARIO;
 
 // Turnos de escritura de toda la fase, calculados antes de empezar: cada tipo con su intervalo según la hora local del
 // turno anterior y una fase propia, para que los tipos no coincidan. Devuelve [{clase,offset_ms}] en orden.
-export function planEscrituras({epochInicio,duracionMs,zona,porHora=ESCRITURAS_POR_HORA,horario=HORARIO_COPIA}){
+export function planEscrituras({epochInicio,duracionMs,zona,porHora=ESCRITURAS_POR_HORA,horario=HORARIO_COPIA,desfaseMs=0}){
   const clases=Object.keys(porHora),turnos=[];
   clases.forEach((clase,k)=>{
-    const intervalo=t=>3_600_000/(porHora[clase]*factorHorario(horaLocal(epochInicio+t,zona),horario));
+    const intervalo=t=>3_600_000/(porHora[clase]*factorHorario(horaLocal(epochInicio+t,zona,desfaseMs),horario));
     for(let t=intervalo(0)*(k+1)/(clases.length+1);t<duracionMs;t+=intervalo(t))turnos.push({clase,offset_ms:Math.round(t)});
   });
   return turnos.sort((a,b)=>a.offset_ms-b.offset_ms||a.clase.localeCompare(b.clase));
@@ -66,16 +77,18 @@ export async function ejecutarPlanAbierto({inicio,turnos,lanzar,maxEnVuelo=ESCRI
 
 // Fronteras de 30 días que la corrida va a cruzar: movimientos de estación por hora en el tramo que sale de la ventana
 // durante la corrida (hasta las horas del horario), frente a la mediana de las horas hábiles del horario en el mes anterior. La copia
-// termina en una fecha fija y desde el 2026-09-25 tiene un tercio de la actividad; y hace 30 días de un lunes o martes fue
-// fin de semana.
-export async function densidadFrontera(db,{labId,zona,horas=1,horario=HORARIO_COPIA}){
+// termina en una fecha fija y desde el 2026-09-25 tiene un tercio de la actividad. Horas y días hábiles en el reloj de la
+// copia (desfaseS): si la frontera cae en un fin de semana de sus datos, se reancla con --al-reloj; no se espera a otro día.
+export async function densidadFrontera(db,{labId,zona,horas=1,horario=HORARIO_COPIA,desfaseS=0}){
   return (await db.query(`WITH f AS (SELECT (count(*)::float/$3::int)::float AS n FROM production_unit_events WHERE laboratory_id=$1
       AND type IN ('entrada','salida','regreso') AND at>now()-interval '30 days' AND at<=now()-interval '30 days'+make_interval(hours=>$3::int)),
     r AS (SELECT date_trunc('hour',at) AS h,count(*)::int AS n FROM production_unit_events WHERE laboratory_id=$1
       AND type IN ('entrada','salida','regreso') AND at>now()-interval '60 days' AND at<=now()-interval '31 days'
-      AND extract(hour FROM at AT TIME ZONE $2) BETWEEN $4::int AND $5::int-1 AND extract(isodow FROM at AT TIME ZONE $2)<=5 GROUP BY 1)
+      AND extract(hour FROM (at-make_interval(secs=>$6::float8)) AT TIME ZONE $2) BETWEEN $4::int AND $5::int-1
+      AND extract(isodow FROM (at-make_interval(secs=>$6::float8)) AT TIME ZONE $2)<=5 GROUP BY 1)
     SELECT f.n AS franja,(SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY n) FROM r)::float AS mediana,
-      extract(isodow FROM (now()-interval '30 days') AT TIME ZONE $2)::int AS dia_semana_frontera FROM f`,[labId,zona,Math.max(1,Math.min(horario.fin-horario.inicio,Math.ceil(horas))),horario.inicio,horario.fin])).rows[0];
+      extract(isodow FROM (now()-interval '30 days'-make_interval(secs=>$6::float8)) AT TIME ZONE $2)::int AS dia_semana_frontera FROM f`,
+    [labId,zona,Math.max(1,Math.min(horario.fin-horario.inicio,Math.ceil(horas))),horario.inicio,horario.fin,desfaseS])).rows[0];
 }
 
 // Rol sembrado que ejecuta cada tipo de escritura.
