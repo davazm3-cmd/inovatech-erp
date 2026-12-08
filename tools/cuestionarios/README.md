@@ -17,3 +17,13 @@ Barras WkLgVoQM5HwrYcyBzFPu4P. Logística, Operación y Arranque no tienen cuest
 o borrado); sus HTML se generan igual y dicen que no hay nada pendiente. Las entregas de Arranque están en Entregas del
 laboratorio RAJdLA2uRqwVMrUL8n5MYT. El registro ya no tiene tablas «Ya resuelto» (2026-12-06): `parse.js` solo lee las
 abiertas y las entregas.
+
+## Dudas con Claude (David, 2026-12-08)
+
+Cada pregunta o entrega con expediente en `expedientes.json` lleva el recuadro «¿Tiene dudas…? Pregúntele a Claude»
+(capacidad `sample` del artefacto, con la cuenta de quien pregunta). Claude solo lee el expediente y el contexto general que
+van en la página, no el repositorio (la capacidad `files` no sirve a invitados externos). Explica sin contestar por el
+laboratorio; cada duda y su respuesta se guardan en la colección `dudas` (`<clave>--laboratorio--<marca>`, con `estado`
+`resuelta` o `para-david`). Los expedientes se escriben en el lenguaje del laboratorio, sin ids, archivos, nombres ni
+decisiones internas abiertas (lo que revisa David se dice así). Antes de publicar una página con el recuadro, el artefacto
+debe declarar `sample` además de `db` y `user` (`declare_capabilities`, primero declarar y luego publicar).
