@@ -138,6 +138,9 @@ GRANT EXECUTE ON FUNCTION public.capture_guardar_asiento_comercial(uuid,uuid,uui
 -- El cargo manual no se ancla en ningún renglón: la cotización guarda su suma aparte y el total de la orden es suma de trabajos
 -- (que suman sus líneas) más ese monto. Solo cambia la comprobación del total; el resto es la función de la 257.
 ALTER TABLE public.order_quotes ADD manual_charges_total numeric(14,2) NOT NULL DEFAULT 0 CHECK(manual_charges_total>=0);
+-- Una cotización 'legado' (las del esquema anterior; el servidor no las crea y 260 las prohíbe en Captura) se salta las comprobaciones de
+-- totales: por eso no puede llevar cargos.
+ALTER TABLE public.order_quotes ADD CONSTRAINT order_quotes_legado_sin_cargos CHECK(kind<>'legado' OR manual_charges_total=0);
 CREATE OR REPLACE FUNCTION public.capture_check_quote_total() RETURNS trigger
  LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE q public.order_quotes;total_work numeric;missing boolean;cargos numeric;w record;line_total numeric;line_missing boolean;

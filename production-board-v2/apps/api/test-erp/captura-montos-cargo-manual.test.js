@@ -175,6 +175,35 @@ test('M4 el cargo manual no es de ningún renglón: renglón y subtotal quedan e
  const tab=await http.raw(admin,{url:`/api/v1/tablero/ordenes/${f.id}`});assert.equal(tab.status,200,JSON.stringify(tab.body));
  for(const l of tab.body.economy?.price_lines??[])assert.equal(l.line_amount,'100.00');
 });
+test('M4 dos cargos con trabajos de varios renglones: alta, baja y recotización; la base rechaza cargos que no son los de los asientos',async()=>{
+ const f=await ordenLab(2),d=await dto(f.id);
+ const a1=await cargo(f.id,admin,context,{expected_revision:d.commercialAccess.commercialRevision,action:'agregar',amount:'30',reason:'Flete SINTÉTICO'});assert.equal(a1.status,200,JSON.stringify(a1.body));
+ const a2=await cargo(f.id,admin,context,{expected_revision:(await dto(f.id)).commercialAccess.commercialRevision,action:'agregar',amount:'20.50',reason:'Urgencia de entrega SINTÉTICA'});assert.equal(a2.status,200,JSON.stringify(a2.body));
+ const resumen=async()=>(await owner.query(`SELECT q.total::text total,q.manual_charges_total::text cargos,q.quote_revision::text rev,(SELECT sum(total)::text FROM order_quote_works w WHERE (w.laboratory_id,w.order_id,w.quote_revision)=(q.laboratory_id,q.order_id,q.quote_revision)) trabajos
+  FROM order_admin a JOIN order_quotes q ON(q.laboratory_id,q.order_id,q.quote_revision)=(a.laboratory_id,a.order_id,a.current_quote_revision) WHERE a.laboratory_id=$1 AND a.order_id=$2`,[config.labId,f.id])).rows[0];
+ let r=await resumen();assert.deepEqual({total:r.total,cargos:r.cargos,trabajos:r.trabajos},{total:'250.50',cargos:'50.50',trabajos:'200.00'});
+ // Edición que cambia el contenido cotizable (un diente más en cada línea): recotiza con los dos cargos.
+ const d2=await dto(f.id);const e=await editar(f,{...d2,cx:context},cuerpoEdicion(f,{...d2,cx:context},{works:f.body.works.map((w,i)=>({...w,work_id:d2.works[i].work_id,lines:w.lines.map(l=>({...l,teeth:[...l.teeth,{tooth:21+i,role:'unidad'}]}))}))}));assert.equal(e.status,200,JSON.stringify(e.body));
+ r=await resumen();assert.deepEqual({total:r.total,cargos:r.cargos,trabajos:r.trabajos},{total:'450.50',cargos:'50.50',trabajos:'400.00'});
+ // Baja de uno.
+ const cot=await http.raw(admin,{url:`${API}/${f.id}/cotizacion`,headers:{'x-order-context':context}}),primero=cot.body.manual_charges.find(g=>g.amount==='30.00');
+ const q=await cargo(f.id,admin,context,{expected_revision:(await dto(f.id)).commercialAccess.commercialRevision,action:'quitar',entry_id:primero.entry_id});assert.equal(q.status,200,JSON.stringify(q.body));
+ r=await resumen();assert.deepEqual({total:r.total,cargos:r.cargos},{total:'420.50',cargos:'20.50'});
+ // La base rechaza una cotización cuya suma de cargos no sea la de los asientos vigentes (COTIZACION_CARGOS_INVALIDOS).
+ const c=await owner.connect();try{await c.query('BEGIN');
+  // Se vuelve a disparar la comprobación de totales sobre la cotización vigente con una suma de cargos que no es la de los asientos.
+  await c.query('ALTER TABLE order_quotes DISABLE TRIGGER immutable_order_quote');
+  await c.query('CREATE CONSTRAINT TRIGGER tmp_cargos AFTER UPDATE ON order_quotes DEFERRABLE INITIALLY IMMEDIATE FOR EACH ROW EXECUTE FUNCTION public.capture_check_quote_total()');
+  await assert.rejects(c.query('UPDATE order_quotes q SET manual_charges_total=manual_charges_total+1 FROM order_admin a WHERE a.laboratory_id=$1 AND a.order_id=$2 AND (q.laboratory_id,q.order_id,q.quote_revision)=(a.laboratory_id,a.order_id,a.current_quote_revision)',[config.labId,f.id]),/COTIZACION_CARGOS_INVALIDOS/);
+ }finally{await c.query('ROLLBACK');c.release();}
+});
+test('M4 una cotización legado no puede llevar cargos manuales',async()=>{
+ const o=(await owner.query("SELECT id FROM orders WHERE laboratory_id=$1 AND capture_schema IS DISTINCT FROM 'captura-v1' ORDER BY id LIMIT 1",[config.labId])).rows[0]?.id;assert.ok(o,'hay una orden del esquema anterior');
+ const c=await owner.connect();try{await c.query('BEGIN');
+  const q=(await c.query("SELECT (coalesce(max(quote_revision),0)+1)::text rev,(SELECT revision FROM orders WHERE laboratory_id=$1 AND id=$2) orev FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2",[config.labId,o])).rows[0];
+  await assert.rejects(c.query("INSERT INTO order_quotes(laboratory_id,order_id,quote_revision,kind,base_order_revision,total,missing_count,manual_charges_total)VALUES($1,$2,$3,'legado',$4,10,0,5)",[config.labId,o,q.rev,q.orev]),/order_quotes_legado_sin_cargos/);
+ }finally{await c.query('ROLLBACK');c.release();}
+});
 test('M4 el cargo manual no necesita renglón: una orden sin renglones cotizables lo suma igual al total',async()=>{
  const items=await nuevosConceptos(1,{incluido:true}),made=await post(API,cuerpo(context,items));assert.equal(made.status,201,JSON.stringify(made.body));
  const id=made.body.order_id,d=await dto(id),r=await cargo(id,admin,context,{expected_revision:d.commercialAccess?.commercialRevision??'0',action:'agregar',amount:'50',reason:'Flete SINTÉTICO'});

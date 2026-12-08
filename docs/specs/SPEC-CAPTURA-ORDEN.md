@@ -4190,7 +4190,7 @@ precio:
   David del 2026-10-07 (AUD-41):** esta regla manda en la captura nueva; AUD-27 y AUD-28 se retiran cuando F3 sustituya
   la aprobación del tablero.
 
-- **Origen:** Decisión de David (2026-10-04): DEC-CAP-86, tampoco hay precio manual por línea (sustituida el 2026-12-07 por «Pedir el precio al aceptar», R-102, y por el cargo manual de la orden, arriba).
+- **Origen:** Decisión de David (2026-10-04): DEC-CAP-86, tampoco hay precio manual por línea (sustituida el 2026-12-07 por «Pedir el precio al aceptar», R-102, y por el cargo manual de la orden, arriba); cada cotización guarda la suma de los cargos en `manual_charges_total` y el total de la orden es la suma de sus trabajos más ese monto.
 
 ##### R-107 · Descuento del dentista, solo si el laboratorio lo activa · Retirada (C5, David 2026-11-09)
 

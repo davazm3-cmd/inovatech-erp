@@ -235,6 +235,9 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
                     {(c.pricing?.lines || []).map((l, i) => (
                       <p key={`${l.work_id}:${i}`} className="mt-1 flex justify-between text-muted-foreground"><span>{l.display_name} × {l.quantity}</span><span className="font-mono">{l.line_amount != null ? formatCurrency(Number(l.line_amount)) : 'sin precio'}</span></p>
                     ))}
+                    {Number(c.pricing?.manual_charges_total) > 0 && (
+                      <p className="mt-1 flex justify-between text-muted-foreground" data-testid="aprobacion-cargos-manuales"><span>Cargos manuales de la orden</span><span className="font-mono">{formatCurrency(Number(c.pricing.manual_charges_total))}</span></p>
+                    )}
                     <p className="mt-1.5 flex justify-between border-t pt-1.5 font-semibold"><span>Total{c.pricing?.discount_pct && Number(c.pricing.discount_pct) > 0 ? ` (desc. ${c.pricing.discount_pct}%)` : ''}</span><span className="font-mono">{c.pricing?.total != null ? formatCurrency(Number(c.pricing.total)) : '—'}</span></p>
                     {/* AUD-28: qué concepto no tiene precio, junto al importe manual (que solo se acepta entonces). */}
                     {sinPrecio.length > 0 && (

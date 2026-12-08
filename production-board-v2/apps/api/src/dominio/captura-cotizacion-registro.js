@@ -165,9 +165,12 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
 // Lo que la clínica puede ver de una cotización calculada: importes y el monto de los cargos manuales (`cargos_manuales_total`); nunca el
 // motivo, quién ni los identificadores de un cargo o de un ajuste. Misma regla para toda salida del motor hacia el portal.
 export function sanearCotizacionParaPortal(quote){
- return {...quote,trabajos:(quote.trabajos??[]).map(w=>({...w,lineas:(w.lineas??[]).map(l=>({...l,
+ if(!Array.isArray(quote?.trabajos))return quote;
+ return {...quote,trabajos:quote.trabajos.map(w=>({...w,lineas:(w.lineas??[]).map(l=>({...l,
   ajustes_aplicados:(l.ajustes_aplicados??[]).filter(a=>!a.cargo_id).map(({monto,signo})=>({monto,signo}))}))}))};
 }
+// Resultado {quote_reference,quote} de una vista previa del portal con la cotización saneada.
+export const conCotizacionSaneada=r=>({...r,quote:sanearCotizacionParaPortal(r.quote)});
 export async function vistaPreviaCotizacionCaptura(c,config,orderId,{portal=false}={}){
  const built=await construirEntradaCotizacionCaptura(c,config,orderId);
  return{built,quote:await cotizarCaptura(c,built.input)};
