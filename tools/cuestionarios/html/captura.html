@@ -81,6 +81,21 @@ textarea:focus-visible,button:focus-visible,input:focus-visible,a:focus-visible{
 .entrega .ck .cab{display:grid;gap:2px;min-width:0}
 .entrega .ck .cab b{font-variant-numeric:tabular-nums}
 .entrega .ck .cab span{overflow-wrap:anywhere}
+.duda{border:1px dashed var(--accent);border-radius:var(--r);padding:0;background:var(--accent-soft)}
+.duda>summary{cursor:pointer;padding:12px 14px;font-weight:700;color:var(--ink);list-style-position:inside;min-height:44px}
+.duda[open]>summary{border-bottom:1px solid var(--line)}
+.duda .cuerpo{padding:12px 14px;display:grid;gap:10px}
+.duda .nota{margin:0;font-size:.85rem;color:var(--muted)}
+.duda .hilo{display:grid;gap:10px}
+.duda .msg{border-radius:8px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.95rem}
+.duda .msg.yo{background:var(--panel);border:1px solid var(--line)}
+.duda .msg.claude{background:var(--bg)}
+.duda .msg small{display:block;font-size:.75rem;color:var(--muted);margin-bottom:2px;white-space:normal}
+.duda .acciones{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.duda button{font:inherit;min-height:44px;padding:8px 16px;border-radius:8px;border:1.5px solid var(--accent);cursor:pointer}
+.duda button.prim{background:var(--accent);color:var(--accent-ink)}
+.duda button.sec{background:transparent;color:var(--ink)}
+.duda button[disabled]{opacity:.55;cursor:default}
 footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);padding-top:14px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -94,7 +109,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
   <div id="panel-contestar" style="display:flex;flex-direction:column;gap:22px"></div>
   <footer class="pie">Actualizado el 2026-12-06</footer>
 </div>
-<script id="datos" type="application/json">{"slug":"captura","area":"Captura","titulo":"Captura de la orden: pruebas del dentista","intro":"Dudas sobre las pruebas que lleva cada trabajo. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.","generado":"2026-12-06","abiertas":[{"id":"PPT-1","docId":"PPT-1","prioridad":"P2","titulo":"Repetición o modificación de una prueba","explica":[],"pregunta":"Nos dijeron que si una prueba regresa y es repetición cuenta como prueba nueva, y si es modificación no. ¿Qué distingue una repetición de una modificación, para poder registrarlo?","incisos":[],"hoy":"El conteo de repeticiones no está programado.","opciones":[{"clave":"A","titulo":"Repetición es fabricar una prueba nueva desde cero; modificación es corregir la misma prueba","sugerida":false},{"clave":"B","titulo":"Lo decide quien recibe la prueba en cada caso y lo anota al registrarla","sugerida":false}],"notaOpciones":""},{"id":"PPT-2","docId":"PPT-2","prioridad":"P2","titulo":"Prueba de resina: precio y trabajos sin costo","explica":[],"pregunta":"¿La prueba de resina cuesta $100 en todos los trabajos donde se ofrece, y cuáles son los «trabajos verificados y analizados» que la reciben sin costo?","incisos":[],"hoy":"La dispensa y el precio uniforme no están programados.","opciones":[{"clave":"A","titulo":"Sí: $100 en todos los trabajos donde se ofrece; sin costo solo en los trabajos que anotan en el comentario","sugerida":false},{"clave":"B","titulo":"El precio cambia según el trabajo (anoten cuál y cuánto en el comentario)","sugerida":false}],"notaOpciones":""},{"id":"PPT-3","docId":"PPT-3","prioridad":"P1","titulo":"Pruebas de las barras","explica":[],"pregunta":"¿Qué pruebas lleva cada barra (zirconio PF1 y PF2/PF3, titanio con acrílico, semiprecisión con removible) y van incluidas o con cargo, más allá de lo que ya nos dijeron (prueba de rodillo en la removible, prueba según el acabado en PF2/PF3 y la «prueba de CI»)?","incisos":[],"hoy":"Ya constan dos reglas de barra: la removible lleva prueba de rodillo y en PF2/PF3 el acabado final decide la prueba, de dientes con acrílico y de resina con zirconia. Para el resto de las barras no hay pruebas definidas.","opciones":[{"clave":"A","titulo":"Las pruebas de las demás barras van incluidas en el precio (anoten cuáles lleva cada una en el comentario)","sugerida":false},{"clave":"B","titulo":"Alguna de esas pruebas se cobra aparte (anoten cuál y cuánto en el comentario)","sugerida":false}],"notaOpciones":""},{"id":"PPT-4","docId":"PPT-4","prioridad":"P1","titulo":"Pruebas de la corona sobre implante y de la placa total","explica":[],"pregunta":"¿Qué pruebas lleva la corona sobre implante y la placa total (y la caracterizada), y van incluidas?","incisos":[],"hoy":"Lo que ya nos dijeron fija pruebas solo para las barras, no para la corona sobre implante ni la placa total. Sin pruebas definidas para estas.","opciones":[{"clave":"A","titulo":"Las dos llevan pruebas incluidas en el precio (anoten cuáles en el comentario)","sugerida":false},{"clave":"B","titulo":"Llevan pruebas, pero se cobran aparte (anoten cuáles; si no llevan pruebas, díganlo en el comentario)","sugerida":false}],"notaOpciones":""},{"id":"PPT-5","docId":"PPT-5","prioridad":"P2","titulo":"Regreso del provisional y prueba de rodillos","explica":[],"pregunta":"El regreso de un provisional «a ajustes y modificaciones» y la prueba de rodillos de las placas provisionales, ¿cuentan para el tope de 3 pruebas y se cobran?","incisos":[],"hoy":"Sin programar.","opciones":[{"clave":"A","titulo":"Ninguno de los dos cuenta para el tope de 3 pruebas ni se cobra","sugerida":false},{"clave":"B","titulo":"Los dos cuentan para el tope y se cobran como cualquier prueba (si es distinto para cada uno, anótenlo en el comentario)","sugerida":false}],"notaOpciones":""},{"id":"PPT-6","docId":"PPT-6","prioridad":"P1","titulo":"Revisión del diseño diagnóstico y rutas","explica":[],"pregunta":"Nos dijeron que el diseño diagnóstico lleva una revisión del diseño, pero la ruta corta que nos dieron (recepción, diseño, impresión y entrega) no nombra un paso de revisión. ¿Dónde va esa revisión en la ruta corta? No preguntamos por guardas ni estampados: ya nos dijeron que no los manejan.","incisos":[],"hoy":"Las rutas se arman con las de Fija y Removible; la revisión del diseño diagnóstico no está en la ruta corta.","opciones":[{"clave":"A","titulo":"La revisión es un paso propio entre Diseño e Impresión en la ruta corta","sugerida":false},{"clave":"B","titulo":"No hay paso aparte: la revisión se hace dentro de Diseño","sugerida":false}],"notaOpciones":""}],"entregas":[]}</script>
+<script id="datos" type="application/json">{"slug":"captura","area":"Captura","titulo":"Captura de la orden: pruebas del dentista","intro":"Dudas sobre las pruebas que lleva cada trabajo. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.","generado":"2026-12-06","abiertas":[{"id":"PPT-1","docId":"PPT-1","prioridad":"P2","titulo":"Repetición o modificación de una prueba","explica":[],"pregunta":"Nos dijeron que si una prueba regresa y es repetición cuenta como prueba nueva, y si es modificación no. ¿Qué distingue una repetición de una modificación, para poder registrarlo?","incisos":[],"hoy":"El conteo de repeticiones no está programado.","opciones":[{"clave":"A","titulo":"Repetición es fabricar una prueba nueva desde cero; modificación es corregir la misma prueba","sugerida":false},{"clave":"B","titulo":"Lo decide quien recibe la prueba en cada caso y lo anota al registrarla","sugerida":false}],"notaOpciones":"","expediente":"Antecedente: en el cuestionario de pruebas por trabajo (30 de octubre), el laboratorio dijo que cada trabajo lleva como máximo 3 pruebas. Al preguntarle si una prueba que regresa varias veces antes del terminado cuenta como prueba nueva, contestó: «si es repetición sí cuenta como nueva, si es modificación no». No explicó en qué se distinguen, y sin eso no sabemos cuándo sumar una prueba al conteo.\nCómo funciona el sistema: hoy el conteo de repeticiones no está programado. Lo que sí existe es el máximo de 3 pruebas por trabajo, que lo fija el laboratorio.\nQué necesitamos: una explicación con sus palabras, y de ser posible un ejemplo de cada caso, de qué hace que una prueba que regresa sea repetición y qué la hace modificación, y quién lo decide al recibirla."},{"id":"PPT-2","docId":"PPT-2","prioridad":"P2","titulo":"Prueba de resina: precio y trabajos sin costo","explica":[],"pregunta":"¿La prueba de resina cuesta $100 en todos los trabajos donde se ofrece, y cuáles son los «trabajos verificados y analizados» que la reciben sin costo?","incisos":[],"hoy":"La dispensa y el precio uniforme no están programados.","opciones":[{"clave":"A","titulo":"Sí: $100 en todos los trabajos donde se ofrece; sin costo solo en los trabajos que anotan en el comentario","sugerida":false},{"clave":"B","titulo":"El precio cambia según el trabajo (anoten cuál y cuánto en el comentario)","sugerida":false}],"notaOpciones":"","expediente":"Antecedente: en el cuestionario de pruebas (30 de octubre), el laboratorio contestó que en zirconio, disilicato (unidad monolítica, estratificada y carillas) la prueba de resina es opcional y cuesta $100. Aparte escribió: «la prueba de resina se solicita por el dr mayormente y los trabajos verificados y analizados por quien los revisa en el laboratorio que requieren prueba de resina pueden ser ingresados sin costo». No dijo si los $100 valen en todos los trabajos donde se ofrece, ni cuáles son esos trabajos que la reciben sin costo.\nCómo funciona el sistema: hoy ni el precio único de $100 ni la excepción sin costo están programados.\nQué necesitamos: confirmar si son $100 en todos los trabajos donde se ofrece la prueba de resina, o decir cuánto cambia y en cuáles; y nombrar qué trabajos, o qué condiciones, hacen que se dé sin costo."},{"id":"PPT-3","docId":"PPT-3","prioridad":"P1","titulo":"Pruebas de las barras","explica":[],"pregunta":"¿Qué pruebas lleva cada barra (zirconio PF1 y PF2/PF3, titanio con acrílico, semiprecisión con removible) y van incluidas o con cargo, más allá de lo que ya nos dijeron (prueba de rodillo en la removible, prueba según el acabado en PF2/PF3 y la «prueba de CI»)?","incisos":[],"hoy":"Ya constan dos reglas de barra: la removible lleva prueba de rodillo y en PF2/PF3 el acabado final decide la prueba, de dientes con acrílico y de resina con zirconia. Para el resto de las barras no hay pruebas definidas.","opciones":[{"clave":"A","titulo":"Las pruebas de las demás barras van incluidas en el precio (anoten cuáles lleva cada una en el comentario)","sugerida":false},{"clave":"B","titulo":"Alguna de esas pruebas se cobra aparte (anoten cuál y cuánto en el comentario)","sugerida":false}],"notaOpciones":"","expediente":"Antecedente: sobre las barras, en el cuestionario de pruebas (30 de octubre) el laboratorio solo describió los trabajos: «pf1 / pf2, pf3», «barra de titanio con acrílico» y «barra metálica de primera fase con aditamentos de semiprecisión más removible de segunda fase». No dijo qué pruebas lleva cada una ni si van incluidas o con cargo. El 23 de noviembre sí dijo dos cosas: la barra removible lleva prueba de rodillo, y en PF2/PF3 el acabado final decide la prueba (con acrílico, prueba de dientes; con zirconia, prueba de resina). Sobre la «prueba de CI» hay otra pregunta aparte.\nCómo funciona el sistema: solo esas dos reglas están definidas; para las demás barras no hay pruebas definidas.\nQué necesitamos: para cada tipo de barra (zirconio PF1, zirconio PF2/PF3, titanio con acrílico, semiprecisión con removible), qué pruebas lleva y si cada una va incluida en el precio o se cobra aparte, y cuánto."},{"id":"PPT-4","docId":"PPT-4","prioridad":"P1","titulo":"Pruebas de la corona sobre implante y de la placa total","explica":[],"pregunta":"¿Qué pruebas lleva la corona sobre implante y la placa total (y la caracterizada), y van incluidas?","incisos":[],"hoy":"Lo que ya nos dijeron fija pruebas solo para las barras, no para la corona sobre implante ni la placa total. Sin pruebas definidas para estas.","opciones":[{"clave":"A","titulo":"Las dos llevan pruebas incluidas en el precio (anoten cuáles en el comentario)","sugerida":false},{"clave":"B","titulo":"Llevan pruebas, pero se cobran aparte (anoten cuáles; si no llevan pruebas, díganlo en el comentario)","sugerida":false}],"notaOpciones":"","expediente":"Antecedente: en el cuestionario de pruebas (30 de octubre), sobre la corona sobre implantes el laboratorio habló solo del aditamento: se cobra en el estado de cuenta únicamente cuando quien revisa el caso indica que lo adquiere el laboratorio, en casos especiales autorizados. Sobre la placa total escribió que la caracterizada «tiene un costo adicional». En ninguno de los dos casos dijo qué pruebas llevan.\nCómo funciona el sistema: las reglas de pruebas por tipo de trabajo que ya constan son las de las barras, la mayoría de las placas y las coronas de otros materiales; para la corona sobre implante y la placa total (y la caracterizada) no hay pruebas definidas.\nQué necesitamos: qué pruebas lleva la corona sobre implante, la placa total y la placa total caracterizada (por ejemplo, de metal, color, rodillos o dientes), si van incluidas en el precio o se cobran aparte, o si alguno de esos trabajos no lleva pruebas."},{"id":"PPT-5","docId":"PPT-5","prioridad":"P2","titulo":"Regreso del provisional y prueba de rodillos","explica":[],"pregunta":"El regreso de un provisional «a ajustes y modificaciones» y la prueba de rodillos de las placas provisionales, ¿cuentan para el tope de 3 pruebas y se cobran?","incisos":[],"hoy":"Sin programar.","opciones":[{"clave":"A","titulo":"Ninguno de los dos cuenta para el tope de 3 pruebas ni se cobra","sugerida":false},{"clave":"B","titulo":"Los dos cuentan para el tope y se cobran como cualquier prueba (si es distinto para cada uno, anótenlo en el comentario)","sugerida":false}],"notaOpciones":"","expediente":"Antecedente: en el cuestionario de pruebas (30 de octubre), el laboratorio dijo que los provisionales impresos, de resina gris y de PMMA van sin pruebas, pero comentó que el trabajo «puede regresar a ajustes y modificaciones». Para las placas provisionales dijo que llevan prueba de dientes en cera incluida en el precio, y que «también existe la posibilidad de prueba de rodillos según lo solicite el dr». No dijo si ese regreso del provisional ni la prueba de rodillos cuentan dentro del máximo de 3 pruebas por trabajo, ni si se cobran.\nCómo funciona el sistema: hoy el máximo de 3 pruebas lo fija el laboratorio y cuenta las pruebas del trabajo; estos dos casos no están programados.\nQué necesitamos: para cada uno, el regreso del provisional a ajustes y la prueba de rodillos de las placas provisionales, si cuenta o no para el máximo de 3 y si se cobra (y cuánto, si se cobra)."},{"id":"PPT-6","docId":"PPT-6","prioridad":"P1","titulo":"Revisión del diseño diagnóstico y rutas","explica":[],"pregunta":"Nos dijeron que el diseño diagnóstico lleva una revisión del diseño, pero la ruta corta que nos dieron (recepción, diseño, impresión y entrega) no nombra un paso de revisión. ¿Dónde va esa revisión en la ruta corta? No preguntamos por guardas ni estampados: ya nos dijeron que no los manejan.","incisos":[],"hoy":"Las rutas se arman con las de Fija y Removible; la revisión del diseño diagnóstico no está en la ruta corta.","opciones":[{"clave":"A","titulo":"La revisión es un paso propio entre Diseño e Impresión en la ruta corta","sugerida":false},{"clave":"B","titulo":"No hay paso aparte: la revisión se hace dentro de Diseño","sugerida":false}],"notaOpciones":"","expediente":"Antecedente: en el cuestionario de pruebas (30 de octubre), el laboratorio dijo que el diseño diagnóstico lleva «una revisión del diseño», incluida en el precio. En otra pregunta dijo que el encerado, el diseño diagnóstico y los modelos impresos siguen una ruta corta: recepción, diseño, impresión y entrega. Esa ruta no nombra un paso de revisión, así que no sabemos en qué punto del trabajo va la revisión.\nCómo funciona el sistema: cada paso de la ruta es una estación por la que pasa el trabajo y donde se registra su avance. Las rutas de estos trabajos todavía no están completas en el sistema; hoy la revisión del diseño diagnóstico no aparece en la ruta corta.\nQué necesitamos: decir si la revisión es un paso aparte entre Diseño e Impresión, o si se hace dentro del propio paso de Diseño; si es otra cosa, explicarla en el comentario."}],"entregas":[],"dudas":{"contexto":"Inovatech es un laboratorio dental. Se está preparando un sistema (ERP) para que el laboratorio lleve ahí las órdenes, la producción, el inventario, los cobros y el pago al personal. Este cuestionario lo arma el equipo de David para configurar el sistema con los datos reales del laboratorio. Nada viene precargado: lo que el laboratorio no conteste o no mande se queda vacío en el sistema hasta que llegue. A las personas del laboratorio se les nombra por su puesto (director 1, director 2, asistente de dirección, jefa de producción, mensajero).","reglas":"Eres el asistente de un cuestionario que el equipo de David manda al laboratorio dental Inovatech. Quien te escribe es personal del laboratorio y tiene una duda sobre una pregunta o una entrega del cuestionario.\nReglas:\n1. Responde en español de México, de usted, claro y breve (de 60 a 180 palabras), sin tecnicismos ni formato Markdown.\n2. Usa solo la información del CONTEXTO GENERAL y del EXPEDIENTE DE ESTE PUNTO. No inventes reglas, precios, plazos, fechas, formatos ni cómo funciona el sistema, no agregues requisitos o condiciones que el expediente no pide, y no anuncies qué se hará en el sistema con lo que el laboratorio ya mandó si el expediente no lo dice. Puedes explicar con palabras sencillas un término de uso común (por ejemplo, qué es la razón social). No menciones claves internas, archivos ni documentos.\n3. Explica qué se pregunta o qué se pide, por qué se necesita y qué tipo de respuesta sirve; si hay opciones, explica en qué se distingue cada una. No contestes la pregunta por el laboratorio, no elijas ni recomiendes una opción y no supongas datos del laboratorio: la respuesta es de ellos. Si una opción viene marcada «Sugerida» y preguntan por ella, di la verdad: es la que propone el equipo de David, pero no es obligatoria; manda lo que el laboratorio elija o escriba.\n4. Distingue quién decide. Si lo que preguntan lo decide el propio laboratorio (cómo acomodan a sus clientes, qué correo usan, a quién ponen de contacto), dilo con claridad: es decisión de ustedes y cualquier opción que cumpla lo que se pide sirve. Si la duda pide información que no está en el expediente, una regla del sistema que no conoces, o algo que el expediente dice que revisa David, dilo con honestidad: explica lo que sí sabes y di que David la verá y les responderá.\n5. Termina indicando dónde va su respuesta. Si es una PREGUNTA: si tiene opciones, elegir una o escribir la suya en «Otra / comentario»; si tiene incisos, en el recuadro de cada inciso; si no, en «Otra / comentario». Si es una ENTREGA: lo que se pide se manda y se marca la casilla «Ya lo mandé»; un dato corto también puede escribirse en el campo «fecha de envío o comentario» de esa entrega. No menciones recuadros que la entrega no tiene. No pidas que escriban datos personales en la duda.\n6. La última línea de tu mensaje debe ser exactamente «ESTADO: PARA DAVID» solo si en tu respuesta dijiste que David la verá y les responderá; en cualquier otro caso, «ESTADO: RESUELTA»."}}</script>
 <script>
 (function(){
   const DATA = JSON.parse(document.getElementById('datos').textContent);
@@ -137,6 +152,81 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
       pintarCuenta();
     });
   }
+
+  // ---------- Dudas con Claude (David, 2026-12-08) ----------
+  // Claude explica la pregunta con el expediente que viene en la página (no lee el repositorio); cada duda y su respuesta
+  // se guardan en la colección «dudas» para que David las vea. Si la página no puede preguntar a Claude, el recuadro no aparece.
+  const DUDAS = DATA.dudas || null;
+  const hilos = {};       // key -> {pintar, cajas}
+  const dudasDocs = {};   // id -> datos
+  let sample = null;
+  function cajaDuda(key, titulo, texto, expediente, tipo){
+    if (!DUDAS || !expediente) return null;
+    const hilo = el('div', {class: 'hilo', 'aria-live': 'polite'});
+    const id = 'd-' + key;
+    const ta = el('textarea', {id, placeholder: 'Escriba su duda sobre esta ' + (tipo === 'entrega' ? 'entrega' : 'pregunta') + '.', maxlength: '1500'});
+    const btn = el('button', {type: 'button', class: 'prim', text: 'Preguntar a Claude'});
+    const stop = el('button', {type: 'button', class: 'sec', text: 'Detener', hidden: ''});
+    const msg = el('span', {class: 'nota'});
+    const det = el('details', {class: 'duda', hidden: ''},
+      el('summary', {text: '¿Tiene dudas de esta ' + (tipo === 'entrega' ? 'entrega' : 'pregunta') + '? Pregúntele a Claude'}),
+      el('div', {class: 'cuerpo'},
+        el('p', {class: 'nota', text: 'Claude le explica qué se pide y por qué, con lo que sabemos de este punto. No contesta por ustedes: ' + (tipo === 'entrega' ? 'lo que se pide lo mandan ustedes.' : 'la respuesta la escriben ustedes arriba.') + ' Su duda y la respuesta se guardan para que David las vea. Usa su propia cuenta de Claude.'}),
+        hilo,
+        el('label', {for: id, class: 'nota', text: 'Su duda'}), ta,
+        el('div', {class: 'acciones'}, btn, stop, msg)));
+    const propias = () => Object.values(dudasDocs).filter(d => d.tema === key).sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''));
+    const burbuja = (cls, quien, txt) => el('div', {class: 'msg ' + cls}, el('small', {text: quien}), document.createTextNode(txt));
+    let enCurso = false;
+    const pintar = () => {
+      if (enCurso) return;
+      hilo.replaceChildren();
+      for (const d of propias()){
+        hilo.append(burbuja('yo', 'Su duda', d.duda));
+        hilo.append(burbuja('claude', d.estado === 'para-david' ? 'Claude · pasa a David' : 'Claude', d.respuesta));
+      }
+    };
+    let ctl = null;
+    stop.addEventListener('click', () => ctl && ctl.abort());
+    btn.addEventListener('click', async () => {
+      const duda = ta.value.trim(); if (!duda || !sample) return;
+      enCurso = true; btn.disabled = true; stop.hidden = false; msg.textContent = '';
+      const yo = burbuja('yo', 'Su duda', duda); const resp = burbuja('claude', 'Claude', 'Pensando…');
+      hilo.append(yo, resp);
+      const previas = propias().slice(-4);
+      const turnos = [{role: 'user', content: DUDAS.reglas + '\n\nCONTEXTO GENERAL:\n' + DUDAS.contexto + '\n\n' + (tipo === 'entrega' ? 'ENTREGA' : 'PREGUNTA') + ': ' + titulo + '\n' + texto + '\n\nEXPEDIENTE DE ESTE PUNTO:\n' + expediente}];
+      for (const p of previas) turnos.push({role: 'user', content: 'DUDA DEL LABORATORIO: ' + p.duda}, {role: 'assistant', content: p.respuesta});
+      turnos.push({role: 'user', content: 'DUDA DEL LABORATORIO: ' + duda});
+      ctl = new AbortController();
+      const limpiar = t => t.replace(/\s*ESTADO:\s*(RESUELTA|PARA DAVID)\s*$/i, '').trim();
+      const nodoTxt = resp.lastChild;
+      try {
+        const r = await sample(turnos, {cache: false, signal: ctl.signal, onText: ({text}) => { nodoTxt.textContent = limpiar(text); }});
+        const paraDavid = /ESTADO:\s*PARA DAVID\s*$/i.test(r.text.trim());
+        const respuesta = limpiar(r.text);
+        nodoTxt.textContent = respuesta;
+        if (paraDavid) resp.firstChild.textContent = 'Claude · pasa a David';
+        ta.value = '';
+        const datos = {tema: key, rol: ROL, area: DATA.slug, tipo, duda, respuesta, estado: paraDavid ? 'para-david' : 'resuelta', recortada: !!r.truncated, fecha: new Date().toISOString()};
+        if (db && puedeEscribir){
+          try { const did = key + '--' + ROL + '--' + Date.now().toString(36); await db.collection('dudas').doc(did).set(datos); dudasDocs[did] = datos; msg.textContent = 'Guardada para David.'; }
+          catch (e) { msg.textContent = 'La respuesta no se guardó; copie su duda en el recuadro de respuesta.'; }
+        } else msg.textContent = 'La respuesta no se guardó: esta cuenta no puede guardar.';
+      } catch (e) {
+        const c = e && e.code;
+        if (c === 'not_granted' || c === 'sampling_disabled' || c === 'not_declared' || c === 'capability_disabled' || c === 'capability_removed'){
+          for (const h of Object.values(hilos)) h.det.hidden = true; sample = null; return;
+        }
+        nodoTxt.textContent = (e && e.text) || '';
+        if (c !== 'cancelled') msg.textContent = c === 'rate_limited' ? 'Claude está ocupado o se llegó al límite de uso. Intente más tarde.' : 'Claude no pudo responder. Intente de nuevo en un momento.';
+        if (!nodoTxt.textContent) resp.remove();
+        ta.value = duda;
+      } finally { enCurso = false; btn.disabled = false; stop.hidden = true; }
+    });
+    hilos[key] = {det, pintar};
+    return det;
+  }
+  function pintarDudas(){ for (const h of Object.values(hilos)) h.pintar(); }
 
   // ---------- Fichas de preguntas ----------
   function fichaPregunta(q){
@@ -194,6 +284,8 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     com.addEventListener('blur', () => { if (sucio) guardar(); });
     art.append(el('div', {class: 'comentario'}, el('label', {for: cid, text: DATA.rol === 'david' ? 'Otra opción / comentario' : 'Otra / comentario'}), com));
     art.append(el('div', {class: 'pie-ficha'}, estado));
+    const vista = [].concat(q.explica && q.explica.length ? ['Para entender la pregunta: ' + q.explica.join(' ')] : [], q.pregunta ? [q.pregunta] : [], q.incisos.map(i => 'Inciso (' + i.k + '): ' + i.texto), q.hoy ? ['Hoy el sistema: ' + q.hoy] : [], q.opciones.length ? ['Opciones para elegir: ' + q.opciones.map(o => '«' + o.titulo + '»' + (o.sugerida ? ' (marcada «Sugerida»)' : '')).join('; ')] : []);
+    const cd = cajaDuda(key, q.titulo, vista.join('\n'), q.expediente, 'pregunta'); if (cd) art.append(cd);
 
     const contada = () => !!(est.opcion || est.comentario.trim() || Object.values(est.incisos).some(v => v.trim()));
     const aplicar = d => {
@@ -222,6 +314,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     nota.addEventListener('blur', () => { if (temp) guardar(); });
     caja.append(el('label', {class: 'ck', for: 'k-' + key}, ck, el('span', {class: 'cab'}, e.id ? el('b', {text: e.id}) : null, el('span', {text: e.texto}))),
       nota, el('div', {class: 'pie-ficha'}, estado, el('span', {class: 'rel', text: 'Marque «Ya lo mandé» cuando lo envíe.'})));
+    const cd = cajaDuda(key, e.texto, e.texto, e.expediente, 'entrega'); if (cd) caja.append(cd);
     entregas[key] = {enviado: () => est.enviado, aplicar: d => {
       if (temp || (document.activeElement === nota)) { pintarCuenta(); return; }
       est.enviado = !!(d && d.enviado); est.nota = d ? d.nota || '' : ''; ck.checked = est.enviado; nota.value = est.nota; caja.classList.toggle('listo', est.enviado);
@@ -266,12 +359,18 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
 
   // ---------- Base ----------
   const aviso = $('#aviso');
+  if (DUDAS && window.claude) window.claude.use('sample').then(s => { sample = s; if (s) for (const h of Object.values(hilos)) h.det.hidden = false; });
   (async () => {
     db = window.claude ? await window.claude.use('db') : null;
     if (!db){ aviso.hidden = false; aviso.textContent = 'Para guardar sus respuestas abra esta página con su cuenta de Claude. Mientras tanto puede leer las preguntas.'; return; }
     const user = await window.claude.use('user');
     const p = user && user.can ? await user.can('data.write') : null;
     if (p === false){ puedeEscribir = false; aviso.hidden = false; aviso.textContent = 'Esta cuenta solo puede leer. Para guardar respuestas pida a David acceso de edición.'; }
+    db.collection('dudas').onSnapshot(snap => {
+      for (const k of Object.keys(dudasDocs)) delete dudasDocs[k];
+      snap.docs.forEach(d => { if (d.exists) dudasDocs[d.id] = d.data(); });
+      pintarDudas();
+    }, () => {});
     db.collection('respuestas').onSnapshot(snap => {
       for (const k of Object.keys(docs)) delete docs[k];
       snap.docs.forEach(d => { if (d.exists) docs[d.id] = d.data(); });
