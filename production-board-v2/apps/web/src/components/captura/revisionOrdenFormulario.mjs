@@ -15,7 +15,7 @@ export function validarRevisionOrdenFormulario({order,contextId,quoteRevision,la
   if(entry.reason_code&&(!entry.reason?.trim()||longitudTexto(entry.reason)>500))errors.push('El motivo requiere texto de 1 a 500 caracteres.');
  }return errors;
 }
-export function cuerpoAceptacionRevision({order,contextId,quoteRevision,priority,siteId,observations,commitments}){return{context_id:contextId,expected_revision:order.admin_revision,expected_order_revision:order.revision,quote_revision:quoteRevision,priority,site_id:siteId||null,observations:observations.trim()||null,commitments:commitments.map(c=>({work_id:c.work_id,committed_due_date:c.committed_due_date,requested_due_date_response:c.requested_due_date_response||null,reason_code:c.reason_code||null,reason:c.reason_code?c.reason.trim():null}))};}
+export function cuerpoAceptacionRevision({order,contextId,quoteRevision,quoteTotalVisto=null,priority,siteId,observations,commitments}){return{context_id:contextId,expected_revision:order.admin_revision,expected_order_revision:order.revision,quote_revision:quoteRevision,...(quoteTotalVisto?{quote_total_visto:quoteTotalVisto}:{}),priority,site_id:siteId||null,observations:observations.trim()||null,commitments:commitments.map(c=>({work_id:c.work_id,committed_due_date:c.committed_due_date,requested_due_date_response:c.requested_due_date_response||null,reason_code:c.reason_code||null,reason:c.reason_code?c.reason.trim():null}))};}
 
 // CA-126: avisos (sin repetir) de los trabajos sin fecha propuesta, p. ej. «Falta registrar la recepción».
 export const avisosSinFechaPropuesta=(dateProposals=[])=>[...new Set(dateProposals.filter(p=>!p.proposed_due_date&&p.aviso).map(p=>p.aviso))];

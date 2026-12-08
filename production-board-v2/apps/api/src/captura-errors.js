@@ -21,7 +21,8 @@ const duplicate=z.object({visible:z.array(z.object({order_id:z.string().uuid().o
 const decimal=z.string().regex(/^-?[0-9]+\.[0-9]{2}$/).nullable();
 const quoteChanges=z.object({previous_total:decimal,current_total:decimal,pending_count:z.number().int().nonnegative(),
  lines:z.array(z.object({line_key:z.string().max(300),previous_amount:decimal,current_amount:decimal,previous_unit_price:decimal,current_unit_price:decimal}))});
-const details=z.object({quote_changes:quoteChanges.optional(),duplicate:duplicate.optional(),acceptance_errors:z.array(z.object({code:code,message:z.string().max(1200)})).optional(),subcode:code.optional(),field_errors:z.array(problem).optional(),
+const quoteChangesAceptacion=z.object({previous_quote_revision:z.string().regex(/^[1-9][0-9]{0,17}$/),current_quote_revision:z.string().regex(/^[1-9][0-9]{0,17}$/),current_total:decimal});
+const details=z.object({quote_changes:z.union([quoteChanges,quoteChangesAceptacion]).optional(),duplicate:duplicate.optional(),acceptance_errors:z.array(z.object({code:code,message:z.string().max(1200)})).optional(),subcode:code.optional(),field_errors:z.array(problem).optional(),
  work_errors:z.array(problem.extend({trabajo:z.number().int().positive(),diente:z.number().int().min(11).max(85).optional(),linea:z.number().int().positive().optional(),aviso:z.enum(['V-107','V-108','V-109']).optional(),work_key:z.string().uuid().optional(),line_key:z.string().uuid().optional()})).optional(),
  current_revision:z.string().regex(/^[1-9][0-9]{0,17}$/).optional()});
 export function detallesRechazo(value){const r=details.safeParse(value??{});return r.success?r.data:{};}

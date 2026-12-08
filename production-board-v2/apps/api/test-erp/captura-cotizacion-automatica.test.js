@@ -169,14 +169,17 @@ test('R-116 la historia de quien no ve importes no trae el evento de recotizaci�
 });
 test('260 (actor sin economía) el disparador rechaza la cotización automática sin operación pendiente, con otro comando o de otra orden',async()=>{
  const f=await ordenLab(1),g=await ordenLab(1);
- const intento=async(comando,{orden=f.id,operacion=randomUUID(),crear=true}={})=>{
+ const intento=async(comando,{orden=f.id,operacion=randomUUID(),crear=true,ctxQuote=ctxSin}={})=>{
   const c=await owner.connect();try{await c.query('BEGIN');
    if(crear)await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,order_id,context_id,customer_id,requesting_dentist_id,capture_schema,contract_version)VALUES($1,$2,$3,$4,'disparador-260-SINTETICO',$5,$6,$7,$8,'captura-v1',2)",[config.labId,sinEco,operacion,comando,orden,ctxSin,customer,dentist]);
    const rev=(await c.query('SELECT (coalesce(max(quote_revision),0)+1)::text AS rev FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0].rev;
-   await c.query("INSERT INTO order_quotes(laboratory_id,order_id,quote_revision,kind,reason,created_by,context_id,operation_id)VALUES($1,$2,$3,'guardada','Cotización automática',$4,$5,$6)",[config.labId,f.id,rev,sinEco,ctxSin,operacion]);
+   await c.query("INSERT INTO order_quotes(laboratory_id,order_id,quote_revision,kind,reason,created_by,context_id,operation_id)VALUES($1,$2,$3,'guardada','Cotización automática',$4,$5,$6)",[config.labId,f.id,rev,sinEco,ctxQuote,operacion]);
    await c.query('ROLLBACK');return null;
   }catch(e){await c.query('ROLLBACK').catch(()=>{});return e.message;}finally{c.release();}};
  assert.match(await intento('enviarBorradorCaptura',{crear:false})??'ACEPTO',/NO_AUTORIZADO/,'sin operación pendiente');
  assert.match(await intento('guardarBorradorCaptura')??'ACEPTO',/NO_AUTORIZADO/,'comando fuera de la lista');
  assert.match(await intento('editarCapturaOrden',{orden:g.id})??'ACEPTO',/NO_AUTORIZADO/,'operación de otra orden');
+ assert.match(await intento('editarCapturaOrden',{ctxQuote:context})??'ACEPTO',/NO_AUTORIZADO/,'operación de otro contexto del mismo actor');
+ // Control positivo: con la operación correcta el disparador deja pasar; si el INSERT cae por otra restricción, no es NO_AUTORIZADO.
+ assert.doesNotMatch(await intento('editarCapturaOrden')??'',/NO_AUTORIZADO/,'el INSERT válido no se rechaza por autorización');
 });

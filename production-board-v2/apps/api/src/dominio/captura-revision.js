@@ -165,12 +165,17 @@ export async function aceptarPedidoCapturaConRevision(c,config,{auth,key,orderId
  // precio que no vio; quien no los ve acepta la vigente.
  const verImportes=Boolean(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'));
  const auto=await cotizarAutomaticaCaptura(c,config,{orderId,auth,key,contextId:body.context_id,exigirConfiguracion:true});
- const quoteRevisionVista=body.quote_revision??null;
- if(verImportes&&quoteRevisionVista&&auto.creada&&auto.quote_revision!==quoteRevisionVista){
-  const error=new ApiError(409,'COTIZACION_CAMBIO',`El precio de la orden cambió desde que la viste: el total vigente es ${auto.total==null?'sin cotizar':'$'+Number(auto.total).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}. Revísalo y vuelve a aceptar.`);
-  error.quote_changes={previous_quote_revision:quoteRevisionVista,current_quote_revision:auto.quote_revision,current_total:auto.total};throw error;
- }
- const quoteRevision=verImportes&&quoteRevisionVista?quoteRevisionVista:auto.quote_revision;
+ const quoteRevisionVista=body.quote_revision??null,totalVisto=body.quote_total_visto??null;
+ // Quien ve importes no congela a ciegas un precio nuevo (R-113): o manda la revisión que vio, o el total que vio en el 409 anterior.
+ let totalVigente=auto.total??null;
+ if(verImportes&&totalVigente===null)totalVigente=(await c.query('SELECT total::text AS total FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3',[config.labId,orderId,auto.quote_revision])).rows[0]?.total??null;
+ const cambio=()=>{
+  const error=new ApiError(409,'COTIZACION_CAMBIO',`El precio de la orden cambió desde que la viste: el total vigente es ${totalVigente==null?'sin cotizar':'$'+Number(totalVigente).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}. Revísalo y vuelve a aceptar.`);
+  error.quote_changes={previous_quote_revision:quoteRevisionVista??auto.quote_revision,current_quote_revision:auto.quote_revision,current_total:totalVigente};throw error;
+ };
+ if(verImportes&&totalVisto!==null){if(Number(totalVigente)!==Number(totalVisto))cambio();}
+ else if(verImportes&&quoteRevisionVista&&auto.creada&&auto.quote_revision!==quoteRevisionVista)cambio();
+ const quoteRevision=verImportes&&quoteRevisionVista&&totalVisto===null?quoteRevisionVista:auto.quote_revision;
  const {dates}=await comprobarAceptacionCaptura(c,config,auth,{dto,contextId:body.context_id,quoteRevision,commitments:body.commitments});
  if(body.site_id&&!(await c.query('SELECT 1 FROM sites WHERE laboratory_id=$1 AND id=$2 AND active',[config.labId,body.site_id])).rowCount)fail('SEDE_INVALIDA',422);
  const review=randomUUID(),orderDue=fechaCompromisoOrdenCaptura(dates.map(d=>({committed_due_date:d.fecha})));
