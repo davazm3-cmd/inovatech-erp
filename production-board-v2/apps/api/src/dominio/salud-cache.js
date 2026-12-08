@@ -117,7 +117,7 @@ const VERSION_UNIDADES_SQL=reemplazarUnaVez(reemplazarUnaVez(VERSION_SQL
  .replaceAll('public.health_changes','public.unit_changes').replaceAll('health_changes_immutable','unit_changes_immutable'),
  ' AS completa,',' AND public.unit_change_valid() AS completa,'),
  '(SELECT h.transaction_id::text FROM public.unit_changes h WHERE h.laboratory_id=$1 AND h.instance_started=pg_postmaster_start_time() ORDER BY h.transaction_id DESC LIMIT 1)',`(${HORIZONTE_UNIDADES_SQL})`);
-const UNIDADES_DISPONIBLE_SQL=`SELECT
+export const UNIDADES_DISPONIBLE_SQL=`SELECT
   to_regclass('public.unit_changes') IS NOT NULL AND to_regclass('public.unit_change_state') IS NOT NULL
   AND to_regprocedure('public.unit_change_valid()') IS NOT NULL
   AND to_regprocedure('public.unit_change_fingerprint()') IS NOT NULL
@@ -297,6 +297,9 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
     // resto incluye fecha, laboratorio, configuración y visibilidad del actor.
     const {leer,ahora,...determinantes}=ctx;
     const {snapshot,ultima_transaccion,ahora_ms,...catalogo}=revision;
+    // El productor recibe la huella del catálogo (DDL, disparadores, base): la lista incremental de UP solo reutiliza su base
+    // con la misma huella.
+    const infoProductor={catalogo:JSON.stringify(catalogo)};
     // Conservar versiones anteriores dentro del mismo límite LRU permite que
     // lectores ya abiertos compartan su cálculo durante una escritura. El
     // horizonte no reemplaza las comprobaciones de commits tardíos de abajo.
@@ -315,7 +318,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
     let entrada;
     while((entrada=entradas.get(key))){
       const instante=ctx.ahora===undefined?Number(ahora_ms):Number(ctx.ahora);
-      if(entrada.desde!==undefined&&instante<entrada.desde){traza?.cache('fallback','time_boundary');propio(cuenta,'time_boundary');return calcularActual(c,ctx);}
+      if(entrada.desde!==undefined&&instante<entrada.desde){traza?.cache('fallback','time_boundary');propio(cuenta,'time_boundary');return calcularActual(c,ctx,infoProductor);}
       if(entrada.vence!==undefined&&instante>=entrada.vence){entradas.delete(key);entrada=null;motivoMiss='expired';break;}
       // La misma clave ya demuestra catálogo y horizonte iguales. Interpretar
       // las instantáneas xid8 evita SQL cuando ningún commit tardío es posible.
@@ -326,7 +329,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
         ? await incluyeDatos(c,snapshot,entrada.snapshot,entrada.ultima_transaccion):prueba.incluye;
       // Un lector antiguo no recibe datos de una instantánea futura ni
       // sustituye la entrada más nueva. Se calcula con su propia vista.
-      if(!posterior){traza?.cache('fallback','old_snapshot');propio(cuenta,'old_snapshot');return calcularActual(c,ctx);}
+      if(!posterior){traza?.cache('fallback','old_snapshot');propio(cuenta,'old_snapshot');return calcularActual(c,ctx,infoProductor);}
       let cambio=false;
       if(prueba.necesitaConsulta){
         // La misma clave garantiza MAX actual=anterior=M y M<old.xmax.
@@ -373,7 +376,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
       }
       traza?.cache('miss',motivoMiss);sumar(cuenta.miss,motivoMiss);cuenta.productores++;
       entrada={snapshot,ultima_transaccion,comprobado:Number(ahora_ms)};const nueva=entrada;
-      entrada.promise=calcularActual(c,ctx).then(value=>{nueva.ready=true;nueva.vence=vigencia(value);nueva.desde=vigenciaDesde(value);return value;})
+      entrada.promise=calcularActual(c,ctx,infoProductor).then(value=>{nueva.ready=true;nueva.vence=vigencia(value);nueva.desde=vigenciaDesde(value);return value;})
         .catch(e=>{if(entradas.get(key)===nueva)entradas.delete(key);throw e;});
       entradas.set(key,entrada);
       if(alRegistrar)try{alRegistrar(entrada);}catch{/* el aviso nunca afecta al productor */}
@@ -389,7 +392,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
       const instante=ctx.ahora===undefined
         ? Number((await c.query('SELECT (extract(epoch FROM clock_timestamp())*1000)::text AS ahora_ms')).rows[0].ahora_ms)
         : Number(ctx.ahora);
-      if(instante<entrada.desde||instante>=entrada.vence){traza?.cache('fallback','time_boundary');propio(cuenta,'time_boundary');return calcularActual(c,ctx);}
+      if(instante<entrada.desde||instante>=entrada.vence){traza?.cache('fallback','time_boundary');propio(cuenta,'time_boundary');return calcularActual(c,ctx,infoProductor);}
     }
     // La instantánea de este lector incluye los datos de la entrada y ningún cambio posterior: sigue vigente a su hora.
     comprobar(base,entrada,Number(ahora_ms));
