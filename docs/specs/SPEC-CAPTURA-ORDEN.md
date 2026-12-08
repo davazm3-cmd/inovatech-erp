@@ -5361,6 +5361,14 @@ la misma clave con otro contenido responde 409 `OPERACION_REUTILIZADA`.
 El alta del laboratorio no se publica sola a la
 clínica: el borrador es privado hasta que alguien lo publica o lo registra.
 
+Ubicación y estado de los botones (David, 2026-12-08): «Guardar borrador», «Publicar presupuesto» y «Registrar orden»
+viven solo en el panel derecho (fijo mientras se captura); «Agregar trabajo» solo después del último trabajo. «Registrar
+orden», «Publicar presupuesto» y «Enviar pedido» se habilitan únicamente cuando la orden pasa las mismas validaciones que
+al pulsarlos; apagados, dicen qué falta (título del botón y lista «Revisa antes de guardar»). Bajo «Registrar orden» y
+«Publicar presupuesto» va una línea que dice qué hace cada uno. Nada de lo que aparece al elegir doctor, paciente, pieza o
+trabajo empuja el contenido de abajo (se reserva su espacio), y los montos que se ven mientras se recalculan se atenúan
+y no se dan por vigentes; solo cuenta la respuesta de la última petición y solo los campos que entran al precio la provocan.
+
 | Botón | Resultado | Quién puede | La clínica lo ve |
 |---|---|---|---|
 | Guardar borrador | Borrador | captura | no |
