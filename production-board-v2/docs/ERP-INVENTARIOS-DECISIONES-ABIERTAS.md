@@ -4,7 +4,7 @@
 > documentos lo enlazan. David decidió el resto el 2026-10-30 (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3)
 > y D16 el 2026-11-10 (§4 de ese archivo). D4, D19 y D23 se quedan como hoy; D6 está construida (CX-02). D5, D10,
 > D12–D14, D16, D21, D22 y D25 están decididas y por construir. Lo que sigue esperando al laboratorio está en
-> `docs/PREGUNTAS-LABORATORIO.md` §4 (INV-49, INV-51, INV-52, INV-54, REC-18, REC-20 y SUP-23).
+> `docs/PREGUNTAS-LABORATORIO.md` §4 (INV-49, INV-51, INV-52, REC-18, REC-20 y SUP-23; INV-54 la contestó el laboratorio el 2026-12-04: sí quieren mínimos, se queda D22).
 
 Revisión de cada pendiente de `ERP-AUDITORIA-INVENTARIOS.md` §6 y de `ERP-DECISIONES-PENDIENTES.md` §4.6 frente a las
 instrucciones más recientes de David: la política de material entregado (INV-10), la autorización de construcción del
