@@ -19,7 +19,7 @@ const lab = config.labId;
 const PRINCIPAL = ALMACEN_PRINCIPAL;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 let seq = 0, nOrden = 0;
-// Cada orden pide cuatro veces más que la anterior: lo recibido por las pruebas previas (2×) nunca cubre la demanda siguiente.
+// Cada orden pide tres veces más que la anterior: lo recibido por las pruebas previas (2×) nunca cubre la demanda siguiente.
 const ZIRCONIO = 'Corona de zirconio · EJEMPLO', CARILLA = 'Carilla de porcelana · EJEMPLO', GUARDA = 'Prótesis parcial acrílica · EJEMPLO';
 const MOTIVO = 'Falta de material';
 
@@ -57,7 +57,7 @@ async function recibir(skuId, quantity) {
 }
 // Orden aprobada y en producción sin material en existencia: cada demanda queda «faltante».
 async function ordenSinMaterial(variant) {
-  const {orderId} = await capturarOrden(http, S.recepcion, {variant, quantity: String(100 * 4 ** ++nOrden), patient: paciente('Paciente ME')});
+  const {orderId} = await capturarOrden(http, S.recepcion, {variant, quantity: String(100 * 3 ** ++nOrden), patient: paciente('Paciente ME')});
   await procesar(orderId);
   const r = await aprobar(orderId);
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -269,4 +269,37 @@ test('una unidad ocupada por otra operación durante la entrada se libera sola c
   const [libre] = await unidadesDe(orderId);
   assert.equal(libre.on_hold_at, null);
   assert.deepEqual((await eventosEspera(u.id)).map(e => [e.type, e.system_kind]), [['espera_iniciada', 'planificador'], ['espera_liberada', 'planificador']]);
+});
+
+test('una unidad ocupada al llegar la reserva asíncrona no tira la reserva: se retiene con la siguiente entrada; sin cuenta del sistema falla claro', async () => {
+  const {orderId} = await capturarOrden(http, S.recepcion, {variant: GUARDA, quantity: String(100 * 3 ** ++nOrden), patient: paciente('Paciente ME ocupada')});
+  assert.equal((await aprobar(orderId)).status, 200);
+  const [u] = await unidadesDe(orderId);
+  const otra = await owner.connect();
+  try {
+    await otra.query('BEGIN');
+    await otra.query('SELECT 1 FROM production_units WHERE id=$1 FOR UPDATE', [u.id]);
+    await procesar(orderId); // el consumidor crea las reservas y omite la unidad ocupada, sin error ni cuarentena
+    await otra.query('COMMIT');
+  } finally {otra.release();}
+  const rs = await reservasDe(orderId);
+  assert.ok(rs.some(x => x.status === 'faltante'), 'la reserva se creó');
+  assert.equal((await unidadesDe(orderId))[0].on_hold_at, null, 'la unidad ocupada quedó sin retener');
+  // Sin la cuenta del sistema no se atribuye a una persona: error claro (las guardas de la 078 impiden quitar la cuenta de una base
+  // real, así que se simula con un cliente que no la encuentra).
+  const sinCuenta = {query: async sql => {
+    if (/FROM stock_reservations WHERE/.test(sql) && /LIMIT 1/.test(sql)) return {rowCount: 1, rows: [{}]};
+    if (/count\(\*\)/.test(sql)) return {rows: [{n: 1}]};
+    if (/FROM production_units/.test(sql)) return {rows: [{id: u.id, code: u.code, work_id: null, order_id: orderId, node_ordinal: 1, station_id: null}]};
+    if (/system_kind/.test(sql)) return {rows: []};
+    throw new Error(`consulta inesperada: ${sql.slice(0, 60)}`);
+  }};
+  await assert.rejects(retenerPorMaterial(sinCuenta, config, {orderId}), e => e.code === 'USUARIO_SISTEMA_AUSENTE');
+  assert.equal((await unidadesDe(orderId))[0].on_hold_at, null);
+  // Siguiente entrada (aunque no cubra): la retiene.
+  const faltante = rs.find(x => x.status === 'faltante');
+  await recibir(faltante.sku_id, '1');
+  const [ahora] = await unidadesDe(orderId);
+  assert.ok(ahora.on_hold_at);
+  assert.deepEqual([ahora.hold_reason, ahora.system_kind], [MOTIVO, 'planificador']);
 });

@@ -40,15 +40,15 @@ async function unidadesAbiertas(c, config, orderId, filtro, params = []) {
 
 // Retiene en producción las unidades de los trabajos de la orden a los que les falta material (reserva «faltante» de ese
 // trabajo). No retiene una unidad cuya espera por material alguien ya liberó a mano. Devuelve cuántas quedaron en espera.
-// `exigir`: con unidades ocupadas por otra operación lanza el error, para que el llamador reintente (el consumidor).
-export async function retenerPorMaterial(c, config, {orderId, exigir = false}) {
+// Una unidad ocupada por otra operación se omite (la retención nunca puede tirar la reserva ni la incorporación); la recoge el
+// barrido de `reintentarFaltantes` en la siguiente entrada de material de ese trabajo.
+export async function retenerPorMaterial(c, config, {orderId}) {
   const falta = (await c.query("SELECT 1 FROM stock_reservations WHERE laboratory_id=$1 AND order_id=$2 AND status='faltante' LIMIT 1", [config.labId, orderId])).rowCount;
   if (!falta) return 0;
   const {rows: unidades, omitidas} = await unidadesAbiertas(c, config, orderId, `AND on_hold_at IS NULL
     AND work_id IN (SELECT work_id FROM stock_reservations r WHERE r.laboratory_id=$1 AND r.order_id=$2 AND r.status='faltante')
     AND NOT EXISTS(SELECT 1 FROM production_unit_events e JOIN users u ON (u.laboratory_id,u.id)=(e.laboratory_id,e.actor_id)
       WHERE e.laboratory_id=$1 AND e.unit_id=production_units.id AND e.type='espera_liberada' AND e.cause=$3 AND u.system_kind IS NULL)`, [MOTIVO_FALTA_MATERIAL]);
-  if (omitidas && exigir) throw new Error(`UNIDAD_OCUPADA: ${omitidas} unidad(es) de la orden ${orderId} las usa otra operación; se reintenta`);
   if (!unidades.length) return 0;
   const op = await operacionSistema(c, config, 'retenerPorMaterial');
   for (const unit of unidades) await ponerEnEspera(c, config, {unit, auth: {user_id: op.actor}, operation: op.operation, motivo: MOTIVO_FALTA_MATERIAL});
@@ -115,5 +115,11 @@ export async function reintentarFaltantes(c, config, {sku_id, warehouse_id, acto
   }
   let liberadas = 0;
   for (const orderId of ordenes) liberadas += await liberarPorMaterial(c, config, {orderId});
+  // A la inversa: unidades sin espera cuyo trabajo sigue con una reserva «faltante» en esta clave (se omitieron al retener por estar
+  // ocupadas). Una entrada que no alcanza a cubrir también las recoge; la que una persona liberó a mano no se retiene (retenerPorMaterial).
+  const sinRetener = (await c.query(`SELECT DISTINCT pu.order_id FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.on_hold_at IS NULL AND pu.status IN ('en_flujo','lista')
+    AND EXISTS(SELECT 1 FROM stock_reservations r WHERE r.laboratory_id=pu.laboratory_id AND r.work_id=pu.work_id AND r.sku_id=$2 AND r.warehouse_id=$3 AND r.status='faltante')`,
+  [config.labId, sku_id, warehouse_id])).rows;
+  for (const o of sinRetener) await retenerPorMaterial(c, config, {orderId: o.order_id});
   return {ordenes: ordenes.size, liberadas};
 }
