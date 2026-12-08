@@ -1078,7 +1078,7 @@ presentar solo las decisiones que sigan abiertas. Abarca:
 - la instalación desde cero con una semilla nueva de Inventarios y su auditoría de consistencia;
 - 35 bases de prueba antiguas eliminadas.
 
-Las decisiones abiertas están en `ERP-INVENTARIOS-DECISIONES-ABIERTAS.md` (abiertas: D2 (b), D4–D6, D10, D12–D14, D16, D19, D21–D23 y D25; D20 aprobada y construida en §11.12 y §11.13; D24 cerrada en §11.14; las aprobadas el 2026-10-04 y aún sin construir, en §11.15). El estado de cada hallazgo de la
+Las decisiones de Inventarios están en `ERP-INVENTARIOS-DECISIONES-ABIERTAS.md`. Al 2026-12-03 ninguna queda abierta: D4, D19 y D23 se quedan como hoy; D6 está construida (CX-02); D5, D10, D12–D14, D16, D21, D22 y D25 están decididas y por construir (David, 2026-10-30 y, D16, 2026-11-10; `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3 y §4). D20 está aprobada y construida en §11.12 y §11.13; D24, cerrada en §11.14; las aprobadas el 2026-10-04, en §11.15. El estado de cada hallazgo de la
 auditoría está en `ERP-AUDITORIA-INVENTARIOS-SEGUIMIENTO.md`.
 
 ### 11.0 Corrección de alcance: datos descartables, modelo limpio e instalación desde cero
@@ -1340,8 +1340,11 @@ requisitos para las operaciones nuevas.
   - De esa lista no queda nada abierto. Siguen sin cambios mejoras P3 de la auditoría que no estaban en ella: presentaciones y conversiones de compra (C1.06, C1.07), genealogía de más de un nivel (C7.10), reconteos
     (C8.07), informe de ajustes (C11.12), rotación (C11.13) y captura móvil con escáner (C13.04).
 - **Decisiones:**
-  - **Abiertas:** D4–D6, D10, D12–D14, D16, D19, D21–D23, D25 y D27 (nueva en la fase 17: cancelar una orden en
-    producción), más DEC-INV-11 y los números de serie (INV-02). D2 (b) se decidió y construyó en la fase 17.
+  - **Abiertas (al cerrar la fase 17):** D4–D6, D10, D12–D14, D16, D19, D21–D23, D25 y D27, más DEC-INV-11 y los
+    números de serie (INV-02). D2 (b) se decidió y construyó en la fase 17.
+    - **Estado al 2026-12-03:** D27 está construida (2026-10-05, §11.22). D4, D19 y D23 se quedan como hoy, y D6 está
+      construida (CX-02). D5, D10, D12–D14, D16, D21, D22 y D25 están decididas y por construir (David, 2026-10-30; D16,
+      2026-11-10). Los números de serie no se usan (INV-22/INV-23, informativo en `docs/PREGUNTAS-LABORATORIO.md` §4).
   - **Decididas el 2026-10-04 (§11.15):** D1, D2 (a), D3, D7, D8, D9, D11, D15, D17, D18 y D26; DEC-INV-10 no aplica.
   - D20 quedó aprobada y construida en las fases 14 y 15 (§11.12, §11.13); de ella nacen D25 y D26. D24 se cerró por
     decisión de David: el laboratorio nunca custodia material de clientes (§11.14).
