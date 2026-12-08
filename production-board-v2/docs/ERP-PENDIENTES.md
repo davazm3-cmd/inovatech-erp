@@ -92,7 +92,7 @@ Orden: defectos, después funcionalidad requerida y al final decisiones. La evid
 | DEC-2 | Decisión | «Detalle clínico» | Nadie del laboratorio lo ve; el CSV con nombre de paciente lo descarga cualquiera con `ordenes.leer` | Fabricación sin datos en el sistema y exposición masiva de nombres | §4 | Decidir (§4) |
 | DEC-3 | Decisión | «Participación desde el avance…», «Detalle por UP…», «No conformidades» | Las repeticiones se pagan completas (regla inactiva de ejemplo) y la imputabilidad es manual | Se puede pagar dos veces un error propio | §4 | Decidir (§4) |
 | DEC-4 | Decisión **construida (2026-12-01, rama feat/dec4-bloqueo-forzar)** | «Bloqueo que impide avanzar UP en el tablero» | Antes el bloqueo solo informaba; ahora impide la entrada (409 `ESTACION_BLOQUEADA`) en las estaciones configuradas como «Detiene» (ajuste por estación, migración 239; DV-1201-02) y `produccion.supervisar` fuerza con motivo | Se trabaja con un equipo fuera de servicio sin aviso | §4 | Decidir (§4) **Decidido por David el 2026-11-30, DV-1130-08 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): un equipo bloqueado impide que entren piezas a su estación y un supervisor (`produccion.supervisar`) puede forzar el paso con un motivo en la bitácora; construido el 2026-12-01.** |
-| DEC-5 | Decisión | «Vista «mis participaciones» del técnico», «Productividad por estación y por empleado» | Decidida y construida el 2026-10-05 (§11.23): rol «Pagos y costos», de fábrica solo en Recepción; el administrador lo asigna por usuario | — | §4, §11.23 | Hecho; sigue abierta la vista del técnico (DES-01) |
+| DEC-5 | Decisión | «Vista «mis participaciones» del técnico», «Productividad por estación y por empleado» | Decidida y construida el 2026-10-05 (§11.23): rol «Pagos y costos», de fábrica solo en Recepción; el administrador lo asigna por usuario —**Cambió el 2026-12-08 (David):** ya no viene en Recepción; de fábrica nadie lo tiene y el administrador lo asigna por usuario (`docs/DECISIONES-DISCREPANCIAS-SPEC.md`).  | — | §4, §11.23 | Hecho; sigue abierta la vista del técnico (DES-01) |
 | TRV-05 | Decisión posterior | «Exportar» (retención y disociación) | Los ajustes de privacidad no se aplican (rotulados como pendientes) | Riesgo legal con datos reales | `apps/api/src/ajustes/base.js:80` | Criterio legal. La exportación con nombre de paciente entra en DEC-2 |
 | INV-02 | Decisión posterior | «Números de serie y artículos sin caducidad» (fila separada) | Todo lote exige vencimiento conocido (decisión confirmada 2026-09-27) | Si hay artículos no perecederos, habría que inventar fechas al recibirlos | `apps/api/migrations/016_material_reception.sql:2-5,36-43` | Preguntar si existen esos artículos; si existen, tipo «sin caducidad» explícito |
 | ORD-02 (P7) | Decisión posterior | Nueva fila de cambios controlados (parte productiva) | No hay cambios de instrucciones | Un cambio de indicaciones con la UP en curso no tiene camino | SPEC-02 §9.5.2 «Límite operativo pendiente P7» | Decidir P7 después de DEC-2 |
@@ -343,6 +343,7 @@ industrial Sur (con bloqueo vigente), EQ-04 Horno Norte y EQ-07 Sinterizador Sur
 
 > **Decidida por David y construida el 2026-10-05 (§11.23):** rol «Pagos y costos», de fábrica solo en Recepción; el
 > administrador lo da o lo quita por usuario. Lo que sigue describe el estado anterior.
+> **Cambió el 2026-12-08 (David):** ya no viene en Recepción; de fábrica nadie lo tiene y el administrador lo asigna por usuario (`docs/DECISIONES-DISCREPANCIAS-SPEC.md`).
 
 **Pregunta:** ¿quién puede ver cuánto gana cada técnico por destajo y los costos internos? ¿Cada técnico puede ver sus
 propias participaciones?
@@ -2746,6 +2747,7 @@ Evidencia en `_analisis/verificacion-d15-oc-consumos-20261005/`:
 #### 11.21.5 Decisiones del mismo día
 - **DEC-5, decidida por David el 2026-10-05.** Ver la ficha DES-01 en `ERP-DECISIONES-PENDIENTES.md`.
   - Ver pagos y costos se habilita desde Configuración. De fábrica, solo Recepción.
+   (Desde el 2026-12-08 ya no: de fábrica nadie lo tiene.)
   - El administrador del laboratorio lo quita y lo da a otro usuario de su laboratorio, incluidos supervisores de estación.
   - Construida el mismo día (§11.23).
 - **D27:** David eligió la opción 1 y se construyó el mismo día (§11.22).

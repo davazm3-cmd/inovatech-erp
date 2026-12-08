@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
+import {pagosYCostos, owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {proyectarBitacora} from '../src/modulos/configuracion.js';
 
 // AUD-40 (David, 2026-10-07; R18) sobre PostgreSQL real con los comandos reales: quien tiene el permiso de cuentas por pagar ve
@@ -35,6 +35,8 @@ before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   for (const u of ['admin', 'almacen', 'recepcion', 'finanzas', 'lectura']) S[u] = await sesion(u);
+  // Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+  await pagosYCostos(http, S.admin, ['recepcion']);
   S.lectorCostos = await usuarioCon('Lee Finanzas con costos', ['finanzas.leer', 'inventario.costos']);
   S.cxpBitacora = await usuarioCon('Cuentas por pagar y bitácora', ['finanzas.cxp', 'auditoria.leer']);
   // Compra real: Almacén arma la OC sin precio, «Pagos y costos» (Recepción) lo captura, Administración la aprueba y Almacén la
@@ -62,7 +64,7 @@ before(async () => {
     supplier_folio: `F40-${sufijo}`, invoice_date: await hoyMas(0), amount: FACTURA, expected_supplier_revision: det.supplier_revision}), 201);
   C.factura = f.invoice_id;
 });
-after(async () => {await app.close(); await owner.end();});
+after(async () => {await pagosYCostos(http, S.admin, ['recepcion'], false); await app.close(); await owner.end();});
 
 const sinPrecios = (who, body) => {
   const t = JSON.stringify(body);

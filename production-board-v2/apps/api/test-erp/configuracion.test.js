@@ -13,8 +13,10 @@ before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   for (const u of ['admin', 'lectura', 'tecnico', 'calidad', 'finanzas', 'coordinador', 'almacen', 'recepcion']) S[u] = await sesion(u);
+  // Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+  await pagosYCostos(http, S.admin, ['recepcion']);
 });
-after(async () => {await app.close(); await owner.end();});
+after(async () => {await pagosYCostos(http, S.admin, ['recepcion'], false); await app.close(); await owner.end();});
 
 // Usuario de prueba aislado (lo crea el propietario, como haría la herramienta controlada).
 async function usuario(nombre, {roles = [], grants = []} = {}) {

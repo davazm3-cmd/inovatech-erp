@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config, USERS, ALMACEN_PRINCIPAL, esperarBloqueadas, afirmarEsperaEn} from './helpers.js';
+import {pagosYCostos, owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config, USERS, ALMACEN_PRINCIPAL, esperarBloqueadas, afirmarEsperaEn} from './helpers.js';
 import {poolRuntime} from '../src/conexiones.js';
 
 // Núcleo de la recepción de materiales (fase 3.3) en el perfil erp, sobre PostgreSQL real. Reúne las suites heredadas
@@ -51,6 +51,8 @@ before(async () => {
   http = cliente(app);
   runtime = poolRuntime(config);
   for (const u of ['admin', 'almacen', 'tecnico', 'recepcion', 'coordinador', 'logistica']) S[u] = await sesion(u);
+  // Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+  await pagosYCostos(http, S.admin, ['recepcion']);
   // rec: recibe, lee y surte (Almacén). bob: segundo receptor (Administración). reader: solo lee inventario (Técnico).
   S.rec = {...S.almacen, name: await nombreDe(USERS.almacen)};
   // Otra sesión del mismo usuario para las carreras (TRX-04): dos peticiones de una misma sesión corren en serie.
@@ -85,6 +87,7 @@ before(async () => {
   }
 });
 after(async () => {
+  await pagosYCostos(http, S.admin, ['recepcion'], false);
   try {
     // Restaura la receta de la variante de ensayo: versión nueva con las mismas líneas y el MISMO origen que tenía (la semilla la
     // deja «sintética», que el runtime no puede publicar; la restaura el propietario con la función controlada, como

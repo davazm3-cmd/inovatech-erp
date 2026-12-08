@@ -22,8 +22,10 @@ before(async () => {
   http = cliente(app);
   runtime = poolRuntime(config);
   for (const u of ['recepcion', 'coordinador', 'tecnico', 'almacen', 'admin', 'calidad', 'finanzas']) S[u] = await sesion(u);
+  // Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+  await pagosYCostos(http, S.admin, ['recepcion']);
 });
-after(async () => {await app.close(); await runtime.end(); await owner.end();});
+after(async () => {await pagosYCostos(http, S.admin, ['recepcion'], false); await app.close(); await runtime.end(); await owner.end();});
 
 const uno = async (sql, params = []) => (await owner.query(sql, params)).rows[0];
 const resta = async (a, b) => (await uno('SELECT ($1::numeric-$2::numeric)::numeric(14,4)::text AS d', [a, b])).d;
