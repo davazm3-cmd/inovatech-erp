@@ -1,5 +1,13 @@
 # Aceptación remota P7
 
+> **Días, horas y datos ficticios (David, 2026-12-07).** Las pruebas de carga de 26 000 órdenes parten de días, horarios y
+> datos FICTICIOS: el laboratorio todavía no arranca. Lo que importa es medir la velocidad del sistema con esa carga, no el
+> día de la semana ni la hora reales. Ninguna corrida se condiciona a un día hábil o a un horario real ni se invalida por
+> ellos: `dev/erp/volumen/reanclar.mjs --al-reloj` desplaza la copia justo antes de medir para que «ahora» sea una mañana
+> hábil de sus datos, a cualquier hora y cualquier día reales, y el arnés usa ese reloj ficticio (`reanclar.desfase_s`).
+> Donde este documento diga «de miércoles a viernes», «entre 8:00 y 20:00» o «día hábil» para cuándo medir, se refiere
+> al reloj ficticio de la copia, no al calendario real.
+
 `verificar-railway.mjs` es una sonda separada del arnés local. Crea 20 usuarios y sesiones sintéticas en la **copia de rendimiento** y hace peticiones HTTPS durante cinco minutos. Los distribuye entre Administración, Coordinación, Dirección, Calidad y Técnico, cuatro de cada perfil. No prueba 20 inicios de sesión OIDC. Requiere que la API de rendimiento use esa misma base, un host propio y el laboratorio sintético de las semillas.
 
 Variables obligatorias (suministrar fuera de Git, sin imprimir valores secretos):

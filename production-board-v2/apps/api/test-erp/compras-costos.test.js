@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
+import {pagosYCostos, owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {ROLES} from '../src/roles-propuestos.js';
 import {poolRuntime} from '../src/conexiones.js';
 
@@ -27,8 +27,10 @@ before(async () => {
   http = cliente(app);
   runtime = poolRuntime(config);
   for (const u of ['admin', 'almacen', 'recepcion', 'tecnico', 'coordinador', 'lectura']) S[u] = await sesion(u);
+  // Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+  await pagosYCostos(http, S.admin, ['recepcion']);
 });
-after(async () => {await app.close(); await runtime.end(); await owner.end();});
+after(async () => {await pagosYCostos(http, S.admin, ['recepcion'], false); await app.close(); await runtime.end(); await owner.end();});
 
 // Usuario sintético con un rol propio (solo los permisos indicados).
 async function usuarioCon(nombre, permisos) {

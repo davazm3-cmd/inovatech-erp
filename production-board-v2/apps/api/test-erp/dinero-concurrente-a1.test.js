@@ -18,7 +18,7 @@ let app, http;
 const S = {};
 const lab = config.labId;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
-const CON_PAGOS = ['finanzas'];
+const CON_PAGOS = ['recepcion', 'finanzas'];
 const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;};
 const uno = async (sql, params = []) => (await owner.query(sql, params)).rows[0];
 const reintentos = () => reintentosTransitorios.get('40P01') ?? 0;

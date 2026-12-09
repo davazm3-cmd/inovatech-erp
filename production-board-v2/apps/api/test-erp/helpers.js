@@ -205,8 +205,8 @@ export async function ordenAprobadaYReservada(http, runtime, {recepcion, coordin
   return o;
 }
 
-// DEC-5 (David, 2026-10-05): ver pagos y costos es el rol «Pagos y costos», que en la semilla de desarrollo solo tiene Recepción y el
-// administrador asigna por usuario. Las pruebas de funciones de pagos o costos con otro perfil se lo otorgan como lo haría el
+// DEC-5 (David, 2026-10-05): ver pagos y costos es el rol «Pagos y costos», que el administrador asigna por usuario; la semilla de
+// desarrollo no se lo da a nadie (antes a Recepción; David, 2026-12-08). Las pruebas de funciones de pagos o costos con otro perfil se lo otorgan como lo haría el
 // administrador (comando real asignarRol) y se lo retiran al terminar; los valores de fábrica los prueba pagos-costos.test.js.
 export async function pagosYCostos(http, admin, users, miembro = true) {
   const rol = (await owner.query("SELECT id FROM roles WHERE laboratory_id=$1 AND label='Pagos y costos'", [config.labId])).rows[0]?.id;

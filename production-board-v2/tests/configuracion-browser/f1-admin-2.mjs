@@ -53,14 +53,14 @@ try {
   assert.equal(await usuarios.getByRole('button', { name: 'Acciones de Ana García · Admin SINTÉTICA' }).isDisabled(), true);
   ok('acciones sobre la propia cuenta deshabilitadas (menú de la fila inactivo)');
 
-  // 3. Asignar y retirar un rol a Recepción (que en la semilla de desarrollo también tiene «Pagos y costos», DEC-5).
+  // 3. Asignar y retirar un rol a Recepción. Desde el 2026-12-08 (David) la semilla ya no le da «Pagos y costos»: solo «Atención a clientes».
   await usuarios.getByRole('button', { name: `Acciones de ${nombre}` }).click();
   await page.getByRole('menuitem', { name: 'Gestionar roles…' }).click();
   const dr = page.getByRole('dialog');
   await dr.getByRole('checkbox', { name: 'Calidad' }).click();
   await dr.getByRole('button', { name: /Aplicar 1 cambio/ }).click();
   await page.locator('[data-sonner-toast]').getByText('Roles actualizados').first().waitFor();
-  assert.equal(sql("SELECT string_agg(r.label, ', ' ORDER BY r.label) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id='a0000000-0000-4000-8000-000000000009'"), 'Atención a clientes, Calidad, Pagos y costos');
+  assert.equal(sql("SELECT string_agg(r.label, ', ' ORDER BY r.label) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id='a0000000-0000-4000-8000-000000000009'"), 'Atención a clientes, Calidad');
   ok('rol Calidad asignado a Recepción (BD user_roles)');
   await usuarios.getByRole('button', { name: `Acciones de ${nombre}` }).click();
   await page.getByRole('menuitem', { name: 'Gestionar roles…' }).click();
@@ -68,7 +68,7 @@ try {
   await page.getByRole('dialog').getByRole('button', { name: /Aplicar 1 cambio/ }).click();
   await page.getByText('Roles actualizados').first().waitFor();
   await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
-  assert.equal(sql("SELECT string_agg(r.label, ', ' ORDER BY r.label) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id='a0000000-0000-4000-8000-000000000009'"), 'Atención a clientes, Pagos y costos');
+  assert.equal(sql("SELECT string_agg(r.label, ', ' ORDER BY r.label) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id='a0000000-0000-4000-8000-000000000009'"), 'Atención a clientes');
   ok('rol Calidad retirado (BD)');
 
   // 4. Roles: crear, editar permisos y miembros.

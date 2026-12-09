@@ -86,6 +86,7 @@ import { SlaChip } from '@/components/flow/shared';
 import { useSession } from '@/lib/session';
 import {useApiQuery} from '@/lib/useApi';
 import BorradoresLista from './BorradoresLista';
+import PorAceptarLista, { usePorAceptar } from './PorAceptarLista';
 import { api, download, describeError } from '@/lib/api';
 import { ordenDesdeApi } from '@/lib/operacion';
 import { AccionesOrden } from '@/components/ordenes/AccionesOrden';
@@ -179,7 +180,10 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
     else escribir({ registro: null, vista: null });
   }, [esPagina, ubicacion.state, ir, escribir]);
   const abrirPagina = (folio) => escribir({ registro: folio, vista: VISTA_PAGINA }, { nueva: true, marcar: true });
-  const tab = ESTADO_GENERAL_TABS.some((t) => t.id === parametros.estado) ? parametros.estado : 'all';
+  const puedeRevisar = can('ordenes.revisar');
+  const tabsVisibles = ESTADO_GENERAL_TABS.filter((t) => t.id !== 'por-aceptar' || puedeRevisar);
+  const tab = tabsVisibles.some((t) => t.id === parametros.estado) ? parametros.estado : 'all';
+  const aparte = tab === 'borradores' || tab === 'por-aceptar'; // pestañas con su propia consulta, no del tablero
   const escribirRef = useRef(escribir);
   escribirRef.current = escribir;
   // Estable (los efectos que lo usan no deben repetirse cada vez que cambia la dirección).
@@ -200,7 +204,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
   const umbralPorAceptar = alertas.data?.configurado ? alertas.data.payload?.dias_por_aceptar ?? null : null;
   const [filtersOpen, setFiltersOpen] = useState(false);
   const pedirPorDecidir = economia && admin === 'por-decidir';
-  const pagina = useConsultaLista('/tablero/ordenes', {dias_historial: 60, estado: tab === 'borradores' ? 'all' : tab, categoria: category, q: search,
+  const pagina = useConsultaLista('/tablero/ordenes', {dias_historial: 60, estado: aparte ? 'all' : tab, categoria: category, q: search,
     prioridad: priority, ...(doctor !== 'all' ? {dentista: doctor} : {}), cobranza: admin,
     ...(clinica !== 'all' ? {clinica} : {}), solo_prioritarias: onlyHighPriority, solo_hoy: onlyToday, solo_atrasadas: onlyOverdue});
   const lista = useMemo(() => (pagina.data?.items || []).map(o => ordenDesdeApi(o, pagina.data.today)), [pagina.data]);
@@ -287,7 +291,8 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
 
   // Borradores propios: consulta aparte, siempre cargada para el contador de su pestaña.
   const borradores = useApiQuery('/captura/borradores');
-  const counts = {...(pagina.data?.counts || {all: 0}), borradores: borradores.data?.total ?? 0};
+  const porAceptar = usePorAceptar(puedeRevisar);
+  const counts = {...(pagina.data?.counts || {all: 0}), borradores: borradores.data?.total ?? 0, 'por-aceptar': porAceptar.total};
   // Mensajes del chat de la orden sin leer por esta persona, solo para las órdenes de la página visible. La consulta no
   // marca nada como leído; el servidor omite las órdenes sin chat (anteriores a la Captura de orden) o fuera de alcance.
   const idsVisibles = lista.slice(0, 100).map((o) => o.id).join(',');
@@ -544,7 +549,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
         <div className="mt-3 rounded-xl border bg-card sm:mt-4">
           {/* Estados como pestañas de carpeta; un contador en cero se ve en gris. */}
           <div className="flex items-end gap-1 overflow-x-auto border-b px-3 pt-2 no-scrollbar" role="group" aria-label="Estado de la orden">
-            {ESTADO_GENERAL_TABS.map((t) => {
+            {tabsVisibles.map((t) => {
               const activa = tab === t.id;
               const n = counts[t.id] ?? 0;
               return (
@@ -696,6 +701,8 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
           <p className="text-xs font-semibold">
             {tab === 'borradores'
               ? `${counts.borradores} ${counts.borradores === 1 ? 'borrador' : 'borradores'}`
+              : tab === 'por-aceptar'
+              ? `${porAceptar.total} por aceptar`
               : `${pagina.data?.total ?? 0} ${pagina.data?.total === 1 ? 'orden' : 'órdenes'}`}
             <span className="ml-1.5 font-normal text-muted-foreground">· {activeTabLabel}</span>
             {pedirPorDecidir && (
@@ -793,9 +800,11 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
           </div>
         </div>
 
-        {tab === 'borradores' ? (
+        {aparte ? (
         <div className="flex flex-wrap items-center justify-end gap-2 border bg-card px-4 py-2 text-xs">
-          <Button size="sm" variant="outline" onClick={borradores.reload} disabled={borradores.loading}>Actualizar borradores</Button>
+          {tab === 'borradores'
+            ? <Button size="sm" variant="outline" onClick={borradores.reload} disabled={borradores.loading}>Actualizar borradores</Button>
+            : <Button size="sm" variant="outline" onClick={porAceptar.recargar} disabled={porAceptar.loading}>Actualizar por aceptar</Button>}
         </div>
         ) : (
         <div className="flex flex-wrap items-center justify-between gap-2 border bg-card px-4 py-2 text-xs" aria-label="Paginación de órdenes">
@@ -817,6 +826,8 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
           {/* Estado de error */}
           {tab === 'borradores' ? (
             <BorradoresLista consulta={borradores} />
+          ) : tab === 'por-aceptar' ? (
+            <PorAceptarLista consulta={porAceptar} />
           ) : error ? (
             <div className="flex min-h-[260px] flex-col items-center justify-center px-6 py-10 text-center">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border bg-background text-red-700">

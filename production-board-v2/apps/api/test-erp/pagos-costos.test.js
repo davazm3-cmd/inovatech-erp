@@ -5,9 +5,11 @@ import {owner, sesion, nuevaApp, cliente, config, USERS} from './helpers.js';
 import {PAGOS_Y_COSTOS, ROLES} from '../src/semillas/010_base_erp.js';
 
 // DEC-5 (David, 2026-10-05; docs/ERP-PENDIENTES.md §11.23): ver pagos y costos es el rol «Pagos y costos», que el
-// administrador del laboratorio da o quita por usuario desde Configuración (comando real asignarRol). De fábrica solo lo
-// tiene Recepción; incluye aprobar y pagar la nómina, y Coordinación registra el destajo sin ver montos.
-let app, http, rol;
+// administrador del laboratorio da o quita por usuario desde Configuración (comando real asignarRol). De fábrica ninguna cuenta
+// sembrada lo tiene (David, 2026-12-08: Recepción ve Órdenes, Logística y Dentistas, no Finanzas ni Inventarios); las pruebas usan un
+// usuario sintético con «Atención a clientes» + «Pagos y costos». Incluye aprobar y pagar la nómina, y Coordinación registra el
+// destajo sin ver montos.
+let app, http, rol, pagador;
 const S = {};
 const lab = config.labId;
 const SEMBRADOS = ['admin', 'recepcion', 'coordinador', 'tecnico', 'calidad', 'almacen', 'logistica', 'finanzas', 'lectura'];
@@ -16,6 +18,12 @@ before(async () => {
   http = cliente(app);
   for (const u of SEMBRADOS) S[u] = await sesion(u);
   rol = (await owner.query("SELECT id FROM roles WHERE laboratory_id=$1 AND label='Pagos y costos'", [lab])).rows[0]?.id;
+  // Usuario sintético con «Pagos y costos» (antes lo tenía la cuenta de Recepción): es el caso que estas pruebas ejercitan.
+  pagador = randomUUID();
+  await owner.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)', [lab, pagador, `Atención con pagos · prueba SINTÉTICA ${pagador.slice(0, 6)}`]);
+  await owner.query("INSERT INTO user_roles(laboratory_id,user_id,role_id) SELECT $1,$2,id FROM roles WHERE laboratory_id=$1 AND label='Atención a clientes'", [lab, pagador]);
+  await owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)', [lab, pagador, rol]);
+  S.pagador = await sesion(pagador);
 });
 after(async () => {await app.close(); await owner.end();});
 
@@ -28,7 +36,7 @@ const pagosDe = async who => {
 const asignar = (usuario, miembro) => http.post(S.admin, `/api/v1/configuracion/usuarios/${usuario}/roles`, {role_id: rol, miembro});
 const PAGOS = ['/api/v1/nomina/periodos', '/api/v1/nomina/pagos', '/api/v1/inventario/valor', '/api/v1/finanzas/inventario/valuacion'];
 
-test('de fábrica: «Pagos y costos» tiene sus permisos y, entre las cuentas sembradas, solo lo tiene Recepción', async () => {
+test('de fábrica: «Pagos y costos» tiene sus permisos y ninguna cuenta sembrada lo tiene (tampoco Recepción)', async () => {
   assert.ok(rol, 'el rol de fábrica existe');
   const permisos = (await owner.query('SELECT permission FROM role_permissions WHERE laboratory_id=$1 AND role_id=$2 ORDER BY permission', [lab, rol])).rows;
   assert.deepEqual(permisos.map(r => r.permission), [...PAGOS_Y_COSTOS].sort());
@@ -39,27 +47,29 @@ test('de fábrica: «Pagos y costos» tiene sus permisos y, entre las cuentas se
     WHERE rp.laboratory_id=$1 AND r.label=ANY($2::text[]) AND rp.permission=ANY($3::text[])`, [lab, etiquetas, PAGOS_Y_COSTOS])).rows;
   assert.deepEqual(otros.filter(r => r.label !== ROLES.direccion.label), []);
   assert.deepEqual(otros.filter(r => r.label === ROLES.direccion.label).map(r => r.permission).sort(), [...PAGOS_Y_COSTOS].sort());
-  for (const who of SEMBRADOS) assert.deepEqual(await pagosDe(S[who]), who === 'recepcion' ? PAGOS_Y_COSTOS : [], who);
+  for (const who of SEMBRADOS) assert.deepEqual(await pagosDe(S[who]), [], who);
+  assert.deepEqual(await pagosDe(S.pagador), PAGOS_Y_COSTOS, 'el usuario sintético con el rol sí');
   // Configuración → Usuarios, filtrado por el rol, muestra a quién se le asignó; el rol se puede asignar (no es protegido).
   const con = (await http.get(S.admin, `/api/v1/configuracion/usuarios?rol=${rol}&limit=200`)).body.items.map(u => u.id);
-  assert.deepEqual(con.filter(id => Object.values(USERS).includes(id)), [USERS.recepcion]);
+  assert.deepEqual(con.filter(id => Object.values(USERS).includes(id)), []);
+  assert.ok(con.includes(pagador), 'Configuración → Usuarios lo lista');
   const definicion = (await http.get(S.admin, '/api/v1/configuracion/roles')).body.items.find(x => x.id === rol);
   assert.equal(definicion.asignable, true);
 });
 
-test('de fábrica: Recepción ve nómina, valuación y destajo con montos; Coordinación y Administración registran el destajo sin montos', async () => {
-  for (const url of [...PAGOS, '/api/v1/destajo/configuracion']) assert.equal(await estado(S.recepcion, url), 200, url);
-  for (const who of SEMBRADOS.filter(w => w !== 'recepcion')) {
+test('quien tiene «Pagos y costos» ve nómina, valuación y destajo con montos (Recepción no); Coordinación y Administración registran el destajo sin montos', async () => {
+  for (const url of [...PAGOS, '/api/v1/destajo/configuracion']) assert.equal(await estado(S.pagador, url), 200, url);
+  for (const who of SEMBRADOS) {
     for (const url of PAGOS) assert.equal(await estado(S[who], url), 403, `${who} ${url}`);
   }
-  const rec = (await http.get(S.recepcion, '/api/v1/destajo/unidades?filtro=pagables')).body;
+  const rec = (await http.get(S.pagador, '/api/v1/destajo/unidades?filtro=pagables')).body;
   assert.equal(rec.montos_visibles, true);
   const unidad = rec.items.find(x => x.destajo.estimado !== null);
   assert.ok(unidad, 'hay destajo pagable con estimado');
-  const d = (await http.get(S.recepcion, `/api/v1/destajo/unidades/${unidad.unit_id}`)).body;
+  const d = (await http.get(S.pagador, `/api/v1/destajo/unidades/${unidad.unit_id}`)).body;
   const pagables = d.visitas.map(v => v.participacion?.calculo).filter(k => k?.resultado === 'pagable');
-  assert.ok(pagables.length > 0 && pagables.every(k => k.lineas.every(l => l.monto !== null)), 'Recepción ve los montos por persona');
-  assert.equal(d.puede_registrar, false, 'Recepción ve pagos, pero el destajo lo registra Coordinación');
+  assert.ok(pagables.length > 0 && pagables.every(k => k.lineas.every(l => l.monto !== null)), 'quien tiene el rol ve los montos por persona');
+  assert.equal(d.puede_registrar, false, 'quien ve pagos no registra: el destajo lo registra Coordinación');
   for (const who of ['coordinador', 'admin']) {
     const lista = (await http.get(S[who], '/api/v1/destajo/unidades')).body;
     assert.equal(lista.montos_visibles, false, who);
@@ -84,7 +94,7 @@ test('de fábrica: Recepción ve nómina, valuación y destajo con montos; Coord
   assert.match(bi.por_persona.detalle, /«Pagos y costos»/);
 });
 
-test('el administrador da «Pagos y costos» a un supervisor de estación y se lo quita a Recepción; aplica en la sesión abierta', async () => {
+test('el administrador da «Pagos y costos» a un supervisor de estación y se lo quita a quien lo tenía; aplica en la sesión abierta', async () => {
   // Supervisor de estación sintético (rol Técnico de producción).
   const id = randomUUID();
   await owner.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)', [lab, id, `Supervisor de escaneo · prueba SINTÉTICA ${id.slice(0, 6)}`]);
@@ -103,19 +113,41 @@ test('el administrador da «Pagos y costos» a un supervisor de estación y se l
     const op = (await owner.query('SELECT actor_id,command FROM operations WHERE laboratory_id=$1 AND operation_id=$2', [lab, r.body.operation_id])).rows;
     assert.deepEqual(op, [{actor_id: USERS.admin, command: 'asignarRol'}]);
 
-    r = await asignar(USERS.recepcion, false);
+    r = await asignar(pagador, false);
     assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.deepEqual(await pagosDe(S.recepcion), []);
-    for (const url of [...PAGOS, '/api/v1/destajo/unidades']) assert.equal(await estado(S.recepcion, url), 403, url);
-    // Recepción conserva lo suyo (órdenes y clientes).
-    assert.equal(await estado(S.recepcion, '/api/v1/tablero/ordenes'), 200);
+    assert.deepEqual(await pagosDe(S.pagador), []);
+    for (const url of [...PAGOS, '/api/v1/destajo/unidades']) assert.equal(await estado(S.pagador, url), 403, url);
+    // Conserva lo suyo (órdenes y clientes).
+    assert.equal(await estado(S.pagador, '/api/v1/tablero/ordenes'), 200);
     // Nadie cambia sus propios roles: si la cuenta de Administración debe ver pagos, se lo da otro administrador.
     r = await asignar(USERS.admin, true);
     assert.deepEqual([r.status, r.body.code], [403, 'AUTOMODIFICACION_NO_PERMITIDA']);
   } finally {
-    await asignar(USERS.recepcion, true);
+    await asignar(pagador, true);
     await asignar(id, false);
   }
-  assert.deepEqual(await pagosDe(S.recepcion), PAGOS_Y_COSTOS, 'Recepción lo recupera');
+  assert.deepEqual(await pagosDe(S.pagador), PAGOS_Y_COSTOS, 'lo recupera');
   assert.deepEqual(await pagosDe(sup), []);
+});
+
+test('Recepción (David, 2026-12-08): ve Órdenes, Logística y Dentistas; ningún permiso que abra Finanzas, Inventarios ni Producción', async () => {
+  const caps = new Set((await http.get(S.recepcion, '/api/v1/session')).body.lab_capabilities);
+  // Lecturas que abren cada módulo en el menú (apps/web/src/lib/orderConfig.js, MODULES) y que Recepción no debe tener.
+  const noDebe = ['produccion.leer', 'calidad.leer', 'inventario.leer', 'inventario.costos', 'inventario.comprar', 'inventario.aprobar_compras',
+    'equipos.leer', 'finanzas.leer', 'nomina.leer', 'destajo.leer', 'inteligencia.leer', 'configuracion.leer', 'configuracion.usuarios'];
+  assert.deepEqual(noDebe.filter(p => caps.has(p)), []);
+  assert.ok(['ordenes.leer', 'logistica.leer', 'dentistas.leer'].every(p => caps.has(p)), [...caps].join(','));
+  assert.deepEqual(await pagosDe(S.recepcion), []);
+  for (const url of [...PAGOS, '/api/v1/destajo/unidades']) assert.equal(await estado(S.recepcion, url), 403, url);
+  assert.equal(await estado(S.recepcion, '/api/v1/tablero/ordenes'), 200);
+  // Cancelar (David, 2026-12-08, ACC-01) le abre la lista «sin avance» (herramienta para decidir qué cancelar): sin columnas de costo y sin
+  // abrirle Inventarios; el ajuste inventario.reservas lo puede leer pero no escribir.
+  const sinAvance = await http.get(S.recepcion, '/api/v1/tablero/ordenes/sin-avance');
+  assert.equal(sinAvance.status, 200, JSON.stringify(sinAvance.body));
+  assert.equal(sinAvance.body.can_cancel, true);
+  assert.deepEqual(JSON.stringify(sinAvance.body).match(/"[a-z_]*(cost|precio|price|amount|importe|valor)[a-z_]*"/gi) ?? [], []);
+  assert.ok(!caps.has('inventario.leer') && !caps.has('inventario.configurar') && !caps.has('configuracion.gestionar'));
+  const ajuste = await http.get(S.admin, '/api/v1/configuracion/ajustes/inventario.reservas');
+  const escritura = await http.post(S.recepcion, '/api/v1/configuracion/ajustes/inventario.reservas', {expected_revision: ajuste.body.revision, payload: {dias_sin_avance: 30}, reason: 'Prueba SINTÉTICA'});
+  assert.equal(escritura.status, 403, JSON.stringify(escritura.body));
 });

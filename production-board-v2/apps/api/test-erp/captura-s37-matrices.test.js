@@ -114,11 +114,17 @@ test('CA-187 comandos rechazados por estado dan 409 con su código y no escriben
   const before=await snapshot(fixtures[st].id),r=await post(`${base}/${fixtures[st].id}/${def.ruta}`,await reasonBody(fixtures[st].id,context,accion));
   assert.equal(r.status,409,`${accion} en ${st}: ${JSON.stringify(r.body)}`);assert.equal(code(r),esperado,`${accion} en ${st}`);assert.deepEqual(await snapshot(fixtures[st].id),before,`${accion} en ${st} no debe escribir`);}
 });
-test('CA-187 laboratorio sin ordenes.administrar (Recepción): reabrir, anular devolución y descancelar dan 403 en todos los estados; cancelar sin ordenes.cancelar también',async()=>{await ready();await actores();
+test('CA-187 laboratorio sin ordenes.administrar (Recepción): reabrir, anular devolución y descancelar dan 403 en todos los estados; cancelar da 403 a quien no tiene ordenes.cancelar (Recepción sí lo tiene desde 2026-12-08; la celda se prueba con un técnico)',async()=>{await ready();await actores();
  const caps=(await capacidades(recepcion.session,recepcion.id,fixtures.aceptada.id)).body.capabilities;
- for(const[accion,def]of Object.entries(ACCIONES)){if(accion==='cancelar'&&caps.cancelar.allowed)continue;
-  for(const st of ESTADOS){if(st==='borrador')continue;const before=await snapshot(fixtures[st].id),r=await http.post(recepcion.session,`${base}/${fixtures[st].id}/${def.ruta}`,await reasonBody(fixtures[st].id,recepcion.id,accion),{extraHeaders:{'x-order-context':recepcion.id}});
-   assert.equal(r.status,403,`${accion} en ${st}: ${JSON.stringify(r.body)}`);assert.equal(code(r),'NO_AUTORIZADO');assert.deepEqual(await snapshot(fixtures[st].id),before);}}
+ assert.equal(caps.cancelar.allowed,true,'Recepción cancela desde 2026-12-08 (ACC-01)');
+ // Un usuario del laboratorio sin ordenes.cancelar ni ordenes.administrar (técnico): las cuatro acciones, incluida cancelar, dan 403 en todos los estados.
+ const sinPermiso=await ctxFor('tecnico','lab_staff',['orders.read'],{duty:'reception'}),tecnico=await sesion('tecnico');
+ const permisos=new Set((await http.get(tecnico,'/api/v1/session')).body.lab_capabilities);
+ assert.ok(!permisos.has('ordenes.cancelar')&&!permisos.has('ordenes.administrar'),'el usuario de la celda no debe tener los permisos');
+ for(const[actor,sesionActor,ctx,acciones]of[['recepción',recepcion.session,recepcion.id,Object.entries(ACCIONES).filter(([k])=>k!=='cancelar')],['sin permisos',tecnico,sinPermiso.id,Object.entries(ACCIONES)]])
+ for(const[accion,def]of acciones){
+  for(const st of ESTADOS){if(st==='borrador')continue;const before=await snapshot(fixtures[st].id),r=await http.post(sesionActor,`${base}/${fixtures[st].id}/${def.ruta}`,await reasonBody(fixtures[st].id,ctx,accion),{extraHeaders:{'x-order-context':ctx}});
+   assert.equal(r.status,403,`${actor} ${accion} en ${st}: ${JSON.stringify(r.body)}`);assert.equal(code(r),'NO_AUTORIZADO');assert.deepEqual(await snapshot(fixtures[st].id),before);}}
 });
 test('CA-187 clínica: solo cancela en Por aceptar y Devuelta; las demás acciones son 403; sus bloqueos dan 409 sin escribir',async()=>{await ready();await actores();
  for(const[nombre,actor]of[['administrador',clinicaAdmin],['personal',clinicaPersonal]]){

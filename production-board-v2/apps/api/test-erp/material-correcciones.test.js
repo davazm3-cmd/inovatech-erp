@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL, emitirDemandaLegada} from './helpers.js';
+import {pagosYCostos, owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL, emitirDemandaLegada} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {availabilitySql} from '../src/stock-availability.js';
 import {poolRuntime} from '../src/conexiones.js';
@@ -19,8 +19,10 @@ before(async () => {
   http = cliente(app);
   runtime = poolRuntime(config);
   for (const u of ['recepcion', 'coordinador', 'tecnico', 'almacen', 'admin', 'calidad']) S[u] = await sesion(u);
+  // Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
+  await pagosYCostos(http, S.admin, ['recepcion']);
 });
-after(async () => {await criterios([]); await app.close(); await runtime.end(); await owner.end();});
+after(async () => {await pagosYCostos(http, S.admin, ['recepcion'], false); await criterios([]); await app.close(); await runtime.end(); await owner.end();});
 
 const ctxDe = async code => (await owner.query(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc
   JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id

@@ -21,13 +21,30 @@ export const queAmbitoCaptura = scope => QUE_AMBITO_CAPTURA[scope] ?? `el ámbit
 
 // Ámbitos que se avisan al abrir la captura (CA-005).
 export const AMBITOS_AVISO_CAPTURA = Object.freeze(['laboratorio.calendario', 'ordenes.duplicados', 'ordenes.repeticion']);
-// tiposSinElementos: etiquetas de los tipos de trabajo sin lista de «Lo que envía el dentista/clínica» (R-132): sin ella, solo un
-// enlace o archivo de escaneo permite registrar o enviar.
-export const textoAvisoConfiguracionCaptura = (faltan, tiposSinElementos = []) => {
-  const que = [...faltan.map(queAmbitoCaptura), ...(tiposSinElementos.length ? [`la lista de lo que envía el dentista/clínica para ${tiposSinElementos.join(', ')}`] : [])];
-  const efecto = [...faltan.map(s => ({ 'laboratorio.calendario': 'proponer fechas', 'ordenes.duplicados': 'registrar ni enviar órdenes', 'ordenes.repeticion': 'crear repeticiones' })[s]).filter(Boolean),
-    ...(tiposSinElementos.length ? ['aceptar elementos enviados de esos tipos (solo cuenta un enlace o archivo de escaneo)'] : [])];
-  return `Antes de empezar: falta configurar ${que.join(', ')}. Pide a quien administra la configuración que lo complete; sin eso, la captura no puede ${efecto.join(', ')}.`;
+// Aviso flotante de la captura (David, 2026-12-08): cada falta lleva su enlace a la sección de Configuración donde se
+// completa, solo para quien puede guardarla (`escribir` coincide con el servidor: ajustes/captura.js y catálogos técnicos).
+// Los demás ven el mismo aviso sin enlaces. Clínicas y dentistas no ven el aviso.
+export const ENLACES_AVISO_CAPTURA = Object.freeze({
+  'laboratorio.calendario': { pestana: 'captura-ordenes', seccion: 'laboratorio-calendario', escribir: ['configuracion.gestionar', 'produccion.configurar'] },
+  'ordenes.duplicados': { pestana: 'captura-ordenes', seccion: 'ordenes-duplicados', escribir: ['configuracion.gestionar'] },
+  'ordenes.repeticion': { pestana: 'captura-ordenes', seccion: 'ordenes-repeticion', escribir: ['configuracion.gestionar', 'finanzas.configurar'] },
+  elementos_enviados: { pestana: 'catalogos', seccion: 'captura-elementos-enviados', escribir: ['catalogo.gestionar'] },
+});
+export const enlaceAvisoCaptura = clave => {
+  const e = ENLACES_AVISO_CAPTURA[clave];
+  return e ? `/?modulo=configuracion&pestana=${e.pestana}#config-${e.seccion}` : null;
+};
+// Faltas del aviso, una por renglón: qué falta, qué no puede hacer la captura y, si la sesión puede guardarlo, su enlace.
+export const faltasAvisoCaptura = ({ ambitos = [], tiposSinElementos = [], puede = () => false }) => {
+  const efecto = { 'laboratorio.calendario': 'proponer fechas', 'ordenes.duplicados': 'registrar ni enviar órdenes', 'ordenes.repeticion': 'crear repeticiones' };
+  const fila = (clave, que, sin) => {
+    const e = ENLACES_AVISO_CAPTURA[clave];
+    return { clave, que, sin, enlace: e && e.escribir.some(puede) ? enlaceAvisoCaptura(clave) : null };
+  };
+  return [
+    ...ambitos.map(s => fila(s, queAmbitoCaptura(s), efecto[s] ?? null)),
+    ...(tiposSinElementos.length ? [fila('elementos_enviados', `la lista de lo que envía el dentista/clínica para ${tiposSinElementos.join(', ')}`, 'aceptar elementos enviados de esos tipos (solo cuenta un enlace o archivo de escaneo)')] : []),
+  ];
 };
 
 // V-304 · 409 CONFIGURACION_PENDIENTE: políticas del portal de la clínica sin elegir (R-229). [L] nombra clínica y políticas; [C] es el de V-007.

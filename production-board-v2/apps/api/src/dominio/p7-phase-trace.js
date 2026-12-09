@@ -56,3 +56,11 @@ export function crearTrazaFases(route,{enabled=process.env.P7_PHASE_TRACE==='1',
     },
   };
 }
+
+// Lecturas incrementales (LIS-30): una línea por producción con el modo y, si volvió a la lectura completa, el motivo.
+// Solo literales del servidor y conteos; nunca IDs ni filtros.
+export function trazaIncremental(lista,{modo,motivo=null,releidas=0,filas=0},{enabled=process.env.P7_PHASE_TRACE==='1',write=line=>console.info(line)}={}) {
+  if(!enabled)return;
+  try{write(JSON.stringify({event:'p7_incremental',lista,modo,motivo,releidas,filas,momento:new Date().toISOString()}));}
+  catch{/* El diagnóstico no cambia la respuesta del ERP. */}
+}

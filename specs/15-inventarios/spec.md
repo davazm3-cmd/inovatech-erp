@@ -71,7 +71,7 @@ Cifras del código: 11 submódulos en `API/modulos/inventarios/` 111 rutas (61 c
 - INV-FR-024. Inutilización de consumo por retrabajo: el consumo conserva historia y costo, deja de cubrir la demanda y lo necesario se reserva de nuevo; lo registra Calidad o la supervisión de Producción (`API/modulos/inventarios/operaciones.js`).
 - INV-FR-025. Consumo por unidad de producción con lista y consultas de lectura (`API/modulos/inventarios/operaciones.js`) y lotes elegibles (FEFO solo como sugerencia, D23) (`API/modulos/inventarios/operaciones.js`).
 - INV-FR-026. Orden de surtido y surtido-consumo desde el trabajo (`API/modulos/inventarios/operaciones.js`).
-- INV-FR-027. Reservas: lectura, cancelación, protección y revisión; las reservas solo se cancelan (D4) y nada se libera solo; la evaluación avisa de órdenes aprobadas con material reservado sin avance tras `dias_sin_avance` (D2 b) (`API/modulos/inventarios/operaciones.js`; `API/dominio/reservas.js`; `API/ajustes/inventarios.js`).
+- INV-FR-027. Reservas: lectura, cancelación, protección y revisión; las reservas solo se cancelan (D4) y nada se libera solo; la evaluación avisa de órdenes aprobadas con material reservado sin avance tras `dias_sin_avance` días hábiles del calendario del laboratorio, o naturales sin calendario (D2 b; INV-12 d, 2026-12-03) (`API/modulos/inventarios/operaciones.js`; `API/dominio/reservas.js`; `API/ajustes/inventarios.js`).
 - INV-FR-028. Unidades abiertas: apertura, atribución a trabajos, remanente y cierre; el remanente al cerrar una unidad genera merma si 1 − (consumos + pérdidas) > 0 (`API/modulos/inventarios/operaciones.js`; `API/modulos/inventarios/operaciones.js`).
 - INV-FR-029. Diferencias de consumo: se registran contra la demanda del trabajo, se aceptan o quedan en revisión obligatoria cuando la aceptación se contradice (D25), con lectura, línea y CSV (`API/modulos/inventarios/diferencias.js`).
 
@@ -322,7 +322,7 @@ Se listan, sin resolver. Las que cita un archivo de decisiones ya lo dicen ahí.
 
 | # | Decisión | Qué dice el código | Cita |
 |---|---|---|---|
-| 1 | INV-12 (d), manda el levantamiento (`docs/DECISIONES-DISCREPANCIAS-SPEC.md`): aviso de orden aprobada sin avance tras 1 día hábil, contando solo días hábiles | Los días sin avance se cuentan como días naturales (resta de fechas) y el ajuste admite de 1 a 365 sin calendario | `API/dominio/reservas.js`; `API/ajustes/inventarios.js` |
+| 1 | INV-12 (d), manda el levantamiento (`docs/DECISIONES-DISCREPANCIAS-SPEC.md`): aviso de orden aprobada sin avance tras 1 día hábil, contando solo días hábiles | Resuelta el 2026-12-03: cuenta días hábiles con el calendario del laboratorio (sin calendario, naturales); el 1 se carga con el plan de carga | `API/dominio/reservas.js` (`diasSinAvance`); `API/ajustes/inventarios.js` |
 | 2 | INV-12 (a): «el material no caduca», no quieren aviso de caducidad | Existen la lectura «por caducar», sus alertas y el umbral crítico; solo las categorías configuradas «no caduca» quedan fuera | `API/modulos/inventarios/lecturas.js`; `API/modulos/inventarios/lecturas.js`; `API/ajustes/inventarios.js` **Decidida 2026-11-28: CX-01, manda la respuesta (docs/DECISIONES-DISCREPANCIAS-SPEC.md).** |
 | 3 | D6 (David, 2026-10-30): Coordinación devuelve pero no traspasa; traspaso solo Almacén | El traspaso admite `inventario.surtir` y Coordinación lo tiene | `API/modulos/inventarios/operaciones.js, 185`; `API/roles-propuestos.js`; respuesta docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md (D6, también :569/:894 de la trazabilidad); sin resolver; se presenta a David con las tres salidas de AGENTS.md (prevalece la SPEC; prevalece el código y se actualiza la SPEC; manda el levantamiento). Sin entrada en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`. **Decidida 2026-11-28: CX-02, manda la respuesta (docs/DECISIONES-DISCREPANCIAS-SPEC.md).** |
 | 4 | INV-28 (b) y D-3 de `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261123.md` §3: «el sistema no tiene máximos ni mínimos» (espera INV-54) | El punto de reorden se captura con mínimo y máximo | `API/modulos/inventarios/abastecimiento.js` |
@@ -364,7 +364,7 @@ Se listan, sin resolver. Las que cita un archivo de decisiones ya lo dicen ahí.
 
 No se escriben en `docs/PREGUNTAS-LABORATORIO.md`; solo son candidatas para una fila nueva.
 
-- P-1. ¿Cuántos días hábiles de espera después de la aprobación y quién recibe el aviso? (Diferencia 1; INV-12 d ya contesta «1 día hábil»).
+- P-1. Resuelta (2026-12-03): 1 día hábil (INV-12 d), contado con el calendario del laboratorio; el aviso lo reciben quienes cancelan (CAP-05).
 - P-2. ¿Qué día cierran el mes de inventario y quién lo hace? (D12).
 - P-3. ¿La condición de pago del proveedor (30 días, antes del envío, contra entrega, COM-01) se captura en Inventarios o en Finanzas CxP?
 - P-4. ¿Cómo registran una compra de mobiliario o de depósito (COM-02, N7)? Decide David: proveedor «Depósito» o compra sin proveedor. **Decidido por David el 2026-11-30, DV-1130-09 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): se da de alta un proveedor genérico «Depósito» y en la nota de cada compra se escribe dónde se compró, sin construcción ni migración.**

@@ -23,18 +23,18 @@ Este archivo es la única lista de lo que falta preguntarle al laboratorio Inova
 | Área | Estado | Nota |
 |---|---|---|
 | Arranque | Sin cuestionario de preguntas. Lo que el laboratorio debe mandar está en «Entregas del laboratorio», https://claude.ai/artifact/RAJdLA2uRqwVMrUL8n5MYT | |
-| Captura | https://claude.ai/artifact/My4CZWmcRRLTAbgttbQsqi (6) | Generado el 2026-12-06 en `tools/cuestionarios/html/captura.html` |
-| Producción | https://claude.ai/artifact/PpfJ2138kTs9q7azifWX66 (16 abiertas, con PRO-67) | Regenerado el 2026-12-06 en `tools/cuestionarios/html/produccion.html`, por publicar sobre el mismo; el publicado el 2026-11-27 no tiene PRO-67 |
-| Inventario | https://claude.ai/artifact/AGjb3vfE7YjJHJCgmLccWM (6) | Regenerado el 2026-12-06 en `tools/cuestionarios/html/inventario.html`, por publicar sobre el mismo |
+| Captura | https://claude.ai/artifact/My4CZWmcRRLTAbgttbQsqi (6) | Publicado el 2026-12-08 desde `tools/cuestionarios/html/captura.html`, con dudas a Claude |
+| Producción | https://claude.ai/artifact/PpfJ2138kTs9q7azifWX66 (16 abiertas, con PRO-67) | Publicado el 2026-12-08 desde `tools/cuestionarios/html/produccion.html`, con dudas a Claude |
+| Inventario | https://claude.ai/artifact/AGjb3vfE7YjJHJCgmLccWM (6) | Publicado el 2026-12-08 desde `tools/cuestionarios/html/inventario.html`, con dudas a Claude |
 | Finanzas | sin cuestionario (nada abierto para el laboratorio) | |
 | Logística | sin cuestionario (nada abierto) | |
 | Operación | sin cuestionario (nada abierto) | |
 | Plataforma | sin cuestionario (nada abierto para el laboratorio) | |
-| Barras | https://claude.ai/artifact/WkLgVoQM5HwrYcyBzFPu4P (4) | Regenerado el 2026-12-06 en `tools/cuestionarios/html/barras.html`, por publicar sobre el mismo |
+| Barras | https://claude.ai/artifact/WkLgVoQM5HwrYcyBzFPu4P (4) | Publicado el 2026-12-08 desde `tools/cuestionarios/html/barras.html`, con dudas a Claude |
 
 ### Cómo se regeneran los cuestionarios
 
-Los JSON y el generador viven en `tools/cuestionarios/` (ver `tools/cuestionarios/README.md`). `node tools/cuestionarios/parse.js` lee este registro y produce los JSON; `node tools/cuestionarios/build.js` produce los HTML en `tools/cuestionarios/html/`. Se publican con la herramienta Artifact en la MISMA url de cada área (nunca crear una nueva). Las respuestas se leen de la colección `respuestas` (documentos `ID--laboratorio`, entregas `ENT-<id>--laboratorio`).
+Los JSON y el generador viven en `tools/cuestionarios/` (ver `tools/cuestionarios/README.md`). `node tools/cuestionarios/parse.js` lee este registro y produce los JSON; `node tools/cuestionarios/build.js` produce los HTML en `tools/cuestionarios/html/`. Se publican con la herramienta Artifact en la MISMA url de cada área (nunca crear una nueva). Las respuestas se leen de la colección `respuestas` (documentos `ID--laboratorio`, entregas `ENT-<id>--laboratorio`). Las dudas que el laboratorio le hace a Claude desde cada pregunta se leen de la colección `dudas` (`<id>--laboratorio--<marca>`, con `estado` `resuelta` o `para-david`); el contexto que Claude usa está en `tools/cuestionarios/expedientes.json` (David, 2026-12-08).
 
 Cada enlace se arma en `https://claude.ai/artifact/<id>`.
 

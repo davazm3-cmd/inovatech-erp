@@ -594,7 +594,7 @@ const CATEGORIAS_COMPLETAS = [
         description: 'Plazo para detectar las órdenes aprobadas que conservan material reservado y llevan días sin avanzar.',
         fields: [
           { id: 'dias_sin_avance', type: 'int', label: 'Días sin avance', min: 1, max: 365, afecta: 'inventarios',
-            microcopy: 'Días sin avance antes de aparecer en «Órdenes sin avance».',
+            microcopy: 'Una orden aprobada con reservas abiertas que pase estos días hábiles sin avanzar aparece en «Órdenes sin avance».',
             aplica: 'Lo aplican la lista de órdenes sin avance y su evaluación de avisos.' },
         ],
       },

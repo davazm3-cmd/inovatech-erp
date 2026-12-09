@@ -465,7 +465,7 @@ minimizar el nombre del paciente (CLI-05).
 **TRV-01 [M] · Matriz de roles y permisos (P5)**
 - **Pregunta:** ¿Acepta como base la propuesta de 9 roles sembrada o la ajusta? En particular:
   - (a) quién ve costos internos y remuneración (ACC-03: «sus permisos siguen sin definirse»). **Decidida por David el
-    2026-10-05 (DEC-5):** de fábrica solo Recepción; el administrador lo reasigna por usuario (ver DES-01);
+    2026-10-05 (DEC-5):** de fábrica solo Recepción; el administrador lo reasigna por usuario (ver DES-01); (desde el 2026-12-08 de fábrica nadie lo tiene, David);
   - (b) si el técnico lee órdenes completas, incluido el CSV con pacientes;
   - (c) si Dirección es solo lectura;
   - (d) si Almacén gestiona Equipos;
@@ -2990,6 +2990,7 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
   también para Recepción, como interpretación (H-94).
 - **Decidida por David (2026-10-06):**
   - se queda `ordenes.cancelar`, propio, solo para Coordinación y Administración; Recepción no cancela;
+  - **Cambió el 2026-12-08 (David, ACC-01): Recepción también cancela** (`ordenes.cancelar`); lo demás de esta decisión sigue.
   - se corrigen en la SPEC el permiso de L9, el «hoy» de R-191 y el código de una orden entregada (`ORDEN_ENTREGADA`).
 
 **AUD-14 [M] · Devolución por excedente y facturas de proveedor**

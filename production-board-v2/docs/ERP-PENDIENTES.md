@@ -92,7 +92,7 @@ Orden: defectos, después funcionalidad requerida y al final decisiones. La evid
 | DEC-2 | Decisión | «Detalle clínico» | Nadie del laboratorio lo ve; el CSV con nombre de paciente lo descarga cualquiera con `ordenes.leer` | Fabricación sin datos en el sistema y exposición masiva de nombres | §4 | Decidir (§4) |
 | DEC-3 | Decisión | «Participación desde el avance…», «Detalle por UP…», «No conformidades» | Las repeticiones se pagan completas (regla inactiva de ejemplo) y la imputabilidad es manual | Se puede pagar dos veces un error propio | §4 | Decidir (§4) |
 | DEC-4 | Decisión **construida (2026-12-01, rama feat/dec4-bloqueo-forzar)** | «Bloqueo que impide avanzar UP en el tablero» | Antes el bloqueo solo informaba; ahora impide la entrada (409 `ESTACION_BLOQUEADA`) en las estaciones configuradas como «Detiene» (ajuste por estación, migración 239; DV-1201-02) y `produccion.supervisar` fuerza con motivo | Se trabaja con un equipo fuera de servicio sin aviso | §4 | Decidir (§4) **Decidido por David el 2026-11-30, DV-1130-08 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): un equipo bloqueado impide que entren piezas a su estación y un supervisor (`produccion.supervisar`) puede forzar el paso con un motivo en la bitácora; construido el 2026-12-01.** |
-| DEC-5 | Decisión | «Vista «mis participaciones» del técnico», «Productividad por estación y por empleado» | Decidida y construida el 2026-10-05 (§11.23): rol «Pagos y costos», de fábrica solo en Recepción; el administrador lo asigna por usuario | — | §4, §11.23 | Hecho; sigue abierta la vista del técnico (DES-01) |
+| DEC-5 | Decisión | «Vista «mis participaciones» del técnico», «Productividad por estación y por empleado» | Decidida y construida el 2026-10-05 (§11.23): rol «Pagos y costos», de fábrica solo en Recepción; el administrador lo asigna por usuario —**Cambió el 2026-12-08 (David):** ya no viene en Recepción; de fábrica nadie lo tiene y el administrador lo asigna por usuario (`docs/DECISIONES-DISCREPANCIAS-SPEC.md`).  | — | §4, §11.23 | Hecho; sigue abierta la vista del técnico (DES-01) |
 | TRV-05 | Decisión posterior | «Exportar» (retención y disociación) | Los ajustes de privacidad no se aplican (rotulados como pendientes) | Riesgo legal con datos reales | `apps/api/src/ajustes/base.js:80` | Criterio legal. La exportación con nombre de paciente entra en DEC-2 |
 | INV-02 | Decisión posterior | «Números de serie y artículos sin caducidad» (fila separada) | Todo lote exige vencimiento conocido (decisión confirmada 2026-09-27) | Si hay artículos no perecederos, habría que inventar fechas al recibirlos | `apps/api/migrations/016_material_reception.sql:2-5,36-43` | Preguntar si existen esos artículos; si existen, tipo «sin caducidad» explícito |
 | ORD-02 (P7) | Decisión posterior | Nueva fila de cambios controlados (parte productiva) | No hay cambios de instrucciones | Un cambio de indicaciones con la UP en curso no tiene camino | SPEC-02 §9.5.2 «Límite operativo pendiente P7» | Decidir P7 después de DEC-2 |
@@ -343,6 +343,7 @@ industrial Sur (con bloqueo vigente), EQ-04 Horno Norte y EQ-07 Sinterizador Sur
 
 > **Decidida por David y construida el 2026-10-05 (§11.23):** rol «Pagos y costos», de fábrica solo en Recepción; el
 > administrador lo da o lo quita por usuario. Lo que sigue describe el estado anterior.
+> **Cambió el 2026-12-08 (David):** ya no viene en Recepción; de fábrica nadie lo tiene y el administrador lo asigna por usuario (`docs/DECISIONES-DISCREPANCIAS-SPEC.md`).
 
 **Pregunta:** ¿quién puede ver cuánto gana cada técnico por destajo y los costos internos? ¿Cada técnico puede ver sus
 propias participaciones?
@@ -1077,7 +1078,7 @@ presentar solo las decisiones que sigan abiertas. Abarca:
 - la instalación desde cero con una semilla nueva de Inventarios y su auditoría de consistencia;
 - 35 bases de prueba antiguas eliminadas.
 
-Las decisiones abiertas están en `ERP-INVENTARIOS-DECISIONES-ABIERTAS.md` (abiertas: D2 (b), D4–D6, D10, D12–D14, D16, D19, D21–D23 y D25; D20 aprobada y construida en §11.12 y §11.13; D24 cerrada en §11.14; las aprobadas el 2026-10-04 y aún sin construir, en §11.15). El estado de cada hallazgo de la
+Las decisiones de Inventarios están en `ERP-INVENTARIOS-DECISIONES-ABIERTAS.md`. Al 2026-12-03 ninguna queda abierta: D4, D19 y D23 se quedan como hoy; D6 está construida (CX-02); D5, D10, D12–D14, D16, D21, D22 y D25 están decididas y por construir (David, 2026-10-30 y, D16, 2026-11-10; `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3 y §4). D20 está aprobada y construida en §11.12 y §11.13; D24, cerrada en §11.14; las aprobadas el 2026-10-04, en §11.15. El estado de cada hallazgo de la
 auditoría está en `ERP-AUDITORIA-INVENTARIOS-SEGUIMIENTO.md`.
 
 ### 11.0 Corrección de alcance: datos descartables, modelo limpio e instalación desde cero
@@ -1339,8 +1340,11 @@ requisitos para las operaciones nuevas.
   - De esa lista no queda nada abierto. Siguen sin cambios mejoras P3 de la auditoría que no estaban en ella: presentaciones y conversiones de compra (C1.06, C1.07), genealogía de más de un nivel (C7.10), reconteos
     (C8.07), informe de ajustes (C11.12), rotación (C11.13) y captura móvil con escáner (C13.04).
 - **Decisiones:**
-  - **Abiertas:** D4–D6, D10, D12–D14, D16, D19, D21–D23, D25 y D27 (nueva en la fase 17: cancelar una orden en
-    producción), más DEC-INV-11 y los números de serie (INV-02). D2 (b) se decidió y construyó en la fase 17.
+  - **Abiertas (al cerrar la fase 17):** D4–D6, D10, D12–D14, D16, D19, D21–D23, D25 y D27, más DEC-INV-11 y los
+    números de serie (INV-02). D2 (b) se decidió y construyó en la fase 17.
+    - **Estado al 2026-12-03:** D27 está construida (2026-10-05, §11.22). D4, D19 y D23 se quedan como hoy, y D6 está
+      construida (CX-02). D5, D10, D12–D14, D16, D21, D22 y D25 están decididas y por construir (David, 2026-10-30; D16,
+      2026-11-10). Los números de serie no se usan (INV-22/INV-23, informativo en `docs/PREGUNTAS-LABORATORIO.md` §4).
   - **Decididas el 2026-10-04 (§11.15):** D1, D2 (a), D3, D7, D8, D9, D11, D15, D17, D18 y D26; DEC-INV-10 no aplica.
   - D20 quedó aprobada y construida en las fases 14 y 15 (§11.12, §11.13); de ella nacen D25 y D26. D24 se cerró por
     decisión de David: el laboratorio nunca custodia material de clientes (§11.14).
@@ -2746,6 +2750,7 @@ Evidencia en `_analisis/verificacion-d15-oc-consumos-20261005/`:
 #### 11.21.5 Decisiones del mismo día
 - **DEC-5, decidida por David el 2026-10-05.** Ver la ficha DES-01 en `ERP-DECISIONES-PENDIENTES.md`.
   - Ver pagos y costos se habilita desde Configuración. De fábrica, solo Recepción.
+   (Desde el 2026-12-08 ya no: de fábrica nadie lo tiene.)
   - El administrador del laboratorio lo quita y lo da a otro usuario de su laboratorio, incluidos supervisores de estación.
   - Construida el mismo día (§11.23).
 - **D27:** David eligió la opción 1 y se construyó el mismo día (§11.22).
@@ -7118,8 +7123,16 @@ navegación dentro de Producción (anotados por el #209).
   «rendimiento»: por ejemplo, abortar si `RAILWAY_ENVIRONMENT_NAME` no es `rendimiento` o si `PG_INTERNO` no está en una lista
   permitida. No se construye todavía.
 
-### Inventario · el aviso de orden aprobada sin avance cuenta días hábiles (D-1, David, 2026-11-26) · PENDIENTE
-- **Qué falta.** El aviso de INV-12 (d), «Después de 1 día habil», hoy cuenta días naturales:
+### Inventario · el aviso de orden aprobada sin avance cuenta días hábiles (D-1, David, 2026-11-26) · HECHO (2026-12-03)
+- **Hecho (rama `feat/inv12-dias-habiles`).** `diasSinAvance` (`apps/api/src/dominio/reservas.js`) cuenta los días hábiles
+  del calendario del laboratorio con `leerCalendarioPlazos`, que no lanza error: sin calendario válido conserva los días
+  naturales, como el atraso de las órdenes, y la respuesta lo dice (`dias_habiles`); el calendario lunes a viernes
+  viene de fábrica y el laboratorio agrega sus feriados en Configuración (David, 2026-12-03). La lista, el aviso y la ficha de
+  Configuración dicen «días hábiles». Pruebas: `tests/reservas-dias-sin-avance.test.mjs` (sin base),
+  `test-erp/reservas-dias-habiles.test.js` (base propia en `dev/erp/test-api.mjs`, porque instala versiones del calendario)
+  y la D2 (b) de `test-erp/reservas-aprobacion.test.js`, que calcula lo esperado con el calendario que haya. El 1 día hábil del laboratorio se carga con el plan de carga, no de fábrica.
+  LOG-07 sigue aparte.
+- **Qué faltaba.** El aviso de INV-12 (d), «Después de 1 día habil», contaba días naturales:
   `inventario.reservas.dias_sin_avance` (`apps/api/src/ajustes/inventarios.js:58`) contra la fecha del laboratorio menos la
   del último avance (`apps/api/src/dominio/reservas.js:130`).
 - **Regla de David.** Manda la respuesta del laboratorio (AGENTS.md): el aviso cuenta días hábiles, reusando el calendario

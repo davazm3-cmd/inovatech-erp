@@ -29,6 +29,7 @@ import {copiarElementosCaptura} from '../dominio/captura-elementos.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {materialPorOrden} from './logistica/base.js';
 import {estadoMaterialesSql} from '../dominio/inventarios.js';
+import {retenerPorMaterial} from '../dominio/espera-material.js';
 import {reservarAlAprobar, cancelarOrdenInventario, ordenesSinAvance} from '../dominio/reservas.js';
 import {demandSnapshot} from '../inventory.js';
 import {almacenPredeterminado} from '../almacen.js';
@@ -155,7 +156,8 @@ async function cotizarOrden(c, config, order) {
   });
   return {customer_id: built.order.customer_id, price_list_id: built.order.customer_list ?? built.defaultList,
     price_source: built.order.customer_list ? 'cliente' : 'predeterminada', discount_pct: '0',
-    lines, missing_prices: missing, total: quote.estado === 'cotizada' ? quote.total : null, reglas_configuradas: true};
+    lines, missing_prices: missing, manual_charges_total: quote.cargos_manuales_total ?? '0.00',
+    total: quote.estado === 'cotizada' ? quote.total : null, reglas_configuradas: true};
 }
 // La base solo acepta o devuelve una orden de Captura con los comandos de Captura (capture_guard_review): compromiso por trabajo,
 // respuesta a la fecha deseada y cotización vigente. El tablero lo dice en vez de fallar dentro de la base.
@@ -877,9 +879,11 @@ export async function registrar({app, pool, config}) {
   async function sinAvance(c) {
     const ajuste = (await currentSettings(c, config, 'inventario.reservas'))?.payload ?? null;
     const today = await labToday(c, config);
-    if (!ajuste) return {configured: false, dias_sin_avance: null, today, items: []};
-    const items = await ordenesSinAvance(c, config, {dias: ajuste.dias_sin_avance, fecha: today, verPacientes: true});
-    return {configured: true, dias_sin_avance: ajuste.dias_sin_avance, today, items};
+    if (!ajuste) return {configured: false, dias_sin_avance: null, dias_habiles: false, today, items: []};
+    // INV-12 (d): días hábiles con el calendario del laboratorio; sin calendario válido, naturales (`dias_habiles` lo dice).
+    const calendario = await leerCalendarioPlazos(c, config, today);
+    const items = await ordenesSinAvance(c, config, {dias: ajuste.dias_sin_avance, fecha: today, verPacientes: true, calendario});
+    return {configured: true, dias_sin_avance: ajuste.dias_sin_avance, dias_habiles: Boolean(calendario), today, items};
   }
   read('/api/v1/tablero/ordenes/sin-avance', SIN_AVANCE, async (c, req, auth) => ({...await sinAvance(c), can_cancel: labScope(auth, 'ordenes.cancelar')}));
 
@@ -897,7 +901,7 @@ export async function registrar({app, pool, config}) {
       const ya = (await c.query(`SELECT 1 FROM notifications WHERE laboratory_id=$1 AND kind='orden.sin_avance' AND entity_id=$2
         AND (created_at AT TIME ZONE $3)::date=$4::date LIMIT 1`, [config.labId, o.order_id, config.laboratoryTimezone, lectura.today])).rowCount;
       if (ya) continue;
-      await notify(c, config, {kind: 'orden.sin_avance', severity: 'advertencia', module: 'orden', title: `Orden ${o.folio} sin avance hace ${o.dias} días`.slice(0, 200),
+      await notify(c, config, {kind: 'orden.sin_avance', severity: 'advertencia', module: 'orden', title: `Orden ${o.folio} sin avance hace ${o.dias} ${o.dias === 1 ? 'día' : 'días'}${o.dias_habiles ? (o.dias === 1 ? ' hábil' : ' hábiles') : ''}`.slice(0, 200),
         body: `${o.abiertas} reserva(s) abierta(s) (${o.articulos}). Último avance: ${o.ultimo_evento ?? 'movimiento de material'}. Coordinación decide si la cancela.`.slice(0, 2000),
         entity: 'orden', entityId: o.order_id, audience: 'ordenes.cancelar'});
       n += 1;
@@ -953,6 +957,8 @@ export async function registrar({app, pool, config}) {
     }
     const created = await incorporarTrabajos(c, config, {orderId, auth, operation: key, works: lista});
     await registrarAjustesRuta(c, config, {orderId, auth, key, lista, created});
+    // David (2026-12-07): el material que falta no impide pasar a producción; las unidades esperan «Falta de material».
+    await retenerPorMaterial(c, config, {orderId});
     const restantes = pendientes.length - lista.length;
     await c.query(`UPDATE order_admin SET incorporation_status=$3,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2`,
       [config.labId, orderId, restantes ? 'parcial' : 'incorporada']);

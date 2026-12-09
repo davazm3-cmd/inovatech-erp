@@ -4,6 +4,8 @@ import {keyAvailability} from '../stock-availability.js';
 import {bloquearClaves, calcula, compara, disponibilidad, fechaLaboratorio, MODULO} from './inventarios.js';
 import {anotar, bloquearCustodias, moverCustodia} from './custodia.js';
 import {bloquearCuenta} from './finanzas.js';
+import {diasHabilesAtrasoCaptura} from '../../../../shared/captura-fechas.mjs';
+import {retenerPorMaterial} from './espera-material.js';
 
 // Ciclo de las reservas según las decisiones de David del 2026-10-04 (migración 048; docs/ERP-PENDIENTES.md §11.16):
 //  · D1: la reserva nace al aprobar la orden (reservarAlAprobar; el consumidor del evento no reserva una orden sin aprobar).
@@ -52,17 +54,17 @@ export async function reservarAlAprobar(c, config, {orderId}) {
     .sort((a, b) => (a.warehouse_id < b.warehouse_id ? -1 : a.warehouse_id > b.warehouse_id ? 1 : a.sku_id < b.sku_id ? -1 : a.sku_id > b.sku_id ? 1 : 0));
   if (!reservar.length) return {reservadas: 0, faltantes: 0, en_curso: enCurso.length, lineas: 0};
   const almacenes = [...new Set(reservar.map(l => l.warehouse_id))];
-  const inactivo = (await c.query('SELECT code FROM warehouses WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) AND NOT active ORDER BY code', [config.labId, almacenes])).rows;
-  if (inactivo.length) fail(409, 'ALMACEN_INACTIVO', `no se puede reservar: el almacén ${inactivo.map(x => x.code).join(', ')} está inactivo`);
+  // David (2026-12-07): ni un almacén ni un artículo inactivo detienen la aprobación; la demanda queda como «faltante» y el
+  // trabajo espera en producción por falta de material (dominio/espera-material.js).
+  const sinAlmacen = new Set((await c.query('SELECT id FROM warehouses WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) AND NOT active', [config.labId, almacenes])).rows.map(x => x.id));
   const skus = [...new Set(reservar.map(l => l.sku_id))];
-  const sinActivo = (await c.query('SELECT code FROM skus WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) AND NOT active ORDER BY code', [config.labId, skus])).rows;
-  if (sinActivo.length) fail(409, 'ARTICULO_INACTIVO', `no se puede reservar: el artículo ${sinActivo.map(x => x.code).join(', ')} está inactivo`);
+  const sinActivo = new Set((await c.query('SELECT id FROM skus WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) AND NOT active', [config.labId, skus])).rows.map(x => x.id));
   await bloquearClaves(c, config, reservar.map(l => ({sku_id: l.sku_id, warehouse_id: l.warehouse_id})));
   const fecha = await fechaLaboratorio(c, config);
   let reservadas = 0, faltantes = 0;
   for (const l of reservar) {
     const {l: libre} = await keyAvailability(c, config, l.warehouse_id, l.sku_id, fecha);
-    const cabe = await compara(c, l.quantity, '<=', libre);
+    const cabe = !sinAlmacen.has(l.warehouse_id) && !sinActivo.has(l.sku_id) && await compara(c, l.quantity, '<=', libre);
     await c.query(`INSERT INTO stock_reservations(laboratory_id,id,order_id,work_id,sku_id,warehouse_id,quantity,unit,status,source_event_id)
       VALUES($1,$2,$3,$4,$5,$6,$7::numeric,$8,$9,$10)`,
     [config.labId, randomUUID(), orderId, l.work_id, l.sku_id, l.warehouse_id, l.quantity, l.unit, cabe ? 'reservada' : 'faltante', l.event_id]);
@@ -126,8 +128,17 @@ export const ULTIMO_AVANCE_SQL = alias => `greatest(
 
 // Órdenes aprobadas, sin entregar ni cancelar, con reservas abiertas y al menos `dias` días (fecha del laboratorio) sin avance.
 // Nada se libera solo: la lista es para que quien puede cancelar decida.
-export async function ordenesSinAvance(c, config, {dias, fecha, verPacientes = false}) {
-  return (await c.query(`SELECT x.*,($3::date-(x.ultimo AT TIME ZONE $4)::date) AS dias FROM (
+// INV-12 (d) (laboratorio, 2026-11-19: «Después de 1 día habil»; D-1, David, 2026-11-26): con el calendario laboral del
+// laboratorio (`laboratorio.calendario`, el de Captura) los días se cuentan hábiles: los días abiertos después del último
+// avance, hasta hoy. Sin calendario válido se conservan los días naturales, como el atraso de las órdenes (respuesta 18).
+// Los días hábiles nunca superan a los naturales, así que la consulta filtra primero por días naturales.
+export function diasSinAvance({ultimoDia, hoy, naturales, calendario = null}) {
+  if (!calendario) return {dias: naturales, habiles: false};
+  try { return {dias: diasHabilesAtrasoCaptura({vencimiento: ultimoDia, hoy, calendar: calendario}), habiles: true}; }
+  catch { return {dias: naturales, habiles: false}; }
+}
+export async function ordenesSinAvance(c, config, {dias, fecha, verPacientes = false, calendario = null}) {
+  const filas = (await c.query(`SELECT x.*,($3::date-(x.ultimo AT TIME ZONE $4)::date) AS dias,(x.ultimo AT TIME ZONE $4)::date::text AS ultimo_dia FROM (
       SELECT oa.order_id,oa.folio,oa.priority,oa.committed_due_date::text AS committed_due_date,cu.display_name AS customer,d.display_name AS dentist,
         ${verPacientes ? 'h.patient_reference' : 'NULL::text'} AS patient,${ULTIMO_AVANCE_SQL('oa')} AS ultimo,
         (SELECT e.title FROM order_events e WHERE e.laboratory_id=oa.laboratory_id AND e.order_id=oa.order_id AND e.type NOT LIKE 'nota\\_%'
@@ -144,7 +155,11 @@ export async function ordenesSinAvance(c, config, {dias, fecha, verPacientes = f
         WHERE sr.laboratory_id=oa.laboratory_id AND sr.order_id=oa.order_id) r
       WHERE oa.laboratory_id=$1 AND oa.approved_at IS NOT NULL AND oa.delivered_at IS NULL AND oa.cancelled_at IS NULL AND r.abiertas>0) x
     WHERE ($3::date-(x.ultimo AT TIME ZONE $4)::date)>=$2::int ORDER BY x.ultimo,x.folio LIMIT 500`,
-  [config.labId, dias, fecha, config.laboratoryTimezone])).rows.map(({ultimo, ...r}) => ({...r, ultimo_avance: ultimo.toISOString()}));
+  [config.labId, dias, fecha, config.laboratoryTimezone])).rows;
+  return filas.map(({ultimo, ultimo_dia, dias: naturales, ...r}) => {
+    const d = diasSinAvance({ultimoDia: ultimo_dia, hoy: fecha, naturales, calendario});
+    return {...r, dias: d.dias, dias_habiles: d.habiles, ultimo_avance: ultimo.toISOString()};
+  }).filter(r => r.dias >= dias);
 }
 
 // ── D3 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -176,7 +191,7 @@ export async function degradarReservas(c, config, {claves, fecha = null, motivo,
         VALUES($1,$2,$3,'degradada','reservada',$4,$5,$6)`, [config.labId, randomUUID(), r.id,
         `Existencia utilizable ${d.e} por debajo de lo comprometido ${d.c}: ${motivo}`.slice(0, 500), actor, operation]);
       protegido = await calcula(c, '($1::numeric-$2::numeric)::numeric(14,4)', [protegido, r.pending]);
-      aqui.push({reservation_id: r.id, folio: r.folio, quantity: r.pending, unit: r.unit, committed_due_date: r.committed_due_date});
+      aqui.push({reservation_id: r.id, order_id: r.order_id, folio: r.folio, quantity: r.pending, unit: r.unit, committed_due_date: r.committed_due_date});
     }
     if (!aqui.length) continue;
     const s = (await c.query(`SELECT (SELECT code FROM skus WHERE laboratory_id=$1 AND id=$2) AS sku,(SELECT code FROM warehouses WHERE laboratory_id=$1 AND id=$3) AS wh`,
@@ -187,7 +202,9 @@ export async function degradarReservas(c, config, {claves, fecha = null, motivo,
       entity: 'articulo', entityId: k.sku_id, audience: 'inventario.surtir'});
     degradadas.push(...aqui.map(x => ({...x, sku_id: k.sku_id, sku_code: s.sku, warehouse_id: k.warehouse_id, warehouse_code: s.wh})));
   }
-  return degradadas;
+  // David (2026-12-08): si vuelve a faltar material, el sistema vuelve a detener el trabajo.
+  for (const orderId of new Set(degradadas.map(x => x.order_id))) await retenerPorMaterial(c, config, {orderId});
+  return degradadas.map(({order_id, ...resto}) => resto);
 }
 
 // Claves con reservas protegidas de un artículo (todas sus bodegas) o de unos lotes: lo que una retención o un recall pueden

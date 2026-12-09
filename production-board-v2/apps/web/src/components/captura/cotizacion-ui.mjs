@@ -10,13 +10,14 @@ export function accesoComercialCaptura(access){
  const read=access?.canRead===true,open=access?.frozen===false&&access?.closed===false;
  return {read,edit:read&&open&&access.canEdit===true,quote:read&&open&&access.canQuote===true,requote:read&&open&&access.canRequote===true};
 }
-export function puedeGuardarCotizacionCaptura(access,current){return current?access.requote:access.quote;}
-export function cuerpoAjusteCaptura({contextId,revision,target,value,reason}){
- return {context_id:contextId,expected_revision:revision,work_line_key:target.work_line_key,line_kind:target.line_kind,price_key:target.price_key,
-  action:'ajuste',amount:value,sign:'+',reason:reason.trim()};
+// David, 2026-12-07: el único cambio comercial es el cargo manual, un renglón libre de la orden (monto y motivo, sin línea ni operación).
+// El monto viaja como cadena, sin redondear ni convertir (CA-222); el servidor lo valida y lo suma al total.
+export function cuerpoCargoManualCaptura({contextId,revision,value,reason}){
+ return {context_id:contextId,expected_revision:revision,action:'agregar',amount:value.trim(),reason:reason.trim()};
 }
-export const objetivosCotizacion=record=>record?.lines?.filter(l=>l.work_line_key&&l.line_kind&&l.price_key).map(l=>({
- work_line_key:l.work_line_key,line_kind:l.line_kind,price_key:l.price_key,label:`${l.display_name??'Concepto'} · ${l.line_kind==='material'?'Material':'Concepto'}${l.price_label?` · ${l.price_label}`:l.price_key==='pontico'?' · Póntico':l.price_key==='pilar_puente'?' · Pilar de puente':''}`}))??[];
+export function cuerpoQuitarCargoManualCaptura({contextId,revision,entryId}){
+ return {context_id:contextId,expected_revision:revision,action:'quitar',entry_id:entryId};
+}
 
 // ---- Desglose (R-90, R-99, R-102, R-103, SPEC §10.15). La pantalla no calcula dinero: da formato a lo que devolvió el servidor.
 const UNIDADES={pieza:'por pieza',unidad_puente:'por unidad de puente',papel_puente:'por papel',aparato:'por aparato',arcada:'por arcada',protesis:'por prótesis',gancho:'por gancho',cantidad:'por cantidad',incluido:'incluido'};
@@ -34,11 +35,30 @@ export function origenLineaCaptura(l){
  switch(l?.price_origin){
   case 'lista':return 'lista';
   case 'especial':return 'especial';
+  // David, 2026-12-07: precio escrito al aceptar (migración 261), solo en esta orden.
+  case 'orden':return 'precio de la orden';
   // Orígenes retirados (segmento, segmento_excepcion; C1, David 2026-11-09): neutro, sin nombrar el segmento. Sin origen
   // (incluido, sin cargo, legado) no hay etiqueta: «sin precio» solo depende de price_status.
   default:return l?.price_origin==null?'':'origen anterior (retirado)';
  }
 }
+// David, 2026-12-08: «Unidad dentro de la cantidad»: «1 pieza × $1,400.00». Singular con 1, plural con más; sin precio, solo la cantidad.
+const UNIDAD_CANTIDAD={pieza:['pieza','piezas'],unidad_puente:['unidad de puente','unidades de puente'],papel_puente:['papel','papeles'],aparato:['aparato','aparatos'],arcada:['arcada','arcadas'],protesis:['prótesis','prótesis'],gancho:['gancho','ganchos']};
+export function cantidadConUnidadCaptura(l){
+ if(l?.charge_unit==='incluido'||l?.price_status==='incluido')return '';
+ const q=numeroCaptura(l?.quantity),par=UNIDAD_CANTIDAD[l?.charge_unit],unidad=par?(q==="1"?par[0]:par[1]):'',base=unidad?`${q} ${unidad}`:q;
+ if(l?.price_status==='sin_precio'||l?.price_status==='sin_cargo'||l?.unit_price==null)return base;
+ return `${base} \u00d7 ${dineroCaptura(l.unit_price)}`;
+}
+// Descuento o ajuste distinto de cero (o con texto del servidor): las columnas solo salen si alguna línea las tiene.
+const distintoDeCero=v=>v!=null&&!/^-?0(\.0+)?$/.test(String(v));
+export const lineaTieneDescuentoCaptura=l=>distintoDeCero(l?.line_discount_amount);
+export const lineaTieneAjusteCaptura=l=>distintoDeCero(l?.adjustment_amount);
+// Importe que se ve en la fila: el neto de la línea (lo que suma al trabajo); «Sin precio», «Sin cargo» o «Incluido en…» según su estado.
+export const importeFilaCaptura=(l,incluidoEn=null)=>l?.price_status==='con_precio'||l?.price_status==null?dineroCaptura(l?.line_amount??l?.gross_amount):importeLineaCaptura(l,incluidoEn);
+// Etiqueta discreta del origen del precio (SPEC §10.15): solo si no es «lista»; sin etiqueta con «sin precio» (el importe ya lo dice).
+const ORIGENES_ETIQUETA={especial:'Precio especial','precio de la orden':'Precio de la orden','origen anterior (retirado)':'Origen anterior (retirado)'};
+export const etiquetaOrigenCaptura=l=>ORIGENES_ETIQUETA[origenLineaCaptura(l)]??'';
 // Cantidad × precio; vacío con «incluido». Sin precio no hay «× $0.00»: solo la cantidad.
 export function cantidadPrecioCaptura(l){
  if(l?.charge_unit==='incluido'||l?.price_status==='incluido')return '';

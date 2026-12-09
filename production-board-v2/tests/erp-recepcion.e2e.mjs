@@ -308,8 +308,9 @@ test('R02 (N02) permisos: sin permiso no hay recepción; quien solo lee no regis
   await rec.page.getByTestId('aviso-entorno').waitFor();
   await rec.page.waitForLoadState('networkidle');
   assert.equal(await region(rec.page).count(), 0, 'sin permiso no aparece Recepción de materiales');
-  // Lo que sí ve (revisor F4 R6, M-3): Inventarios con las vistas de su perfil, sin la de Recepción; la dirección no la abre.
-  await rec.page.getByTestId('barra-pestanas-inventarios').waitFor();
+  // Desde el 2026-12-08 (David, #346) Recepción ve Órdenes, Logística y Dentistas, nada de Inventarios: ni la barra ni la vista
+  // Recepción aparecen, aunque escriba la dirección.
+  assert.equal(await rec.page.getByTestId('barra-pestanas-inventarios').count(), 0, 'sin la barra de Inventarios');
   assert.equal(await rec.page.getByTestId('inv-tab-recepcion').count(), 0, 'sin la vista Recepción en la barra de Inventarios');
   assert.equal(await rec.page.getByLabel('Almacén de recepción').count(), 0);
   // Técnico: solo inventario.leer, desde Inventarios › Recepción.
@@ -1008,29 +1009,38 @@ test('R13 (P1–P5 historial) dos activaciones con la respuesta retenida, contin
   await tec.context.close();
 });
 
-test('R14 (N05) material en faltante: la recepción no convierte la faltante en reservada; historial y comprobante coherentes; el cierre de sesión retira el acceso', async () => {
+test('R14 (N05, D4 de David 2026-12-07) material en faltante: la recepción que la cubre la pasa a reservada; historial y comprobante coherentes; el cierre de sesión retira el acceso', async () => {
   const [falta] = await q(`SELECT r.id,r.sku_id,s.code,r.status,r.fulfilled::text AS fulfilled,r.quantity::text AS quantity FROM stock_reservations r
-    JOIN skus s ON (s.laboratory_id,s.id)=(r.laboratory_id,r.sku_id) WHERE r.laboratory_id=$1 AND r.status='faltante' AND s.active ORDER BY s.code,r.id LIMIT 1`, [L]);
+    JOIN skus s ON (s.laboratory_id,s.id)=(r.laboratory_id,r.sku_id) WHERE r.laboratory_id=$1 AND r.status='faltante' AND r.warehouse_id=$2 AND s.active ORDER BY s.code,r.id LIMIT 1`, [L, W]);
   assert.ok(falta, 'la semilla tiene una reserva en faltante');
+  // D4: la entrada cubre completas todas las faltantes de ese artículo y almacén (lo pendiente, redondeado hacia arriba); las de otros
+  // artículos no se cubren y deben seguir faltantes.
+  const delArticulo = await q("SELECT id,(quantity-fulfilled)::text AS pendiente FROM stock_reservations WHERE laboratory_id=$1 AND sku_id=$2 AND warehouse_id=$3 AND status='faltante' ORDER BY id", [L, falta.sku_id, W]);
+  const entra = String(Math.ceil(delArticulo.reduce((a, r) => a + Number(r.pendiente), 0)));
+  const ajenas = await q("SELECT id,status FROM stock_reservations WHERE laboratory_id=$1 AND status='faltante' AND NOT (sku_id=$2 AND warehouse_id=$3) ORDER BY id", [L, falta.sku_id, W]);
   const alm = await login('almacen');
   const {page, context} = alm;
   await abrirPagina(page);
   await elegirMaterial(page, W, falta.code);
   const code = `N05-${randomUUID().slice(0, 8)}`;
-  await loteNuevo(page, code, '2099-12-31', '10');
+  await loteNuevo(page, code, '2099-12-31', entra);
   await revisar(page, 'REMISIÓN N05 ERP');
   const posted = page.waitForResponse(r => esPost(r.request()));
   await page.getByRole('button', {name: 'Confirmar recepción', exact: true}).click();
   const key = (await posted).request().headers()['idempotency-key'];
   await comprobante(page).waitFor();
   assert.match(await comprobante(page).innerText(), new RegExp(ALMACEN_NOMBRE));
-  assert.match(await comprobante(page).innerText(), /10\.0000/);
+  assert.match(await comprobante(page).innerText(), new RegExp(`${entra}\\.0000`));
   const [nuevo] = await loteDe(falta.sku_id, code);
-  assert.equal(await existencia(nuevo.id), '10.0000');
+  assert.equal(await existencia(nuevo.id), `${entra}.0000`);
+  // D4 (David, 2026-12-07): al entrar material que las cubre, las faltantes del artículo pasan solas a reservada (antes N05: la recepción
+  // no las convertía); nunca se surten solas (fulfilled no cambia) y las de otros artículos, sin material, siguen faltantes.
   const [despues] = await q('SELECT status,fulfilled::text AS fulfilled FROM stock_reservations WHERE id=$1', [falta.id]);
-  assert.deepEqual(despues, {status: 'faltante', fulfilled: falta.fulfilled}, 'la recepción no convierte la faltante en reservada');
+  assert.deepEqual(despues, {status: 'reservada', fulfilled: falta.fulfilled}, 'la recepción restablece la faltante que cubre');
+  assert.deepEqual((await q("SELECT status FROM stock_reservations WHERE id=ANY($1::uuid[]) AND status<>'reservada'", [delArticulo.map(r => r.id)])), [], 'todas las del artículo quedaron cubiertas');
+  assert.deepEqual(await q('SELECT id,status FROM stock_reservations WHERE id=ANY($1::uuid[]) ORDER BY id', [ajenas.map(r => r.id)]), ajenas, 'las de otros artículos siguen faltantes');
   const movs = await q("SELECT movement_type,quantity::text AS q,actor_id,operation_id FROM stock_movements WHERE lot_id=$1 ORDER BY created_at,id", [nuevo.id]);
-  assert.deepEqual(movs.map(x => [x.movement_type, x.q, x.actor_id, x.operation_id]), [['recepcion', '10.0000', alm.id, key]]);
+  assert.deepEqual(movs.map(x => [x.movement_type, x.q, x.actor_id, x.operation_id]), [['recepcion', `${entra}.0000`, alm.id, key]]);
   // Historial y comprobante desde la pantalla.
   await page.getByRole('button', {name: 'Cerrar comprobante', exact: true}).click();
   await page.getByRole('button', {name: 'Consultar historial', exact: true}).click();

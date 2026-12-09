@@ -41,6 +41,25 @@ test('el corte pertenece al actor y rechaza cambios de autorización y vencimien
   const masked=ok(await http.get(tecnico,`/api/v1/inventario/consumo-up/lista?consulta_id=${safe.consulta_id}`));
   assert.equal(masked.costs.visible,false);assert.equal(masked.costs.method,null);
   assert.ok(masked.items.every(u=>u.cost===null&&u.materials.every(m=>m.costo===null)));
+  // Quien no ve costos recibe la lectura producida con costos, anulados al leer (sprint de Consumo, LIS-30): ningún campo
+  // de costo llega con valor, ni en la respuesta completa ni en el corte paginado.
+  const sinCostos=valor=>{
+    const malos=[];
+    const recorrer=(v,ruta)=>{
+      if(v===null||typeof v!=='object')return;
+      for(const [k,x] of Object.entries(v)){
+        if(/cost|costo/i.test(k)&&k!=='costs'&&x!==null)malos.push(`${ruta}.${k}`);
+        recorrer(x,`${ruta}.${k}`);
+      }
+    };
+    recorrer(valor,'$');return malos;
+  };
+  const completa=ok(await http.get(tecnico,'/api/v1/inventario/consumo-up'));
+  for(const lectura of [completa,masked]){
+    assert.deepEqual(lectura.costs,{visible:false,method:null,pending:false});
+    assert.deepEqual(lectura.by_station,[]);assert.equal(lectura.kpis.ups_con_material,null);
+    assert.deepEqual(sinCostos({...lectura,costs:null}),[]);
+  }
   // La revisión real se obtiene del actor asociado al corte, sin asumir el formato de la sesión del helper.
   const actor=(await owner.query('SELECT actor_id FROM read_queries WHERE laboratory_id=$1 AND id=$2',[config.labId,cut.consulta_id])).rows[0].actor_id;
   const previous=(await owner.query('SELECT auth_revision FROM users WHERE laboratory_id=$1 AND id=$2',[config.labId,actor])).rows[0].auth_revision;

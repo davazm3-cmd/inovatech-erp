@@ -61,13 +61,13 @@ async function desactualizar(f){const nuevo=await crear({prices:['250.00'],quote
 const aceptarCon=async(who,ctx,f)=>{const s=await dto(f.id),day=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text d",[config.laboratoryTimezone])).rows[0].d;
  return http.post(who,`${base}/${f.id}/aceptacion`,{context_id:ctx,expected_revision:s.admin_revision,expected_order_revision:s.revision,quote_revision:f.quoteRevision,priority:'normal',site_id:null,observations:null,commitments:s.works.map(w=>({work_id:w.work_id,committed_due_date:day,requested_due_date_response:null,reason_code:'otro',reason:'Compromiso SINTÉTICO'}))},{extraHeaders:{'x-order-context':ctx}});};
 const errores=r=>r.body.acceptance_errors??[r.body];
-test('CA-113 V-252: sin economía y cotización desactualizada, la aceptación da el texto literal y nombra lo que cambió',async()=>{
+test('CA-113 R-113 (antes V-252): sin economía y con la revisión vieja, la aceptación procede con la cotización vigente y no trae importes',async()=>{
  const f=await crear({prices:['100.00']});await desactualizar(f);sinEconomia=await usuarioSinEconomia();const{who,ctx}=sinEconomia;
- const r=await aceptarCon(who,ctx,f);assert.ok([409,422].includes(r.status),JSON.stringify(r.body));
- const err=errores(r).find(x=>/Pide a quien ve importes/.test(x.message));assert.ok(err,JSON.stringify(r.body));
- assert.ok(/^.+\. Pide a quien ve importes que la guarde otra vez\.$/.test(err.message)||err.message.endsWith(V252_SIN),err.message);
- assert.match(err.message,/versión de un trabajo/);assert.doesNotMatch(JSON.stringify(r.body),importes);
- assert.equal((await owner.query('SELECT count(*)::int n FROM order_reviews WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0].n,0,'no se aceptó');
+ const vigente=(await owner.query('SELECT current_quote_revision::text r FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0].r;
+ assert.notEqual(vigente,String(f.quoteRevision),'la revisión que mandará el cliente es vieja');
+ const r=await aceptarCon(who,ctx,f);assert.equal(r.status,200,JSON.stringify(r.body));assert.doesNotMatch(JSON.stringify(r.body),importes);
+ const rev=(await owner.query("SELECT quote_revision::text q FROM order_reviews WHERE laboratory_id=$1 AND order_id=$2 AND outcome='conforme'",[config.labId,f.id])).rows;
+ assert.equal(rev.length,1,'se aceptó');assert.equal(rev[0].q,vigente,'con la revisión vigente (la automática), no con la vieja');
 });
 test('CA-113 V-252: la pantalla de revisión (/revision) trae el mismo texto en missing para quien no ve importes',async()=>{
  await calendario();const f=await crear({prices:['100.00'],quote:false});
