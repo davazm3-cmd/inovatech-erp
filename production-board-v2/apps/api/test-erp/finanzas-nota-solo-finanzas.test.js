@@ -1,6 +1,8 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config} from './helpers.js';
+import {randomUUID} from 'node:crypto';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config, USERS} from './helpers.js';
+import {compensarCargoCancelacionCaptura} from '../src/dominio/captura-cancelacion-integracion.js';
 
 // P2-1 (David, 2026-12-08): «Solo alguien de Finanzas» emite la nota de crédito. Cuando quien cancela una orden antes de producción
 // no puede acreditar (cobranza y facturar), el cargo no recibe la nota automática: su saldo queda «por decidir», Finanzas recibe el
@@ -35,7 +37,6 @@ async function cancelar(quien, orderId) {
 
 test('P2-1 · Recepción cancela antes de producción: sin nota automática, el saldo queda por decidir y Finanzas la emite', async () => {
   const {orderId, cargo} = await ordenConCargo('Paciente P2-1 Recepción');
-  // Sin pagos aplicados (CLN-008 puede traer anticipos de otras pruebas: se mide lo que quede aplicado).
   const r = await cancelar(S.recepcion, orderId);
   assert.equal(r.credit_note, null, 'Recepción no emite la nota');
   assert.equal(await notas(cargo.id), 0);
@@ -46,7 +47,6 @@ test('P2-1 · Recepción cancela antes de producción: sin nota automática, el 
     [lab, cargo.id])).a;
   // Las pruebas de anticipos reversan los suyos al terminar: el cargo nace sin pagos aplicados.
   assert.equal(aplicado, '0.00');
-  {
     assert.match(aviso.body, /queda por decidir\. Finanzas emite la nota de crédito/);
     const est = ok(await http.get(S.admin, `/api/v1/tablero/ordenes/${orderId}`)).economy?.payment_status;
     assert.equal(est, 'por-decidir');
@@ -56,7 +56,6 @@ test('P2-1 · Recepción cancela antes de producción: sin nota automática, el 
       reason: 'Prueba P2-1: Finanzas acredita · SINTÉTICO', expected_account_revision: rev}), 201);
     assert.ok(d.credit_folio, 'la nota la emite Finanzas');
     assert.equal(await notas(cargo.id), 1);
-  }
 });
 
 test('P2-1 · Administración (puede acreditar) sigue dejando la nota automática al cancelar antes de producción', async () => {
@@ -65,8 +64,43 @@ test('P2-1 · Administración (puede acreditar) sigue dejando la nota automátic
     [lab, cargo.id])).a;
   assert.equal(aplicado, '0.00');
   const r = await cancelar(S.admin, orderId);
-  {
-    assert.ok(r.credit_note?.folio, 'nota automática de D28');
-    assert.equal(await notas(cargo.id), 1);
+  assert.ok(r.credit_note?.folio, 'nota automática de D28');
+  assert.equal(await notas(cargo.id), 1);
+});
+
+// Camino de Captura y del portal (cancelarOrdenCapturaIntegrada → compensarCargoCancelacionCaptura), con la sesión que llega:
+// sin permisos de Finanzas, con uno solo de los dos y con ambos. Dentro de una transacción que se deshace.
+const grants = (...permisos) => permisos.map(permission => ({permission, scope: 'laboratorio'}));
+async function compensarComo(auth) {
+  const {orderId, cargo} = await ordenConCargo('Paciente P2-1 Captura');
+  const c = await owner.connect();
+  try {
+    await c.query('BEGIN');
+    const key = randomUUID();
+    await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash) VALUES($1,$2,$3,'cancelarOrdenCaptura','p2-1-SINTETICO')",
+      [lab, auth.user_id, key]);
+    const r = await compensarCargoCancelacionCaptura(c, config, {orderId, auth, key, reason: 'Prueba P2-1 por Captura · SINTÉTICO'});
+    const n = Number((await c.query('SELECT count(*) AS n FROM charge_credits WHERE laboratory_id=$1 AND charge_id=$2', [lab, cargo.id])).rows[0].n);
+    const aviso = (await c.query(`SELECT body,audience_permission FROM notifications WHERE laboratory_id=$1 AND kind='finanzas.orden_cancelada' AND entity_id=$2`,
+      [lab, orderId])).rows;
+    return {r, n, aviso};
+  } finally {await c.query('ROLLBACK'); c.release();}
+}
+
+test('P2-1 · por Captura o el portal, sin los dos permisos de Finanzas no sale la nota y Finanzas recibe el aviso', async () => {
+  for (const permisos of [['ordenes.cancelar'], ['ordenes.cancelar', 'finanzas.facturar'], ['ordenes.cancelar', 'finanzas.cobranza']]) {
+    const {r, n, aviso} = await compensarComo({user_id: USERS.recepcion, grants: grants(...permisos)});
+    assert.equal(r.credit, null, permisos.join(','));
+    assert.equal(n, 0, permisos.join(','));
+    assert.equal(aviso.length, 1, JSON.stringify(aviso));
+    assert.equal(aviso[0].audience_permission, 'finanzas.cobranza');
+    assert.match(aviso[0].body, /queda por decidir\. Finanzas emite la nota de crédito/);
   }
+});
+
+test('P2-1 · por Captura, con cobranza y facturar sí sale la nota automática', async () => {
+  const {r, n, aviso} = await compensarComo({user_id: USERS.admin, grants: grants('ordenes.cancelar', 'finanzas.cobranza', 'finanzas.facturar')});
+  assert.match(r.credit?.folio ?? '', /^NCR-\d{5}$/);
+  assert.equal(n, 1);
+  assert.equal(aviso.length, 0, 'con la nota emitida no hay nada por decidir');
 });

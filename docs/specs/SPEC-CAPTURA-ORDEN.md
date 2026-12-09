@@ -5871,7 +5871,7 @@ cancela él, con el motivo, y queda que fue a petición de la clínica.
   de la cotización vigente.
 - Su desglose y sus cotizaciones **deben** quedar en la historia.
 - Al cancelar una orden con cargo y sin pagos, el saldo del cargo queda en cero, en la misma transacción, con una nota de
-  crédito «orden cancelada». Si tiene pagos aplicados, la captura **debe** avisar a cobranza y no toca el dinero: cobranza
+  crédito «orden cancelada», si quien cancela puede acreditar; si no, queda por decidir (ver «Solo Finanzas emite la nota»). Si tiene pagos aplicados, la captura **debe** avisar a cobranza y no toca el dinero: cobranza
   decide el reembolso o el saldo a favor (fuera de alcance; FIN-04). El pago sigue aplicado como estaba (decisión 39 de cierre, David 2026-10-21).
 - Ventas, rentabilidad, antigüedad de saldos e indicadores dejan fuera las órdenes canceladas.
 - **En los informes (decisión de David del 2026-10-06, AUD-25):** la orden cancelada sale de ventas, rentabilidad e
@@ -5891,7 +5891,7 @@ cancela él, con el motivo, y queda que fue a petición de la clínica.
   «por decidir» y Finanzas emite la nota con «se acredita» o decide cobrarlo; el anticipo que aplicó el sistema se desaplica igual.
 - Al descancelar (solo con `ordenes.administrar`, con motivo, mientras la orden no esté terminada; R-197) vuelve su última
   cotización: congelada si ya había pasado a producción; si no, el laboratorio puede recotizar. `amount_source` vuelve al origen de esa última cotización, y un pago aplicado sigue aplicado como estaba (decisión 39 de cierre, David 2026-10-21).
-- **Ejemplo:** CASO-037. Su cotización de 1,300 queda en la historia. No deja saldo.
+- **Ejemplo:** CASO-037. Su cotización de 1,300 queda en la historia. No deja saldo (cancela alguien de Finanzas; si no, queda por decidir).
 
 - **Origen:** Decisión de David DP7 y DP19.
 
