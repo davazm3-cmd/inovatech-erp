@@ -182,7 +182,11 @@ test('Órdenes: la cancelada con saldo sin decidir es «Por decidir» (ámbar), 
   const dt = await texto(det);
   assert.ok(dt.includes(`Por decidir · ${O.a.folio}`) && !dt.includes('Vencido'), dt);
   assert.doesNotMatch(await det.locator('dl').last().innerHTML(), /text-red-(600|700)/);
-  // La revisión se abre desde una página nueva (sin el panel del detalle anterior).
+  // La revisión se abre desde una página nueva (sin el panel del detalle anterior). El registro abierto vive en la dirección
+  // (Paneles fase 1): se cierra antes de recargar, o la recarga lo vuelve a abrir y su capa tapa la tabla.
+  await page.keyboard.press('Escape');
+  await det.waitFor({state: 'hidden'});
+  await page.waitForFunction(() => !/[?&]registro=/.test(location.search));
   await page.reload();
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
 
