@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {fail, guarded} from '../comun.js';
+import {fail, guarded, labScope} from '../comun.js';
 
 // Dominio de Finanzas (fase 1) sobre el núcleo de cuentas por cobrar de 024. Toda la aritmética de dinero se hace en
 // numeric de PostgreSQL y viaja como texto. Fórmulas (no se almacenan, se derivan a la fecha del laboratorio):
@@ -9,6 +9,9 @@ import {fail, guarded} from '../comun.js';
 //  · saldo neto de la cuenta = Σ cargos − Σ notas de crédito − Σ pagos + Σ reversos = saldo por cobrar − anticipos.
 
 // CTE con el saldo vigente de cada cargo del laboratorio ($1 = laboratorio).
+// P2-1 (David, 2026-12-08): «Solo alguien de Finanzas» emite la nota de crédito, también la que salía sola al cancelar una orden
+// antes de producción. Mismos permisos que «se acredita» (AUD-74): cobranza y facturar.
+export const puedeEmitirNota = auth => labScope(auth, 'finanzas.cobranza') && labScope(auth, 'finanzas.facturar');
 export const SALDOS_CTE = `ap AS (SELECT a.charge_id,sum(a.amount) AS applied FROM payment_applications a WHERE a.laboratory_id=$1 GROUP BY a.charge_id),
  cr AS (SELECT x.charge_id,sum(x.amount) AS credited FROM charge_credits x WHERE x.laboratory_id=$1 GROUP BY x.charge_id),
  saldos AS (SELECT ch.id,ch.folio,ch.charge_number,ch.kind,ch.concept,ch.customer_id,ch.order_id,ch.amount,ch.issued_on,ch.due_date,ch.created_at,ch.created_by,

@@ -165,22 +165,21 @@ test('D2 (a): Coordinación cancela una orden aprobada sin producción: libera r
     WHERE e.laboratory_id=k.laboratory_id AND e.delivery_movement_id=k.delivery_movement_id AND e.kind='por_resolver') AS causas
     FROM inventory_delivery_custody k WHERE k.laboratory_id=$1 AND k.order_id=$2`, [lab, orderId])).rows;
   assert.deepEqual(custodia, [{assigned: '0.0000', pending: '1.0000', causas: 'cancelacion'}]);
-  // D28, opción 3 (David, 2026-10-05): no llegó a producción y no tenía pagos: una nota de crédito deja el saldo en cero.
+  // D28 con P2-1 (David, 2026-12-08): no llegó a producción y no tenía pagos, pero cancela Coordinación, que no emite notas: el
+  // cargo queda por decidir y Finanzas decide (la nota con «se acredita»).
   const cargo = (await owner.query(`SELECT ch.amount::text AS amount,(SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id)::text AS nota,
     (SELECT string_agg(x.reason,' | ') FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id) AS motivo
     FROM charges ch WHERE ch.laboratory_id=$1 AND ch.order_id=$2`, [lab, orderId])).rows;
   assert.equal(cargo.length, 1, 'el cargo se conserva como historia');
-  assert.match(r.body.credit_note?.folio ?? '', /^NCR-\d{5}$/); // AUD-15: prefijo propio de las notas de crédito (073)
-  assert.equal(cargo[0].nota, cargo[0].amount, 'saldo en cero');
-  assert.equal(r.body.credit_note.amount, null, 'DEC-5: Coordinación no ve el importe de la nota en el acuse');
-  assert.match(cargo[0].motivo, /cancelada antes de producción/);
+  assert.equal(r.body.credit_note, null, 'Coordinación no emite la nota');
+  assert.deepEqual([cargo[0].nota, cargo[0].motivo], [null, null], 'sin nota: el saldo sigue');
   const almacen = await avisos('inventario.orden_cancelada', orderId);
   assert.equal(almacen.length, 1);
   assert.equal(almacen[0].audience_permission, 'inventario.surtir');
   assert.match(almacen[0].body, /reserva\(s\) liberada\(s\).*material entregado por resolver/);
   const finanzas = await avisos('finanzas.orden_cancelada', orderId);
   assert.deepEqual(finanzas.map(x => x.audience_permission), ['finanzas.cobranza']);
-  assert.match(finanzas[0].body, new RegExp(`nota de crédito ${r.body.credit_note.folio} dejó el saldo en cero`));
+  assert.match(finanzas[0].body, /su saldo queda por decidir\. Finanzas emite la nota de crédito/);
   // La orden cancelada ya no cambia y queda a la vista como historia.
   const d = await detalle(orderId);
   assert.deepEqual([d.estado_general, d.cancellation.reason, d.puede.cancelar], ['cancelada', 'El dentista no volvió con el caso (prueba)', false]);

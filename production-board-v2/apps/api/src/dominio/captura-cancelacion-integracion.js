@@ -6,7 +6,7 @@ import {longitudTexto} from '../../../../shared/captura-textos.mjs';
 import {cancelarOrdenInventario} from './reservas.js';
 import {labScope,notify,audit} from '../comun.js';
 import {bloquearEnviosDe,cancelarUnidadesDeOrden} from './flujo.js';
-import {SALDOS_CTE,bloquearCuenta,avanzarCuenta,comprobarSaldos} from './finanzas.js';
+import {SALDOS_CTE,bloquearCuenta,avanzarCuenta,comprobarSaldos,puedeEmitirNota} from './finanzas.js';
 import {cancelarAntesProduccionCaptura} from './captura-cancelacion.js';
 // D28/AUD07: immutable compensation only for pre-production system allocations.
 export async function compensarCargoCancelacionCaptura(c,config,{orderId,auth,key,reason}){
@@ -22,10 +22,14 @@ export async function compensarCargoCancelacionCaptura(c,config,{orderId,auth,ke
  for(const x of systemApplied)await c.query('INSERT INTO payment_applications(laboratory_id,id,payment_id,charge_id,amount,applied_by,operation_id)VALUES($1,$2,$3,$4,-($5::numeric),$6,$7)',[config.labId,randomUUID(),x.payment_id,cargo.id,x.amount,auth.user_id,key]);
  const balance=(await c.query(`WITH ${SALDOS_CTE} SELECT balance::text,applied=0 no_applied,balance>0 pending FROM saldos WHERE id=$2`,[config.labId,cargo.id])).rows[0];
  let credit=null;
- if(balance?.no_applied&&balance.pending){credit=(await c.query('INSERT INTO charge_credits(laboratory_id,id,charge_id,amount,reason,created_by,operation_id)VALUES($1,$2,$3,$4,$5,$6,$7)RETURNING folio',[config.labId,randomUUID(),cargo.id,balance.balance,'Orden cancelada antes de producción',auth.user_id,key])).rows[0];}
+ // P2-1 (David, 2026-12-08): solo alguien de Finanzas emite la nota; sin ese permiso (Recepción, Coordinación, el portal) el saldo
+ // queda por decidir y Finanzas lo acredita o lo cobra.
+ const sinNotaPorPermiso=!!(balance?.no_applied&&balance.pending)&&!puedeEmitirNota(auth);
+ if(balance?.no_applied&&balance.pending&&!sinNotaPorPermiso){credit=(await c.query('INSERT INTO charge_credits(laboratory_id,id,charge_id,amount,reason,created_by,operation_id)VALUES($1,$2,$3,$4,$5,$6,$7)RETURNING folio',[config.labId,randomUUID(),cargo.id,balance.balance,'Orden cancelada antes de producción',auth.user_id,key])).rows[0];}
  if(credit||systemApplied.length){await comprobarSaldos(c);await avanzarCuenta(c,config,cargo.customer_id);}
  await audit(c,config,{actor:auth.user_id,operation:key,module:'finanzas',entity:'orden',entityId:orderId,action:'compensacion_cancelacion',data:{system_allocations_reversed:systemApplied.length,credit_folio:credit?.folio??null,reason}});
  if(!credit&&balance&&!balance.no_applied)await notify(c,config,{kind:'finanzas.orden_cancelada',severity:'advertencia',module:'finanzas',title:`Orden ${cargo.order_folio} cancelada con pagos aplicados al cargo ${cargo.folio}`.slice(0,200),body:`Cobranza debe decidir sobre los pagos aplicados por una persona. No se devolvió dinero.${motivo}`.slice(0,2000),entity:'orden',entityId:orderId,audience:'finanzas.cobranza'});
+ if(sinNotaPorPermiso)await notify(c,config,{kind:'finanzas.orden_cancelada',severity:'advertencia',module:'finanzas',title:`Orden ${cargo.order_folio} cancelada antes de producción con cargo ${cargo.folio}`.slice(0,200),body:`${systemApplied.length?'El anticipo que el sistema aplicó al aprobar se desaplicó y vuelve a ser saldo a favor del cliente. ':''}No llegó a producción y no quedaron pagos aplicados: su saldo queda por decidir. Finanzas emite la nota de crédito («se acredita») o decide cobrarlo.${motivo}`.slice(0,2000),entity:'orden',entityId:orderId,audience:'finanzas.cobranza'});
  return {credit,system_allocations_reversed:systemApplied.length};
 }
 export async function cancelarOrdenCapturaIntegrada(c,config,auth,args){

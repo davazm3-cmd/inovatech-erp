@@ -53,7 +53,8 @@ test('TRX-05 (a): cancelar con nota de crédito y aprobar otra orden del mismo c
   const revB = (await detalle(B.orderId)).revision;
   const dA = await detalle(A.orderId);
   const cot = (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${A.orderId}/cotizacion`)).body;
-  const cancela = await sesion('coordinador'), aprueba = await sesion('coordinador');
+  // P2-1 (David, 2026-12-08): solo alguien de Finanzas emite la nota: cancela Administración, que puede acreditar.
+  const cancela = await sesion('admin'), aprueba = await sesion('coordinador');
   const antes = reintentos();
   // Barrera real: las reservas de B bloqueadas por el dueño. La cancelación toma la orden, la cuenta y las claves y espera ahí.
   const x = await owner.connect();

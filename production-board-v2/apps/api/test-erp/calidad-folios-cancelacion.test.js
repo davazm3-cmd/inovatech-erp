@@ -21,7 +21,7 @@ before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   runtime = poolRuntime(config);
-  for (const u of ['recepcion', 'coordinador', 'calidad', 'tecnico', 'finanzas']) S[u] = await sesion(u);
+  for (const u of ['recepcion', 'coordinador', 'calidad', 'tecnico', 'finanzas', 'admin']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});
 
@@ -44,7 +44,7 @@ async function ordenAprobada({incorporar}) {
   const u = await uno('SELECT id,code FROM production_units WHERE laboratory_id=$1 AND order_id=$2', [lab, orderId]);
   return {orderId, unitId: u?.id, unitCode: u?.code};
 }
-const cancelar = async (orderId, reason) => http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cancelacion`, {expected_revision: (await detalle(orderId)).revision, reason});
+const cancelar = async (orderId, reason, quien = S.coordinador) => http.post(quien, `/api/v1/tablero/ordenes/${orderId}/cancelacion`, {expected_revision: (await detalle(orderId)).revision, reason});
 const registrarNc = (unitId, description) => http.post(S.calidad, '/api/v1/calidad/no-conformidades', {unit_id: unitId, severity: 'menor', description});
 const nc = async id => uno(`SELECT code,status,resolution,closed_by,closed_at,reopened_by,reopen_reason,revision::text AS revision FROM nonconformities
   WHERE laboratory_id=$1 AND id=$2`, [lab, id]);
@@ -100,7 +100,8 @@ test('AUD-15: la API fija la zona del laboratorio; el folio sigue después del m
 test('AUD-15: las notas de crédito de CxC llevan su propio prefijo, «NCR-», distinto de las no conformidades', async () => {
   // D28 (opción 3): una orden aprobada que no llegó a producción y se cancela recibe su nota de crédito por todo el saldo.
   const o = await ordenAprobada({incorporar: false});
-  const r = ok(await cancelar(o.orderId, 'El paciente desistió (prueba · SINTÉTICO)'));
+  // P2-1 (David, 2026-12-08): solo alguien de Finanzas emite la nota: cancela Administración, que puede acreditar.
+  const r = ok(await cancelar(o.orderId, 'El paciente desistió (prueba · SINTÉTICO)', S.admin));
   assert.match(r.credit_note?.folio ?? '', /^NCR-\d{5}$/, JSON.stringify(r.credit_note));
   const folios = (await owner.query('SELECT x.folio FROM charge_credits x JOIN charges ch ON (ch.laboratory_id,ch.id)=(x.laboratory_id,x.charge_id) WHERE ch.laboratory_id=$1 AND ch.order_id=$2',
     [lab, o.orderId])).rows.map(f => f.folio);
