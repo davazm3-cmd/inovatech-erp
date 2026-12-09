@@ -308,8 +308,9 @@ test('R02 (N02) permisos: sin permiso no hay recepción; quien solo lee no regis
   await rec.page.getByTestId('aviso-entorno').waitFor();
   await rec.page.waitForLoadState('networkidle');
   assert.equal(await region(rec.page).count(), 0, 'sin permiso no aparece Recepción de materiales');
-  // Lo que sí ve (revisor F4 R6, M-3): Inventarios con las vistas de su perfil, sin la de Recepción; la dirección no la abre.
-  await rec.page.getByTestId('barra-pestanas-inventarios').waitFor();
+  // Desde el 2026-12-08 (David, #346) Recepción ve Órdenes, Logística y Dentistas, nada de Inventarios: ni la barra ni la vista
+  // Recepción aparecen, aunque escriba la dirección.
+  assert.equal(await rec.page.getByTestId('barra-pestanas-inventarios').count(), 0, 'sin la barra de Inventarios');
   assert.equal(await rec.page.getByTestId('inv-tab-recepcion').count(), 0, 'sin la vista Recepción en la barra de Inventarios');
   assert.equal(await rec.page.getByLabel('Almacén de recepción').count(), 0);
   // Técnico: solo inventario.leer, desde Inventarios › Recepción.

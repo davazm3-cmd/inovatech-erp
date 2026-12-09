@@ -47,6 +47,11 @@ for (const ancho of ANCHOS) {
     const {context, page, errores} = await entrar('recepcion', ancho, `/captura/ordenes?context=${sel.context_id}`);
     const opcion = await dentistaDeCliente(db, sel.customer_id);
     await page.getByRole('combobox', {name: /Dentista solicitante/}).waitFor({timeout: 60000});
+    // La base del arnés no trae calendario, duplicados ni repetición: el aviso flotante «Antes de empezar» (#349) aparece al
+    // centro y tapa el formulario a este ancho. Se cierra con «Entendido», como lo haría quien captura.
+    await page.waitForLoadState('networkidle');
+    const entendido = page.locator('[data-capture-id="captura.aviso-configuracion.cerrar-01"]');
+    if (await entendido.count()) await entendido.click();
     const contexto = page.getByRole('combobox', {name: /Contexto de captura/});
     if (await contexto.count()) await contexto.selectOption(sel.context_id);
     await elegirDentista(page, opcion.nombre, {cliente: opcion.cliente});
