@@ -175,25 +175,25 @@ test('AUD-07: si la orden llegó a producción, el anticipo aplicado no se toca:
     expected_account_revision: await revisionCuenta()}), 201);
 });
 
-test('DEC-5: Coordinación cancela sin ver el importe de la nota automática (folio sí); quien ve la economía lo recibe', async () => {
+test('DEC-5 y P2-1: Coordinación cancela antes de producción sin emitir nota (solo Finanzas la emite); el saldo queda por decidir', async () => {
   await datos();
   const {orderId} = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-008', patient: 'Paciente DEC-5 cancelación · SINTÉTICO'});
   await aprobarOrden(http, S.coordinador, orderId);
   const cargo = await cargoDe(orderId);
-  // Sin aplicaciones (lo que otras pruebas pudieran haber dejado como anticipo se reversa) sale la nota de D28.
   for (const a of await automaticas(cargo)) {
     if ((await uno('SELECT reversed_at FROM payments WHERE laboratory_id=$1 AND id=$2', [lab, a.payment_id])).reversed_at === null) await reversar(a.payment_id);
   }
   const d = ok(await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}`));
   const r = ok(await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cancelacion`, {expected_revision: d.revision,
     reason: 'Prueba DEC-5: Coordinación cancela sin ver importes · SINTÉTICO'}));
-  assert.match(r.credit_note?.folio ?? '', /^NCR-\d{5}$/);
-  assert.equal(r.credit_note.amount, null, 'sin ordenes.economia ni finanzas.leer, el acuse no trae el importe');
-  assert.equal((await uno('SELECT amount::text AS a FROM charge_credits WHERE laboratory_id=$1 AND folio=$2', [lab, r.credit_note.folio])).a, cargo.amount,
-    'la nota sí es por el total del cargo');
-  // La repetición idempotente del mismo acuse a la misma persona tampoco lo trae (se guarda ya proyectado).
+  // P2-1 (David, 2026-12-08): solo alguien de Finanzas emite la nota: Coordinación no emite la nota; el cargo queda por decidir para Finanzas.
+  assert.equal(r.credit_note, null);
+  assert.match(r.charge_folio ?? '', /\S/, 'el acuse sí nombra el cargo');
+  assert.equal((await uno('SELECT count(*)::int AS n FROM charge_credits WHERE laboratory_id=$1 AND charge_id=$2', [lab, cargo.id])).n, 0);
+  assert.equal(await estadoCobro(orderId), 'por-decidir');
+  // La repetición idempotente del mismo acuse tampoco trae nota.
   const otra = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cancelacion`, {expected_revision: d.revision,
     reason: 'Prueba DEC-5: Coordinación cancela sin ver importes · SINTÉTICO'}, {key: r.operation_id});
   assert.equal(otra.status, 200, JSON.stringify(otra.body));
-  assert.equal(otra.body.credit_note.amount, null);
+  assert.equal(otra.body.credit_note, null);
 });

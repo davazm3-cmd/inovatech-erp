@@ -83,12 +83,13 @@ test('Bloque 3 en pantalla: demanda por reservar, cancelación de una orden, ór
     AND r.status IN ('reservada','faltante')) AS abiertas,(SELECT count(*)::int FROM notifications n WHERE n.kind='inventario.orden_cancelada' AND n.entity_id=oa.order_id) AS avisos
     FROM order_admin oa WHERE oa.folio='OT-0005'`);
   assert.deepEqual([c.cancelada, c.cancel_reason, c.abiertas, c.avisos], [true, 'El dentista no volvió con el caso (recorrido)', 0, 1]);
-  // D28, opción 3 (David, 2026-10-05): no llegó a producción y su cargo no tenía pagos: una nota de crédito deja el saldo en cero.
-  const [nc] = await q(`SELECT x.folio,ch.folio AS cargo,ch.amount=x.amount AS completo FROM charge_credits x JOIN charges ch ON ch.id=x.charge_id
-    JOIN order_admin oa ON oa.order_id=ch.order_id WHERE oa.folio='OT-0005'`);
-  assert.equal(nc.completo, true);
+  // D28 con P2-1 (David, 2026-12-08): no llegó a producción y su cargo no tenía pagos, pero cancela Coordinación, que no emite
+  // notas de crédito: el cargo queda por decidir y la pantalla dice que Finanzas decide la nota.
+  const [cg] = await q(`SELECT ch.folio AS cargo,(SELECT count(*)::int FROM charge_credits x WHERE x.charge_id=ch.id) AS notas FROM charges ch
+    JOIN order_admin oa ON oa.order_id=ch.order_id WHERE oa.folio='OT-0005' AND ch.kind='orden'`);
+  assert.equal(cg.notas, 0, 'sin nota automática');
   assert.match(await s.page.locator('[data-sonner-toast]').filter({hasText: 'OT-0005 cancelada'}).first().innerText(),
-    new RegExp(`nota de crédito ${nc.folio}: el saldo de ${nc.cargo} queda en cero`));
+    new RegExp(`cargo ${cg.cargo}: Finanzas decide la nota de crédito`));
   for (let i = 0; i < 3 && await s.page.locator('[role="dialog"]').count(); i++) {
     await s.page.keyboard.press('Escape');
     await s.page.waitForTimeout(300);
