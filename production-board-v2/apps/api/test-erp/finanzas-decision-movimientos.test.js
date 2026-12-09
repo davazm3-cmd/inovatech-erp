@@ -182,7 +182,10 @@ test('AUD-94: la cuenta del cliente marca el cargo por decidir (`por_decidir`) p
   let abierto = (await cuentaDe(o.cliente.id)).cargos_abiertos.find(x => x.id === o.cargo.id);
   assert.deepEqual([abierto?.por_decidir, abierto?.estado, abierto?.balance], [true, 'por_decidir', o.saldo], 'sigue en la lista de cargos abiertos, marcado por decidir');
   // Un cargo normal del mismo cliente no lleva la marca.
-  const normal = (await cuentaDe(o.cliente.id)).cargos_abiertos.find(x => x.id !== o.cargo.id && Number(x.balance) > 0);
+  // «Normal»: el cargo de una orden no cancelada (otras pruebas dejan por decidir cargos de órdenes canceladas del mismo cliente).
+  const cancelados = new Set((await owner.query(`SELECT ch.id FROM charges ch JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id)
+    WHERE ch.laboratory_id=$1 AND oa.cancelled_at IS NOT NULL`, [lab])).rows.map(x => x.id));
+  const normal = (await cuentaDe(o.cliente.id)).cargos_abiertos.find(x => x.id !== o.cargo.id && Number(x.balance) > 0 && !cancelados.has(x.id));
   if (normal) assert.equal(normal.por_decidir, false, 'el cargo normal no está por decidir');
   // A mano sí se le aplica un pago (Finanzas lo decide): sigue por decidir (el saldo baja).
   await pagar(o, '20.00');

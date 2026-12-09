@@ -33,7 +33,7 @@ import {retenerPorMaterial} from '../dominio/espera-material.js';
 import {reservarAlAprobar, cancelarOrdenInventario, ordenesSinAvance} from '../dominio/reservas.js';
 import {demandSnapshot} from '../inventory.js';
 import {almacenPredeterminado} from '../almacen.js';
-import {SALDOS_CTE, bloquearCuenta, avanzarCuenta, comprobarSaldos} from '../dominio/finanzas.js';
+import {SALDOS_CTE, bloquearCuenta, avanzarCuenta, comprobarSaldos, puedeEmitirNota} from '../dominio/finanzas.js';
 import {porDecidir} from '../dominio/ingreso-neto.js';
 import {crearCacheLectura,frescuraDeLista,congelarLectura} from '../dominio/salud-cache.js';
 import {opcionesLista} from '../dominio/marca-autor.js';
@@ -789,7 +789,7 @@ export async function registrar({app, pool, config}) {
       // este cargo (aplicaciones negativas, nunca se borra nada) y vuelve a ser saldo a favor del cliente; si después ya no queda
       // nada aplicado, sale la nota automática por el saldo. Lo que aplicó una persona sigue como hoy: decide Finanzas (D28, por
       // decidir). Devolver dinero sigue siendo manual (FIN-04).
-      let nota = null, desaplicados = [];
+      let nota = null, desaplicados = [], sinNotaPorPermiso = false;
       if (cargo) {
         const conUnidades = (await c.query('SELECT EXISTS(SELECT 1 FROM production_units WHERE laboratory_id=$1 AND order_id=$2) AS x',
           [config.labId, params.id])).rows[0].x;
@@ -806,7 +806,10 @@ export async function registrar({app, pool, config}) {
           }
           const saldo = (await c.query(`WITH ${SALDOS_CTE} SELECT applied::text AS applied,balance::text AS balance,balance>0 AS pendiente FROM saldos WHERE id=$2`,
             [config.labId, cargo.id])).rows[0];
-          if (Number(saldo.applied) === 0 && saldo.pendiente) {
+          // P2-1 (David, 2026-12-08): «Solo alguien de Finanzas» emite la nota de crédito. Si quien cancela no puede acreditar
+          // (cobranza y facturar, como «se acredita»), el saldo queda «por decidir» y Finanzas emite la nota o decide cobrarlo.
+          sinNotaPorPermiso = Number(saldo.applied) === 0 && saldo.pendiente && !puedeEmitirNota(auth);
+          if (Number(saldo.applied) === 0 && saldo.pendiente && !sinNotaPorPermiso) {
             const id = randomUUID();
             const folio = (await c.query(`INSERT INTO charge_credits(laboratory_id,id,charge_id,amount,reason,created_by,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7)
               RETURNING folio`, [config.labId, id, cargo.id, saldo.balance, `Orden ${order.folio} cancelada antes de producción`.slice(0, 500), auth.user_id, key])).rows[0].folio;
@@ -842,6 +845,7 @@ export async function registrar({app, pool, config}) {
           title: `Orden ${order.folio} cancelada con cargo ${cargo.folio}`.slice(0, 200),
           body: `${desaplicados.length ? `El anticipo que el sistema aplicó al aprobar se desaplicó y vuelve a ser saldo a favor del cliente: ${desaplicados
             .map(d => `${d.folio} ${d.amount}`).join(', ')}. ` : ''}${nota ? `No llegó a producción y no ${desaplicados.length ? 'quedaron' : 'tenía'} pagos aplicados: la nota de crédito ${nota.folio} dejó el saldo en cero (${nota.amount}).`
+            : sinNotaPorPermiso ? `No llegó a producción y no ${desaplicados.length ? 'quedaron' : 'tenía'} pagos aplicados: su saldo queda por decidir. Finanzas emite la nota de crédito («se acredita») o decide cobrarlo.`
             : desaplicados.length ? 'Queda lo que aplicó una persona: Finanzas decide si emite nota de crédito (total, parcial o ninguna).'
             : 'El cargo no cambió: Finanzas decide si emite nota de crédito (total, parcial o ninguna).'}${up.units.length
             ? ` La orden estaba en producción (${up.units.length} unidad(es)); el destajo de los pasos hechos se paga normal.` : ''} Motivo: ${body.reason}`.slice(0, 2000),

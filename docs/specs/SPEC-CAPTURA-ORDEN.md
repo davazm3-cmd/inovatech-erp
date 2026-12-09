@@ -5886,6 +5886,9 @@ cancela él, con el motivo, y queda que fue a petición de la clínica.
 - **Anticipo aplicado por el sistema (decisión de David del 2026-10-06, AUD-07):** mientras el cargo nazca al aprobar, el
   anticipo que el sistema aplicó se desaplica al cancelar antes de producción y vuelve a ser saldo a favor; después sale
   la nota «orden cancelada». Un pago aplicado por una persona sigue el camino de arriba.
+- **Solo Finanzas emite la nota (decisión de David del 2026-12-08, P2-1):** la nota automática de D28 sale solo si quien
+  cancela puede acreditar (cobranza y facturar). Si cancela otra persona (Recepción, Coordinación, el portal), el saldo queda
+  «por decidir» y Finanzas emite la nota con «se acredita» o decide cobrarlo; el anticipo que aplicó el sistema se desaplica igual.
 - Al descancelar (solo con `ordenes.administrar`, con motivo, mientras la orden no esté terminada; R-197) vuelve su última
   cotización: congelada si ya había pasado a producción; si no, el laboratorio puede recotizar. `amount_source` vuelve al origen de esa última cotización, y un pago aplicado sigue aplicado como estaba (decisión 39 de cierre, David 2026-10-21).
 - **Ejemplo:** CASO-037. Su cotización de 1,300 queda en la historia. No deja saldo.
