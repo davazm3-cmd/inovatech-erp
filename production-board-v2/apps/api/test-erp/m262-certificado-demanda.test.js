@@ -39,6 +39,20 @@ test('262 · si la proyección está mal por otra causa, no la certifica', async
  });
 });
 
+test('262 · si un trabajo perdió su demanda vigente, tampoco la certifica', async()=>{
+ await enTransaccion(async c=>{
+  await comoProductor(c,"UPDATE inventory_demand_original_state SET fingerprint='huella-anterior' WHERE laboratory_id=$1 AND id='original'",[lab]);
+  // Una demanda vigente sin su encabezado (y sin sus pares): la proyección no cuadra con los punteros.
+  const w=(await c.query('SELECT work_id FROM inventory_demand_original_headers WHERE laboratory_id=$1 LIMIT 1',[lab])).rows[0].work_id;
+  await comoProductor(c,'DELETE FROM inventory_demand_original_pairs WHERE laboratory_id=$1 AND work_id=$2',[lab,w]);
+  const r=await comoProductor(c,'DELETE FROM inventory_demand_original_headers WHERE laboratory_id=$1 AND work_id=$2',[lab,w]);
+  assert.equal(r.rowCount,1);
+  await c.query(SQL);
+  assert.equal((await c.query("SELECT fingerprint FROM inventory_demand_original_state WHERE laboratory_id=$1 AND id='original'",[lab])).rows[0].fingerprint,'huella-anterior');
+  assert.equal(await valida(c),false);
+ });
+});
+
 test('262 · con el certificado ya válido no hace nada', async()=>{
  await enTransaccion(async c=>{
   const antes=(await c.query("SELECT fingerprint,ctid::text FROM inventory_demand_original_state WHERE laboratory_id=$1 AND id='original'",[lab])).rows[0];
