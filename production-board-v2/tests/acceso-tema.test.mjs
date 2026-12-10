@@ -40,6 +40,8 @@ test('la plantilla conserva el título, el formulario y el escape del tema base'
   const plantilla = leer(`${TEMA}/template.ftl`);
   assert.match(plantilla, /id="kc-page-title"><#nested "header"><\/h1>/);
   assert.match(plantilla, /<#nested "form">/);
+  // Sin enlace de registro en la página de acceso (David, 2026-12-10).
+  assert.match(plantilla, /<#if displayInfo && pageId != "login">/);
   // ?no_esc solo donde el tema base lo usa (el nombre del realm, saneado con kcSanitize).
   assert.deepEqual(plantilla.match(/\?no_esc/g), ['?no_esc']);
   assert.match(plantilla, /kcSanitize\(msg\("loginTitleHtml",\(realm\.displayNameHtml!''\)\)\)\?no_esc/);

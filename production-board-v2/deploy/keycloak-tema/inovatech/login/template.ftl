@@ -279,7 +279,9 @@
           <div class="${properties.kcLoginMainFooter!}">
               <#nested "socialProviders">
 
-              <#if displayInfo>
+              <#-- Sin «¿Usuario nuevo? Registrarse» en la página de acceso (David, 2026-12-10): la cuenta se crea solo con la
+                   invitación, que abre directo el formulario de registro. -->
+              <#if displayInfo && pageId != "login">
                   <div id="kc-info" class="${properties.kcLoginMainFooterBand!} ${properties.kcFormClass}">
                       <div id="kc-info-wrapper" class="${properties.kcLoginMainFooterBandItem!}">
                           <#nested "info">
