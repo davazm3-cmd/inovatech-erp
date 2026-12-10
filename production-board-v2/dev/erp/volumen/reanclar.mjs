@@ -124,8 +124,8 @@ BEGIN
      array_agg(a.attname::text ORDER BY a.attnum) FILTER (WHERE a.atttypid='date'::regtype) ds
    FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
    WHERE c.relnamespace='public'::regnamespace AND c.relkind='r' AND c.relname NOT IN ('sessions','schema_migrations','laboratory_context','read_queries','read_query_items','production_board_versions','read_versions','read_version_items','health_changes','innovatech_database_identity',
-       -- Marcas inmutables posteriores a repartir.sql (migraciones 100 y 101): solo admiten altas.
-       'history_changes','history_new_orders','unit_changes')
+       -- Marcas inmutables posteriores a repartir.sql (migraciones 100, 101 y 264): solo admiten altas.
+       'history_changes','history_change_days','history_new_orders','unit_changes')
    GROUP BY c.relname
  LOOP
    CONTINUE WHEN r.ts IS NULL;

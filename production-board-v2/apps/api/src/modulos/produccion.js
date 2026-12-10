@@ -1,3 +1,4 @@
+import {historialPorDias} from '../dominio/historial-por-dias.js';
 import {z} from 'zod';
 import {ApiError} from '../security.js';
 import {parse, uuid, motivoCaptura} from '../contracts.js';
@@ -415,14 +416,16 @@ export async function leerHistorial(c, config, req, auth) {
     if(!cache){cache=crearCacheLectura({nombre:'historial',limite:4,fuente:'historial',vigencia:r=>r.vence,vigenciaDesde:r=>r.desde});historialesPorConfiguracion.set(config,cache);}
     const t=(await c.query(`SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora,
       (transaction_timestamp() AT TIME ZONE $1)::date::text AS hoy`,[config.laboratoryTimezone])).rows[0];
-    const result=await cache(c,{lab:config.labId,tz:config.laboratoryTimezone,dias:q.dias,hoy:t.hoy,ahora:t.ahora},async client=>{
+    const result=await cache(c,{lab:config.labId,tz:config.laboratoryTimezone,dias:q.dias,hoy:t.hoy,ahora:t.ahora},async(client,_ctx,info)=>{
       // Todas las ventanas del historial son de días completos del laboratorio (hoy y los dias-1 anteriores): el resultado
       // solo cambia con escrituras (marcas de history_changes) o al cambiar el día. Antes el flujo y el tiempo por estación
       // usaban el instante ahora−dias y la entrada vencía cada vez que un evento salía de la ventana (≈2 100 recálculos por
       // hora con la copia de 26k en Railway, 2026-12-04).
       const bounds=(await client.query(`SELECT (extract(epoch FROM ($1::date+1)::timestamp AT TIME ZONE $2)*1000)::text AS vence,
         (extract(epoch FROM $1::date::timestamp AT TIME ZONE $2)*1000)::text AS desde`,[t.hoy,config.laboratoryTimezone])).rows[0];
-      return {data:await leerHistorialCanonico(client,config,{query:q},auth),
+      // LIS-30 sprint 4 (264): los días cerrados se reutilizan mientras ninguna escritura toque antes de hoy.
+      return {data:await historialPorDias(client,config,{dias:q.dias,hoy:t.hoy,catalogo:info?.catalogo??null,
+        completa:x=>leerHistorialCanonico(x,config,{query:q},auth)}),
         vence:Math.floor(Number(bounds.vence))-1,desde:Math.ceil(Number(bounds.desde))+1};
     });
     return result.data;
@@ -458,7 +461,7 @@ async function leerHistorialCanonico(c, config, req, auth) {
       JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,coalesce(e.from_station_id,e.to_station_id))
       WHERE e.laboratory_id=$1 AND e.type IN ('entrada','salida','regreso')
         AND e.at>=(((transaction_timestamp() AT TIME ZONE $2)::date-($3::int-1))::timestamp AT TIME ZONE $2)
-      GROUP BY s.code,day,e.type ORDER BY day`, [config.labId, tz, q.dias])).rows;
+      GROUP BY s.code,day,e.type ORDER BY day,s.code,e.type`, [config.labId, tz, q.dias])).rows;
     // Tiempo real por estación (salida − entrada del mismo paso), en horas.
     const stationTimes = (await c.query(`SELECT s.code,round(avg(extract(epoch FROM sal.at-ent.at)/3600)::numeric,2)::text AS avg_hours,count(*)::int AS samples
       FROM production_unit_events sal JOIN LATERAL (SELECT e.at FROM production_unit_events e WHERE e.laboratory_id=sal.laboratory_id AND e.unit_id=sal.unit_id
