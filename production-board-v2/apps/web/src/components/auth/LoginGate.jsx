@@ -34,7 +34,7 @@ function idasRecientes() {
 function puedeIrSolo() {
   const idas = idasRecientes();
   if (idas.length >= MAX_AUTOMATICOS) return false;
-  try { sessionStorage.setItem(CLAVE, JSON.stringify([...idas, Date.now()])); } catch { /* sin almacenamiento: va igual */ }
+  try { sessionStorage.setItem(CLAVE, JSON.stringify([...idas, Date.now()])); } catch { return false; } // sin almacenamiento no hay freno: botón
   return true;
 }
 
