@@ -107,6 +107,8 @@ test('Con el panel abierto, un clic en otra orden de la lista cambia el panel si
   await panel(s.page).getByText(f2).first().waitFor({timeout: 20000});
   assert.equal(await panel(s.page).count(), 1, 'sigue un solo panel abierto');
   assert.equal(await largo(s.page), antes, 'cambiar de orden no agrega entradas');
+  await s.page.getByText('Entregado ≠ pagado').first().click();
+  assert.equal(await panel(s.page).isVisible(), true, 'un clic afuera no cierra el panel');
   await s.page.keyboard.press('Escape');
   await panel(s.page).waitFor({state: 'hidden', timeout: 20000});
   assert.deepEqual(s.errores, []);

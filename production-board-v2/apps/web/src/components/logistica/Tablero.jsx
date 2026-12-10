@@ -160,7 +160,8 @@ const Tablero = () => {
     <VistaApi query={query} label="Cargando el tablero…" restrictedTitle="Coordinación restringida">
       {() => (
         <>
-          <div className="flex min-h-0 flex-1 flex-col">
+          {/* Con el panel abierto (vistazo), el tablero se recorre a la izquierda para quedar completo junto a él. */}
+          <div className={cn('flex min-h-0 flex-1 flex-col', selected && 'lg:pr-[480px]')}>
             <div className="flex shrink-0 items-center gap-3 border-b bg-card px-4 py-2.5 sm:px-5">
               <h2 className="text-sm font-semibold">Tablero</h2>
             </div>
