@@ -35,7 +35,7 @@ sobre `dev` 29dffe7, antes del PR #250 a `main`) dio 36 en lo que llegó a anali
 
 | Regla | Cuántos | Revisión |
 |---|---|---|
-| `express_open_redirect` | 2 | `oidc.js:239` redirige solo a rutas internas que pasan `RETURN_TO` (ruta absoluta, sin `//` ni `..`). `oidc.js:276` y `oidc.js:300` redirigen al proveedor OIDC con la URL que arma la biblioteca (`POST /auth/salir` la entrega en JSON, `oidc.js:294`). |
+| `express_open_redirect` | 2 | `oidc.js:258` redirige solo a rutas internas que pasan `RETURN_TO` (ruta absoluta, sin `//` ni `..`). `oidc.js:190` y `oidc.js:297` redirigen al proveedor OIDC con la URL que arma la biblioteca; con PAR (2026-12-09) solo lleva `client_id` y `request_uri`. `oidc.js:321` es la salida (`POST /auth/salir` la entrega en JSON). El 2026-12-10 Semgrep solo marcó `oidc.js:258`. |
 | `node_password` | 1 | `semillas/identidades.js:4` es la contraseña sintética del entorno local; nunca se instala en producción. |
 | `node_timing_attack` | 5 | El de la API compara la huella de la petición, que no es secreta. CSRF usa `equalSecret` (tiempo constante). Los otros cuatro están en el navegador. |
 | `node_insecure_random_generator` | 3 | Espera aleatoria entre reintentos (`commands.js:40`) y claves de interfaz en el navegador. No protegen nada. |
@@ -49,6 +49,11 @@ Cobertura incompleta el 2026-11-26: Semgrep agotó el tiempo de 11 reglas en 9 a
 revisaron completos: `apps/web/src/pages/CapturaOrdenPage.jsx` (3), `apps/api/src/dominio/captura-ordenes-contrato.js`,
 `apps/api/src/modulos/configuracion.js`, `correccion-ordenes.js`, `dentistas.js`, `destajo.js`, `inteligencia.js` y
 `tablero-ordenes.js` (los seis en `apps/api/src/modulos/`), y `apps/web/src/components/ordenes/OrdenesPage.jsx`.
+
+Repetición del 2026-12-10 (Semgrep 1.157.0, sobre `dev` f4f0008a, antes del PR a `main`): 33 hallazgos, todos de reglas
+ya revisadas en esta tabla (`regex_dos` 20, `node_insecure_random_generator` 4, `node_timing_attack` 4 y uno de cada
+uno de los demás); ninguno nuevo. Agotó el tiempo en 10 reglas de 7 archivos: los ya listados más
+`apps/api/src/modulos/inventarios/operaciones.js`.
 
 Para repetirla: `semgrep scan --metrics=off --config p/javascript --config p/nodejsscan --config p/sql-injection
 apps/api/src apps/web/src deploy`. No está en `npm run verificar` porque descarga reglas y tarda; se corre antes de
