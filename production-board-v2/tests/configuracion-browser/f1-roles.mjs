@@ -105,10 +105,18 @@ try {
   await t.page.getByRole('alertdialog').getByRole('button', { name: 'Cerrar sesiones' }).click();
   await t.page.getByText(new RegExp(`Se cerraron ${otras} (sesión|sesiones)`)).waitFor();
   assert.equal(sql(util), '1', 'solo queda utilizable la sesión actual');
+  // La otra sesión queda revocada: su cookie ya no sirve. Al recargar, la aplicación va sola al proveedor (acceso directo,
+  // 2026-12-10); como la sesión de Keycloak de ese navegador sigue abierta, el proveedor la devuelve con una sesión NUEVA.
+  const vieja = (await otra.context.cookies()).find(c => c.name === 'innovatech_session')?.value;
+  assert.ok(vieja);
+  assert.equal((await otra.context.request.get(`${ORIGIN}/api/v1/cuenta`)).status(), 401, 'la sesión revocada ya no responde');
   await otra.page.reload();
-  await otra.page.locator('#username').waitFor(); // sesión revocada: la aplicación lleva directo a la página de acceso
+  await otra.page.waitForURL(u => u.toString().startsWith(ORIGIN), { timeout: 15000 });
+  await otra.page.locator('header button[aria-label="Cuenta"]').waitFor({ timeout: 30000 });
+  const nueva = (await otra.context.cookies()).find(c => c.name === 'innovatech_session')?.value;
+  assert.ok(nueva && nueva !== vieja, 'entra con una sesión nueva, no con la revocada');
   assert.equal((await t.context.request.get(`${ORIGIN}/api/v1/cuenta`)).status(), 200);
-  ok('Técnico: «Cerrar las demás sesiones» revoca la otra sesión (vuelve a pedir inicio de sesión) y conserva la actual');
+  ok('Técnico: «Cerrar las demás sesiones» revoca la otra sesión (deja de responder; al recargar pasa de nuevo por el proveedor) y conserva la actual');
   await t.page.reload();
   await t.page.getByRole('button', { name: 'Cuenta', exact: true }).click();
   await t.page.getByRole('menuitem', { name: 'Mi cuenta' }).click();
