@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {owner as ownerBase,config,nuevaApp,cliente,sesion,capturarOrden,USERS} from './helpers.js';
 import {crearCacheLectura} from '../src/dominio/salud-cache.js';
 import {leerHistorial} from '../src/modulos/produccion.js';
+import {estadisticasHistorialPorDias} from '../src/dominio/historial-por-dias.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 import {poolRuntime,dbConLaboratorio} from '../src/conexiones.js';
 import {ownerDb} from '../src/config.js';
@@ -30,7 +31,7 @@ test('Historial conserva sólo instantáneas sin cambios en sus fuentes',async()
   const historial=async()=>{
     const c=await owner.connect();let canonicas=0;
     const observado={query:(...args)=>{
-      if(typeof args[0]==='string'&&args[0].includes('delivered_on_time'))canonicas++;
+      if(typeof args[0]==='string'&&args[0].includes('::int AS wip'))canonicas++;
       return c.query(...args);
     }};
     try {await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -423,7 +424,7 @@ test('historial: ventana de días completos y sin recálculo por el paso del tie
     let canonicas=0;
     const leer=async()=>{
       const c=await owner.connect();
-      const observado={query:(...args)=>{if(typeof args[0]==='string'&&args[0].includes('delivered_on_time'))canonicas++;return c.query(...args);}};
+      const observado={query:(...args)=>{if(typeof args[0]==='string'&&args[0].includes('::int AS wip'))canonicas++;return c.query(...args);}};
       try {await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');return await leerHistorial(observado,config,{query:{dias:30}},null);}
       finally {await c.query('ROLLBACK');c.release();}
     };
@@ -434,9 +435,12 @@ test('historial: ventana de días completos y sin recálculo por el paso del tie
     assert.deepEqual(h.days.map(d=>d.day)[0],primerDia,'misma ventana que la serie por día');
     const n=canonicas;
     assert.ok(n>0,'la primera lectura tras la escritura calcula el historial');
+    const producciones=()=>{const e=estadisticasHistorialPorDias();return e.completas+e.incrementales;};
+    const p=producciones();
     await new Promise(r=>setTimeout(r,1500));
     await leer();
     assert.equal(canonicas,n,'sin escrituras, el paso del tiempo no recalcula el historial');
+    assert.equal(producciones(),p,'ni siquiera el día de hoy');
   } finally {
     await borrarEventos(ids);
   }

@@ -1,4 +1,4 @@
-import {test, before, after} from 'node:test';
+import {test, before, after, afterEach} from 'node:test';
 import assert from 'node:assert/strict';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers.js';
 
@@ -14,6 +14,14 @@ before(async () => {
   for (const u of ['coordinador', 'tecnico', 'calidad', 'recepcion', 'logistica']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await owner.end();});
+// LIS-30 sprint 4 (264): después de cada caso (avances, entregas, regresos, cancelaciones reales) el historial por días se
+// compara con la lectura de una pieza (ERP_HISTORIAL_VERIFICAR: una diferencia hace fallar la lectura).
+process.env.ERP_HISTORIAL_VERIFICAR = '1';
+afterEach(async () => {
+  const r = await http.get(S.coordinador, '/api/v1/produccion/historial?dias=30');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+});
+after(() => {delete process.env.ERP_HISTORIAL_VERIFICAR;});
 
 const detalle = async orderId => (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}`)).body;
 
