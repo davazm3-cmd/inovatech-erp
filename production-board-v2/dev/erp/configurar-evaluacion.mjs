@@ -21,7 +21,6 @@ const browser = await chromium.launch();
 try {
   const page = await (await browser.newContext({locale: 'es-MX'})).newPage();
   await page.goto(`${BASE}/`);
-  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
   await page.waitForURL(u => new URL(u).port === OIDC_PORT);
   await page.fill('#username', usuario);
   await page.fill('#password', env.ERP_CLAVE_SINTETICA || 'Sintetico-local-123!');

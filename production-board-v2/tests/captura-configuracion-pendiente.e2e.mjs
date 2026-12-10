@@ -21,7 +21,7 @@ test('CA-005 navegador: recepción ve lo que falta configurar (sin enlaces) y Ad
   const fija=(await db.query("SELECT label FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='tipos_trabajo' AND code='fija' AND active",[LAB_ID])).rows[0]?.label;
   assert.ok(fija,'el tipo Fija existe en la semilla');
   browser=await chromium.launch();const page=await browser.newPage();page.setDefaultTimeout(30000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(`${base}/`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
+  await page.goto(`${base}/`);await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
   await page.fill('#username','recepcion');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');await page.waitForURL(u=>u.toString().startsWith(base));
   const configuracion=[];page.on('response',r=>{if(r.url().includes('/api/v1/configuracion/ajustes'))configuracion.push(r.status());});
   await page.goto(`${base}/ordenes`);
@@ -43,7 +43,7 @@ test('CA-005 navegador: recepción ve lo que falta configurar (sin enlaces) y Ad
   assert.deepEqual(errors,[]);
   // Administración sí configura: cada falta lleva su enlace a la sección y abre Configuración en ella.
   const ctx=await browser.newContext();const adm=await ctx.newPage();adm.setDefaultTimeout(30000);
-  await adm.goto(`${base}/`);await adm.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await adm.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
+  await adm.goto(`${base}/`);await adm.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
   await adm.fill('#username','admin-lab');await adm.fill('#password','Sintetico-local-123!');await adm.click('#kc-login');await adm.waitForURL(u=>u.toString().startsWith(base));
   await adm.goto(`${base}/ordenes`);
   const avisoAdm=adm.locator('[data-capture-id="captura.aviso-configuracion.mensaje-01"]');await avisoAdm.waitFor();

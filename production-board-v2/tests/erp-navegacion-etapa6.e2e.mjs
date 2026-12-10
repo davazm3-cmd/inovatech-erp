@@ -41,7 +41,6 @@ async function login(usuario, {viewport = {width: 1500, height: 950}, ruta = '/'
   page.on('pageerror', e => errores.push(String(e)));
   page.on('response', r => {if (r.status() === 403 && new URL(r.url()).pathname.startsWith('/api/v1/')) prohibidas.push(new URL(r.url()).pathname);});
   await page.goto(`${BASE}${ruta}`);
-  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
   await page.waitForURL(u => new URL(u).port === OIDC_PORT);
   await page.fill('#username', usuario);
   await page.fill('#password', 'Sintetico-local-123!');

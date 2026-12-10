@@ -125,7 +125,6 @@ async function login(browser,name){
  const context=await browser.newContext(),page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(30000);
  await page.goto(`${base}/captura/ordenes`);
- await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
  await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
  await page.locator('#username').fill(name==='lab'||name==='lab_admin'?'admin-lab':name.startsWith('lab_')?name.slice(4):'logistica');
  await page.locator('#password').fill('Sintetico-local-123!');

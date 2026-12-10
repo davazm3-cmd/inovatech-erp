@@ -59,7 +59,6 @@ test('CA-015/016 VP12: selector de solicitante respeta los cuatro contextos del 
     const context=await browser.newContext(),page=await context.newPage(),errors=[];
     page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(30000);
     await page.goto(`${base}/captura/ordenes`);
-    await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
     await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
     await page.locator('#username').fill('logistica');
     await page.locator('#password').fill('Sintetico-local-123!');

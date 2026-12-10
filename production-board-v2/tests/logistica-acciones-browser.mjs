@@ -49,7 +49,6 @@ async function login(browser, username) {
     rechazos.push(`[${username}] ${r.status()} ${r.request().method()} ${new URL(r.url()).pathname} ${code}`);
   });
   await page.goto(`${origin}/`);
-  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
   await page.locator('#username').fill(username);
   await page.locator('#password').fill('Sintetico-local-123!');
   await page.locator('#kc-login').click();

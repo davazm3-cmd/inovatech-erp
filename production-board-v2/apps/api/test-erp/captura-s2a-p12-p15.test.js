@@ -121,7 +121,6 @@ test('P12/P13/P15 navegador: acciones prohibidas ausentes y chat cerrado de sól
  try{
   const actor=await browser.newContext(),page=await actor.newPage();page.setDefaultTimeout(30000);
   await page.goto(`${base}/captura/ordenes`);
-  await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
   await page.waitForURL(url=>url.port===String(process.env.ERP_OIDC_PORT));
   await page.locator('#username').fill('logistica');
   await page.locator('#password').fill('Sintetico-local-123!');

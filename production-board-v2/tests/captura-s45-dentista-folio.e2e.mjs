@@ -16,7 +16,7 @@ async function entrar(browser,db){
  assert.ok(selected);
  const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(`${base}/captura/ordenes?context=${selected.context_id}`);
- await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT),{timeout:90000});
+ await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT),{timeout:90000});
  await page.fill('#username','recepcion');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');await page.waitForURL(u=>u.toString().startsWith(base),{timeout:90000});
  await seleccionarClinica(page,selected,db);
  return {page,errors,selected};

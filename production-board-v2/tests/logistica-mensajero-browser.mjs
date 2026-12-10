@@ -33,7 +33,6 @@ async function login(browser, username) {
   page.on('pageerror', (e) => errores.push(`[${username}] pageerror: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errores.push(`[${username}] console: ${m.text()}`); });
   await page.goto(`${origin}/`);
-  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
   await page.locator('#username').fill(username);
   await page.locator('#password').fill('Sintetico-local-123!');
   await page.locator('#kc-login').click();

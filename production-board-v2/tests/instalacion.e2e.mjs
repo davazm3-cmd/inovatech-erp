@@ -64,8 +64,7 @@ test('primer administrador: entra, ve los roles propuestos y recorre todo el por
   });
 
   await page.goto(`${BASE}/`);
-  await page.getByTestId('aviso-entorno-inicio').waitFor();
-  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
+  // Sin sesión no se dibuja la puerta: va directo a la página de acceso (el aviso de entorno se comprueba ya dentro).
   await page.waitForURL(u => new URL(u).port === OIDC_PORT);
   await page.fill('#username', 'admin-lab');
   await page.fill('#password', 'Sintetico-local-123!');
@@ -121,7 +120,6 @@ test('AUD-47: Configuración › Notificaciones lista una regla por cada tipo de
   const problemas = [];
   page.on('pageerror', e => problemas.push(e.message));
   await page.goto(`${BASE}/`);
-  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
   await page.waitForURL(u => new URL(u).port === OIDC_PORT);
   await page.fill('#username', 'admin-lab');
   await page.fill('#password', 'Sintetico-local-123!');

@@ -29,7 +29,7 @@ test('Estado nativo: acción confirmada y fallo GET requiere recuperación sin d
  const browser=await chromium.launch();
  try{
   const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(`${base}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+  await page.goto(`${base}/captura/ordenes`);
   await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
   await page.fill('#username','coordinador');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');
   await page.waitForURL(u=>u.toString().startsWith(base));

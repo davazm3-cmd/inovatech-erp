@@ -30,7 +30,7 @@ test('CA-238 navegador: hilo compartido visible y entrega solo lectura',{timeout
   }
   const labText=`Laboratorio CA238 SINTÉTICO ${randomUUID()}`,sent=await http.post(lab,path,{text:labText});assert.equal(sent.status,201);texts.push(labText);
   browser=await chromium.launch();const page=await browser.newPage(),errors=[];page.setDefaultTimeout(30000);page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(`${base}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+  await page.goto(`${base}/captura/ordenes`);
   await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));await page.locator('#username').fill('admin-lab');
   await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();await page.waitForURL(url=>url.toString().startsWith(base));
   await page.goto(`${base}/captura/ordenes/${order.orderId}?context=${order.adminContext}`);

@@ -29,7 +29,6 @@ test('CA-146: Orientation=6 queda derecha en miniatura, visor, impresión y desc
   await context.addInitScript(()=>{window.print=()=>{window.__printed=true;};});
   const page=await context.newPage();
   await page.goto(`${base}/captura/ordenes`);
-  await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
   await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
   await page.fill('#username','coordinador');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');
   await page.waitForURL(u=>u.toString().startsWith(base));

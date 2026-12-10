@@ -15,7 +15,6 @@ const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`;
 async function entrar(browser,username,orderId,contextId){
  const context=await browser.newContext(),page=await context.newPage();page.setDefaultTimeout(30000);
  await page.goto(`${base}/captura/ordenes`);
- await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
  await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
  await page.locator('#username').fill(username);
  await page.locator('#password').fill('Sintetico-local-123!');

@@ -34,7 +34,7 @@ test('BAR-11: la barra pide implante y pilar del implante por implante, copia el
  try{
   const {barra,sistema,conexion,capture}=await sembrar(db);
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(`${base}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+  await page.goto(`${base}/captura/ordenes`);
   await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));await page.fill('#username','recepcion');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');await page.waitForURL(u=>u.toString().startsWith(base));
   const opcion=await dentistaDeCliente(db,capture.customer_id);await page.getByRole('combobox',{name:/Dentista solicitante/}).waitFor();
   const context=page.getByRole('combobox',{name:/Contexto de captura/});if(await context.count())await context.selectOption(capture.id);

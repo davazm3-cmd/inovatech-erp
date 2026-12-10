@@ -29,7 +29,6 @@ before(async () => {
   context = await browser.newContext({viewport: {width: 1444, height: 900}, locale: 'es-MX'});
   page = await context.newPage();
   await page.goto(`${BASE}/`);
-  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
   await page.waitForURL(u => new URL(u).port === OIDC_PORT);
   await page.fill('#username', 'admin-lab');
   await page.fill('#password', 'Sintetico-local-123!');
