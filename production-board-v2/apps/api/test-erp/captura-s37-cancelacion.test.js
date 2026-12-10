@@ -181,6 +181,26 @@ test('CA-197: descancelar sin ordenes.administrar da 403; con el rol designado y
  assert.equal((await dto(f.id)).cycle.cancelled_at,null);
  assert.equal((await owner.query("SELECT actor_id::text a FROM order_state_changes WHERE laboratory_id=$1 AND order_id=$2 AND kind='descancelacion'",[config.labId,f.id])).rows[0].a,USERS.coordinador);
 });
+test('CA-197 (David, 2026-12-09): descancelar una orden cancelada en producción da 409 ADAPTADOR_CANCELACION_PENDIENTE y no la revive',async()=>{
+ await reasonFixture();const f=await create({count:1});await incorporate(f);
+ const c=await cancel(f);assert.equal(c.status,200,JSON.stringify(c.body));
+ const unidades=async()=>(await owner.query('SELECT id::text,status,revision::text FROM production_units WHERE laboratory_id=$1 AND order_id=$2 ORDER BY id',[config.labId,f.id])).rows;
+ const unidadesAntes=await unidades();assert.ok(unidadesAntes.length>0,'la orden tiene unidades de producción');
+ const antes=await dto(f.id);assert.ok(antes.cycle.cancelled_at);assert.equal(antes.allowed_actions.includes('descancelar'),false,'la lista de acciones no ofrece descancelar');
+ const r=await post(`${U(f.id)}/descancelacion`,await reasonBody(f));assert.equal(r.status,409,JSON.stringify(r.body));assert.equal(codigo(r),'ADAPTADOR_CANCELACION_PENDIENTE');
+ const despues=await dto(f.id);assert.ok(despues.cycle.cancelled_at,'sigue cancelada');assert.equal(despues.admin_revision,antes.admin_revision,'no muta');
+ assert.equal((await owner.query("SELECT count(*)::int n FROM order_state_changes WHERE laboratory_id=$1 AND order_id=$2 AND kind='descancelacion'",[config.labId,f.id])).rows[0].n,0);
+ assert.equal((await eventos(f.id,'orden_descancelada')).length,0);
+ assert.deepEqual(await unidades(),unidadesAntes,'las unidades quedan como estaban');
+});
+// En Captura el cargo nace al pasar a producción (captura-incorporacion.js), así que el cargo solo nunca frena: frena la producción.
+test('CA-197 (David, 2026-12-09, decisión 39): una orden aceptada y cancelada antes de producción se descancela; el panel la ofrece',async()=>{
+ await reasonFixture();const f=await create({count:1});await accept(f);
+ const c=await cancel(f);assert.equal(c.status,200,JSON.stringify(c.body));
+ const estado=await http.raw(admin,{url:`${U(f.id)}/estado`,headers:{'x-order-context':context}});assert.equal(estado.status,200,JSON.stringify(estado.body));
+ assert.equal(estado.body.capabilities.descancelar.allowed,true,JSON.stringify(estado.body.capabilities.descancelar));assert.ok((await dto(f.id)).allowed_actions.includes('descancelar'));
+ const d=await post(`${U(f.id)}/descancelacion`,await reasonBody(f));assert.equal(d.status,200,JSON.stringify(d.body));assert.equal((await dto(f.id)).cycle.cancelled_at,null);
+});
 test('CA-197: reabrir en producción da 409 TRANSICION_INVALIDA; reabrir/anular/corregir una terminada da 409 ORDEN_TERMINADA; el administrador reabre con motivo y deja orden_reabierta',async()=>{
  await reasonFixture();
  const g=await create({count:1});await accept(g);

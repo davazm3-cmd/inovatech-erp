@@ -17,8 +17,9 @@ export function prepararAccionEstadoCaptura({metadata,action,reasonCode='',reaso
 }
 // R-191 / SPEC §10.22 «Cancelar»: texto exacto de la confirmación. Sin «no se puede deshacer».
 export function textoConfirmacionCancelacion(metadata){
- const folio=metadata?.folio||'sin folio',partes=[`Cancelar la orden ${folio}. Dejará de contar para finanzas y su desglose quedará en la historia. Un administrador puede descancelarla mientras no esté terminada.`];
+ // David, 2026-12-09: con unidades de producción la orden cancelada ya no se descancela (R-195, R-197).
+ const folio=metadata?.folio||'sin folio',partes=[`Cancelar la orden ${folio}. Dejará de contar para finanzas y su desglose quedará en la historia.${metadata?.in_production?'':' Un administrador puede descancelarla mientras no esté terminada.'}`];
  if(metadata?.case_other_orders>0)partes.push(textoCasoCancelacion(metadata.case_other_orders));
- if(metadata?.in_production)partes.push('Sus unidades de producción se cerrarán sin marcarse entregadas.');
+ if(metadata?.in_production)partes.push('Sus unidades de producción se cerrarán sin marcarse entregadas y la orden ya no se podrá descancelar.');
  return partes.join(' ');
 }

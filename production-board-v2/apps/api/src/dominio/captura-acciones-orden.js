@@ -32,7 +32,8 @@ export function accionesPermitidasCaptura({order,context,auth,estado,works=[],ed
  add('cambiar_fecha_compromiso',lab&&(gestor||revisor)&&EN_VIDA.includes(estado));
  const o={...order,in_production:Boolean(hasUnits),ever_terminated:Boolean(everTerminated)},admin=scope('ordenes.administrar');
  add('cancelar',!errorCancelacionCaptura({action:'cancelar',order:o,portal,canAdminister:admin})&&(portal?create:scope('ordenes.cancelar')));
- for(const a of['descancelar','reabrir','anular_devolucion'])add(a,!errorCancelacionCaptura({action:a,order:o,portal,canAdminister:admin}));
+ // descancelar con unidades de producción espera el circuito de Producción (ADAPTADOR_CANCELACION_PENDIENTE, captura-cancelacion.js).
+ for(const a of['descancelar','reabrir','anular_devolucion'])add(a,!errorCancelacionCaptura({action:a,order:o,portal,canAdminister:admin})&&!(a==='descancelar'&&o.in_production));
  add('archivar_en_mi_vista',!archived&&!errorArchivoVistaCaptura({portal,accepted:aprobada,action:'archivar'}));
  add('restaurar_en_mi_vista',archived===true&&!errorArchivoVistaCaptura({portal,accepted:aprobada,action:'restaurar'}));
  if(lab)add('subir_archivo',gestor&&!cerrada&&(estado!=='borrador'||autor));
