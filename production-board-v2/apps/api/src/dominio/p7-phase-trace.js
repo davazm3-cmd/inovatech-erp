@@ -6,7 +6,7 @@ const PHASES = {
 };
 const SPANS = {
   orders_cut:new Set(['ordenes_sql','proyectar_comprimir']),
-  consumption_cut:new Set(['unidades_sql','materiales_sql','lotes_sql','preparar_bloques']),
+  consumption_cut:new Set(['unidades_sql','materiales_sql','lotes_sql','materiales_trabajo_sql','kpi_trabajo_sql','preparar_bloques']),
 };
 
 function memoria() {

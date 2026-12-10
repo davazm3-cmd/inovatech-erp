@@ -209,7 +209,9 @@ test('las huellas de Salud incluyen RLS: apagar RLS en una tabla vigilada cambia
     inventory_consumptions: ['material', 'unit'], inventory_capture_corrections: ['material', 'unit'], inventory_custody_entries: ['custody'],
     inventory_demand_differences: ['material', 'unit'], inventory_work_demand_current: ['demand', 'unit'],
     inventory_work_demand_current_lines: ['material', 'demand', 'unit'], inventory_demand_original_headers: ['demand'],
-    inventory_demand_original_pairs: ['demand'], inventory_demand_original_state: ['demand']};
+    inventory_demand_original_pairs: ['demand'], inventory_demand_original_state: ['demand'],
+    // 263 (materiales de Consumo incrementales): artículos, lotes y movimientos son fuentes de Unidades.
+    skus: ['unit'], stock_lots: ['unit'], stock_movements: ['unit']};
   const antes = {};
   for (const [k, f] of Object.entries(huellas)) {
     antes[k] = (await owner.query(`SELECT public.${f}() AS h`)).rows[0].h;

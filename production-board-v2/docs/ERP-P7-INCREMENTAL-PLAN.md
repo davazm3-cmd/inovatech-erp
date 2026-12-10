@@ -42,7 +42,7 @@ David, 2026-12-08: «bien, haz la propuesta 1».
 - p95 del tablero de quien escribe sin mejora (4 666 → 4 844 ms). El motivo de cada lectura completa no quedó registrado:
   desde el sprint de Consumo cada producción incremental deja una línea `p7_incremental` en la traza con su motivo.
 
-## Sprint 2: Consumo por UP sin migración (en curso; David 2026-12-08, opción 1)
+## Sprint 2: Consumo por UP sin migración (hecho; PR #348; David 2026-12-08, opción 1)
 - **Por qué Consumo.** Es la lista fuera de meta para quien solo consulta (p95 2 216 ms; meta 1 000) y para quien escribe
   (2 834 ms). Se produce ≈680 veces por hora: cualquier escritura invalida su fuente global y se calculaba dos veces, con
   costos y sin costos. Cada producción cuesta ≈1 s de base (unidades ≈300 ms, materiales ≈700 ms). Lo que más pesa en la
@@ -62,9 +62,34 @@ David, 2026-12-08: «bien, haz la propuesta 1».
 - **Puerta de abandono:** cualquier diferencia con la lectura completa o con el cálculo directo que no se pueda corregir
   sin perder exactitud, o una ganancia menor que 25 % en la base de Consumo: se revierte y se replantea con David.
 
-## Sprint 3: lo que siga dominando (se decide con la medición)
+## Resultado del sprint 2 (Railway, 2026-12-08, INFORME-RAILWAY-20261208-CONSUMO)
+- Producciones de Consumo 677 → 355 por hora; la lista de UP leyó incremental 377 de 379 veces.
+- Base de Consumo 755 → ≈281 s por hora (−63 %): cumple la meta de −50 % y pasa la puerta.
+- p95 de quien solo consulta 2 216 → 2 065 ms: no cumple. Cada producción sigue gastando ≈660 ms en materiales (EXPLAIN:
+  635–703 ms para 10 809 trabajos; es volumen, no un índice).
+- La medición se contaminó con la 261, que dejó inválido el certificado de demanda original; lo corrigió la 262 (#354).
+
+## Sprint 3: materiales de Consumo incrementales (en curso; David 2026-12-09, «has la 1 y la 2 al mismo tiempo»)
+- **Qué cambia.**
+  - La 263 agrega a las marcas de `unit_changes` los movimientos de almacén por trabajo y, como global, artículos y
+    lotes. Con eso todo lo que leen los materiales de Consumo deja marca: reservas, custodias de entrega (cada entrada de
+    la bitácora de custodia mueve su custodia en la misma transacción), consumos, inutilizaciones, correcciones (global) y
+    los costos congelados, que se insertan con su movimiento. La huella del certificado de Unidades pasa a 39 fuentes.
+  - Los materiales de cada trabajo quedan en la base de la lista (misma instantánea). La siguiente producción relee
+    solo los trabajos con marcas desde la base (y los nuevos en la lista) y recompone KPI y costo por estación en
+    PostgreSQL con las sumas por trabajo sin redondear, así que la aritmética es la misma que la consulta completa.
+  - Un movimiento sin trabajo (compra, ajuste) marca global y relee completo, como cualquier fuente con la referencia
+    vacía.
+- **Exactitud.** Con `ERP_CONSUMO_VERIFICAR=1` cada producción incremental con costos se compara byte a byte con la
+  consulta completa del mismo método, además de las comparaciones del sprint 2.
+- **Meta en Railway, misma copia y mismo guion:**
+  - la base de las consultas de materiales de Consumo baja al menos 70 % frente a ≈259 s por hora;
+  - p95 de `/inventario/consumo-up/lista/consultas` para quien solo consulta, por debajo de 1 000 ms.
+- **Puerta de abandono:** cualquier diferencia con la consulta completa que no se pueda corregir sin perder exactitud, o
+  una ganancia menor que 25 % en la base de materiales: se revierte (código y, con una migración nueva, las marcas).
+
+## Sprint 4: lo que siga dominando (se decide con la medición)
 Candidatos:
-- materiales de Consumo incrementales, con marcas nuevas de inventario (migración);
 - Diferencias: la consulta de demanda original (2,6 s) y las dos validaciones de su certificado (0,78 s cada una);
 - historial de 30 días por días completos: solo cambia el día de hoy con cada escritura;
 - preparación del tablero en el proceso (`prepararTablero` sobre 10 800 UP);
