@@ -37,7 +37,6 @@ async function login(usuario) {
   const errores = [];
   page.on('pageerror', e => errores.push(String(e)));
   await page.goto(`${BASE}/`);
-  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
   await page.waitForURL(u => new URL(u).port === OIDC_PORT);
   await page.fill('#username', usuario);
   await page.fill('#password', PASSWORD);
@@ -595,6 +594,24 @@ test('almacén: solicitar repuesto desde la ficha del equipo crea la solicitud d
   await context.close();
 });
 
+test('acceso directo: sin sesión la raíz va sola a Keycloak; tras dos idas recientes se queda con el botón', async () => {
+  const context = await browser.newContext({locale: 'es-MX'});
+  const page = await context.newPage();
+  await page.goto(`${BASE}/inventario?vista=existencias`);
+  await page.waitForURL(u => new URL(u).port === OIDC_PORT, {timeout: 15000});
+  await page.locator('#username').waitFor();
+  // Freno contra ciclos (LoginGate): con dos idas automáticas en los últimos 20 s no vuelve a saltar.
+  const otra = await context.newPage();
+  await otra.addInitScript(() => sessionStorage.setItem('inv-acceso-automatico', JSON.stringify([Date.now(), Date.now()])));
+  await otra.goto(`${BASE}/`);
+  await otra.getByRole('button', {name: 'Iniciar sesión'}).waitFor({timeout: 15000});
+  await otra.waitForTimeout(1500);
+  assert.equal(new URL(otra.url()).origin, BASE, 'no salta al proveedor');
+  await otra.getByRole('button', {name: 'Iniciar sesión'}).click();
+  await otra.waitForURL(u => new URL(u).port === OIDC_PORT, {timeout: 15000});
+  await context.close();
+});
+
 test('cerrar sesión: revoca la sesión local, cierra la de Keycloak y volver a entrar pide credenciales', async () => {
   const {context, page, errores} = await login('coordinador');
   const token = (await context.cookies()).find(c => c.name === 'innovatech_session')?.value;
@@ -606,13 +623,11 @@ test('cerrar sesión: revoca la sesión local, cierra la de Keycloak y volver a 
   // Keycloak pide confirmar el cierre (no se conserva el id_token) y regresa a la aplicación.
   await page.waitForURL(u => new URL(u).port === OIDC_PORT, {timeout: 15000});
   await page.locator('#kc-logout').click();
-  await page.waitForURL(u => u.toString().startsWith(BASE), {timeout: 15000});
-  await page.getByRole('button', {name: 'Iniciar sesión'}).waitFor({timeout: 15000});
+  await page.locator('#username').waitFor({timeout: 15000}); // sin sesión, la aplicación lleva directo a la página de acceso
   assert.equal((await q('SELECT revoked FROM sessions WHERE token_hash=$1', [hash]))[0].revoked, true, 'sesión revocada en la base');
   assert.equal((await context.cookies()).some(c => c.name === 'innovatech_session'), false, 'cookie eliminada');
-  const r = await page.evaluate(async () => (await fetch('/api/v1/session')).status);
+  const r = (await context.request.get(`${BASE}/api/v1/session`)).status();
   assert.equal(r, 401, 'sin sesión el servidor responde 401');
-  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
   await page.waitForURL(u => new URL(u).port === OIDC_PORT);
   await page.waitForSelector('#username');
   assert.deepEqual(errores, []);

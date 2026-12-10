@@ -28,7 +28,7 @@ test('Órdenes: 53 filas, pendiente de 400 días en segunda página, búsqueda y
  const context=await browser.newContext({locale:'es-MX',timezoneId:'America/Mexico_City'}),page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(String(e)));
  try{
-  await page.goto(BASE);await page.getByRole('button',{name:'Iniciar sesión'}).click();
+  await page.goto(BASE);
   await page.waitForURL(u=>new URL(u).port===String(process.env.ERP_OIDC_PORT));
   await page.fill('#username','admin-lab');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');
   await page.waitForURL(u=>u.toString().startsWith(BASE));await page.waitForSelector('[data-testid="aviso-entorno"]');

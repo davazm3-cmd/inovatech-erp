@@ -20,7 +20,7 @@ async function setup(db){const prior=spawnSync(process.execPath,['apps/api/test-
  assert.equal(rows.length,8);return rows;
 }
 async function login(browser){const context=await browser.newContext(),page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
- await page.goto(`${base}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
+ await page.goto(`${base}/captura/ordenes`);await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
  await page.locator('#username').fill('admin-lab');await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();await page.waitForURL(url=>url.toString().startsWith(base));return{context,page,errors};}
 async function post(page,path,body){const auth=await(await page.request.get(`${base}/api/v1/session`)).json();return page.request.post(`${base}/api/v1${path}`,{
  data:body,headers:{'x-csrf-token':auth.csrf_token,'idempotency-key':randomUUID(),'x-order-context':body.context_id,Origin:base}});}

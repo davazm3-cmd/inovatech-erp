@@ -35,7 +35,7 @@ async function fixture(db){const c=await db.connect();try{await c.query('BEGIN')
 }catch(error){await c.query('ROLLBACK');throw error;}finally{c.release();}}
 
 async function login(browser,user){const page=await browser.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
- await page.goto(`${base}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
+ await page.goto(`${base}/captura/ordenes`);await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
  await page.locator('#username').fill(user);await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();await page.waitForURL(url=>url.toString().startsWith(base));return {page,errors};}
 
 test('CA-169: revisor señala un trabajo y la clínica ve la nota en su contexto',{timeout:180000},async()=>{

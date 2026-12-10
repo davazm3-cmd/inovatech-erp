@@ -16,7 +16,6 @@ const logistics='a0000000-0000-4000-8000-000000000006';
 async function signIn(browser,username){
  const page=await browser.newPage();
  await page.goto(`${base}/captura/ordenes`);
- await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
  await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
  await page.locator('#username').fill(username);
  await page.locator('#password').fill('Sintetico-local-123!');

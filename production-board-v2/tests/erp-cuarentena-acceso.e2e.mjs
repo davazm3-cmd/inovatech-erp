@@ -45,7 +45,6 @@ test('Inventarios ofrece «Cuarentena de eventos» a quien resuelve y no a quien
     const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});
     const page = await context.newPage();
     await page.goto(`${BASE}/`);
-    await page.getByRole('button', {name: 'Iniciar sesión'}).click();
     await credenciales(page, usuario);
     await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
     await abrirModulo(page, 'Inventarios');

@@ -106,7 +106,7 @@ try {
   await t.page.getByText(new RegExp(`Se cerraron ${otras} (sesión|sesiones)`)).waitFor();
   assert.equal(sql(util), '1', 'solo queda utilizable la sesión actual');
   await otra.page.reload();
-  await otra.page.getByRole('button', { name: 'Iniciar sesión' }).waitFor();
+  await otra.page.locator('#username').waitFor(); // sesión revocada: la aplicación lleva directo a la página de acceso
   assert.equal((await t.context.request.get(`${ORIGIN}/api/v1/cuenta`)).status(), 200);
   ok('Técnico: «Cerrar las demás sesiones» revoca la otra sesión (vuelve a pedir inicio de sesión) y conserva la actual');
   await t.page.reload();

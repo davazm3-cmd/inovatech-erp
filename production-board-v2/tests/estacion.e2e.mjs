@@ -43,7 +43,6 @@ test('Tablet de estación: registro, PIN del gafete, identificación manual y le
   const page=await context.newPage();page.setDefaultTimeout(30000);
   const errores=[];page.on('pageerror',e=>errores.push(e.message));
   await page.goto(`${base}/`);
-  await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
   await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
   await page.locator('#username').fill('admin-lab');await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();
   await page.waitForURL(url=>url.toString().startsWith(base));

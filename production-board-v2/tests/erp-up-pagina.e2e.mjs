@@ -40,7 +40,6 @@ async function login(usuario = 'coordinador', viewport = {width: 1500, height: 9
   const errores = [];
   page.on('pageerror', e => errores.push(String(e)));
   await page.goto(`${BASE}/?modulo=produccion&pestana=tablero`);
-  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
   await page.waitForURL(u => new URL(u).port === OIDC_PORT);
   await page.fill('#username', usuario);
   await page.fill('#password', 'Sintetico-local-123!');

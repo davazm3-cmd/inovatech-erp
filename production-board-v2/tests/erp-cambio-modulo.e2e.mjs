@@ -68,7 +68,6 @@ async function abrir() {
   // La primera lista de Órdenes recibida (registrada antes de abrir Órdenes, para no perderla).
   estado.listaRecibida = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/tablero/ordenes' && r.ok(), {timeout: 60000});
   await page.goto(`${BASE}/`);
-  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
   await page.waitForURL(u => new URL(u).port === OIDC_PORT);
   await page.fill('#username', 'admin-lab');
   await page.fill('#password', PASSWORD_SINTETICA);

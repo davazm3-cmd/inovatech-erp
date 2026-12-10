@@ -51,7 +51,6 @@ async function login(usuario) {
   const errores = [];
   page.on('pageerror', e => errores.push(String(e)));
   await page.goto(`${BASE}/`);
-  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
   await page.waitForURL(u => new URL(u).port === OIDC_PORT);
   await page.fill('#username', usuario);
   await page.fill('#password', 'Sintetico-local-123!');
@@ -1059,8 +1058,7 @@ test('R14 (N05, D4 de David 2026-12-07) material en faltante: la recepción que 
   await page.getByRole('menuitem', {name: 'Cerrar sesión'}).click();
   await page.waitForURL(u => new URL(u).port === OIDC_PORT, {timeout: 15000});
   await page.locator('#kc-logout').click();
-  await page.waitForURL(u => u.toString().startsWith(BASE), {timeout: 15000});
-  await page.getByRole('button', {name: 'Iniciar sesión'}).waitFor({timeout: 15000});
+  await page.locator('#username').waitFor({timeout: 15000}); // sin sesión, la aplicación lleva directo a la página de acceso
   assert.equal(await region(page).count(), 0);
   assert.equal((await context.request.get(`${BASE}/api/v1/inventario/recepciones`)).status(), 401);
   assert.deepEqual(alm.errores, []);

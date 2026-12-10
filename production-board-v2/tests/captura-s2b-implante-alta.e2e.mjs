@@ -47,7 +47,7 @@ test('R9 navegador: agregar sistema y conexión de implante desde la captura y c
   }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
   browser=await MOTOR.launch();
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(30000);
-  await page.goto(`${base}/captura/ordenes?context=${ctx.id}`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+  await page.goto(`${base}/captura/ordenes?context=${ctx.id}`);
   await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));await page.fill('#username','recepcion');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');await page.waitForURL(u=>u.toString().startsWith(base));
   const opcionClinica=await dentistaDeCliente(db,ctx.customer_id);await page.getByRole('combobox',{name:/Dentista solicitante/}).waitFor();
   const context=page.getByRole('combobox',{name:/Contexto de captura/});if(await context.count())await context.selectOption(ctx.id);

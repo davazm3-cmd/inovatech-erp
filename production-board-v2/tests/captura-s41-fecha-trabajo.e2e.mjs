@@ -19,7 +19,7 @@ test('CA-237 (David, 2026-12-06): el alta no muestra fechas ni la ventana «Fech
  const browser=await chromium.launch();
  try{
   const page=await browser.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
-  await page.goto(`${base}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+  await page.goto(`${base}/captura/ordenes`);
   await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
   await page.locator('#username').fill('recepcion');await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();
   await page.waitForURL(url=>url.toString().startsWith(base));

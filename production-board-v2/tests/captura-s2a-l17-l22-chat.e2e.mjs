@@ -22,7 +22,7 @@ test('L20 navegador: orden cerrada conserva hilo y ayuda, sin control de escritu
   const closed=await http.post(admin,`/api/v1/captura/ordenes/${order.orderId}/cancelacion`,{context_id:order.adminContext,expected_revision:state.revision,reason_code:order.reasonCode,reason_text:'Cerrar chat L20 SINTÉTICO'});
   assert.equal(closed.status,200,JSON.stringify(closed.body));
   browser=await chromium.launch();const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(`${base}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+  await page.goto(`${base}/captura/ordenes`);
   await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));await page.locator('#username').fill('recepcion');
   await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();
   await page.waitForURL(u=>u.toString().startsWith(base));

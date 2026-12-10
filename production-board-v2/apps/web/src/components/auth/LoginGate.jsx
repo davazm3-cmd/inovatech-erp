@@ -1,5 +1,7 @@
+import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Loader2, ShieldAlert } from 'lucide-react';
 import { useSession, useEntorno } from '@/lib/session';
+import { cerrandoSesion } from '@/lib/salidaSesion';
 import escaner from '@/assets/acceso/escaner.jpg';
 import logo from '@/assets/acceso/logo.png';
 import jakarta from '@/assets/acceso/plus-jakarta-sans.woff2';
@@ -17,9 +19,36 @@ const IMAGEN = {
   maskImage: 'radial-gradient(ellipse 50% 50% at 50% 50%, #000 55%, transparent 100%)',
 };
 
+// Sin sesión se va directo a la página de acceso del proveedor (David, 2026-12-10: «es totalmente innecesario que me
+// pida Iniciar sesión»). Freno contra ciclos: si en VENTANA_MS ya hubo MAX_AUTOMATICOS idas automáticas sin llegar a una
+// sesión (cookies bloqueadas, cuenta sin vincular…), se queda aquí con el botón. Al tener sesión se borra la cuenta.
+const CLAVE = 'inv-acceso-automatico';
+const VENTANA_MS = 20000;
+const MAX_AUTOMATICOS = 2;
+function idasRecientes() {
+  try {
+    const ahora = Date.now();
+    return JSON.parse(sessionStorage.getItem(CLAVE) || '[]').filter((t) => typeof t === 'number' && ahora - t < VENTANA_MS);
+  } catch { return []; }
+}
+function puedeIrSolo() {
+  const idas = idasRecientes();
+  if (idas.length >= MAX_AUTOMATICOS) return false;
+  try { sessionStorage.setItem(CLAVE, JSON.stringify([...idas, Date.now()])); } catch { /* sin almacenamiento: va igual */ }
+  return true;
+}
+
 export default function LoginGate({ children }) {
   const { status, login, reload, error } = useSession();
   const entorno = useEntorno();
+  const [redirigiendo, setRedirigiendo] = useState(false);
+  const intentado = useRef(false);
+  useEffect(() => {
+    if (status === 'ready') { try { sessionStorage.removeItem(CLAVE); } catch { /* nada */ } return; }
+    if (status !== 'anonymous' || intentado.current || cerrandoSesion()) return;
+    intentado.current = true; // una sola ida por carga de la página
+    if (puedeIrSolo()) { setRedirigiendo(true); login(); }
+  }, [status, login]);
   if (status === 'ready') return children;
   return (
     <div className="flex min-h-[100dvh] flex-col gap-6 bg-white px-6 py-6 text-[#0B1220] lg:gap-10 lg:px-12 lg:py-9">
@@ -41,8 +70,8 @@ export default function LoginGate({ children }) {
             <h1 className="m-0 text-[28px] font-bold text-[#0B1220]" style={{ fontFamily: TITULOS }}>Inicia sesión</h1>
             {entorno === 'desarrollo' && <p className="m-0 text-xs text-slate-600" data-testid="aviso-entorno-inicio">Entorno de desarrollo · datos de ejemplo</p>}
           </div>
-          {status === 'loading' ? (
-            <p className="inline-flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Verificando sesión…</p>
+          {status === 'loading' || redirigiendo ? (
+            <p className="inline-flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> {redirigiendo ? 'Abriendo la página de acceso…' : 'Verificando sesión…'}</p>
           ) : status === 'anonymous' ? (
             <>
               <p className="m-0 text-sm text-slate-600">Usa la cuenta que te dio el laboratorio.</p>

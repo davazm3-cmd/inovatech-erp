@@ -67,7 +67,7 @@ test('CA212b portal: fuente Entregada, V-224 y 409 al guardar copia idéntica',{
  try{
   browser=await chromium.launch();const page=await browser.newPage(),pageErrors=[];
   page.on('pageerror',e=>pageErrors.push(e.message));
-  await page.goto(base+'/captura/ordenes');await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+  await page.goto(base+'/captura/ordenes');
   await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));await page.fill('#username','logistica');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');await page.waitForURL(u=>u.toString().startsWith(base));
   await page.goto(`${base}/captura/ordenes/${original.id}?context=${portalContext}`);
   const patient=page.getByRole('textbox',{name:/^Nombre o referencia del paciente/});await patient.waitFor();assert.equal(await patient.isDisabled(),true);

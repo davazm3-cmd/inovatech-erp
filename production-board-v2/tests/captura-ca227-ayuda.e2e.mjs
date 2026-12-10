@@ -60,7 +60,6 @@ test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{ti
   const page=await browser.newPage(),errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.goto(`${base}/captura/ordenes?context=${contextId}`);
-  await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
   await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
   await page.locator('#username').fill('admin-lab');
   await page.locator('#password').fill('Sintetico-local-123!');
@@ -147,7 +146,6 @@ test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{ti
   const portal=await browser.newPage();
   portal.on('pageerror',error=>errors.push(error.message));
   await portal.goto(`${base}/captura/ordenes?context=${portalContextId}`);
-  await portal.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
   await portal.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
   await portal.locator('#username').fill('logistica');
   await portal.locator('#password').fill('Sintetico-local-123!');

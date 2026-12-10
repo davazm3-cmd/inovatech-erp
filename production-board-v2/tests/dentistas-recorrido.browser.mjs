@@ -38,7 +38,6 @@ async function abrir(username, {viewport = {width: 1440, height: 900}} = {}) {
   page.on('pageerror', e => errores.push(`pageerror: ${String(e).slice(0, 300)}`));
   page.on('response', r => { if (r.url().includes('/api/v1/') && r.status() >= 400) errores.push(`http ${r.status()} ${r.request().method()} ${r.url().replace(ORIGIN, '')}`); });
   await page.goto(ORIGIN + '/');
-  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
   await page.locator('#username').fill(username);
   await page.locator('#password').fill(PASSWORD_SINTETICA);
   await page.locator('#kc-login').click();

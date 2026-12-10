@@ -37,7 +37,6 @@ export async function abrir(browser, usuario, { width = 1440, height = 1000 } = 
   page.on('pageerror', (e) => errores.push(`pageerror: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') errores.push(`console: ${m.text()}`); });
   await page.goto(`${ORIGIN}/`);
-  await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   await page.locator('#username').fill(usuario);
   await page.locator('#password').fill('Sintetico-local-123!');
   await page.locator('#kc-login').click();
