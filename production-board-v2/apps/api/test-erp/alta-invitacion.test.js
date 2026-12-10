@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID, createHash} from 'node:crypto';
 import {owner, sesion, nuevaApp, config, USERS} from './helpers.js';
 import {poolRuntime} from '../src/conexiones.js';
+import {ApiError} from '../src/security.js';
 
 // Alta por invitación (AUD-18; H-03, OPE-02) y entrada sin segundo factor (SEG-07, retirado el 2026-10-21), con un proveedor OIDC falso que entrega las claims
 // de cada intento (la vía con el Keycloak de desarrollo la cubre tests/erp-invitacion.e2e.mjs sobre una base --instalar).
@@ -267,4 +268,29 @@ test('CX-09 · un cliente «laboratorio» no tiene portal: la invitación con po
   assert.equal(r.statusCode, 422, r.body);
   assert.equal(r.json().code, 'CLIENTE_SIN_PORTAL');
   assert.equal((await owner.query('SELECT count(*)::int AS n FROM user_invitations WHERE laboratory_id=$1 AND email=$2', [lab, email])).rows[0].n, 0);
+});
+
+// PAR (David, 2026-12-09): si el envío previo al proveedor falla, /auth/login y /auth/invitacion responden 503 con código
+// (página fija en navegación), sin cookie de intento ni intento guardado, y la invitación sigue pendiente.
+test('PAR fallido · 503 PROVEEDOR_IDENTIDAD_NO_DISPONIBLE sin intento, sin cookie y sin consumir la invitación', async () => {
+  const caido = {...proveedorFalso(), urlAutorizacion: async () => {throw new ApiError(503, 'PROVEEDOR_IDENTIDAD_NO_DISPONIBLE', 'sin proveedor');}};
+  const a = await nuevaApp({oidc: caido});
+  try {
+    const intentos = async () => (await owner.query('SELECT count(*)::int n FROM oidc_attempts')).rows[0].n;
+    const antes = await intentos();
+    const json = await a.inject({url: '/auth/login'});
+    assert.deepEqual([json.statusCode, json.json().code], [503, 'PROVEEDOR_IDENTIDAD_NO_DISPONIBLE']);
+    assert.equal(cookieDe(json, 'innovatech_oidc'), null, 'sin cookie de intento');
+    const nav = await a.inject({url: '/auth/login', headers: NAV});
+    assert.equal(nav.statusCode, 503); assert.match(nav.headers['content-type'], /^text\/html/);
+    assert.ok(nav.body.includes('El servicio de inicio de sesión no responde'));
+    const {body} = await invitar(app);
+    const form = await presentar(a, caido, body.codigo, {sub: `sub-par-${randomUUID()}`});
+    assert.deepEqual([form.statusCode, form.json().code], [503, 'PROVEEDOR_IDENTIDAD_NO_DISPONIBLE']);
+    assert.equal(cookieDe(form, 'innovatech_oidc'), null);
+    const formNav = await presentar(a, caido, body.codigo, {sub: `sub-par-${randomUUID()}`}, NAV);
+    assert.equal(formNav.statusCode, 503); assert.ok(formNav.body.includes('El servicio de inicio de sesión no responde'));
+    assert.equal(await intentos(), antes, 'no queda intento guardado');
+    assert.equal((await owner.query('SELECT status FROM user_invitations WHERE laboratory_id=$1 AND id=$2', [lab, body.invitation_id])).rows[0].status, 'pendiente');
+  } finally {await a.close();}
 });

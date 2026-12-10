@@ -187,10 +187,16 @@ after(async () => {
 test('OIDC niega callback sin estado/cookie, estado alterado y replay', async () => {
   assert.equal((await app.inject({url: '/auth/callback?code=falso&state=falso'})).statusCode, 400);
   const login = await app.inject({url: '/auth/login'}); assert.equal(login.statusCode, 302);
-  const url = new URL(login.headers.location); assert.equal(url.searchParams.get('code_challenge_method'), 'S256'); assert.ok(url.searchParams.get('nonce'));
+  // PAR (David, 2026-12-09): el navegador solo ve client_id y un request_uri de un solo uso; regreso, estado, nonce y PKCE
+  // viajaron de servidor a servidor y quedan guardados en el intento.
+  const url = new URL(login.headers.location);
+  assert.deepEqual([...url.searchParams.keys()].sort(), ['client_id', 'request_uri']);
+  assert.match(url.searchParams.get('request_uri'), /^urn:ietf:params:oauth:request_uri:/);
   const cookie = login.headers['set-cookie'].split(';')[0];
+  const intento = (await owner.query('SELECT state, nonce, verifier FROM oidc_attempts WHERE token_hash=$1', [digest(cookie.split('=')[1])])).rows[0];
+  assert.ok(intento.state && intento.nonce); assert.match(intento.verifier, /^[A-Za-z0-9_-]{43,128}$/, 'verificador PKCE (RFC 7636)');
   assert.equal((await app.inject({url: '/auth/callback?code=falso&state=alterado', headers: {cookie}})).statusCode, 400);
-  assert.equal((await app.inject({url: '/auth/callback?code=falso&state=' + url.searchParams.get('state'), headers: {cookie}})).statusCode, 400);
+  assert.equal((await app.inject({url: '/auth/callback?code=falso&state=' + intento.state, headers: {cookie}})).statusCode, 400);
 });
 
 // O-3: el callback rechazado sigue siendo 400 y sin sesión; en una navegación se presenta la página de recuperación
@@ -209,7 +215,7 @@ test('OIDC callback rechazado: página de recuperación en navegación, JSON fue
   };
   await page(await app.inject({url: '/auth/callback?code=falso-nav&state=falso-nav', headers: nav}));
   const login = await app.inject({url: '/auth/login'}); const cookie = login.headers['set-cookie'].split(';')[0];
-  const state = new URL(login.headers.location).searchParams.get('state');
+  const {state} = (await owner.query('SELECT state FROM oidc_attempts WHERE token_hash=$1', [digest(cookie.split('=')[1])])).rows[0];
   await page(await app.inject({url: '/auth/callback?code=falso-nav&state=alterado-nav', headers: {...nav, cookie}}));
   // El intento quedó consumido por el callback fallido: el mismo navegador con el estado correcto también se rechaza.
   await page(await app.inject({url: `/auth/callback?code=falso-nav&state=${state}`, headers: {...nav, cookie}}));

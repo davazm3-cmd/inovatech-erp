@@ -79,7 +79,7 @@ const CODIGO=/^[A-Za-z0-9_-]{43}$/;
 // fondo crece de 1 s a 30 s y no retiene el proceso.
 export function proveedorOidc(config,{registrar=()=>{}}={}) {
  const opciones={timeout:config.oidcTimeoutSegundos??5,...(config.environment==='desarrollo'?{execute:[oidc.allowInsecureRequests]}:{})};
- let cliente=null,enCurso=null,fallos=0,ultimoFallo=0,temporizador=null,cerrado=false;
+ let cliente=null,enCurso=null,fallos=0,ultimoFallo=0,temporizador=null,cerrado=false,sinParAvisado=false;
  const noDisponible=()=>new ApiError(503,'PROVEEDOR_IDENTIDAD_NO_DISPONIBLE',MENSAJES.PROVEEDOR_IDENTIDAD_NO_DISPONIBLE);
  function descubrir() {
   if(cliente) return Promise.resolve(cliente);
@@ -119,7 +119,24 @@ export function proveedorOidc(config,{registrar=()=>{}}={}) {
   },
   calentar,
   cerrar() {cerrado=true;clearTimeout(temporizador);temporizador=null;},
-  urlAutorizacion:(c,parametros)=>oidc.buildAuthorizationUrl(c,parametros),
+  // Solicitud de autorización por PAR (RFC 9126) cuando el proveedor la publica: los parámetros (regreso, estado, nonce,
+  // PKCE, prompt) viajan de servidor a servidor y el navegador solo ve client_id y un request_uri de un solo uso. Así la
+  // barra de direcciones ya no muestra la vuelta a otro sitio (David, 2026-12-09, aviso de Chrome). Sin PAR publicado se
+  // conserva la URL con parámetros. Si el envío falla, el proveedor se trata como no disponible (503), igual que el
+  // descubrimiento.
+  async urlAutorizacion(c,parametros) {
+   if(!c.serverMetadata().pushed_authorization_request_endpoint) {
+    // Una sola línea por proceso: el proveedor dejó de publicar PAR y la barra vuelve a mostrar los parámetros.
+    if(!sinParAvisado) {sinParAvisado=true;registrar({nivel:'warn',evento:'proveedor_identidad_sin_par'});}
+    return oidc.buildAuthorizationUrl(c,parametros);
+   }
+   try {return await oidc.buildAuthorizationUrlWithPAR(c,parametros);}
+   catch(e) {
+    registrar({nivel:'error',evento:'proveedor_identidad_par_fallido',causa:String(e?.cause?.code??e?.code??e?.name??'error').slice(0,60),
+     mensaje:String(e?.message??e).slice(0,200)});
+    throw noDisponible();
+   }
+  },
   canjear:async(c,url,comprobaciones)=>(await oidc.authorizationCodeGrant(c,url,comprobaciones)).claims(),
   urlCierre:(c,parametros)=>oidc.buildEndSessionUrl(c,parametros),
  };
@@ -152,11 +169,12 @@ export async function registerOidc(app,pool,config,{proveedor=proveedorOidc(conf
  // User Registration) en vez del inicio de sesión: solo lo ofrece la página de invitación (David, 2026-10-23).
  async function iniciarIntento(reply,client,{invitacion=null,crearCuenta=false}={}) {
   const token=secret(),state=oidc.randomState(),nonce=oidc.randomNonce(),verifier=oidc.randomPKCECodeVerifier();
+  // Primero la URL (con PAR, un envío al proveedor): si falla, no queda intento ni cookie.
+  const url=await proveedor.urlAutorizacion(client,{redirect_uri:config.redirectUri,scope:'openid profile',state,nonce,
+   code_challenge:await oidc.calculatePKCECodeChallenge(verifier),code_challenge_method:'S256',prompt:crearCuenta?'create':'login'});
   await pool.query('DELETE FROM oidc_attempts WHERE expires_at<now()');
   await pool.query("INSERT INTO oidc_attempts(token_hash,state,nonce,verifier,expires_at,invitation_code_hash) VALUES($1,$2,$3,$4,now()+interval '5 minutes',$5)",
    [digest(token),state,nonce,verifier,invitacion]);
-  const url=proveedor.urlAutorizacion(client,{redirect_uri:config.redirectUri,scope:'openid profile',state,nonce,
-   code_challenge:await oidc.calculatePKCECodeChallenge(verifier),code_challenge_method:'S256',prompt:crearCuenta?'create':'login'});
   reply.setCookie('innovatech_oidc',token,{...cookieOptions,maxAge:300});
   return url;
  }
@@ -164,7 +182,8 @@ export async function registerOidc(app,pool,config,{proveedor=proveedorOidc(conf
  app.get('/auth/login',{config:{acceso:{publica:'inicio de sesión con el proveedor de identidad'}}},async(req,reply)=>{
   let client;
   try {client=await proveedor.obtener();} catch(e) {if(e instanceof ApiError) return rechazar(req,reply,e.code,'proveedor_no_disponible'); throw e;}
-  const url=await iniciarIntento(reply,client);
+  let url;
+  try {url=await iniciarIntento(reply,client);} catch(e) {if(e instanceof ApiError) return rechazar(req,reply,e.code,'proveedor_no_disponible'); throw e;}
   const back=safeReturn(req.query?.return_to);
   if(back) reply.setCookie('innovatech_return',back,{...cookieOptions,maxAge:300});
   else if(req.cookies?.innovatech_return) reply.clearCookie('innovatech_return',cookieOptions);
@@ -271,7 +290,9 @@ export async function registerOidc(app,pool,config,{proveedor=proveedorOidc(conf
    if(!inv.vigente) return rechazar(req,reply,'INVITACION_VENCIDA','invitacion_rechazada');
    let client;
    try {client=await proveedor.obtener();} catch(e) {if(e instanceof ApiError) return rechazar(req,reply,e.code,'proveedor_no_disponible'); throw e;}
-   const url=await iniciarIntento(reply,client,{invitacion:huella,crearCuenta:req.body?.cuenta==='nueva'});
+   let url;
+   try {url=await iniciarIntento(reply,client,{invitacion:huella,crearCuenta:req.body?.cuenta==='nueva'});}
+   catch(e) {if(e instanceof ApiError) return rechazar(req,reply,e.code,'proveedor_no_disponible'); throw e;}
    if(req.cookies?.innovatech_return) reply.clearCookie('innovatech_return',cookieOptions);
    return reply.redirect(url.href,303);
   });
