@@ -51,6 +51,13 @@ export default function LoginGate({ children }) {
     intentado.current = true; // una sola ida por carga de la página
     if (puedeIrSolo()) login(); else setConBoton(true);
   }, [status, login]);
+  // Atrás desde la página de acceso puede restaurar esta página de la caché del navegador con el estado ya «intentado»:
+  // se recarga para pasar de nuevo por la ida automática o por el freno, y no quedar en blanco.
+  useEffect(() => {
+    const alVolver = (e) => { if (e.persisted && status !== 'ready') window.location.reload(); };
+    window.addEventListener('pageshow', alVolver);
+    return () => window.removeEventListener('pageshow', alVolver);
+  }, [status]);
   if (status === 'ready') return children;
   if (status === 'loading' || (status === 'anonymous' && !conBoton)) {
     return (
