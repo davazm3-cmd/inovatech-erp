@@ -515,7 +515,8 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    // Con el panel abierto (vistazo), la lista se recorre a la izquierda para quedar completa junto a él y seguir a un clic.
+    <div className={cn('flex min-h-0 flex-1 flex-col', !esPagina && !!selected && 'lg:pr-[480px]')}>
       <Helmet>
         <title>Órdenes de trabajo · Mancilla InovvaTech</title>
         <meta
@@ -1153,7 +1154,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
 
       {/* ───────── Panel angosto de la orden (vistazo rápido; «Detalle completo» abre la página) ───────── */}
       {!esPagina && !!selected && (
-        <Cajon onClose={cerrar} etiqueta={`Orden ${selected.code}`} tamano="angosto" testId="orden-panel">
+        <Cajon onClose={cerrar} etiqueta={`Orden ${selected.code}`} tamano="angosto" testId="orden-panel" vistazo>
           <DetalleOrden
             order={selected}
             units={selectedUnits.data?.items || []}
