@@ -86,6 +86,35 @@ for (const ancho of [1144, 1444]) {
   });
 }
 
+// Vistazo «como Notion» (David, 2026-12-09): el panel no bloquea la lista. Sin sombra, un clic en otra orden cambia el panel sin
+// cerrarlo, la lista queda completa a su izquierda y la otra orden también reemplaza la entrada del historial.
+test('Con el panel abierto, un clic en otra orden de la lista cambia el panel sin cerrarlo', async () => {
+  const s = await login('coordinador', 1444);
+  await primerFolio(s.page);
+  const filas = s.page.locator('table tbody tr');
+  assert.ok(await filas.count() >= 2, 'hacen falta dos órdenes en la lista');
+  const folioDe = async i => (await filas.nth(i).locator('td').first().innerText()).trim().split(/\s+/)[0];
+  const [f1, f2] = [await folioDe(0), await folioDe(1)];
+  const antes = await largo(s.page);
+  await filas.nth(0).locator('td').first().click();
+  await panel(s.page).getByText(f1).first().waitFor({timeout: 20000});
+  assert.equal(await s.page.locator('[data-state="open"].fixed.inset-0').count(), 0, 'sin capa que oscurezca la lista');
+  const celda = await filas.nth(1).locator('td').first().boundingBox();
+  const caja = await panel(s.page).boundingBox();
+  assert.ok(celda.x + celda.width <= caja.x, 'la lista queda a la izquierda del panel, sin taparse');
+  await filas.nth(1).locator('td').first().click();
+  await s.page.waitForFunction(f => new URL(location.href).searchParams.get('registro') === f, f2);
+  await panel(s.page).getByText(f2).first().waitFor({timeout: 20000});
+  assert.equal(await panel(s.page).count(), 1, 'sigue un solo panel abierto');
+  assert.equal(await largo(s.page), antes, 'cambiar de orden no agrega entradas');
+  await s.page.getByText('Entregado ≠ pagado').first().click();
+  assert.equal(await panel(s.page).isVisible(), true, 'un clic afuera no cierra el panel');
+  await s.page.keyboard.press('Escape');
+  await panel(s.page).waitFor({state: 'hidden', timeout: 20000});
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
 test('«Detalle completo» abre la página con pestañas; recargar la conserva; «Atrás» regresa al panel y luego a la lista', async () => {
   const s = await login('coordinador');
   const folio = await primerFolio(s.page);

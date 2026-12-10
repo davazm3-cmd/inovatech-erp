@@ -260,6 +260,13 @@ test('H-52: la ficha de clínica se cierra con Escape y el foco entra y vuelve; 
     // El tabulador no se escapa a lo de atrás.
     for (let i = 0; i < 25; i++) await page.keyboard.press('Tab');
     assert.equal((await enfocado(page)).dentroDialogo, true, 'el foco sigue en la ficha');
+    // Un diálogo abierto desde la ficha (vistazo, David 2026-12-09) conserva su foco: el Tab de la ficha no se lo quita.
+    await ficha.getByRole('button', {name: 'Editar ficha'}).click();
+    const enAnidado = () => page.evaluate(() => { const d = document.activeElement?.closest('[role="dialog"]'); return !!d && !d.querySelector('[data-testid="ficha-clinica-panel"]') && d.getAttribute('data-testid') !== 'ficha-clinica-panel'; });
+    await esperar(enAnidado, 'el foco entra al diálogo de editar');
+    for (let i = 0; i < 6; i++) { await page.keyboard.press('Tab'); assert.equal(await enAnidado(), true, `el foco sigue en el diálogo de editar (Tab ${i + 1})`); }
+    await page.keyboard.press('Escape');
+    await esperar(async () => !(await enAnidado()), 'se cierra el diálogo de editar');
     await page.keyboard.press('Escape');
     await ficha.waitFor({state: 'hidden'});
     await esperar(async () => (await enfocado(page))?.label === etiqueta, 'el foco vuelve a la tarjeta de la clínica');

@@ -151,7 +151,8 @@ const DentistasPage = ({ volver, onNavigateModule, quickNav, onOpenOrdenes, onOp
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    // Con una ficha abierta en panel (vistazo), la lista se recorre a la izquierda para quedar completa junto a él.
+    <div className={cn('flex min-h-0 flex-1 flex-col', (clinicaId || doctorId) && 'lg:pr-[480px]')}>
       <Helmet>
         <title>Dentistas · Mancilla InovvaTech</title>
         <meta name="description" content="Módulo Dentistas: clínicas y doctores del laboratorio dental. Directorios, fichas, preferencias, historial de órdenes, notas internas privadas y archivos." />
