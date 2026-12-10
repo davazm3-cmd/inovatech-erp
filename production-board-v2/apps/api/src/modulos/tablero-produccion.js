@@ -11,7 +11,7 @@ import {compactarCorteProduccion,expandirCorteProduccion} from '../dominio/corte
 import {compactarBloqueOrdenesAsync,expandirBloqueOrdenes} from '../dominio/corte-ordenes.js';
 import {crearTrazaFases} from '../dominio/p7-phase-trace.js';
 import {crearCacheLectura,congelarLectura} from '../dominio/salud-cache.js';
-import {persistirVersion,cargarVersion,filasDePagina,limpiarVersiones} from '../dominio/version-tablero.js';
+import {persistirTrasConfirmar,esperarPersistencias,cargarVersion,filasDePagina,limpiarVersiones} from '../dominio/version-tablero.js';
 
 // P7 sprint 2: el corte es un descriptor sobre la versión compacta de su generación. PRODUCCION_CORTE_BLOQUES=1 vuelve al
 // formato de bloques por actor (comparación y vuelta atrás sin desplegar otra versión).
@@ -35,6 +35,10 @@ export async function registrar({app,pool,config}) {
   const auxiliarTablero=vigilarConexiones(new pg.Pool({...dbConLaboratorio(config.db,config.labId),max:1,min:0,idleTimeoutMillis:60_000,keepAlive:true}));
   const soltarAuxiliar=calcularTablero.usarAuxiliar(auxiliarTablero);
   app.addHook('onClose',async()=>{soltarAuxiliar();await auxiliarTablero.end();});
+  // Sprint 5: conexión propia para guardar las versiones del tablero después de responder al corte (version-tablero.js).
+  // Al cerrar, espera los guardados pendientes antes de soltarla; así un cierre ordenado no deja cortes sin versión.
+  const poolVersiones=vigilarConexiones(new pg.Pool({...dbConLaboratorio(config.db,config.labId),max:1,min:0,idleTimeoutMillis:60_000,keepAlive:true}));
+  app.addHook('onClose',async()=>{await esperarPersistencias();await poolVersiones.end();});
   // Resumen del panel (P7 frescura, decisión de David 2026-10-17): una foto compartida por facetas, con atraso de hasta
   // 1 minuto. Depende del reloj (SLA, hora, día), así que cada foto vale como mucho ese minuto aunque nada cambie, y nunca
   // más allá de la vigencia de la preparación del tablero de la que salió; el refrescador de lecturas la renueva antes.
@@ -81,7 +85,7 @@ export async function registrar({app,pool,config}) {
             const summary=resumenTablero(data),economia=facetasDe(auth).economia,reloj=data.parametros.now;
             data=null;items=null;
             trace?.mark('posiciones');
-            await persistirVersion(c,config,version);
+            persistirTrasConfirmar(c,poolVersiones,config,version);
             trace?.mark('persistir_version');
             limpiarVersiones(c,pool,config,version.id);
             const cut=await guardarConsulta(c,config,auth,'produccion',body,{summary,version:{id:version.id,posiciones,reloj,economia}});

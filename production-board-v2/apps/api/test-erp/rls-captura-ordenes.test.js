@@ -162,11 +162,11 @@ test('las huellas de Salud incluyen RLS y siguen vigentes con la variable presen
     assert.match(antes[h], /^[0-9a-f]{32}$/, h);
   }
   // Apagar RLS de una tabla vigilada cambia solo las huellas que la vigilan (medido tabla por tabla al construir la 245):
-  // works: Material, Demanda y Unidades; order_admin: Historial y Unidades; orders: Unidades.
+  // works: Material, Demanda y Unidades; order_admin: Historial y Unidades; orders: Historial (265) y Unidades.
   const c = await owner.connect();
   try {
     for (const [tabla, afectadas] of [['works', ['health_material_fingerprint', 'inventory_demand_original_fingerprint', 'unit_change_fingerprint']],
-      ['order_admin', ['history_change_fingerprint', 'unit_change_fingerprint']], ['orders', ['unit_change_fingerprint']]]) {
+      ['order_admin', ['history_change_fingerprint', 'unit_change_fingerprint']], ['orders', ['history_change_fingerprint', 'unit_change_fingerprint']]]) {
       await c.query('BEGIN');
       await c.query("SET LOCAL lock_timeout='2s'");
       await c.query(`ALTER TABLE public.${tabla} DISABLE ROW LEVEL SECURITY`);

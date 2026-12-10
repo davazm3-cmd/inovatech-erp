@@ -26,7 +26,7 @@ export function versionDeCorte(corte,resource) {
 // La persiste el primer corte que gana el candado; los demás no esperan ni insertan (sus páginas salen de memoria
 // hasta que confirme). Queda marcada como persistida solo tras el COMMIT de ese corte; si se revierte, otro la reintenta.
 export async function persistirVersionLectura(c,config,v) {
-  // Comprobar y marcar en el mismo tramo síncrono (ver persistirVersion en version-tablero.js).
+  // Comprobar y marcar en el mismo tramo síncrono (patrón de la versión del tablero, version-tablero.js).
   if(v.persistida||v.persistiendo)return false;
   v.persistiendo=true;
   const soltar=()=>{v.persistiendo=false;};

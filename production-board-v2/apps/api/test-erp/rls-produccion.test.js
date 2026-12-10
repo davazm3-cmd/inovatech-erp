@@ -191,7 +191,9 @@ test('las huellas de Salud incluyen RLS: apagar RLS en una tabla vigilada cambia
   const medido = {
     production_unit_events: ['production', 'history', 'unit'], production_units: ['history', 'unit'], piecework_participations: ['production'],
     nonconformities: ['history', 'unit'], reworks: ['history', 'unit'], stations: ['history', 'unit'], production_lines: ['unit'],
-    production_routes: ['unit'], quality_inspections: ['unit'], route_nodes: ['unit'], work_versions: ['unit']};
+    production_routes: ['unit'], quality_inspections: ['unit'], route_nodes: ['unit'], work_versions: ['unit'],
+    // 265: work_admin es fuente de Historial.
+    work_admin: ['history']};
   const antes = {};
   for (const [k, f] of Object.entries(huellas)) {
     antes[k] = (await owner.query(`SELECT public.${f}() AS h`)).rows[0].h;
