@@ -174,6 +174,58 @@ const consumoReceipt = receiptFrom({operation_id: z.string(), unit_id: z.string(
   open_unit_id: z.string().nullable(), remaining: z.string().nullable()});
 
 // Lectura de Consumo por UP lista para publicar: el texto completo y los bloques de 50 filas de la consulta paginada.
+// Materiales de Consumo por trabajo (LIS-30, sprint 3 de Consumo): las mismas expresiones que la consulta completa de
+// `producirConsumo`, agrupadas por trabajo para reutilizarlas entre producciones (dominio/consumo-incremental.js).
+// Por trabajo: sus filas en el orden de la completa (código de artículo), su costo redondeado, las sumas sin redondear
+// (costo y retrabajo) y cuántos cargos tiene, para recomponer KPI y estaciones con aritmética exacta de PostgreSQL, y sus
+// lotes consumidos. `metodo` nulo deja los costos nulos, como la completa.
+const materialesPorTrabajoSql=metodo=>`WITH
+      ch AS MATERIALIZED (SELECT work_id,sku_id,lot_id,quantity,unit_cost,rework_id FROM inventory_material_charges($1,$3::text,NULL)
+        WHERE work_id=ANY($2::uuid[])),
+      mv AS MATERIALIZED (SELECT work_id,sku_id,lot_id,movement_type,quantity FROM stock_movements WHERE laboratory_id=$1
+        AND work_id=ANY($2::uuid[]) AND movement_type IN ('surtido','devolucion')),
+      co AS MATERIALIZED (SELECT work_id,sku_id,lot_id,quantity,rework_id FROM inventory_consumptions_net
+        WHERE laboratory_id=$1 AND work_id=ANY($2::uuid[])),
+      cu AS (SELECT work_id,sku_id,sum(assigned+pending+in_return+rejected) AS q FROM inventory_delivery_custody
+        WHERE laboratory_id=$1 AND work_id=ANY($2::uuid[]) GROUP BY work_id,sku_id),
+      dem AS (SELECT work_id,sku_id,sum(quantity) FILTER (WHERE status<>'cancelada') AS demanda,string_agg(DISTINCT status,',') AS statuses
+        FROM stock_reservations WHERE laboratory_id=$1 AND work_id=ANY($2::uuid[]) GROUP BY work_id,sku_id),
+      mg AS (SELECT work_id,sku_id,-sum(quantity) FILTER (WHERE movement_type='surtido') AS surtido,
+        sum(quantity) FILTER (WHERE movement_type='devolucion') AS devuelto FROM mv GROUP BY work_id,sku_id),
+      cg AS (SELECT work_id,sku_id,sum(quantity) AS consumo,sum(quantity) FILTER (WHERE rework_id IS NOT NULL) AS retrabajo
+        FROM co GROUP BY work_id,sku_id),
+      chg AS (SELECT work_id,sku_id,sum(quantity) AS neto,round(sum(quantity*unit_cost),2)::text AS costo,
+        round(sum(quantity*unit_cost) FILTER (WHERE rework_id IS NOT NULL),2)::text AS costo_retrabajo FROM ch GROUP BY work_id,sku_id),
+      lk AS (SELECT work_id,sku_id,lot_id FROM mv UNION SELECT work_id,sku_id,lot_id FROM co),
+      lots AS (SELECT lk.work_id,lk.sku_id,array_agg(DISTINCT l.code ORDER BY l.code) AS codes FROM lk
+        JOIN stock_lots l ON l.laboratory_id=$1 AND l.id=lk.lot_id GROUP BY lk.work_id,lk.sku_id),
+      keys AS (SELECT work_id,sku_id FROM mv UNION SELECT work_id,sku_id FROM dem UNION SELECT work_id,sku_id FROM co UNION SELECT work_id,sku_id FROM ch),
+      materiales AS (SELECT k.work_id,k.sku_id,s.code AS sku_code,s.display_name AS sku_name,s.unit,dem.demanda::text AS demand,dem.statuses AS reservation_status,
+        coalesce(mg.surtido,0)::numeric(14,4)::text AS surtido,coalesce(cg.consumo,0)::numeric(14,4)::text AS consumo,
+        coalesce(mg.devuelto,0)::numeric(14,4)::text AS devuelto,coalesce(cu.q,0)::numeric(14,4)::text AS en_custodia,
+        coalesce(chg.neto,0)::numeric(14,4)::text AS neto,coalesce(cg.retrabajo,0)::numeric(14,4)::text AS retrabajo,lots.codes AS lots,
+        ${metodo ? 'chg.costo,chg.costo_retrabajo' : 'NULL::text AS costo,NULL::text AS costo_retrabajo'}
+        FROM keys k JOIN skus s ON (s.laboratory_id,s.id)=($1,k.sku_id) LEFT JOIN dem USING(work_id,sku_id)
+        LEFT JOIN cu USING(work_id,sku_id) LEFT JOIN mg USING(work_id,sku_id) LEFT JOIN cg USING(work_id,sku_id)
+        LEFT JOIN chg USING(work_id,sku_id) LEFT JOIN lots USING(work_id,sku_id)),
+      pw AS (SELECT work_id,jsonb_agg(m ORDER BY m.sku_code,m.work_id) AS mats FROM materiales m GROUP BY work_id),
+      cw AS (SELECT work_id,round(sum(quantity*unit_cost),2)::text AS costo,sum(quantity*unit_cost)::text AS suma,
+        (sum(quantity*unit_cost) FILTER (WHERE rework_id IS NOT NULL))::text AS retrabajo,count(*)::int AS cargos FROM ch GROUP BY work_id),
+      lw AS (SELECT work_id,array_agg(DISTINCT lot_id) AS lotes FROM inventory_consumptions_net
+        WHERE laboratory_id=$1 AND quantity>0 AND lot_id IS NOT NULL AND work_id=ANY($2::uuid[]) GROUP BY work_id)
+      SELECT w.work_id,coalesce(pw.mats,'[]'::jsonb) AS mats,cw.costo,cw.suma,cw.retrabajo,coalesce(cw.cargos,0) AS cargos,
+        coalesce(lw.lotes,'{}'::uuid[]) AS lotes
+      FROM unnest($2::uuid[]) w(work_id) LEFT JOIN pw USING(work_id) LEFT JOIN cw USING(work_id) LEFT JOIN lw USING(work_id)`;
+// KPI y costo por estación con las sumas por trabajo: cada UP suma las de su trabajo, igual que la unión UP × cargos.
+const KPI_POR_TRABAJO_SQL=`WITH w AS (SELECT * FROM unnest($2::uuid[],$3::numeric[],$4::numeric[]) x(work_id,suma,retrabajo))
+  SELECT (SELECT to_jsonb(k) FROM (SELECT round(sum(w.suma) FILTER (WHERE pu.status IN ('en_flujo','lista')),2)::text AS en_proceso,
+      round(sum(w.suma),2)::text AS total,round(sum(w.retrabajo),2)::text AS retrabajo,count(DISTINCT pu.id)::int AS ups_con_material
+    FROM production_units pu JOIN w ON w.work_id=pu.work_id WHERE pu.laboratory_id=$1 AND pu.work_id=ANY($5::uuid[])) k) AS kpi,
+    coalesce((SELECT jsonb_agg(e.payload ORDER BY e.ordinal) FROM (SELECT s.ordinal,
+      jsonb_build_object('code',s.code,'label',s.label,'costo',round(sum(w.suma),2)::text) AS payload
+      FROM production_units pu JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id) JOIN w ON w.work_id=pu.work_id
+      WHERE pu.laboratory_id=$1 AND pu.work_id=ANY($5::uuid[]) AND pu.status IN ('en_flujo','lista') GROUP BY s.code,s.label,s.ordinal) e),'[]'::jsonb) AS estaciones`;
+
 function empaquetarConsumo(datos,vence,desde) {
   const {items:filas,...summary}=datos;
   const encodedChunks=Array.from({length:Math.ceil(filas.length/50)},(_,i)=>compactarBloqueOrdenes(filas.slice(i*50,(i+1)*50)));
@@ -542,14 +594,25 @@ export function registrarOperaciones({read, command, config, app}) {
       `,[config.labId,q.dias_entregadas])).rows[0];
     // Por conjuntos (sprint 4a de P7): mismo resultado fila a fila que las subconsultas por UP (dominio/consumo-unidades.js).
     const parametros=[config.labId, q.estado, q.dias_entregadas, q.q ? `%${q.q}%` : null];
-    const units = incremental
-      ? await unidadesConsumoIncrementales(c,config,{parametros,proyeccionD20,catalogo:info?.catalogo??null,medir:queryMeasured})
-      : (await queryMeasured('unidades_sql',unidadesConsumoSql({proyeccionD20}),parametros)).rows;
+    // Incremental (sprint 3): los materiales de cada trabajo sin marcas desde la base se reutilizan; los demás se leen por trabajo.
+    const leerMateriales=async ids=>new Map((await queryMeasured('materiales_trabajo_sql',materialesPorTrabajoSql(metodo),[config.labId,ids,metodo])).rows
+      .map(r=>[r.work_id,{mats:r.mats,costo:r.costo,suma:r.suma,retrabajo:r.retrabajo,cargos:r.cargos,lotes:r.lotes}]));
+    const {rows:units,materiales}=incremental
+      ? await unidadesConsumoIncrementales(c,config,{parametros,proyeccionD20,catalogo:info?.catalogo??null,medir:queryMeasured,
+        materiales:{metodo,leer:leerMateriales}})
+      : {rows:(await queryMeasured('unidades_sql',unidadesConsumoSql({proyeccionD20}),parametros)).rows,materiales:null};
     const workIds = [...new Set(units.map(u => u.work_id))];
+    // Misma forma que la consulta completa ({mats, costos, kpi, estaciones}) a partir de los materiales por trabajo.
+    const calculoPorTrabajo=async(ids,porTrabajo)=>{
+      const conCargos=ids.filter(w=>porTrabajo.get(w).cargos>0);
+      const {kpi,estaciones}=(await queryMeasured('kpi_trabajo_sql',KPI_POR_TRABAJO_SQL,[config.labId,conCargos,
+        conCargos.map(w=>porTrabajo.get(w).suma),conCargos.map(w=>porTrabajo.get(w).retrabajo),ids])).rows[0];
+      return {mats:ids.flatMap(w=>porTrabajo.get(w).mats),costos:conCargos.map(w=>({work_id:w,costo:porTrabajo.get(w).costo})),kpi,estaciones};
+    };
     // «surtido» es lo entregado a la custodia de producción; «consumo», lo consumido (directo o desde la custodia); «en
     // custodia», lo que sigue en producción sin consumir; «neto», lo cargado al trabajo (inventory_material_charges: consumo,
     // pérdidas y bajas de su custodia). Costos con el método vigente.
-    const calculo = workIds.length ? (await queryMeasured('materiales_sql',`WITH
+    const calculo = !workIds.length ? null : materiales ? await calculoPorTrabajo(workIds,materiales) : (await queryMeasured('materiales_sql',`WITH
       ch AS MATERIALIZED (SELECT work_id,sku_id,lot_id,quantity,unit_cost,rework_id FROM inventory_material_charges($1,$3::text,NULL)
         WHERE work_id=ANY($2::uuid[])),
       mv AS MATERIALIZED (SELECT work_id,sku_id,lot_id,movement_type,quantity FROM stock_movements WHERE laboratory_id=$1
@@ -589,15 +652,16 @@ export function registrarOperaciones({read, command, config, app}) {
       SELECT coalesce((SELECT jsonb_agg(m ORDER BY m.sku_code,m.work_id) FROM materiales m),'[]'::jsonb) AS mats,
         coalesce((SELECT jsonb_agg(u) FROM costo_up u),'[]'::jsonb) AS costos,
         (SELECT to_jsonb(k) FROM kpi k) AS kpi,
-        coalesce((SELECT jsonb_agg(e.payload ORDER BY e.ordinal) FROM estacion e),'[]'::jsonb) AS estaciones`, [config.labId, workIds, metodo])).rows[0] : null;
+        coalesce((SELECT jsonb_agg(e.payload ORDER BY e.ordinal) FROM estacion e),'[]'::jsonb) AS estaciones`, [config.labId, workIds, metodo])).rows[0];
     const porTrabajo = new Map();
     for (const m of calculo?.mats ?? []) porTrabajo.set(m.work_id, [...(porTrabajo.get(m.work_id) ?? []), m]);
     const costoUp = new Map((calculo?.costos ?? []).map(r => [r.work_id, r.costo]));
     const items = units.map(u => ({...u, cost: metodo ? (costoUp.get(u.work_id) ?? '0.00') : null,
       materials: (porTrabajo.get(u.work_id) ?? []).map(({work_id, ...m}) => m)}));
     const kpi = metodo ? calculo?.kpi : null, porEstacion = metodo ? calculo?.estaciones ?? [] : [];
-    const lotes = workIds.length ? (await queryMeasured('lotes_sql',`SELECT count(DISTINCT lot_id)::int AS n FROM inventory_consumptions_net WHERE laboratory_id=$1 AND quantity>0
-      AND work_id=ANY($2::uuid[])`, [config.labId, workIds])).rows[0].n : 0;
+    const lotes = !workIds.length ? 0 : materiales ? new Set(workIds.flatMap(w=>materiales.get(w).lotes)).size
+      : (await queryMeasured('lotes_sql',`SELECT count(DISTINCT lot_id)::int AS n FROM inventory_consumptions_net WHERE laboratory_id=$1 AND quantity>0
+      AND work_id=ANY($2::uuid[])`, [config.labId, workIds])).rows[0].n;
     const datos={costs: {visible: costosVisibles, method: metodo, pending: costosVisibles && !metodo},
       kpis: {ups: units.length, ups_en_flujo: units.filter(u => ['en_flujo', 'lista'].includes(u.status)).length, lotes_consumidos: lotes,
         costo_en_proceso: kpi?.en_proceso ?? (metodo ? '0.00' : null), costo_total: kpi?.total ?? (metodo ? '0.00' : null),
@@ -610,6 +674,10 @@ export function registrarOperaciones({read, command, config, app}) {
     // ERP_CONSUMO_VERIFICAR=1 (pruebas): en la misma instantánea, la lectura sin costos derivada debe ser idéntica al
     // cálculo directo de quien no ve costos (método nulo, lectura completa).
     if(verificarConsumo()&&incremental&&costosVisibles){
+      // Con costos: la producción incremental (lista y materiales) debe ser idéntica a la completa con el mismo método.
+      const completa=await producirConsumo(c,q,metodo,{incremental:false});
+      if(completa.texto!==value.texto||JSON.stringify(completa.paginado)!==JSON.stringify(value.paginado))
+        throw new Error('Consumo incremental distinto del cálculo completo');
       const directa=await producirConsumo(c,q,null,{incremental:false,costosVisibles:false});
       const derivada=sinCostosConsumo(value);
       if(directa.texto!==derivada.texto||JSON.stringify(directa.paginado)!==JSON.stringify(derivada.paginado))

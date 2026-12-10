@@ -23,9 +23,9 @@ try{
     FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
     WHERE c.oid IN ('public.inventory_delivery_custody'::regclass,'public.skus'::regclass)
       AND t.tgname='unit_record_change' ORDER BY c.relname`)).rows;
-  assert.deepEqual(triggers.map(x=>x.relname),['inventory_delivery_custody']);
-  assert.equal(triggers[0].tgenabled,'A');
-  assert.equal(triggers[0].function_name,'unit_record_change()');
+  // Desde la 263 (materiales de Consumo incrementales) skus también marca, global: renombrar un artículo deja marca.
+  assert.deepEqual(triggers.map(x=>x.relname),['inventory_delivery_custody','skus']);
+  for(const t of triggers){assert.equal(t.tgenabled,'A');assert.equal(t.function_name,'unit_record_change()');}
   assert.equal((await owner.query('SELECT public.unit_change_valid() AS valid')).rows[0].valid,true);
   const before=(await owner.query(`SELECT s.display_name,pu.work_id,k.sku_id,
       (SELECT count(*)::int FROM unit_changes uc WHERE uc.laboratory_id=$1) AS marks
@@ -54,5 +54,5 @@ try{
   assert.equal(material.sku_name,body.name);
   console.log(JSON.stringify({api_edit:true,sku_name_changed:before.display_name!==after.display_name,
     unit_marks_delta:after.marks-before.marks,affected_works:candidate.works,
-    source_trigger:triggers[0],fingerprint_valid:true,search_filter_uses_sku_name:false}));
+    source_triggers:triggers,fingerprint_valid:true,search_filter_uses_sku_name:false}));
 }finally{await app?.close().catch(()=>{});await owner.end();}

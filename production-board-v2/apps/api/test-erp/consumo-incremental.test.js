@@ -113,3 +113,37 @@ test('el corte de quien acaba de escribir (dentro de su comando, con escrituras)
   await consumo(admin);
   assert.deepEqual(delta(e1,estadisticasConsumoIncremental()),{completas:0,incrementales:1,motivos:{}});
 });
+
+// Sprint 3 (materiales incrementales, migración 263): los materiales de cada trabajo sin marcas se reutilizan; un cambio en
+// el material de un trabajo relee solo ese trabajo; artículos y lotes marcan global. La verificación compara cada
+// producción incremental con costos contra el cálculo completo con el mismo método.
+const materiales=(a,b)=>({completos:b.materiales.completos-a.materiales.completos,incrementales:b.materiales.incrementales-a.materiales.incrementales,
+  trabajos_releidos:b.materiales.trabajos_releidos-a.materiales.trabajos_releidos});
+test('los materiales de los trabajos sin marcas se reutilizan y una marca en una reserva relee solo su trabajo',async()=>{
+  const {work_id:trabajo}=(await owner.query(`SELECT r.work_id FROM stock_reservations r
+    JOIN production_units pu ON (pu.laboratory_id,pu.work_id)=(r.laboratory_id,r.work_id)
+    WHERE r.laboratory_id=$1 AND r.status IN ('reservada','faltante') AND pu.status='en_flujo' ORDER BY r.id LIMIT 1`,[lab])).rows[0];
+  await consumo(conCostos,'?q=');
+  // Las reservas no cambian de cantidad por SQL; la marca de trabajo basta para forzar la relectura de su material, y los
+  // flujos de Inventarios (surtido, consumo, devolución) prueban la relectura tras cambios reales con la verificación.
+  await owner.query("UPDATE stock_reservations SET quantity=quantity WHERE laboratory_id=$1 AND work_id=$2 AND status IN ('reservada','faltante')",[lab,trabajo]);
+  const e0=estadisticasConsumoIncremental();
+  const despues=await consumo(conCostos,'?q=');
+  const d=materiales(e0,estadisticasConsumoIncremental());
+  assert.equal(d.incrementales,1);assert.equal(d.completos,0);
+  const trabajos=new Set(despues.items.map(u=>u.work_id)).size;
+  assert.ok(d.trabajos_releidos>=1&&d.trabajos_releidos<trabajos,`releídos ${d.trabajos_releidos} de ${trabajos}`);
+});
+
+test('cambiar un artículo o un lote marca global y relee lista y materiales completos',async()=>{
+  for(const sql of ['UPDATE skus SET display_name=display_name WHERE laboratory_id=$1 AND id=(SELECT id FROM skus WHERE laboratory_id=$1 ORDER BY id LIMIT 1)',
+    'UPDATE stock_lots SET code=code WHERE laboratory_id=$1 AND id=(SELECT id FROM stock_lots WHERE laboratory_id=$1 ORDER BY id LIMIT 1)']){
+    await consumo(conCostos,'?q=');
+    await owner.query(sql,[lab]);
+    const e0=estadisticasConsumoIncremental();
+    await consumo(conCostos,'?q=');
+    const e1=estadisticasConsumoIncremental();
+    assert.deepEqual(delta(e0,e1),{completas:1,incrementales:0,motivos:{marca_global:1}},sql);
+    assert.equal(materiales(e0,e1).completos,1,sql);
+  }
+});
