@@ -1,0 +1,181 @@
+/* Acceso de Mancilla InovvaTech: diseño «E · Fondo blanco» (David, 2026-12-10). Se carga después de styles.css de
+   keycloak.v2 y solo cambia el aspecto; los campos, ids y formularios son los del tema base. Fuentes servidas por el
+   propio Keycloak (sin llamadas a terceros). */
+
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("../fonts/inter.woff2") format("woff2"); }
+@font-face { font-family: "Plus Jakarta Sans"; font-style: normal; font-weight: 200 800; font-display: swap; src: url("../fonts/plus-jakarta-sans.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("../fonts/ibm-plex-mono-400.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("../fonts/ibm-plex-mono-500.woff2") format("woff2"); }
+
+:root {
+  --inv-tinta: #0B1220;
+  --inv-texto: #334155;
+  --inv-tenue: #475569;
+  --inv-azul: #2563EB;
+  --inv-azul-oscuro: #1D4ED8;
+  --inv-linea: #CBD5E1;
+  --inv-titulos: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  --inv-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --pf-v5-global--FontFamily--text: "Inter", system-ui, sans-serif;
+  --pf-v5-global--FontFamily--heading: var(--inv-titulos);
+  --pf-v5-global--primary-color--100: var(--inv-azul);
+  --pf-v5-global--link--Color: var(--inv-azul-oscuro);
+  --pf-v5-global--link--Color--hover: #1E3A8A;
+}
+
+.login-pf body {
+  background: #FFFFFF;
+  color: var(--inv-tinta);
+  font-family: "Inter", system-ui, sans-serif;
+}
+
+.inv-pagina {
+  min-height: 100dvh;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  padding: 36px 48px;
+}
+
+.inv-encabezado { display: flex; align-items: center; gap: 14px; }
+.inv-logo { width: 48px; height: 48px; border-radius: 8px; border: 1px solid rgba(96, 165, 250, 0.4); object-fit: cover; }
+#kc-header-wrapper.inv-marca { margin: 0; padding: 0; font-family: var(--inv-titulos); font-size: 17px; font-weight: 700; line-height: 1.2; letter-spacing: 0; text-transform: none; text-align: left; --pf-v5-global--Color--light-100: var(--inv-tinta); color: var(--inv-tinta); }
+
+.inv-contenido {
+  flex: 1;
+  width: 100%;
+  max-width: 1344px;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 56px;
+}
+
+.inv-vitrina {
+  flex: 1 1 520px;
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.inv-titulo {
+  margin: 0;
+  font-family: var(--inv-titulos);
+  font-size: 48px;
+  line-height: 1.06;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--inv-tinta);
+}
+.inv-imagen {
+  width: 100%;
+  aspect-ratio: 1.25 / 1;
+  background: url("../img/escaner.jpg") center 40% / cover no-repeat;
+  -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 55%, transparent 100%);
+  mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 55%, transparent 100%);
+}
+.inv-frase {
+  margin: 0;
+  font-family: var(--inv-titulos);
+  font-size: 22px;
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--inv-texto);
+}
+.inv-frase span { color: var(--inv-azul-oscuro); }
+
+/* Columna del formulario: sin tarjeta, separada por una línea fina. */
+.inv-acceso.pf-v5-c-login {
+  flex: 0 1 440px;
+  min-height: 0;
+  display: block;
+  padding: 8px 0 8px 48px;
+  border-left: 1px solid rgba(37, 99, 235, 0.25);
+  background: none;
+}
+.inv-acceso .pf-v5-c-login__container { display: block; width: 100%; max-width: none; padding: 0; }
+.inv-acceso .pf-v5-c-login__main { background: none; box-shadow: none; margin: 0; }
+.inv-acceso .pf-v5-c-login__main-header { border-top: 0; padding: 0 0 26px; display: block; }
+.inv-acceso .pf-v5-c-login__main-body { padding: 0; }
+.inv-acceso .pf-v5-c-login__main-footer { padding: 0; }
+.inv-acceso .pf-v5-c-login__main-footer-band { margin-top: 20px; padding: 0; border: 0; background: none; text-align: left; font-size: 13px; }
+
+#kc-page-title {
+  margin: 0;
+  font-family: var(--inv-titulos);
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--inv-tinta);
+}
+.inv-subtitulo { margin: 6px 0 0; font-size: 14px; color: var(--inv-tenue); }
+
+/* Campos: etiqueta monoespaciada numerada y solo una línea abajo. */
+.inv-acceso .pf-v5-c-form { counter-reset: inv-campo; gap: 26px; }
+.inv-acceso .pf-v5-c-form__label-text {
+  font-family: var(--inv-mono);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--inv-azul-oscuro);
+}
+#kc-form-login .pf-v5-c-form__label-text::before {
+  counter-increment: inv-campo;
+  content: "0" counter(inv-campo) " — ";
+}
+.inv-acceso .pf-v5-c-form-control {
+  --pf-v5-c-form-control--BackgroundColor: transparent;
+  --pf-v5-c-form-control--before--BorderTopWidth: 0;
+  --pf-v5-c-form-control--before--BorderRightWidth: 0;
+  --pf-v5-c-form-control--before--BorderLeftWidth: 0;
+  --pf-v5-c-form-control--after--BorderBottomColor: var(--inv-linea);
+  --pf-v5-c-form-control--hover--after--BorderBottomColor: #60A5FA;
+  --pf-v5-c-form-control--focus--after--BorderBottomColor: var(--inv-azul);
+  --pf-v5-c-form-control--PaddingLeft: 2px;
+  --pf-v5-c-form-control--FontSize: 16px;
+  min-height: 46px;
+  color: var(--inv-tinta);
+}
+.inv-acceso .pf-v5-c-input-group .pf-v5-c-button.pf-m-control {
+  --pf-v5-c-button--m-control--BackgroundColor: transparent;
+  color: var(--inv-tenue);
+}
+.inv-acceso .pf-v5-c-input-group .pf-v5-c-button.pf-m-control::after { border: 0; border-bottom: 1px solid var(--inv-linea); }
+.inv-acceso .pf-v5-c-form-control > input { outline: none; }
+
+/* Botones de las demás páginas (registro, avisos) con la misma forma; el aviso de campos requeridos, discreto. */
+.inv-acceso .pf-v5-c-button.pf-m-primary { border-radius: 0; min-height: 48px; }
+.inv-acceso .subtitle { font-size: 13px; color: var(--inv-tenue); }
+
+/* Botón «Entrar» con flecha. */
+#kc-login {
+  min-height: 52px;
+  border-radius: 0;
+  background: var(--inv-azul) url("../img/flecha.svg") no-repeat right 20px center;
+  font-family: var(--inv-mono);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-align: left;
+  padding: 0 52px 0 20px;
+}
+#kc-login:hover, #kc-login:focus-visible { background-color: var(--inv-azul-oscuro); }
+.inv-acceso .pf-v5-c-form__actions { margin: 0; }
+.inv-acceso .pf-v5-c-form__actions > * { margin: 0; width: 100%; }
+
+@media (max-width: 1000px) {
+  .inv-pagina { padding: 24px; gap: 24px; }
+  .inv-contenido { flex-direction: column; align-items: stretch; gap: 32px; }
+  .inv-vitrina { flex: none; max-width: none; }
+  .inv-titulo { font-size: 34px; }
+  .inv-imagen { max-width: 480px; }
+  .inv-frase { font-size: 18px; }
+  .inv-acceso.pf-v5-c-login { flex: none; border-left: 0; border-top: 1px solid rgba(37, 99, 235, 0.25); padding: 28px 0 0; }
+}

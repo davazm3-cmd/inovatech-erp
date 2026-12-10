@@ -24,6 +24,8 @@ const realm = {
   internationalizationEnabled: true,
   supportedLocales: ['es'],
   defaultLocale: 'es',
+  // Tema de acceso del laboratorio (deploy/keycloak-tema, montado por compose.erp.yml; David, 2026-12-10).
+  loginTheme: 'inovatech',
   enabled: true,
   sslRequired: 'external',
   // Registro encendido: «Crear mi cuenta» de la invitación (docs/ERP-PRODUCCION.md §4.1).

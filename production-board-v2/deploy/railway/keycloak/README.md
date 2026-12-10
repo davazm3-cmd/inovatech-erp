@@ -65,3 +65,25 @@ Fuentes: [Keycloak 26.7.4, imagen del repositorio](../../../dev/compose.erp.yml)
 [TLS PostgreSQL](https://www.keycloak.org/server/db),
 [hostname y proxy](https://www.keycloak.org/server/hostname),
 [salud](https://www.keycloak.org/observability/health).
+
+## Tema de acceso
+
+La pantalla de inicio de sesión usa el tema `inovatech` (`deploy/keycloak-tema/inovatech`, diseño «E · Fondo blanco»
+elegido por David el 2026-12-10). Hereda `keycloak.v2` completo: solo cambia el marco de `template.ftl` (vitrina con
+la imagen del laboratorio a la izquierda), la hoja `inovatech.css` y algunos textos en español; formularios, campos e
+ids (`#username`, `#password`, `#kc-login`) son los del tema base. Fuentes e imágenes van dentro del tema, sin
+llamadas a terceros.
+
+La imagen lo copia a `/opt/keycloak/themes/inovatech` y el realm lo elige con `loginTheme: "inovatech"` (en
+`realm.json` y en el realm local de `dev/erp/preparar.mjs`). No se fija como tema por defecto del servidor: el tema solo
+define `login`, y como predeterminado global dejaría sin tema la consola de administración y la de cuenta (error 500).
+Como el realm se importa solo si no existe, en un Keycloak ya levantado se fija una vez con kcadm:
+`kcadm.sh update realms/inovatech -s loginTheme=inovatech`. Localmente, `dev/compose.erp.yml` monta el tema; un
+contenedor ya levantado lo toma al recrearlo con el realm regenerado.
+
+`template.ftl` es una copia del de `keycloak.v2` 26.7.4 con otro marco: al cambiar la versión de la imagen hay que
+compararlo con el del nuevo `keycloak.v2` y traer sus cambios (scripts, escapes, imports). Las fuentes llevan su
+licencia OFL junto a ellas.
+
+Para deshacerlo: `kcadm.sh update realms/inovatech -s loginTheme=keycloak.v2` (o vaciarlo) y quitar la línea de
+`realm.json`.

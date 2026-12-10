@@ -5,6 +5,7 @@
   "internationalizationEnabled": true,
   "supportedLocales": ["es"],
   "defaultLocale": "es",
+  "loginTheme": "inovatech",
   "enabled": true,
   "sslRequired": "external",
   "registrationAllowed": true,
