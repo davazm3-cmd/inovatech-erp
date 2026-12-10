@@ -5149,6 +5149,12 @@ su §4, en qué orden se hace. Aquí se registra lo que queda abierto fuera de C
 - **Accesos, archivos y respaldos (§8):** N5, permisos por puesto con las políticas laborales (ACC-01), carga de archivos
   históricos (ACC-02) y respaldos automáticos según AUD-17, que esperan autorización.
 
+#### Roles · aceptar órdenes solo Producción · Decidida por David (2026-12-09), código pendiente
+«Por aceptar y aceptar una orden que está en revisión debe ser tarea solo de Producción»: `ordenes.revisar` solo en
+«Coordinación de producción». Aplicado en datos de Railway y del portal local el 2026-12-09; los roles de fábrica
+(`roles-propuestos.js`) siguen dándolo a Administración y Dirección. Pendiente en `ERP-PENDIENTES.md` («Roles · «Por
+aceptar» y aceptar órdenes solo para Producción»).
+
 ## 5. Alcance excluido
 
 **Estados:**
