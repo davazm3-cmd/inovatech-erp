@@ -31,7 +31,6 @@ async function entrar(usuario, ancho, ruta = '/') {
   const errores = [];
   page.on('pageerror', e => errores.push(String(e)));
   await page.goto(`${BASE}${ruta}`);
-  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
   await page.waitForURL(u => new URL(u).port === String(env.ERP_OIDC_PORT));
   await page.fill('#username', usuario);
   await page.fill('#password', 'Sintetico-local-123!');

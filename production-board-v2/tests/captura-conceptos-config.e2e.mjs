@@ -18,7 +18,7 @@ test('Conceptos de captura: alta en dos pasos, estado en la lista y nueva versi�
  const db=new pg.Pool(ownerDb(cargarConfig())),nombre=`Corona de pantalla SINTÉTICA ${randomUUID().slice(0,6)}`;let browser;
  try{
   browser=await chromium.launch();const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(base+'/');await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+  await page.goto(base+'/');
   await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));await page.fill('#username','admin-lab');
   await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');await page.waitForURL(u=>u.toString().startsWith(base));
   await abrirModulo(page,'Configuración');

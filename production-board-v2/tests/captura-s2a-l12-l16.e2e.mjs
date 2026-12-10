@@ -48,7 +48,6 @@ test('S2-A L12–L16: acciones y ayuda visibles según facultad y contexto',{tim
    const session=await browser.newContext(),page=await session.newPage();page.setDefaultTimeout(15000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
    try{
     await page.goto(`${base}/captura/ordenes`);
-    await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
     await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
     await page.locator('#username').fill(username);await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();
     await page.waitForURL(u=>u.toString().startsWith(base));

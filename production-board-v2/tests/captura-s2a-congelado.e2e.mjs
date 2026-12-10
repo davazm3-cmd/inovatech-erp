@@ -52,7 +52,6 @@ test('S2-A VL03: incorporación real congela el desglose que consulta Administra
     page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(30000);
     const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`;
     await page.goto(`${base}/captura/ordenes`);
-    await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
     await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
     await page.locator('#username').fill('admin-lab');
     await page.locator('#password').fill('Sintetico-local-123!');
@@ -71,7 +70,6 @@ test('S2-A VL03: incorporación real congela el desglose que consulta Administra
     try{
      portalPage.on('pageerror',error=>portalErrors.push(error.message));portalPage.setDefaultTimeout(30000);
      await portalPage.goto(`${base}/captura/ordenes`);
-     await portalPage.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
      await portalPage.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
      await portalPage.locator('#username').fill('logistica');
      await portalPage.locator('#password').fill('Sintetico-local-123!');

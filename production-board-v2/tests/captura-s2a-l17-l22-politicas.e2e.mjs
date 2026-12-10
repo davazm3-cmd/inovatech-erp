@@ -10,7 +10,7 @@ if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^
 const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`;
 async function login(browser,user,{configuration=true}={}){
  const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto(base+'/');await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+ await page.goto(base+'/');
  await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
  await page.locator('#username').fill(user);await page.locator('#password').fill('Sintetico-local-123!');
  await page.locator('#kc-login').click();await page.waitForURL(u=>u.toString().startsWith(base));

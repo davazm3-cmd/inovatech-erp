@@ -14,7 +14,7 @@ const cookie=(response,name)=>[].concat(response.headers['set-cookie']??[]).find
 
 async function login(browser,user){
  const page=await browser.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
- await page.goto(base+'/');await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+ await page.goto(base+'/');
  await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
  await page.locator('#username').fill(user);await page.locator('#password').fill('Sintetico-local-123!');
  await page.locator('#kc-login').click();await page.waitForURL(url=>url.toString().startsWith(base));

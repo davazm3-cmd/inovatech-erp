@@ -21,7 +21,7 @@ async function fixture(db){
  return {...order,lab_context:lab.id};
 }
 async function login(browser){const context=await browser.newContext(),page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(30000);
- await page.goto(`${base}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));await page.locator('#username').fill('admin-lab');await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();await page.waitForURL(url=>url.toString().startsWith(base));return{context,page,errors};}
+ await page.goto(`${base}/captura/ordenes`);await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));await page.locator('#username').fill('admin-lab');await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();await page.waitForURL(url=>url.toString().startsWith(base));return{context,page,errors};}
 async function post(page,path,body){const auth=await(await page.request.get(`${base}/api/v1/session`)).json();return page.request.post(`${base}/api/v1${path}`,{data:body,headers:{'x-csrf-token':auth.csrf_token,'idempotency-key':randomUUID(),'x-order-context':body.context_id,Origin:base}});}
 const requestRows=(db,id)=>db.query('SELECT id,status,reason,requested_changes,applied_order_revision::text FROM order_change_requests WHERE laboratory_id=$1 AND order_id=$2 ORDER BY requested_at,id',[LAB_ID,id]).then(r=>r.rows);
 

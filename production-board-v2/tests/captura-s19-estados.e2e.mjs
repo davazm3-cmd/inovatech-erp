@@ -65,7 +65,6 @@ test('S19 CA183/CA184 navegador: indicadores sin cambio de estado y estado y com
   browser=await chromium.launch();const page=await (await browser.newContext()).newPage();page.setDefaultTimeout(30000);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(`${base}/captura/ordenes`);
-  await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
   await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
   await page.locator('#username').fill('admin-lab');await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();
   await page.waitForURL(url=>url.toString().startsWith(base));

@@ -25,7 +25,7 @@ async function seed(db){
  assert.equal(rows.length,2);return{sent:rows.find(r=>r.patient_reference.startsWith('Paciente')),accepted:rows.find(r=>r.patient_reference.startsWith('P2-P3'))};
 }
 async function login(browser){const context=await browser.newContext(),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto(`${base}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
+ await page.goto(`${base}/captura/ordenes`);await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
  await page.locator('#username').fill('admin-lab');await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();await page.waitForURL(url=>url.toString().startsWith(base));return{context,page,errors};}
 
 test('S2-A P6/P9: retiro enviado y adjunto ligado a solicitud aceptada en navegador y guía',{timeout:240000},async()=>{

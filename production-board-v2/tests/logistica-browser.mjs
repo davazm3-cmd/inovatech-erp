@@ -38,7 +38,6 @@ async function login(browser, username) {
   // Las respuestas 401/403/409 esperadas por la prueba también se registran en consola como recursos fallidos: se omiten.
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errores.push(`[${username}] console: ${m.text()}`); });
   await page.goto(`${origin}/`);
-  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
   await page.locator('#username').fill(username);
   await page.locator('#password').fill('Sintetico-local-123!');
   await page.locator('#kc-login').click();

@@ -21,7 +21,7 @@ test('CA-164 navegador: columnas de §10.21 visibles y sin filtro ni columna de 
    const items=[fila(1),fila(2)];
    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({items,next_cursor:null})});
   });
-  await page.goto(`${base}/captura/por-aceptar`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
+  await page.goto(`${base}/captura/por-aceptar`);await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
   await page.locator('#username').fill('recepcion');await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();await page.waitForURL(u=>u.toString().startsWith(base));
   await page.getByRole('heading',{name:'Pedidos por aceptar'}).waitFor();
   const tabla=page.getByRole('table');await tabla.waitFor().catch(async e=>{throw new Error(e.message+' | pantalla: '+(await page.locator('main').innerText()).slice(0,300));});
