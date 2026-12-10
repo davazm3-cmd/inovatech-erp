@@ -26,8 +26,8 @@ export const ACTIVA=0,ESTABLE=1,PENDIENTE=2;
 export const VERSIONES_EN_MEMORIA=2;
 const FORMATO=1;
 
-const contadores={construidas:0,persistidas:0,cargadas:0,omitidas_lock:0,paginas_memoria:0,paginas_tabla:0,expulsadas:0,
-  bytes_ultima:0,serializar_ms_ultima:0};
+const contadores={construidas:0,persistidas:0,persistencias_fallidas:0,persistencias_omitidas:0,cargadas:0,paginas_memoria:0,paginas_tabla:0,
+  expulsadas:0,bytes_ultima:0,serializar_ms_ultima:0};
 export const estadisticasVersiones=()=>({...contadores});
 export const reiniciarEstadisticasVersiones=()=>{for(const k of Object.keys(contadores))contadores[k]=0;};
 
@@ -36,7 +36,10 @@ function recordar(v){
   lru.delete(v.id);lru.set(v.id,v);
   while(lru.size>VERSIONES_EN_MEMORIA){lru.delete(lru.keys().next().value);contadores.expulsadas++;}
 }
-export const versionEnMemoria=id=>{const v=lru.get(id);if(v){lru.delete(id);lru.set(id,v);}return v??null;};
+// Versiones que se están guardando tras el COMMIT de su corte (sprint 5): siguen en memoria aunque el LRU las expulse,
+// porque sus cortes ya respondieron y aún no están en la tabla.
+const pendientes=new Map();
+export const versionEnMemoria=id=>{const v=lru.get(id);if(v){lru.delete(id);lru.set(id,v);}return v??pendientes.get(id)?.v??null;};
 export const olvidarVersiones=()=>lru.clear();
 
 // `memo`: el WeakMap de filas derivadas de la preparación para esa clave de facetas; `entrada`: la entrada del motor
@@ -102,40 +105,59 @@ export async function deserializarVersion(id,payload) {
   return v;
 }
 
-// La persiste el primer POST de corte que la usa y gana el candado de la versión; los demás no esperan ni insertan
-// (la sirven desde memoria). Dentro de la transacción del comando; queda marcada como persistida solo tras su COMMIT.
-// «Persistida» solo cuando la transacción del corte confirma: si se revierte o se reintenta, otro corte la vuelve a
-// intentar. Fuera de un comando (pruebas que llaman directo) se marca en el acto.
+// Avisos de la transacción del comando: lo que solo vale si confirma (alConfirmar) y lo que deshace una reversión
+// (alRevertir). Fuera de un comando (pruebas que llaman directo) lo confirmado corre en el acto.
 export function trasConfirmar(c,f){const t=(c.cliente??c).transaccion;if(Array.isArray(t?.alConfirmar))t.alConfirmar.push(f);else f();}
 // Lo que deshace una reversión del comando (o del savepoint de su negocio). Fuera de un comando no hay nada que deshacer.
 export function trasRevertir(c,f){const t=(c.cliente??c).transaccion;if(Array.isArray(t?.alRevertir))t.alRevertir.push(f);}
 
-export async function persistirVersion(c,config,v) {
-  // Comprobar y marcar en el mismo tramo síncrono: dentro del proceso solo un corte pasa, y queda «guardándose» hasta su
-  // COMMIT o su reversión (si otro lo intentara tras ese COMMIT con una instantánea anterior, la inserción chocaría y el
-  // comando se reintentaría). El candado de la base cubre a otros procesos.
+// Espera antes de guardar: la página que el autor pide justo después de su corte no compite con la serialización.
+const REINTENTO_MS=1000,PENDIENTES_MAX=4,ESPERA_MS=1000;
+let cadena=Promise.resolve();
+const registrarFallo=e=>console.error(JSON.stringify({level:'error',where:'version-tablero:guardar',message:String(e?.message??e).slice(0,300)}));
+// LIS-30 sprint 5 (David 2026-12-10, opción 1): quien acaba de escribir siempre estrena versión, y guardarla (serializar
+// ≈10 850 filas y subir ≈1,9 MB con la copia de 26 000 órdenes) le costaba ≈300 ms antes de responder. Ahora el corte solo
+// la marca como «guardándose» y la guarda `pool` DESPUÉS del COMMIT, sin que la respuesta espere; mientras tanto sus páginas
+// salen de memoria (`pendientes`). Es la misma garantía que ya tenían los cortes simultáneos de una generación, que la
+// referencian sin esperar al COMMIT de quien la guarda (migración 102, sin clave foránea): si el proceso muere antes de
+// guardarla, la página responde CONSULTA_VENCIDA y la pantalla pide un corte nuevo. Un cierre ordenado espera a los
+// guardados pendientes (`esperarPersistencias`). Supone una sola réplica de la API, como hoy en Railway: otra réplica no
+// vería la versión hasta que se guarde.
+export function persistirTrasConfirmar(c,pool,config,v) {
   if(v.persistida||v.persistiendo)return false;
   v.persistiendo=true;
-  const soltar=()=>{v.persistiendo=false;};
-  if(Array.isArray((c.cliente??c).transaccion?.alRevertir))trasRevertir(c,soltar);
-  let ok;
-  try {({ok}=(await c.query('SELECT pg_try_advisory_xact_lock(hashtext($1),hashtext($2)) AS ok',['production_board_versions',v.id])).rows[0]);}
-  catch(e){soltar();throw e;}
-  if(!ok){contadores.omitidas_lock++;soltar();return false;}
-  const existe=(await c.query('SELECT 1 FROM production_board_versions WHERE laboratory_id=$1 AND id=$2',[config.labId,v.id])).rowCount>0;
-  if(!existe){
-    try {
-      const payload=(v.payload?await v.payload:null)??await serializarVersion(v);
-      // ON CONFLICT: otra transacción pudo confirmarla después de nuestra instantánea (REPEATABLE READ responde 40001 y el
-      // comando se reintenta con una instantánea que ya la ve).
-      await c.query(`INSERT INTO production_board_versions(laboratory_id,id,generation,rows_total,bytes,payload)
-        VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,[config.labId,v.id,`${v.clave}:${v.id}`,v.total,payload.length,payload]);
-      contadores.persistidas++;
-    } catch(e) {if(!Array.isArray((c.cliente??c).transaccion?.alRevertir))v.persistiendo=false;throw e;}
-  }
-  trasConfirmar(c,()=>{v.persistida=true;v.persistiendo=false;});
+  trasRevertir(c,()=>{v.persistiendo=false;});
+  trasConfirmar(c,()=>{
+    // Tope de pendientes: con la base lenta o tomada no se acumulan versiones (≈2 MB cada una) en memoria. La que no cabe
+    // no se guarda ahora (se registra); un corte nuevo de esa versión lo vuelve a intentar.
+    if(pendientes.size>=PENDIENTES_MAX){v.persistiendo=false;contadores.persistencias_omitidas++;registrarFallo(new Error('guardados pendientes al tope'));return;}
+    // En cadena: una versión a la vez (serializar y subir), en el orden de sus cortes.
+    const promesa=cadena.then(()=>new Promise(r=>setTimeout(r,ESPERA_MS))).then(()=>guardar(pool,config,v));
+    cadena=promesa;
+    pendientes.set(v.id,{v,promesa});
+  });
   return true;
 }
+// Un reintento tras un fallo (conexión, tiempo agotado); si vuelve a fallar se registra y la versión sale de `pendientes`:
+// sus páginas responden CONSULTA_VENCIDA y la pantalla pide un corte nuevo, que la vuelve a guardar.
+async function guardar(pool,config,v) {
+  for(let intento=1;;intento++){
+    try {
+      const payload=(v.payload?await v.payload:null)??await serializarVersion(v);
+      await pool.query(`INSERT INTO production_board_versions(laboratory_id,id,generation,rows_total,bytes,payload)
+        VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,[config.labId,v.id,`${v.clave}:${v.id}`,v.total,payload.length,payload]);
+      v.persistida=true;contadores.persistidas++;
+      break;
+    } catch(e) {
+      contadores.persistencias_fallidas++;
+      if(intento<2){await new Promise(r=>setTimeout(r,REINTENTO_MS));continue;}
+      registrarFallo(e);
+      break;
+    }
+  }
+  v.persistiendo=false;pendientes.delete(v.id);
+}
+export const esperarPersistencias=()=>Promise.all([...pendientes.values()].map(p=>p.promesa));
 
 // Versión por id: memoria o tabla (sin reconstruir el modelo).
 export async function cargarVersion(c,config,id) {

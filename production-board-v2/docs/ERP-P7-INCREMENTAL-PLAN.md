@@ -95,7 +95,7 @@ David, 2026-12-08: «bien, haz la propuesta 1».
   2 351 → 1 598 ms. Sin diferencias de paridad; la puerta no se activa.
 - Lo que sigue fuera de meta es el autor: tablero de Producción (p95 2 630 ms) y corte de Órdenes (840 ms contra 600).
 
-## Sprint 4: historial de Producción por días (en curso; David 2026-12-10, «Historial por días»)
+## Sprint 4: historial de Producción por días (hecho; PR #365; David 2026-12-10, «Historial por días»)
 - **Diagnóstico (rep12).** Quien acaba de guardar espera la preparación del tablero (`espera_cache` p95 1,4 s), y en ella
   el historial de 30 días es el camino más largo (`leer_historial` p50 826 ms; el tiempo por estación solo, ≈455 ms):
   cualquier escritura en sus fuentes invalidaba el historial entero.
@@ -115,9 +115,50 @@ David, 2026-12-08: «bien, haz la propuesta 1».
 - **Puerta de abandono:** cualquier diferencia con la lectura de una pieza que no se pueda corregir, o menos de 25 % de
   ganancia en `leer_historial`: se revierte (código y, con una migración nueva, la tabla y la función).
 
-## Sprint 5: lo que siga dominando (se decide con la medición)
+## Resultado del sprint 4 (Railway, 2026-12-10, INFORME-RAILWAY-20261210-HISTORIAL)
+
+| Medida | Antes | Después | Meta |
+|---|---:|---:|---|
+| `leer_historial` p50 | 826 ms | 37 ms | Cumplida |
+| `leer_historial` p95 | 1 243 ms | 521 ms | — |
+| `espera_cache` p95 | 1 414 ms | 790 ms | — |
+| Autor del tablero p95 | 2 630 ms | 2 089 ms | No cumplida (meta: 2 000 ms) |
+
+- De 283 lecturas del historial, 282 fueron incrementales. La puerta de abandono no se activa.
+- Lectores y escrituras salieron más lentos en todas las rutas, también en las que el sprint no toca, aunque la media de las sentencias fue la misma. La API usó menos CPU que en rep12 (763 s contra 948 s). Probablemente fue el entorno.
+
+## Sprint 5: guardar la versión del tablero después de responder (hecho; David 2026-12-10, opción B)
+
+- **Diagnóstico.** Se hizo con un perfil de CPU en local, sobre la misma copia de 26 000 órdenes (`lecturas-30s/local-20261210-s5diag`).
+  - `leer_unidades` ya era incremental. Su p95 vienen de 16 lecturas completas, ninguna junto a un autor lento.
+  - El autor paga `persistir_version`: cada versión nueva serializa ≈10 850 filas (≈125 ms de CPU) y sube 1,9 MB antes de responder. Después de escribir siempre se estrena versión.
+  - `build_flow_model` ya reutiliza las derivadas.
+  - El tiempo fuera del handler es entorno: ≈90 ms en local y ≈250 ms en Railway.
+  - `congelarLectura` se llevaba el 16 % de la CPU.
+- **Qué cambia.**
+  - La versión se guarda después del COMMIT del corte, por una conexión propia (`persistirTrasConfirmar`). Va una a la vez, 1 s después de responder, con un tope de 4 pendientes y un reintento. Si falla, se registra.
+  - Hasta guardarse, sus páginas salen de memoria. Si el proceso muere antes, la página responde CONSULTA_VENCIDA, igual que ya pasaba con los cortes simultáneos (102).
+  - Un cierre ordenado espera los guardados pendientes.
+  - Con la 265, `work_admin` y `orders` pasan a ser fuentes de Historial: corregir la fecha prometida de un trabajo vuelve a leer los días cerrados. Es un hueco que venía desde la 100.
+- **Medido en local, misma copia y mismo guion** (`lecturas-30s/local-20261210-s5medida2`):
+
+  | Medida | Antes | Después |
+  |---|---:|---:|
+  | Autor, p50 | 687 ms | 575 ms |
+  | Autor, p95 | 937 ms | 831 ms |
+  | `persistir_version` | 169 ms | 0 ms |
+  | `guardar_consulta`, p95 | 13 ms | 196 ms |
+
+  - La puerta local (menos del 25 %) se activó.
+  - David eligió de todos modos la opción B: conservar el guardado posterior y la 265, y confirmar en Railway, donde `persistir_version` era de 297 ms p50 y al autor le faltaban 89 ms.
+- **Descartado.** Se probó «congelar una sola vez», que registraba como inmutables las filas de las listas. Bajó la CPU de `congelarLectura` de 17,6 a 15,3 s, pero encareció el corte de Órdenes, y no compensa el riesgo.
+- **Pendiente.** Medirlo en Railway, con el OK de David.
+
+## Sprint 6: lo que siga dominando (se decide con la medición)
 Candidatos:
 - Diferencias: la consulta de demanda original y las dos validaciones de su certificado;
 - preparación del tablero en el proceso (`build_flow_model` y `construir_preparado`, ≈330 ms p95 cada una);
-- `persistir_version` (≈310 ms p50);
+- `guardar_consulta` del corte de Producción (p95 196 ms en local tras el sprint 5);
+- el corte de Órdenes (`proyectarComprimir`) y Salud, los mayores consumidores de CPU en el perfil local;
+- retención de `history_change_days` (2,6 M filas en la copia anual, sobre todo del reanclaje);
 - la fuente del corte de Órdenes (`ordenes-corte`), con el mismo patrón.

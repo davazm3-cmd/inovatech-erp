@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {owner,sesion,nuevaAppListasSinAtraso,cliente,config,capturarOrden} from './helpers.js';
 import {authFor} from '../src/security.js';
 import {guardarConsulta} from '../src/consultas-lectura.js';
+import {esperarPersistencias} from '../src/dominio/version-tablero.js';
 import {exigirBaseDePrueba} from '../../../dev/erp/volumen/comun.mjs';
 import {finDeDiaEnZona,crearFinDeDiaEnZona,calcularTablero,resumenTablero} from '../src/dominio/tablero-produccion.js';
 let app,http,admin;
@@ -29,6 +30,8 @@ test('el resumen conserva métricas globales y no transfiere colecciones complet
   assert.ok(!('__production_nodes' in storage.summary));assert.ok(!('__chunk_size' in storage.summary));
   const storedItems=(await owner.query('SELECT count(*)::int AS n FROM read_query_items WHERE laboratory_id=$1 AND query_id=$2',[config.labId,cut.consulta_id])).rows[0];
   assert.equal(storedItems.n,0);
+  // Sprint 5: la versión se guarda después de responder al corte.
+  await esperarPersistencias();
   const version=(await owner.query('SELECT rows_total,bytes FROM production_board_versions WHERE laboratory_id=$1 AND id=$2',[config.labId,storage.version_id])).rows[0];
   assert.ok(version&&version.rows_total>=storage.summary.total&&version.bytes>0);
   let cursor=null; const ids=[];
