@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {owner,config,nuevaApp,nuevaAppListasSinAtraso,cliente,sesion,capturarOrden} from './helpers.js';
 import {reintentosTransitorios} from '../src/commands.js';
-import {estadisticasVersiones,olvidarVersiones} from '../src/dominio/version-tablero.js';
+import {estadisticasVersiones,olvidarVersiones,esperarPersistencias,construirVersion,persistirTrasConfirmar,versionEnMemoria} from '../src/dominio/version-tablero.js';
 
 // P7 opción A, sprint 2: el corte de Producción es un descriptor sobre una versión compacta persistida una vez por
 // generación. Estas pruebas cubren lo que cambia de contrato interno sin cambiar el público: una sola versión con
@@ -57,6 +57,8 @@ test('20 cortes simultáneos de la misma generación, con versiones viejas por l
     const ids=cortes.map(r=>r.body.consulta_id);
     const filas=(await owner.query('SELECT DISTINCT version_id FROM read_queries WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',[config.labId,ids])).rows;
     assert.equal(filas.length,1,'todos los cortes referencian la misma versión');
+    // Sprint 5: la versión se guarda después de responder; se espera a ese guardado.
+    await esperarPersistencias();
     const versiones=(await owner.query('SELECT count(*)::int AS n FROM production_board_versions WHERE laboratory_id=$1 AND id=$2',[config.labId,filas[0].version_id])).rows[0].n;
     assert.equal(versiones,1,'la versión se persistió una vez');
     const e1=estadisticasVersiones();
@@ -111,9 +113,73 @@ test('si la versión ya no existe ni en memoria ni en la tabla, el corte respond
   try{
     const consulta=ok(await http.post(admin,'/api/v1/produccion/tablero/consultas',{}),201).consulta_id;
     const {version_id}=(await owner.query('SELECT version_id FROM read_queries WHERE laboratory_id=$1 AND id=$2',[config.labId,consulta])).rows[0];
+    await esperarPersistencias();
     await owner.query('DELETE FROM production_board_versions WHERE laboratory_id=$1 AND id=$2',[config.labId,version_id]);
     olvidarVersiones();
     const r=await http.get(admin,`/api/v1/produccion/tablero?consulta_id=${consulta}&limit=5`);
     assert.equal(r.status,409);assert.equal(r.body.code??r.body.error?.code,'CONSULTA_VENCIDA');
   }finally{await app.close();}
+});
+
+test('el corte responde sin esperar a guardar su versión; sus páginas salen de memoria y la versión se guarda después',async()=>{
+  // LIS-30 sprint 5: con la tabla de versiones bloqueada, el corte igual responde y sus páginas se sirven; al soltarla,
+  // la versión queda guardada una vez.
+  const app=await nuevaApp(),http=cliente(app),admin=await sesion('admin');
+  const candado=await owner.connect();
+  let soltado=false;
+  try{
+    await esperarPersistencias();
+    await candado.query('BEGIN');
+    await candado.query('LOCK TABLE production_board_versions IN EXCLUSIVE MODE');
+    const e0=estadisticasVersiones();
+    const consulta=ok(await http.post(admin,'/api/v1/produccion/tablero/consultas',{}),201).consulta_id;
+    const {version_id}=(await owner.query('SELECT version_id FROM read_queries WHERE laboratory_id=$1 AND id=$2',[config.labId,consulta])).rows[0];
+    const pagina=ok(await http.get(admin,`/api/v1/produccion/tablero?consulta_id=${consulta}&limit=5`));
+    assert.ok(pagina.items.length>0);
+    assert.equal(estadisticasVersiones().persistidas,e0.persistidas,'aún no se guarda: la tabla sigue bloqueada');
+    await candado.query('COMMIT');soltado=true;
+    await esperarPersistencias();
+    assert.equal(estadisticasVersiones().persistidas,e0.persistidas+1);
+    assert.equal((await owner.query('SELECT count(*)::int AS n FROM production_board_versions WHERE laboratory_id=$1 AND id=$2',[config.labId,version_id])).rows[0].n,1);
+  }finally{if(!soltado)await candado.query('ROLLBACK');candado.release();await app.close();}
+});
+
+test('si guardar la versión falla dos veces, se registra el fallo y la versión deja de servirse',async()=>{
+  // Conexión de guardado que siempre falla (costura del módulo: el pool se pasa como argumento).
+  const v=construirVersion({memo:new WeakMap(),entrada:{apiUnits:[],pending:[]},clave:'falla · SINTÉTICO',plazos:null});
+  const pool={query:async()=>{throw new Error('sin conexión · SINTÉTICO');}};
+  const e0=estadisticasVersiones(),errores=[],original=console.error;
+  console.error=m=>errores.push(String(m));
+  try{
+    assert.equal(persistirTrasConfirmar({},pool,config,v),true);
+    assert.equal(versionEnMemoria(v.id),v,'mientras se intenta guardar, la versión se sirve desde memoria');
+    olvidarVersiones();
+    assert.equal(versionEnMemoria(v.id),v,'sigue servible aunque el LRU la olvide');
+    await esperarPersistencias();
+  }finally{console.error=original;}
+  assert.equal(estadisticasVersiones().persistencias_fallidas-e0.persistencias_fallidas,2,'un reintento');
+  assert.equal(estadisticasVersiones().persistidas,e0.persistidas);
+  assert.ok(errores.some(m=>m.includes('version-tablero:guardar')),'el fallo queda registrado');
+  assert.equal(versionEnMemoria(v.id),null,'tras el segundo fallo la página responde CONSULTA_VENCIDA');
+  assert.equal(v.persistiendo,false,'un corte nuevo de esa versión la puede volver a guardar');
+});
+
+test('con 4 guardados pendientes, la versión siguiente no se encola: se registra y un corte nuevo la puede reintentar',async()=>{
+  await esperarPersistencias();
+  // Conexión de guardado detenida hasta soltarla: las 4 primeras versiones quedan pendientes.
+  let soltar;const detenida=new Promise(r=>{soltar=r;});
+  const pool={query:async()=>{await detenida;return {rowCount:1};}};
+  const versiones=Array.from({length:5},(_,i)=>construirVersion({memo:new WeakMap(),entrada:{apiUnits:[],pending:[]},clave:`tope ${i} · SINTÉTICO`,plazos:null}));
+  const e0=estadisticasVersiones(),errores=[],original=console.error;
+  console.error=m=>errores.push(String(m));
+  try{
+    for(const v of versiones)persistirTrasConfirmar({},pool,config,v);
+    assert.equal(estadisticasVersiones().persistencias_omitidas-e0.persistencias_omitidas,1);
+    assert.equal(versiones[4].persistiendo,false,'la quinta no queda marcada: un corte nuevo la reintenta');
+    assert.ok(errores.some(m=>m.includes('version-tablero:guardar')),'la omisión queda registrada');
+    soltar();
+    await esperarPersistencias();
+  }finally{console.error=original;soltar();}
+  assert.equal(estadisticasVersiones().persistidas-e0.persistidas,4);
+  assert.ok(versiones.slice(0,4).every(v=>v.persistida));
 });
