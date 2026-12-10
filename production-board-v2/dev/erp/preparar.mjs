@@ -19,6 +19,11 @@ const origins = webPorts.map(p => `http://127.0.0.1:${p}`);
 const realm = {
   realm: 'innovatech-local',
   displayName: 'Mancilla InovvaTech',
+  displayNameHtml: 'Mancilla InovvaTech',
+  // Pantalla de inicio de sesión en español y con el nombre del laboratorio (David, 2026-12-09).
+  internationalizationEnabled: true,
+  supportedLocales: ['es'],
+  defaultLocale: 'es',
   enabled: true,
   sslRequired: 'external',
   // Registro encendido: «Crear mi cuenta» de la invitación (docs/ERP-PRODUCCION.md §4.1).

@@ -42,7 +42,7 @@ variable de Railway, no se incluye en la imagen.
 La importación crea el realm `inovatech` y el cliente confidencial `inovatech-erp` con flujo Authorization Code,
 PKCE S256 y callback exacto `https://app.devlop.sbs/auth/callback`. Permite el registro (`registrationAllowed`) para
 que la persona invitada cree su cuenta desde «Crear mi cuenta» de la invitación (David, 2026-10-23); una cuenta
-registrada sin invitación vigente no entra al ERP. No permite Password Grant ni Implicit Flow. La importación solo
+registrada sin invitación vigente no entra al ERP. No permite Password Grant ni Implicit Flow. La pantalla de inicio de sesión va en español y con el nombre del laboratorio (`displayName`, `defaultLocale=es`; David, 2026-12-09); en un Keycloak ya levantado se cambia en Realm settings › General y › Localization. La importación solo
 corre al crear el realm: en un Keycloak ya levantado, encender Realm settings › Login › User registration. Keycloak genera el secreto del cliente; copiarlo a `OIDC_CLIENT_SECRET` del servicio `api`. La API
 usa `OIDC_ISSUER=https://auth.devlop.sbs/realms/inovatech` y `OIDC_CLIENT_ID=inovatech-erp`.
 
