@@ -224,6 +224,9 @@ const writes = [], apiBodies = [];
 function watch(page) {
   page.on('request', r => {
     const u = new URL(r.url());
+    // B01 arranca en Órdenes: su lista pide el corte de lectura (POST …/tablero/ordenes/consultas, 200 ms después de
+    // abrirse) si la navegación a Inventarios tarda. Es una lectura de otra pantalla; cualquier otra petición sigue contando.
+    if (r.method() === 'POST' && u.pathname === '/api/v1/tablero/ordenes/consultas') return;
     if (u.pathname.startsWith('/api/') && (r.method() !== 'GET' || u.pathname === '/api/v1/inventario/resoluciones' || /\/cerrar$|\/resoluciones\/operaciones\//.test(u.pathname))) {
       writes.push(`${r.method()} ${u.pathname}`);
     }
