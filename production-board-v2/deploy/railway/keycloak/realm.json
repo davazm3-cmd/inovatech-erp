@@ -1,6 +1,10 @@
 {
   "realm": "inovatech",
-  "displayName": "Mancilla InovvaTech · pruebas",
+  "displayName": "Mancilla InovvaTech",
+  "displayNameHtml": "Mancilla InovvaTech",
+  "internationalizationEnabled": true,
+  "supportedLocales": ["es"],
+  "defaultLocale": "es",
   "enabled": true,
   "sslRequired": "external",
   "registrationAllowed": true,

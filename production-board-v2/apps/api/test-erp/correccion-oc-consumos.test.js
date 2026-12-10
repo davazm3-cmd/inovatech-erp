@@ -1,4 +1,4 @@
-import {test, before, after} from 'node:test';
+import {test, before, after, afterEach} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
@@ -26,6 +26,15 @@ before(async () => {
   await pagosYCostos(http, S.admin, ['recepcion']);
 });
 after(async () => {await pagosYCostos(http, S.admin, ['recepcion'], false); await app.close(); await runtime.end(); await owner.end();});
+// Materiales de Consumo incrementales (LIS-30, sprint 3, migración 263): tras cada prueba (surtidos, consumos, devoluciones,
+// custodia y correcciones reales) se lee Consumo por UP con la verificación activa; la producción incremental se compara
+// byte a byte con la consulta completa en la misma instantánea y una diferencia hace fallar la lectura.
+process.env.ERP_CONSUMO_VERIFICAR = '1';
+afterEach(async () => {
+  const r = await http.get(S.almacen, '/api/v1/inventario/consumo-up');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+});
+after(() => {delete process.env.ERP_CONSUMO_VERIFICAR;});
 
 const uno = async (sql, params = []) => (await owner.query(sql, params)).rows[0];
 const resta = async (a, b) => (await uno('SELECT ($1::numeric-$2::numeric)::numeric(14,4)::text AS d', [a, b])).d;

@@ -7231,3 +7231,14 @@ valor de fábrica). Respuestas del laboratorio en `docs/DECISIONES-RESPUESTAS-LA
 - **Contexto.** Las órdenes reales llevan como máximo 9 o 10 trabajos (David, 2026-12-02, en la sesión del pase #290), así que es poco probable que
   se note. Aun así no está medido.
 - **Restricción.** No tocar el entorno Railway «rendimiento» sin coordinar con la sesión de carga.
+
+### Roles · «Por aceptar» y aceptar órdenes solo para Producción en los roles de fábrica (David, 2026-12-09) · PENDIENTE
+- **Decisión.** David, 2026-12-09: «Por aceptar y aceptar una orden que está en revisión debe ser tarea solo de
+  Producción». Solo «Coordinación de producción» lleva `ordenes.revisar` (aceptar, devolver, pasar a producción, la
+  pestaña «Por aceptar» y responder solicitudes del dentista).
+- **Hecho.** Solo en datos, el 2026-12-09: en Railway (`inovatech_erp_pruebas`) y en el portal local se quitó
+  `ordenes.revisar` a «Administración del laboratorio» y a «Dirección · propuesta» (sesiones renovadas con `auth_revision`).
+- **Falta.** El código de fábrica: `apps/api/src/roles-propuestos.js` sigue dando `ordenes.revisar` a Administración
+  (`permisos: null`) y, por herencia, a Dirección. Una instalación nueva (`npm run instalar`) o la semilla de desarrollo lo
+  traen todavía. Hay que excluirlo en `permisosAdministracion` y pasar a «coordinador» las pruebas que hoy aceptan o pasan a
+  producción como `admin` (unos 202 archivos tocan esas rutas). David eligió dejarlo para después (opción 3).

@@ -92,8 +92,8 @@ test('cambio de orden anterior a incorporación con commit invertido invalida RA
  }finally{await a.query('ROLLBACK');await b.query('ROLLBACK');a.release();b.release();await owner.query('DELETE FROM production_units WHERE laboratory_id=$1 AND id=$2',[lab,unit]);await app.close();}
 });
 
-test('las 36 dependencias y sus productores completos se certifican; cualquier disable incluso reversible falla cerrado',async()=>{
- const sources=(await owner.query("SELECT DISTINCT tgrelid::regclass::text AS name FROM pg_trigger WHERE tgname='unit_record_change'")).rows;assert.equal(sources.length,36);
+test('las 39 dependencias y sus productores completos se certifican; cualquier disable incluso reversible falla cerrado',async()=>{
+ const sources=(await owner.query("SELECT DISTINCT tgrelid::regclass::text AS name FROM pg_trigger WHERE tgname='unit_record_change'")).rows;assert.equal(sources.length,39);
  const c=await owner.connect();
  try{for(const {name}of sources){assert.match(name,/^[a-z0-9_]+$/);await c.query('BEGIN');
    try{await c.query(`ALTER TABLE public.${name} DISABLE TRIGGER unit_record_change`);assert.equal((await c.query('SELECT public.unit_change_valid() AS valid')).rows[0].valid,false);
@@ -148,6 +148,20 @@ test('ANALYZE no revoca certificado ni reuso; forma parcial/WHEN/args y adjunto 
    "AFTER INSERT OR UPDATE OR DELETE ON public.orders FOR EACH ROW EXECUTE FUNCTION public.unit_record_change('work','id')"]){
    await c.query('BEGIN');try{await c.query('DROP TRIGGER unit_record_change ON public.orders');await c.query('CREATE TRIGGER unit_record_change '+variant);await c.query('ALTER TABLE orders ENABLE ALWAYS TRIGGER unit_record_change');assert.equal((await c.query('SELECT public.unit_change_valid() AS valid')).rows[0].valid,false);}finally{await c.query('ROLLBACK');}
   }
+  // Fuentes de la 263 (materiales de Consumo): un ámbito o un momento distintos en stock_movements también fallan cerrados.
+  for(const variant of [
+   "AFTER INSERT OR UPDATE OR DELETE ON public.stock_movements FOR EACH ROW EXECUTE FUNCTION public.unit_record_change('global','-')",
+   "BEFORE INSERT OR UPDATE OR DELETE ON public.stock_movements FOR EACH ROW EXECUTE FUNCTION public.unit_record_change('work','work_id')"]){
+   await c.query('BEGIN');try{await c.query('DROP TRIGGER unit_record_change ON public.stock_movements');await c.query('CREATE TRIGGER unit_record_change '+variant);
+    await c.query('ALTER TABLE stock_movements ENABLE ALWAYS TRIGGER unit_record_change');
+    assert.equal((await c.query('SELECT public.unit_change_valid() AS valid')).rows[0].valid,false,variant);}finally{await c.query('ROLLBACK');}
+  }
+  // El alta de un lote no marca (ningún material existente lo usa todavía).
+  await c.query('BEGIN');
+  try{
+   await c.query("INSERT INTO stock_lots(laboratory_id,id,sku_id,code) SELECT laboratory_id,gen_random_uuid(),sku_id,'MARCA-'||left(gen_random_uuid()::text,8) FROM stock_lots WHERE laboratory_id=$1 LIMIT 1",[lab]);
+   assert.equal((await c.query('SELECT 1 FROM unit_changes WHERE laboratory_id=$1 AND transaction_id=pg_current_xact_id()',[lab])).rowCount,0,'alta de lote');
+  }finally{await c.query('ROLLBACK');}
   await c.query('BEGIN');
   try{const id=randomUUID();const inserted=await c.query(`INSERT INTO attachments(laboratory_id,id,entity,entity_id,file_name,media_type,byte_size,sha256,visibility,category,uploaded_by,operation_id)
     SELECT laboratory_id,$2,'oraculo_desconocido',$3,file_name,media_type,byte_size,sha256,visibility,category,uploaded_by,operation_id FROM attachments WHERE laboratory_id=$1 LIMIT 1`,[lab,id,randomUUID()]);assert.equal(inserted.rowCount,1);

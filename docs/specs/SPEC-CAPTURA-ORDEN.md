@@ -5889,8 +5889,9 @@ cancela él, con el motivo, y queda que fue a petición de la clínica.
 - **Solo Finanzas emite la nota (decisión de David del 2026-12-08, P2-1):** la nota automática de D28 sale solo si quien
   cancela puede acreditar (cobranza y facturar). Si cancela otra persona (Recepción, Coordinación, el portal), el saldo queda
   «por decidir» y Finanzas emite la nota con «se acredita» o decide cobrarlo; el anticipo que aplicó el sistema se desaplica igual.
-- Al descancelar (solo con `ordenes.administrar`, con motivo, mientras la orden no esté terminada; R-197) vuelve su última
-  cotización: congelada si ya había pasado a producción; si no, el laboratorio puede recotizar. `amount_source` vuelve al origen de esa última cotización, y un pago aplicado sigue aplicado como estaba (decisión 39 de cierre, David 2026-10-21).
+- Al descancelar (solo con `ordenes.administrar`, con motivo, mientras la orden no esté terminada y sin unidades de
+  producción; R-197) vuelve su última cotización y el laboratorio puede recotizar. Con cargo también se descancela (David,
+  2026-12-09, confirma la decisión 39): el pago queda como estaba, se avisa a Finanzas y Cobranza decide los ajustes. `amount_source` vuelve al origen de esa última cotización, y un pago aplicado sigue aplicado como estaba (decisión 39 de cierre, David 2026-10-21).
 - **Ejemplo:** CASO-037. Su cotización de 1,300 queda en la historia. No deja saldo (cancela alguien de Finanzas; si no, queda por decidir).
 
 - **Origen:** Decisión de David DP7 y DP19.
@@ -5902,8 +5903,9 @@ suya (R-192). Cancelar una orden o un trabajo con UP debe cerrar esa UP con un e
 liberar sus reservas pendientes y resolver el material entregado con la política INV-10. Las visitas ya hechas las
 resuelve DEC-3. Un trabajo suelto se cancela solo si la orden conserva otro vigente. Cuando la orden ya está terminada
 no se cancela, ni completa ni un trabajo suelto (409 `ORDEN_TERMINADA`, V-348). La cancelación queda en la bitácora
-de la orden y en la de la UP. Solo un administrador la deshace, con motivo y mientras la orden no esté terminada. El
-flujo está en §4.8 (R-191 a R-193).
+de la orden y en la de la UP. Una orden cancelada con UP ya no se descancela: sus UP se cerraron y no se restauran
+(409 `ADAPTADOR_CANCELACION_PENDIENTE`; David, 2026-12-09). Un trabajo suelto cancelado se rige por §4.8. El flujo está
+en §4.8 (R-191 a R-193).
 
 - **Origen:** Decisión de David (2026-10-04, DP7, DP19, INV-10 y DEC-CAP-37). Decisión de David (2026-10-05, al construir D27): «Una orden terminada NO se cancela».
 
@@ -5919,7 +5921,8 @@ vínculo se ve en las dos órdenes.
 Solo un usuario con el permiso de administrador de órdenes (adición `ordenes.administrar`, que tienen el administrador
 del laboratorio y quien él designe en roles para administrar órdenes; DEC-CAP-101; §3.6, A5) descancela una orden, reabre la revisión o corrige un estado. Debe dar un motivo del catálogo
 `motivos_correccion_estado` y un texto (1 a 500). Solo se permite mientras la orden no esté terminada; una orden
-terminada o entregada no se corrige por esta vía (409 `ORDEN_TERMINADA`). Reabrir la revisión, además, solo antes de
+terminada o entregada no se corrige por esta vía (409 `ORDEN_TERMINADA`). Descancelar, además, solo si la orden no tiene
+unidades de producción (409 `ADAPTADOR_CANCELACION_PENDIENTE`, R-195); con cargo sí se descancela (decisión 39). Reabrir la revisión, además, solo antes de
 pasar a producción (R-198; DEC-CAP-71). Al reabrir la revisión de una orden aceptada, la captura avisa a Inventarios
 que la demanda de material de esa orden deja de valer, e Inventarios decide qué hace con sus reservas, como al cancelar;
 la nueva aceptación vuelve a emitir la demanda (R-178; DEC-CAP-38). Cancelar exige un motivo de catálogo; quién
@@ -7901,7 +7904,7 @@ para administrar órdenes (DP19; DEC-CAP-101).
 | Ver la lista de clientes o dentistas del laboratorio | No | No | No (solo los de su clínica) | No | Sí | Sí | Sí | Sí |
 | Archivar en su vista | Sí, antes de la aceptación | Sí, antes de la aceptación | Sí, antes de la aceptación | Sí, antes de la aceptación | Sí, siempre | Sí, siempre | Sí, siempre | Sí, siempre |
 | Cancelar | Retira su pedido antes de la aceptación; después, solicita la cancelación; nunca en una orden terminada (R-192) | Igual, si es su pedido | Igual que el personal | Igual que el personal | Con `ordenes.gestionar`: con motivo, también en producción; nunca una orden terminada (R-192) | Sí, con motivo, también en producción; nunca una orden terminada (R-192) | — | — |
-| Descancelar, reabrir o corregir un estado | No | No | No | No | No | No | No | Sí, con motivo, mientras no esté terminada; reabrir la revisión, solo antes de producción (DEC-CAP-71) |
+| Descancelar, reabrir o corregir un estado | No | No | No | No | No | No | No | Sí, con motivo, mientras no esté terminada; descancelar, solo sin unidades de producción (R-195); reabrir la revisión, solo antes de producción (DEC-CAP-71) |
 | Iniciar una repetición | No | No | No | No | Sí, con la autoridad de captura del cliente (R-202) | — | — | — |
 | Convertir un presupuesto | Sí, si lo ve (R-231) y puede crear pedidos | Sí, si es suyo, lo ve y puede crear pedidos | Sí | Sí | — | — | — | — |
 | Aprobar los pedidos de la clínica (R-230): **retirado por decisión de David (2026-11-09, CAP-12)** | No | No | No | No: no tiene estas políticas | — | — | — | — |
@@ -8333,7 +8336,7 @@ Validaciones: V-250 a V-257.
 
 | Acción | Quién | Qué pide | Confirmación (texto exacto) | Validaciones |
 |---|---|---|---|---|
-| Cancelar | Clínica: retira su pedido antes de la aceptación (después, «Solicitar un cambio o la cancelación»). Laboratorio (L9): con motivo, también en producción (R-192). Nadie cancela una orden terminada, ni un trabajo suelto de ella: la acción no se ofrece (R-192, V-348) | Motivo (hasta 500) | «Cancelar la orden {folio}. Dejará de contar para finanzas y su desglose quedará en la historia. Un administrador puede descancelarla mientras no esté terminada.» Si es parte de un caso, se agrega: «Las demás órdenes del caso no cambian.» Si está en producción, se agrega: «Sus unidades de producción se cerrarán sin marcarse entregadas.» (R-195) | V-264, V-265, V-287, V-348 |
+| Cancelar | Clínica: retira su pedido antes de la aceptación (después, «Solicitar un cambio o la cancelación»). Laboratorio (L9): con motivo, también en producción (R-192). Nadie cancela una orden terminada, ni un trabajo suelto de ella: la acción no se ofrece (R-192, V-348) | Motivo (hasta 500) | «Cancelar la orden {folio}. Dejará de contar para finanzas y su desglose quedará en la historia. Un administrador puede descancelarla mientras no esté terminada.» Si es parte de un caso, se agrega: «Las demás órdenes del caso no cambian.» Si está en producción, la última frase se quita y se agrega: «Sus unidades de producción se cerrarán sin marcarse entregadas y la orden ya no se podrá descancelar.» (R-195; David, 2026-12-09) | V-264, V-265, V-287, V-348 |
 | Archivar | Cada usuario, en su vista; en el laboratorio también por usuario (DEC-CAP-69) | — | «Archivar quita la orden de su lista. No cambia la orden ni su dinero, y puede restaurarla cuando quiera.» | V-269 |
 | Restaurar | Quien la archivó | — | Sin confirmación: se deshace con «Archivar» | — |
 | Descancelar, reabrir o corregir un estado | Administrador de órdenes (`ordenes.administrar`; DP19, DEC-CAP-101) | Motivo (hasta 500) | «{Acción} la orden {folio}. Quedará en la bitácora con su motivo.» | V-266 a V-268 |

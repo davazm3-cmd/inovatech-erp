@@ -46,6 +46,10 @@ export async function compensarRevisionCaptura(c,config,auth,{orderId,contextId,
 }
 export async function descancelarCaptura(c,config,auth,{orderId,contextId,expectedRevision,reasonCode,reasonText,key}){
  const{order,reason}=await prepararCancelacionCaptura(c,config,auth,{orderId,contextId,action:'descancelar',expectedRevision,reasonCode,reasonText});
+ // David, 2026-12-09: el servidor aplica el mismo freno que la pantalla (captura-estado-ui). Al cancelar, las unidades de
+ // producción se cancelan y descancelar no las restaura: sin el circuito de Producción, la orden quedaría «En producción»
+ // con unidades muertas. Igual que cancelar en producción sin adaptador (CANCELACION_PRODUCCION_REQUIERE_ADAPTADOR).
+ if(order.in_production)throw new ApiError(409,'ADAPTADOR_CANCELACION_PENDIENTE');
  const previous=(await c.query("SELECT from_state FROM order_state_changes WHERE laboratory_id=$1 AND order_id=$2 AND kind='cancelacion' ORDER BY order_revision DESC LIMIT 1",[config.labId,orderId])).rows[0];if(!previous)throw new ApiError(409,'HISTORIA_CANCELACION_REQUERIDA');
  const quote=order.current_quote_revision?(await c.query('SELECT total::text AS total FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3',[config.labId,orderId,order.current_quote_revision])).rows[0]:null;
  const revision=(await c.query('UPDATE orders SET revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text',[config.labId,orderId])).rows[0].revision;

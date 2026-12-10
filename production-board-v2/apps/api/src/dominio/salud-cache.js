@@ -56,7 +56,7 @@ export const RLS_POLITICA_EXACTA_SQL=`(EXISTS(SELECT 1 FROM pg_policy p WHERE p.
 const VERSION_SQL=`WITH tablas AS (
   SELECT c.oid,c.xmin::text AS revision,c.relrowsecurity,c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
   WHERE n.nspname='public' AND c.relkind IN ('r','p','f','m')
-    AND c.relname NOT IN ('health_changes','history_changes','history_new_orders','unit_changes','sessions','oidc_attempts','read_queries','read_query_items','production_board_versions','read_versions','read_version_items')
+    AND c.relname NOT IN ('health_changes','history_changes','history_change_days','history_new_orders','unit_changes','sessions','oidc_attempts','read_queries','read_query_items','production_board_versions','read_versions','read_version_items')
     AND EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attname='laboratory_id' AND a.atttypid='uuid'::regtype AND NOT a.attisdropped)),
   cobertura AS (SELECT t.oid,t.revision,t.relrowsecurity,t.relkind,(NOT t.relrowsecurity OR ${RLS_POLITICA_EXACTA_SQL}) AS rls_ok,g.xmin::text AS cambio,g.tgenabled,g.tgfoid,h.xmin::text AS truncado,h.tgenabled AS truncate_enabled,h.tgfoid AS truncate_function
     FROM tablas t LEFT JOIN pg_trigger g ON g.tgrelid=t.oid AND g.tgname='health_record_change'
@@ -85,7 +85,7 @@ const VERSION_HISTORIAL_SQL=VERSION_SQL
   .replaceAll('public.health_changes','public.history_changes')
   .replaceAll('health_changes_immutable','history_changes_immutable')
   .replace(' AS completa,',' AND public.history_change_valid() AS completa,');
-const HISTORIAL_DISPONIBLE_SQL=`SELECT
+export const HISTORIAL_DISPONIBLE_SQL=`SELECT
   to_regclass('public.history_changes') IS NOT NULL
   AND to_regclass('public.history_change_state') IS NOT NULL
   AND to_regprocedure('public.history_change_valid()') IS NOT NULL

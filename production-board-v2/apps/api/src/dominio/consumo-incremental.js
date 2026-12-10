@@ -1,16 +1,20 @@
-// Lista de UP de Consumo incremental (LIS-30, sprint de Consumo, opción 1; David 2026-12-08). Mismo método que la lista de
-// UP de Producción (modulos/produccion.js, sprint 1): la última lista producida queda como base con su instantánea y la
-// siguiente producción relee solo las UP que marcaron cambios desde esa instantánea (unit_changes: UP, orden o trabajo),
-// quita las que salieron de la ventana por tiempo y conserva el resto. Todo lo que lee `unidadesConsumoSql` deja marca
-// en unit_changes: production_units, order_admin, works, work_versions, catálogo y estaciones (global), reworks,
-// stock_reservations, inventory_delivery_custody, health_material_facts, las líneas de demanda vigente, consumos,
-// inutilizaciones, diferencias, correcciones de captura (global) y business_events (demanda pendiente).
+// Lista de UP de Consumo incremental (LIS-30, sprint de Consumo, opción 1; David 2026-12-08) y, desde el sprint 3 (263),
+// sus materiales por trabajo. Mismo método que la lista de UP de Producción (modulos/produccion.js, sprint 1): la última
+// lista producida queda como base con su instantánea y la siguiente producción relee solo las UP que marcaron cambios
+// desde esa instantánea (unit_changes: UP, orden o trabajo), quita las que salieron de la ventana por tiempo y conserva el
+// resto. Todo lo que lee `unidadesConsumoSql` deja marca en unit_changes: production_units, order_admin, works,
+// work_versions, catálogo y estaciones (global), reworks, stock_reservations, inventory_delivery_custody,
+// health_material_facts, las líneas de demanda vigente, consumos, inutilizaciones, diferencias, correcciones de captura
+// (global) y business_events (demanda pendiente). Los materiales leen además stock_movements (por trabajo), skus y
+// stock_lots (global), marcados desde la 263; las entradas de la bitácora de custodia mueven su custodia en la misma
+// transacción y los costos congelados se insertan con su movimiento. Los materiales de un trabajo se releen si tiene
+// marcas (o alguna de sus UP se releyó) y se reutilizan si no, siempre que el método de costeo sea el de la base.
 // Cualquier marca global, otra instancia de PostgreSQL, marcas no válidas, una instantánea que no incluya a la base, un
 // reloj anterior, un aislamiento distinto de REPEATABLE READ, otra huella de catálogo o un cambio en la validez de la
 // proyección D20 vuelven a la lectura completa. Una transacción con escrituras propias (el corte de quien acaba de
 // escribir corre dentro de su comando) sí lee incremental: sus escrituras en tablas marcadas dejan marca con su propio
-// xid, que su instantánea ve; pero su resultado no queda como base, porque esas escrituras podrían deshacerse. ERP_CONSUMO_VERIFICAR=1 compara
-// cada producción con la lectura completa (pruebas).
+// xid, que su instantánea ve; pero su resultado no queda como base, porque esas escrituras podrían deshacerse.
+// ERP_CONSUMO_VERIFICAR=1 compara cada producción con la lectura completa (pruebas).
 import {UNIDADES_DISPONIBLE_SQL} from './salud-cache.js';
 import {unidadesConsumoSql} from './consumo-unidades.js';
 import {trazaIncremental} from './p7-phase-trace.js';
@@ -19,7 +23,7 @@ const DELTA_MAXIMO=2000,BASES_MAXIMAS=4;
 // Solo pruebas: en producción la verificación se ignora (cada producción leería dos veces y una diferencia daría 503).
 export const verificarConsumo=()=>process.env.ERP_CONSUMO_VERIFICAR==='1'&&process.env.APP_ENV!=='produccion';
 const basesPorConfig=new WeakMap();
-const cuenta={completas:0,incrementales:0,filas_releidas:0,motivos:{}};
+const cuenta={completas:0,incrementales:0,filas_releidas:0,motivos:{},materiales:{completos:0,incrementales:0,trabajos_releidos:0}};
 export const estadisticasConsumoIncremental=()=>structuredClone(cuenta);
 const SQL_COMPLETA=new Map(),SQL_DELTA=new Map();
 const sqlDe=(mapa,proyeccionD20,porIds)=>{
@@ -80,12 +84,19 @@ async function leerDelta(c,config,parametros,proyeccionD20,base,catalogo,estado,
   const filas=new Map(base.filas),numeros=new Map(base.numeros);
   for(const id of [...releer,...salen]){filas.delete(id);numeros.delete(id);}
   if(releer.length)guardarFilas((await medir('unidades_sql',sqlDe(SQL_DELTA,proyeccionD20,true),[...parametros,releer])).rows,filas,numeros);
-  return {filas,numeros,releidas:releer.length};
+  // Trabajos cuyos materiales hay que releer: los marcados por trabajo (reservas, custodias, consumos, movimientos) y los de
+  // las UP releídas (una marca de UP u orden no cambia materiales, pero releerlos es barato y no hace falta distinguir).
+  const trabajos=new Set(porTipo.work);
+  for(const id of releer){const f=filas.get(id);if(f)trabajos.add(f.work_id);}
+  return {filas,numeros,releidas:releer.length,trabajos};
 }
 
 // `parametros`: [$1 laboratorio, $2 'activas'|'todas', $3 días, $4 patrón ILIKE o null], los de `unidadesConsumoSql`.
 // `catalogo`: la huella de catálogo que la caché de lectura pasa al productor. `medir(nombre,sql,params)` hace la consulta.
-export async function unidadesConsumoIncrementales(c,config,{parametros,proyeccionD20,catalogo,medir}) {
+// `materiales` (opcional): {metodo, leer(workIds)→Map(work_id→entrada)}. Los materiales de cada trabajo quedan en la misma base
+// que la lista (misma instantánea) y se reutilizan si el trabajo no tiene marcas desde ella y el método de costeo es el mismo.
+// Devuelve {rows, materiales} (materiales: Map de los trabajos de la lista, o null sin la opción).
+export async function unidadesConsumoIncrementales(c,config,{parametros,proyeccionD20,catalogo,medir,materiales=null}) {
   let bases=basesPorConfig.get(config);
   if(!bases){bases=new Map();basesPorConfig.set(config,bases);}
   const clave=JSON.stringify(parametros.slice(1));
@@ -106,6 +117,20 @@ export async function unidadesConsumoIncrementales(c,config,{parametros,proyecci
     if(a!==b)throw new Error(`Lista incremental de UP de Consumo distinta de la completa (${rows.length} contra ${completa.length} filas)`);
   }
   trazaIncremental('consumo',{modo:base.motivo?'completa':'incremental',motivo:base.motivo??null,releidas:base.releidas,filas:rows.length});
+  let porTrabajo=null;
+  if(materiales){
+    const trabajos=[...new Set(rows.map(r=>r.work_id))];
+    const previos=!base.motivo&&anterior?.materiales?.metodo===materiales.metodo?anterior.materiales.porTrabajo:null;
+    porTrabajo=new Map();
+    const releer=[];
+    for(const w of trabajos){
+      if(previos?.has(w)&&!base.trabajos.has(w))porTrabajo.set(w,previos.get(w));else releer.push(w);
+    }
+    if(releer.length){for(const [w,e] of await materiales.leer(releer))porTrabajo.set(w,e);}
+    if(previos){cuenta.materiales.incrementales++;}else cuenta.materiales.completos++;
+    cuenta.materiales.trabajos_releidos+=releer.length;
+    trazaIncremental('consumo_materiales',{modo:previos?'incremental':'completa',motivo:previos?null:(base.motivo??(anterior?.materiales?'metodo':'sin_base')),releidas:releer.length,filas:trabajos.length});
+  }
   // Sirve de base solo una lectura en REPEATABLE READ (fuera de él la instantánea cambia por sentencia), con huella de
   // catálogo y de una transacción sin escrituras propias (que podrían deshacerse sin dejar marca). La base solo avanza.
   if(enRepeatableRead(estado)&&catalogo&&!estado.escribio){
@@ -113,8 +138,8 @@ export async function unidadesConsumoIncrementales(c,config,{parametros,proyecci
     if(!anterior||anterior.instancia!==estado.instancia||(await incluyeInstantanea(c,estado.instantanea,anterior.instantanea))){
       bases.delete(clave);
       bases.set(clave,{filas:base.filas,numeros:base.numeros,proyeccionD20,catalogo,instantanea:estado.instantanea,
-        instancia:estado.instancia,ahora:estado.ahora});
+        instancia:estado.instancia,ahora:estado.ahora,materiales:porTrabajo?{metodo:materiales.metodo,porTrabajo}:null});
     }
   }
-  return rows;
+  return {rows,materiales:porTrabajo};
 }
