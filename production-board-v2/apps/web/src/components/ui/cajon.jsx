@@ -9,12 +9,15 @@ import { clasePanel } from './panel';
 // que lo abrió (H-107, ./foco.js). Cerrado no queda montado: nada de él recibe el foco.
 // El contenido conserva su propia cabecera y su botón «Cerrar»; aquí no se agrega otro. `etiqueta` nombra el diálogo para el
 // lector de pantalla (título oculto). `variante`: 'lateral' (derecha) o 'completa'. `tamano`: 'angosto' o 'amplio' (./panel.js).
-export function Cajon({ open = true, onClose, etiqueta, variante = 'lateral', tamano, className, overlayClassName, children, testId }) {
+// `vistazo` (David, 2026-12-09, «como Notion»): panel lateral que no bloquea lo de atrás. Sin sombra ni bloqueo, la lista sigue
+// activa: un clic en otro registro cambia el panel sin cerrarlo. Se cierra con su botón o con Escape, no con un clic afuera.
+export function Cajon({ open = true, onClose, etiqueta, variante = 'lateral', tamano, className, overlayClassName, children, testId, vistazo = false }) {
   const retorno = useRetornoFoco();
+  const noModal = vistazo && variante === 'lateral';
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={(abierto) => { if (!abierto) onClose?.(); }}>
+    <DialogPrimitive.Root open={open} modal={!noModal} onOpenChange={(abierto) => { if (!abierto) onClose?.(); }}>
       <DialogPrimitive.Portal>
-        {variante === 'lateral' && (
+        {variante === 'lateral' && !noModal && (
           <DialogPrimitive.Overlay className={cn('fixed inset-0 z-50 bg-black/30 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0', overlayClassName)} />
         )}
         <DialogPrimitive.Content
@@ -25,6 +28,7 @@ export function Cajon({ open = true, onClose, etiqueta, variante = 'lateral', ta
           onKeyDown={(ev) => {
             if (ev.key === 'Escape' && !ev.defaultPrevented && ev.currentTarget.contains(ev.target)) { ev.preventDefault(); onClose?.(); }
           }}
+          onInteractOutside={noModal ? (ev) => ev.preventDefault() : undefined}
           aria-describedby={undefined}
           data-testid={testId}
           className={cn(

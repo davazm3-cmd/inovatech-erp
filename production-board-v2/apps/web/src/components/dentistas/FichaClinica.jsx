@@ -39,7 +39,7 @@ const FichaClinica = ({ clienteId, onClose, onInvalido, onDetalle, pagina = fals
   const envolver = (children) => (pagina
     ? <div className="flex h-full min-h-0 w-full flex-1 flex-col" data-testid="ficha-clinica-pagina">{children}</div>
     // H-52: cajón con Escape, foco dentro y regreso al cerrar (components/ui/cajon.jsx). Angosto: solo lo esencial.
-    : <Cajon onClose={onClose} etiqueta="Ficha de clínica" tamano="angosto" testId="ficha-clinica-panel">{children}</Cajon>);
+    : <Cajon onClose={onClose} etiqueta="Ficha de clínica" tamano="angosto" testId="ficha-clinica-panel" vistazo>{children}</Cajon>);
 
   return envolver(
         <QueryState query={q} loadingLabel="Cargando ficha de la clínica…">
