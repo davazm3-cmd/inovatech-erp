@@ -13,13 +13,14 @@ import { clasePanel } from './panel';
 // activa: un clic en otro registro cambia el panel sin cerrarlo. Se cierra con su botón o con Escape, no con un clic afuera.
 const ENFOCABLES = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 function cicloTab(ev) {
+  // Solo el Tab nacido en el propio panel: un diálogo anidado (otro portal, mismo árbol de React) maneja su propio foco.
+  if (!ev.currentTarget.contains(ev.target)) return;
   const items = [...ev.currentTarget.querySelectorAll(ENFOCABLES)].filter((el) => el.getClientRects().length > 0);
   if (!items.length) { ev.preventDefault(); return; }
   const [primero, ultimo] = [items[0], items.at(-1)];
   const actual = document.activeElement;
-  const fuera = !ev.currentTarget.contains(actual);
-  if (ev.shiftKey && (actual === primero || actual === ev.currentTarget || fuera)) { ev.preventDefault(); ultimo.focus(); }
-  else if (!ev.shiftKey && (actual === ultimo || fuera)) { ev.preventDefault(); primero.focus(); }
+  if (ev.shiftKey && (actual === primero || actual === ev.currentTarget)) { ev.preventDefault(); ultimo.focus(); }
+  else if (!ev.shiftKey && actual === ultimo) { ev.preventDefault(); primero.focus(); }
 }
 
 export function Cajon({ open = true, onClose, etiqueta, variante = 'lateral', tamano, className, overlayClassName, children, testId, vistazo = false }) {
