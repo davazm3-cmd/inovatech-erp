@@ -623,7 +623,8 @@ test('cerrar sesión: revoca la sesión local, cierra la de Keycloak y volver a 
   // Keycloak pide confirmar el cierre (no se conserva el id_token) y regresa a la aplicación.
   await page.waitForURL(u => new URL(u).port === OIDC_PORT, {timeout: 15000});
   await page.locator('#kc-logout').click();
-  await page.locator('#username').waitFor({timeout: 15000}); // sin sesión, la aplicación lleva directo a la página de acceso
+  await page.waitForURL(u => u.toString().startsWith(BASE), {timeout: 15000}); // Keycloak regresa a la aplicación…
+  await page.locator('#username').waitFor({timeout: 15000}); // …que, sin sesión, lleva directo a la página de acceso
   assert.equal((await q('SELECT revoked FROM sessions WHERE token_hash=$1', [hash]))[0].revoked, true, 'sesión revocada en la base');
   assert.equal((await context.cookies()).some(c => c.name === 'innovatech_session'), false, 'cookie eliminada');
   const r = (await context.request.get(`${BASE}/api/v1/session`)).status();

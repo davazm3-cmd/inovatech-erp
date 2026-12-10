@@ -50,7 +50,7 @@ const PAGINAS={
   'Pide a Administración del laboratorio que genere un enlace nuevo desde Configuración › Usuarios.'],{acciones:[['/','Volver al inicio']]})],
  IDENTIDAD_YA_VINCULADA:[409,pagina('Esa cuenta ya tiene acceso',[
   'La cuenta con la que inició sesión ya está vinculada a una persona del sistema, así que la invitación no se usó y sigue pendiente.',
-  'Si la invitación es para otra persona, ciérrale la sesión del proveedor y ábrela con su propia cuenta. Si eres tú, entra con «Iniciar sesión».'],{acciones:[['/auth/salir','Cerrar la sesión del proveedor'],['/','Volver al inicio']]})],
+  'Si la invitación es para otra persona, ciérrale la sesión del proveedor y ábrela con su propia cuenta. Si eres tú, vuelve al inicio: te lleva a la página de acceso.'],{acciones:[['/auth/salir','Cerrar la sesión del proveedor'],['/','Volver al inicio']]})],
  ORIGEN_INVALIDO:[403,pagina('Solicitud rechazada',[
   'La solicitud no vino de la página de invitación de este sistema. Abre de nuevo el enlace que te dio Administración.'],{acciones:[['/','Volver al inicio']]})],
 };
