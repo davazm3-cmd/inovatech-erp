@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Loader2, ShieldAlert } from 'lucide-react';
+import { ArrowRight, ShieldAlert } from 'lucide-react';
 import { useSession, useEntorno } from '@/lib/session';
 import { cerrandoSesion } from '@/lib/salidaSesion';
 import escaner from '@/assets/acceso/escaner.jpg';
@@ -41,15 +41,24 @@ function puedeIrSolo() {
 export default function LoginGate({ children }) {
   const { status, login, reload, error } = useSession();
   const entorno = useEntorno();
-  const [redirigiendo, setRedirigiendo] = useState(false);
+  // La puerta con el botón solo se dibuja si el freno detuvo la ida automática; mientras se verifica la sesión o se va al
+  // proveedor, la pantalla queda en blanco para que no parpadee antes de la página de acceso (David, 2026-12-10).
+  const [conBoton, setConBoton] = useState(false);
   const intentado = useRef(false);
   useEffect(() => {
     if (status === 'ready') { try { sessionStorage.removeItem(CLAVE); } catch { /* nada */ } return; }
     if (status !== 'anonymous' || intentado.current || cerrandoSesion()) return;
     intentado.current = true; // una sola ida por carga de la página
-    if (puedeIrSolo()) { setRedirigiendo(true); login(); }
+    if (puedeIrSolo()) login(); else setConBoton(true);
   }, [status, login]);
   if (status === 'ready') return children;
+  if (status === 'loading' || (status === 'anonymous' && !conBoton)) {
+    return (
+      <div className="min-h-[100dvh] bg-white" aria-busy="true">
+        <p role="status" className="sr-only">Mancilla InovvaTech · Verificando sesión…</p>
+      </div>
+    );
+  }
   return (
     <div className="flex min-h-[100dvh] flex-col gap-6 bg-white px-6 py-6 text-[#0B1220] lg:gap-10 lg:px-12 lg:py-9">
       <style>{FUENTE}</style>
@@ -70,9 +79,7 @@ export default function LoginGate({ children }) {
             <h1 className="m-0 text-[28px] font-bold text-[#0B1220]" style={{ fontFamily: TITULOS }}>Inicia sesión</h1>
             {entorno === 'desarrollo' && <p className="m-0 text-xs text-slate-600" data-testid="aviso-entorno-inicio">Entorno de desarrollo · datos de ejemplo</p>}
           </div>
-          {status === 'loading' || redirigiendo ? (
-            <p className="inline-flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> {redirigiendo ? 'Abriendo la página de acceso…' : 'Verificando sesión…'}</p>
-          ) : status === 'anonymous' ? (
+          {status === 'anonymous' ? (
             <>
               <p className="m-0 text-sm text-slate-600">Usa la cuenta que te dio el laboratorio.</p>
               <button type="button" onClick={login} className="flex min-h-[52px] items-center justify-between bg-blue-600 px-5 text-left text-[15px] font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
