@@ -18,6 +18,11 @@ test('el tema hereda keycloak.v2 y trae sus recursos sin llamadas a terceros', (
     assert.ok(existsSync(new URL(`../${TEMA}/${archivo}`, import.meta.url)), archivo);
   }
   assert.doesNotMatch(leer(`${TEMA}/resources/css/inovatech.css`) + leer(`${TEMA}/template.ftl`), /(?:url\(|src=|href=)["']?https?:/);
+  // Los textos de la vitrina existen también en el respaldo inglés: un realm sin español no muestra las claves.
+  const claves = t => [...t.matchAll(/^(inv\w+)=/gm)].map(m => m[1]).sort();
+  const es = claves(leer(`${TEMA}/messages/messages_es.properties`));
+  assert.ok(es.length >= 6);
+  assert.deepEqual(claves(leer(`${TEMA}/messages/messages_en.properties`)), es);
   // Sin login.ftl propio: el formulario (y #username, #password, #kc-login) es el del tema base.
   assert.equal(existsSync(new URL(`../${TEMA}/login.ftl`, import.meta.url)), false);
 });
