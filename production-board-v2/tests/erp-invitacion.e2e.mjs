@@ -46,7 +46,14 @@ function agente() {
 // Sigue el inicio de sesión en Keycloak a partir de la redirección de la API hasta volver a la aplicación.
 async function iniciarEnKeycloak(a, urlProveedor, usuario) {
   assert.equal(new URL(urlProveedor).port, OIDC_PORT, `redirige al proveedor: ${urlProveedor}`);
-  const pagina = await a.ir(urlProveedor);
+  // Con PAR (David, 2026-12-09) Keycloak consume el request_uri y redirige dentro de sí mismo a su formulario; un navegador
+  // sigue esos saltos solo, este cliente HTTP los sigue a mano y solo dentro del proveedor.
+  let pagina = await a.ir(urlProveedor);
+  for (let i = 0; i < 3 && [302, 303].includes(pagina.status); i++) {
+    const siguiente = new URL(pagina.headers.get('location'), urlProveedor);
+    assert.equal(siguiente.port, OIDC_PORT, `salto dentro del proveedor: ${siguiente}`);
+    pagina = await a.ir(siguiente.href);
+  }
   const html = await pagina.text();
   const accion = html.match(/<form[^>]*id="kc-form-login"[^>]*action="([^"]+)"/)?.[1]?.replace(/&amp;/g, '&');
   assert.ok(accion, 'formulario de Keycloak');
