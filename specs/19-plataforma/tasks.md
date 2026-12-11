@@ -32,7 +32,7 @@ Completada 2026-11-27: lectura completa y contraste con 11-27. Rutas relativas a
 - [ ] PLA-06: «Cerrar otras sesiones» no cierra la del proveedor de identidad (`apps/api/src/modulos/cuenta.js`).
 - [ ] PLA-09: `production-board-v2/docs/ERP-DECISIONES-PENDIENTES.md` aún pide segundo factor para Administración.
 - [ ] Respaldo automático autorizado (`../docs/PREGUNTAS-LABORATORIO.md`) y exigido por `production-board-v2/docs/ERP-PRODUCCION.md`: solo existen `dev/erp/respaldo.mjs` y `dev/erp/restaurar.mjs`, a mano.
-- [ ] ACC-01 y C-7: el rol propuesto `tecnico` frente a producción sin acceso (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`). Espera a David.
+- [ ] ACC-01 y C-7: el rol propuesto `tecnico` frente a producción sin acceso (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`). Decidido 2026-12-10: técnicos sin usuario, con gafete en la tablet; el rol `tecnico` con usuario queda solo para quien el laboratorio quiera dárselo; «gerencia» es Dirección. Por construir: alinear los roles de fábrica.
 - [ ] ARR-09: sin campo de domicilio ni contacto del laboratorio (`../docs/PREGUNTAS-LABORATORIO.md`).
 - [ ] D7: el director 2 administra usuarios; hoy `configuracion.usuarios` se concede directo y ningún rol lo trae (`../docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md`).
 - [x] PRO-04: la línea «Barras» de fábrica ya existe en dev (PR #253): `production-board-v2/apps/api/src/lineas-fabrica.js`. Sin rutas; esperan SUP-23.
@@ -92,6 +92,6 @@ PLA-D-01 a PLA-D-11 y preguntas propuestas P-1 a P-9 en `spec.md` §9 y §10. No
 - [ ] PEND-19-002: que «Cerrar otras sesiones» cierre también la sesión del proveedor de identidad (PLA-06; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-19-003: respaldos automáticos de base y archivos con prueba de restauración (Respaldos automáticos, D10-RESPALDOS, RESP-9.4; requiere autorización de David; espera respuesta del laboratorio y de David sobre dónde corre; no se construye sin ella)
 - [ ] PEND-19-004: carga inicial de existencias con Excel (ARR-05; requiere autorización de David; espera respuesta del laboratorio: el archivo con lote, caducidad y costo; no se construye sin ella)
-- [ ] PEND-19-005: importar catálogo y precios desde Excel (ARR-04; requiere autorización de David; espera respuesta del laboratorio: el archivo; no se construye sin ella)
+- [x] PEND-19-005: importar catálogo y precios desde Excel — no se construye (David, 2026-12-10): el laboratorio captura sus precios desde cero
 - [ ] PEND-19-006: búsqueda en servidor en los filtros de doctor de Órdenes y Producción (ARR-06 c; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-19-007: puesto de asistente de dirección (N5 b, ACC-05 b; espera respuesta: si es rol propio o combinación de roles; no se construye)

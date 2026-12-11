@@ -44,9 +44,9 @@ Rutas relativas a `production-board-v2/`, salvo `docs/`.
 ## Contraste con las respuestas del 2026-11-27
 
 - [x] BAR-11 (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127.md`): solo Captura; sin efecto aquí.
-- [ ] PAG-01 / C-3 (sueldo base para todos): choque con productividad por persona; espera a David (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`).
+- [ ] PAG-01 / C-3 (esquema de pago por colaborador, decidido por David el 2026-12-10; PAG-01 sin efecto): choque con productividad por persona; el esquema por colaborador está por construir (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`).
 - [ ] COB-01 (retrabajos 3 a 5 %): sin meta ni indicador equivalente; no se fija valor (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`).
-- [ ] COB-02b, COB-06 y C-6: tocan cartera y grupos de pago (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`).
+- [ ] COB-02b, COB-06 y C-6: tocan cartera y grupos de pago; los 8 clientes con crédito son independientes del grupo «Pago semanal» y COB-06 queda cerrada (David, 2026-12-10, C-6) (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`).
 - [x] TIE-01 y PRO-09: son de Producción (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`).
 - Filas ya en dev, sin marca: FIN-05, PRO-25, DES-16, CAP-04, CAP-07, PLA-07, PRO-08 y COB-02 (`docs/PREGUNTAS-LABORATORIO.md`).
 
