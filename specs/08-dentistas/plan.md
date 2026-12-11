@@ -61,7 +61,7 @@ Frontera (fuera de este módulo, solo descrita en la spec §8): `captura-usuario
 
 169 (`cancelarTrabajoCaptura`) y 174 (alta directa, tablas `capture_preparations` y `capture_prepared_*`) se leyeron completas: son de Captura y no cambian tablas de Dentistas.
 
-Valores: `customers.kind` es `independent_dentist` o `clinic`. Estado comercial: `prospecto`, `activo`, `suspendido`, `inactivo` (la pantalla muestra `inactivo` como «Baja», D4; las flechas las fija la configuración, con valores iniciales de `instalar`, D3).
+Valores: `customers.kind` es `independent_dentist`, `clinic` o laboratorio (migración 237, CX-09). Estado comercial: `prospecto`, `activo`, `suspendido`, `inactivo` (la pantalla muestra `inactivo` como «Baja», D4; las flechas las fija la configuración, con valores iniciales de `instalar`, D3).
 
 ## 4. Endpoints
 
@@ -182,8 +182,8 @@ Filtro seguro (`xlsx-seguro.js`): 5 MiB, 200 entradas, 50 MiB descomprimido, raz
 Resumen técnico; el detalle está en la spec §9.3. Ninguna de estas fuentes se ha resuelto con una decisión de David, así que el plan no cambia por ellas.
 
 - Migración «día a día» (ARR-06, C-2): `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`; el código ya tiene ambas rutas (alta uno por uno e importación).
-- Datos fiscales (ARR-08): `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`; propuesta `customer_fiscal_profiles` en `production-board-v2/docs/ERP-CARGA-LABORATORIO.md`; no existe en dev.
-- Crédito de 8 clientes (COB-02, COB-06, C-6): `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`; `credit_days` admite 0 a 365 (`dentistas.js`).
+- Datos fiscales (ARR-08): `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`; propuesta `customer_fiscal_profiles` en `production-board-v2/docs/ERP-CARGA-LABORATORIO.md`; no existe en dev. Se capturan en el alta del dentista independiente o de la clínica, por construir y sin reglas fiscales (David, 2026-12-10).
+- Crédito de 8 clientes (COB-02, COB-06, C-6): `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`; independientes del grupo «Pago semanal» (David, 2026-12-10, C-6); `credit_days` admite 0 a 365 (`dentistas.js`).
 - Odontólogo o laboratorio (COB-03, C-5): `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`; `production-board-v2/docs/ERP-CARGA-LABORATORIO.md` nombra `is_technician` y `customer_segments`, ya retirados por 231 y 232 (fila obsoleta frente a dev).
 - Accesos por puesto (ACC-01, C-7): `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`; fuera de este módulo.
 - BAR-11: `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127.md`; fuera de este módulo.

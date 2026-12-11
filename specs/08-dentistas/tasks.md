@@ -104,4 +104,4 @@ Discrepancias UML contra código:
 No existen en dev (límites de lectura, ver spec §12):
 
 - [ ] Ruta para aprobar o rechazar las solicitudes del `clinic_admin`; API para que el dentista edite su ficha; cédula o licencia; aviso de dentista parecido validado en servidor.
-- [ ] `customer_fiscal_profiles` y tipo «laboratorio» (`production-board-v2/docs/ERP-CARGA-LABORATORIO.md`); espera a David.
+- [ ] Datos fiscales en el alta del dentista independiente o de la clínica, por construir y sin reglas fiscales (David, 2026-12-10); el tipo «laboratorio» ya existe (`production-board-v2/docs/ERP-CARGA-LABORATORIO.md`).

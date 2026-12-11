@@ -134,4 +134,4 @@ Además: `apps/api/test-erp/captura-s30-destajo-puntualidad.test.js`. Navegador:
 
 ## 8. Contraste con las respuestas del 2026-11-27
 
-Cinco choques (C-3/PAG-01, C-4/ARR-10, ARR-10b, C-7/ACC-01, COB-01) detallados en `spec.md` §9.2, con fuente `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`. Hasta que David elija salida no se construye sueldo base, periodicidad ni importación de tarifas.
+Cinco choques (C-3/PAG-01, C-4/ARR-10, ARR-10b, C-7/ACC-01, COB-01) detallados en `spec.md` §9.2, con fuente `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`. David decidió C-3 y C-4 el 2026-12-10: esquema de pago por colaborador (sueldo base más destajo, solo destajo, o destajo más bonos, sin valores de fábrica) y tarifa solo por pieza, tipo de trabajo y lado, sin estación, línea ni nodo; ambos por construir. La periodicidad sigue sin respuesta y no se construye. La importación de tarifas (D-5) no la decidió C-4: sigue como estaba.
