@@ -44,7 +44,7 @@ export function iniciarLimpiezaConsultas(pool,config,{cadaMs=60_000,tanda=1000,m
 // `version` (P7 sprint 2, solo Producción): {id, posiciones, reloj, economia}. El corte es un descriptor sobre una versión
 // compartida por generación: guarda las posiciones de sus filas y el reloj del corte, sin filas propias.
 // `bloques` (P7 sprint 4b, Órdenes): {id,total}. El corte referencia los bloques de una versión de lectura compartida.
-export async function guardarConsulta(c, config, auth, resource, filters, {items=[],totalItems=items.length,summary,chunkSize=1,encodeChunk=items=>({__items:items}),encodedChunks=null,version=null,bloques=null}) {
+export async function guardarConsulta(c, config, auth, resource, filters, {items=[],totalItems=items.length,summary,chunkSize=1,encodeChunk=items=>({__items:items}),encodedChunks=null,version=null,bloques=null,trace=null}) {
   if(bloques){
     if(!Number.isSafeInteger(bloques.total)||bloques.total<0)throw new Error('Total interno incompatible');
     totalItems=bloques.total;
@@ -57,19 +57,30 @@ export async function guardarConsulta(c, config, auth, resource, filters, {items
   if(encodedChunks!==null&&(chunkSize!==50||encodedChunks.length!==Math.ceil(totalItems/50)))throw new Error('Bloques internos incompatibles');
   }
   const id = randomUUID();
-  await c.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))', ['read_queries', `${config.labId}:${auth.user_id}:${resource}`]);
+  // LIS-30 sprint 6: con la traza de fases (P7_PHASE_TRACE=1) cada sentencia queda medida; un corte de Consumo esperó
+  // aquí 10,9 s hasta agotar statement_timeout en Railway (2026-12-10) y la traza no decía en cuál.
+  const q=(nombre,sql,params)=>trace ? trace.measure(nombre,()=>c.query(sql,params)) : c.query(sql,params);
+  await q('gc_bloqueo','SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))', ['read_queries', `${config.labId}:${auth.user_id}:${resource}`]);
   // Limpieza acotada al laboratorio actual, y límite de tres cortes por actor/recurso. La de vencidos del laboratorio corre
   // a lo sumo una vez cada 30 s por proceso (P7, sprint 3): con 20 cortes simultáneos todos borraban las mismas filas y,
   // en REPEATABLE READ, chocaban (40001) y se reintentaban. Un corte vencido no se lee (paginaConsulta lo rechaza).
+  // LIS-30 sprint 6: tampoco chocan con el tope por actor. Ese tope solo borra cortes vigentes del actor y las limpiezas
+  // de vencidos (esta y la periódica) solo los vencidos hace más de un minuto: como ninguna transacción dura más de 60 s
+  // (transaction_timeout, que conexiones.js fija con PostgreSQL 17 o posterior, como en Railway y en local), una fila nunca
+  // la borran a la vez dos transacciones. Antes, un corte que borraba los vencidos
+  // del laboratorio esperaba a otro actor que borraba su propio corte vencido hasta que este confirmaba, y luego fallaba con
+  // 40001 (medido en local con 60 usuarios); si el otro tardaba, la espera llegaba al statement_timeout (Consumo, 10,9 s en
+  // Railway el 2026-12-10).
   const ahora=Date.now();
   if(!limpiezaPeriodica&&ahora-(limpiezaVencidos.get(config.labId)??0)>=LIMPIEZA_VENCIDOS_MS){
     limpiezaVencidos.set(config.labId,ahora);
-    await c.query(`DELETE FROM read_queries WHERE laboratory_id=$1 AND id IN (
-      SELECT id FROM read_queries WHERE laboratory_id=$1 AND expires_at<=clock_timestamp() ORDER BY expires_at LIMIT 100)`, [config.labId]);
+    await q('gc_vencidos',`DELETE FROM read_queries WHERE laboratory_id=$1 AND id IN (
+      SELECT id FROM read_queries WHERE laboratory_id=$1 AND expires_at<=clock_timestamp()-interval '1 minute' ORDER BY expires_at LIMIT 100)`, [config.labId]);
   }
-  await c.query(`DELETE FROM read_queries WHERE laboratory_id=$1 AND actor_id=$2 AND resource=$3 AND id IN (
-    SELECT id FROM read_queries WHERE laboratory_id=$1 AND actor_id=$2 AND resource=$3 ORDER BY created_at DESC,id OFFSET 2)`, [config.labId, auth.user_id, resource]);
-  const meta = (await c.query(`INSERT INTO read_queries(laboratory_id,id,actor_id,resource,authorization_hash,filters,expires_at,summary,version_id)
+  await q('gc_propios',`DELETE FROM read_queries WHERE laboratory_id=$1 AND actor_id=$2 AND resource=$3 AND id IN (
+    SELECT id FROM read_queries WHERE laboratory_id=$1 AND actor_id=$2 AND resource=$3 AND expires_at>clock_timestamp()
+    ORDER BY created_at DESC,id OFFSET 2)`, [config.labId, auth.user_id, resource]);
+  const meta = (await q('gc_insertar',`INSERT INTO read_queries(laboratory_id,id,actor_id,resource,authorization_hash,filters,expires_at,summary,version_id)
     VALUES($1,$2,$3,$4,$5,$6,clock_timestamp()+interval '5 minutes',$7,$8)
     RETURNING ${isoText('created_at')} AS corte,${isoText('expires_at')} AS expires_at`,
   [config.labId, id, auth.user_id, resource, autorizacion(auth), filters,
@@ -79,7 +90,7 @@ export async function guardarConsulta(c, config, auth, resource, filters, {items
   if(version||bloques) return {consulta_id: id, ...meta};
   // Bloques privados: menos filas/FK/índices, con posiciones públicas por registro.
   const payload=encodedChunks??(chunkSize===1 ? items : Array.from({length:Math.ceil(items.length/chunkSize)},(_,i)=>encodeChunk(items.slice(i*chunkSize,(i+1)*chunkSize))));
-  await c.query(`INSERT INTO read_query_items(laboratory_id,query_id,position,payload)
+  await q('gc_items',`INSERT INTO read_query_items(laboratory_id,query_id,position,payload)
     SELECT $1,$2,n,p FROM jsonb_array_elements($3::jsonb) WITH ORDINALITY AS x(p,n)`, [config.labId, id, JSON.stringify(payload)]);
   return {consulta_id: id, ...meta};
 }

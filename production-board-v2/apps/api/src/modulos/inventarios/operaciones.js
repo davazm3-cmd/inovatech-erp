@@ -714,7 +714,7 @@ export function registrarOperaciones({read, command, config, app}) {
       const data=await consumoPorUP(c,auth,body,trace,{...opcionesLista(config,auth.user_id),meta});
       const calculado_en=meta.calculado_en??new Date().toISOString();
       trace?.mark('resolver_corte');
-      const cut=await guardarConsulta(c,config,auth,'consumo-up',body,data.paginado);
+      const cut=await guardarConsulta(c,config,auth,'consumo-up',body,{...data.paginado,trace});
       trace?.mark('guardar_consulta');
       return {status:201,result:{operation_id:key,...cut,calculado_en}};
       } finally {trace?.finish();}
