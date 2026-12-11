@@ -1,6 +1,6 @@
 # Trazabilidad de las respuestas del laboratorio
 
-> **Nota del 2026-12-10:** David decidió ese día C-1 a C-6, C-8, COM-02, COB-01 y parte del plan de carga (12 filas con esa fecha en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`). Esas filas mandan sobre cualquier estado «ABIERTA», «espera a David» o «Choque C-n» de esta auditoría (C-7 sigue abierto).
+> **Nota del 2026-12-10:** David decidió ese día C-1 a C-8, COM-02, COB-01 y parte del plan de carga (13 filas con esa fecha en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`). Esas filas mandan sobre cualquier estado «ABIERTA», «espera a David» o «Choque C-n» de esta auditoría 
 
 > **Nota del 2026-12-06:** desde esa fecha `docs/PREGUNTAS-LABORATORIO.md` ya no tiene tablas «Ya resuelto» ni las filas contestadas (David, 2026-12-06). Las respuestas están en los `docs/DECISIONES-RESPUESTAS-LABORATORIO-*.md`; lo que solo constaba en el registro se pasó a `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261206-REGISTRO.md`. PRO-21 y D-DES-10 volvieron a «Decide David». Las citas de este documento a líneas y filas del registro describen su versión del 2026-11-28 (`git show origin/dev~:docs/PREGUNTAS-LABORATORIO.md` antes del 2026-12-06) y no se reescribieron.
 

@@ -138,7 +138,7 @@ como registro de cómo se presentaron:
 - C-5: solo la lista general y el descuento por pago anticipado; se retira C6.
 - C-6: son independientes. Los 8 llevan días de crédito y no son el grupo «Pago semanal»; COB-06 queda contestada.
 - C-8: salida S (C3). Con IVA solo quien paga por transferencia.
-- C-7: sigue abierto; David pidió que se le explique.
+- C-7: producción entra con su gafete en la tablet de su estación, sin usuario (salida A). No hay gerentes: «puestos gerenciales» son los dos directores.
 
 **Sin choque, pero falta construir:**
 - COM-01: las condiciones de pago a proveedor (30 días, antes del envío, contra entrega) no existen en el modelo de

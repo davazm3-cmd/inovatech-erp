@@ -32,7 +32,7 @@ Completada 2026-11-27: lectura completa y contraste con 11-27. Rutas relativas a
 - [ ] PLA-06: «Cerrar otras sesiones» no cierra la del proveedor de identidad (`apps/api/src/modulos/cuenta.js`).
 - [ ] PLA-09: `production-board-v2/docs/ERP-DECISIONES-PENDIENTES.md` aún pide segundo factor para Administración.
 - [ ] Respaldo automático autorizado (`../docs/PREGUNTAS-LABORATORIO.md`) y exigido por `production-board-v2/docs/ERP-PRODUCCION.md`: solo existen `dev/erp/respaldo.mjs` y `dev/erp/restaurar.mjs`, a mano.
-- [ ] ACC-01 y C-7: el rol propuesto `tecnico` frente a producción sin acceso (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`). Espera a David.
+- [ ] ACC-01 y C-7: el rol propuesto `tecnico` frente a producción sin acceso (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`). Decidido 2026-12-10: técnicos sin usuario, con gafete en la tablet; el rol `tecnico` con usuario queda solo para quien el laboratorio quiera dárselo; «gerencia» es Dirección. Por construir: alinear los roles de fábrica.
 - [ ] ARR-09: sin campo de domicilio ni contacto del laboratorio (`../docs/PREGUNTAS-LABORATORIO.md`).
 - [ ] D7: el director 2 administra usuarios; hoy `configuracion.usuarios` se concede directo y ningún rol lo trae (`../docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md`).
 - [x] PRO-04: la línea «Barras» de fábrica ya existe en dev (PR #253): `production-board-v2/apps/api/src/lineas-fabrica.js`. Sin rutas; esperan SUP-23.

@@ -16,8 +16,8 @@ La columna «¿Hoy?» admite tres valores:
 - **A mano:** hay pantalla, pero hay que teclearlo dato por dato.
 - **No:** falta construir algo.
 
-Los choques C-1 a C-8 están en 11-27E §3. David decidió todos el 2026-12-10 menos C-7
-(`DECISIONES-DISCREPANCIAS-SPEC.md`). Mientras C-7 siga abierto, lo que dependa de él no se carga.
+Los choques C-1 a C-8 están en 11-27E §3. David los decidió todos el 2026-12-10
+(`DECISIONES-DISCREPANCIAS-SPEC.md`). C-7 lo decidió también ese día.
 
 ## 1. Bloquea el arranque
 
@@ -25,7 +25,7 @@ Los choques C-1 a C-8 están en 11-27E §3. David decidió todos el 2026-12-10 m
 |---|---|---|---|---|---|
 | 1 | Lista de precios (ARR-04, PDF; COB-03, 4 imágenes) | `price_lists` y `price_list_items` (migración 021); precio por `price_key` (`dominio/captura-precios.js`). Configuración › Precios. | A mano. La matriz guarda hasta 200 cambios por vez (`modulos/configuracion.js:780`). | **Sin importación (David, 2026-12-10):** el laboratorio empieza desde cero y captura sus precios en la matriz. El botón «Importar Excel» sigue apagado. La lista se carga sin IVA: con IVA solo quien paga por transferencia (C-8 → C3). Faltan los precios de dos apartados (ARR-04b). | Administración (`configuracion.gestionar` y el permiso de precios) |
 | 2 | Dentistas y clínicas (ARR-06) | `customers` (`independent_dentist` o `clinic`), `customer_profiles`. | Sí. Hay alta uno por uno y dos importaciones `.xlsx` con plantilla, validación y carga todo o nada: `/api/v1/dentistas/clientes/importacion` (`modulos/clientes-importacion.js:173`) y `/api/v1/dentistas/doctores/importacion` (`modulos/dentistas-importacion.js:206`). | Nada. Según ARR-06 se cargan poco a poco, por ruta, con la vía que el laboratorio prefiera (C-2). | Atención a clientes o Administración (`dentistas.gestionar`) |
-| 3 | Usuarios y accesos por puesto (ACC-01) | Roles y permisos (`roles-propuestos.js`), Configuración › Usuarios, roles y permisos (`estructura.js:191`). | A mano. Existe el alta simple de usuarios. | Faltan la lista de quién tiene cada rol y armar los roles por puesto que describe ACC-01: coordinación interna, logística, recepción, administrativa jr y gerencia. Si el técnico entra o no al ERP depende de C-7. | Dirección |
+| 3 | Usuarios y accesos por puesto (ACC-01) | Roles y permisos (`roles-propuestos.js`), Configuración › Usuarios, roles y permisos (`estructura.js:191`). | A mano. Existe el alta simple de usuarios. | Faltan la lista de quién tiene cada rol y armar los roles por puesto que describe ACC-01: coordinación interna, logística, recepción, administrativa jr y gerencia. C-7 decidido (David, 2026-12-10): los técnicos no llevan usuario; se dan de alta en Personal con su gafete y PIN para la tablet de su estación. «Gerencia» es Dirección (no hay gerentes); administrativa jr va en Finanzas. | Dirección |
 | 4 | Tiempos por paso (TIE-01, 11-27E §4) | Tiempos por paso de ruta (`modulos/tiempos.js`), Configuración › Estaciones y rutas (`estructura.js:317`). | A mano. | Pasar cada tiempo al paso de la ruta que corresponde: cocción, glaseado, cristalizado, fresado, sinterizado, enmuflado, recepción, revestido. No hay importación. Es paso 8 de la lista de arranque. | Producción (`produccion.configurar`) |
 | 5 | Capacidad por área (PRO-09, 11-27E §4) | Ajuste `produccion.capacidad`, por estación: `capacidad_dia`, `minutos_estandar`, `espera_base_horas`, `personal`, `turno` (`ajustes/base.js:62`). | A mano; cabe en parte. | Relacionar las 8 áreas de PRO-09 con las estaciones y decidir qué valor entra: el esquema tiene una sola `capacidad_dia` y un solo `minutos_estandar` por estación, y PRO-09 trae capacidades por material en Fresado (60 disilicato, 90 zirconio, 10 modelos), el escaneo como cifra mensual y minutos en rangos. O se amplía el esquema. Si al cargar hace falta confirmar que la tercera lista (sin título) es «personas por área», se abre la duda (David, 2026-11-27). | Producción (`produccion.configurar`) o Dirección |
 | 6 | Lista de artículos (INV-03, **no ha llegado**) | Artículos de Inventarios (`modulos/inventarios/maestros.js:253`) y su costo de referencia (`:262`, `:295`). | A mano, de uno en uno. | **Importador de artículos** con la plantilla de INV-03 (una fila por artículo y variante). Hoy no existe. | Inventario (`inventario.configurar`; el costo, con `inventario.costos`) |
@@ -70,6 +70,6 @@ Los choques C-1 a C-8 están en 11-27E §3. David decidió todos el 2026-12-10 m
   2. los campos fiscales en el alta del dentista independiente o de la clínica;
   3. la tarifa de destajo por pieza (C-4) y el esquema de pago por colaborador (C-3).
 - **No se construye:** la importación de la lista de precios; el laboratorio la captura desde cero.
-- **Pregunta a David:** el importador de artículos (INV-03) y C-7.
+- **Pregunta a David:** el importador de artículos (INV-03).
 - **Espera al laboratorio:**
   - ARR-04b, ARR-05b, ARR-09, ARR-10b, ACC-04b, COB-02b e INV-03.
