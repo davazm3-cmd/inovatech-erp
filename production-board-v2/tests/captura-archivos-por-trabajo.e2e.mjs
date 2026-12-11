@@ -47,7 +47,6 @@ test('paso 9: cada trabajo sube sus archivos y el panel llega con ese trabajo el
   browser=await chromium.launch();
   const page=await browser.newPage(),pageErrors=[];page.on('pageerror',e=>pageErrors.push(e.message));page.setDefaultTimeout(30000);
   await page.goto(`${base}/captura/ordenes`);
-  await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
   await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
   await page.fill('#username','admin-lab');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');
   await page.waitForURL(u=>u.toString().startsWith(base));

@@ -70,7 +70,6 @@ async function login(usuario, {initScript} = {}) {
   const errores = [];
   page.on('pageerror', e => errores.push(String(e)));
   await page.goto(`${BASE}/`);
-  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
   await page.waitForURL(u => new URL(u).port === OIDC_PORT);
   await page.fill('#username', usuario);
   await page.fill('#password', 'Sintetico-local-123!');
@@ -414,7 +413,7 @@ test('cierre de sesión tras mostrar datos: retirada y el servidor ya no respond
   // Como en el laboratorio, también cierra la sesión del proveedor: Keycloak pide confirmar y regresa a la aplicación.
   await a2.page.waitForURL(u => new URL(u).port === OIDC_PORT, {timeout: 15000});
   await a2.page.locator('#kc-logout').click();
-  await a2.page.getByRole('button', {name: 'Iniciar sesión'}).waitFor();
+  await a2.page.locator('#username').waitFor(); // sin sesión, la aplicación lleva directo a la página de acceso
   await sinDatos(a2.page, 'tras-cerrar-sesion');
   assert.equal((await a2.context.request.get(`${BASE}/api/v1/orders/${OI}`, {headers: {'X-Order-Context': ids.a.ctx}})).status(), 401);
   assert.deepEqual(a2.errores, []);

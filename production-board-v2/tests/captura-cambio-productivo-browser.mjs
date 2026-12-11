@@ -99,7 +99,7 @@ async function prepareOrder(){
 
 before(async()=>{
  browser=await chromium.launch();browserContext=await browser.newContext({viewport:{width:1500,height:950},locale:'es-MX'});page=await browserContext.newPage();
- await page.goto(base);await page.getByRole('button',{name:'Iniciar sesión'}).click();
+ await page.goto(base);
  await page.locator('#username').fill('admin-lab');await page.locator('#password').fill('Sintetico-local-123!');
  await page.locator('#kc-login').click();await page.waitForURL(u=>u.origin===base);
  order=await prepareOrder();

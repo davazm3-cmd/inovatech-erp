@@ -40,7 +40,7 @@ async function setup(db){
 
 async function login(browser,user){
  const page=await browser.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
- await page.goto(`${base}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
+ await page.goto(`${base}/captura/ordenes`);await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
  await page.fill('#username',user);await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');await page.waitForURL(url=>url.toString().startsWith(base));
  return {page,errors};
 }

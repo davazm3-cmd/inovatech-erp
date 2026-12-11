@@ -75,7 +75,6 @@ const report = {};
 // Keycloak (prompt=login) pide reautenticarse con el usuario fijo: se comprueba quién es y solo se escribe la contraseña.
 async function entrar(page, usuario) {
   await page.goto(`${BASE}/`);
-  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
   await page.waitForURL(u => new URL(u).port === OIDC_PORT);
   await page.locator('#password').waitFor();
   if (await page.locator('#username').isEditable().catch(() => false)) await page.fill('#username', usuario);
@@ -106,8 +105,7 @@ async function salir(page) {
   await page.getByRole('menuitem', {name: 'Cerrar sesión'}).click();
   await page.waitForURL(u => new URL(u).port === OIDC_PORT, {timeout: 15000});
   await page.locator('#kc-logout').click();
-  await page.waitForURL(u => u.toString().startsWith(BASE), {timeout: 15000});
-  await page.getByRole('button', {name: 'Iniciar sesión'}).waitFor({timeout: 15000});
+  await page.locator('#username').waitFor({timeout: 15000}); // sin sesión, la aplicación lleva directo a la página de acceso
 }
 // Cierre SOLO de la sesión local (POST /auth/logout, el mismo endpoint del tablero), sin tocar Keycloak.
 const cerrarSesionLocal = page => page.evaluate(async () => {

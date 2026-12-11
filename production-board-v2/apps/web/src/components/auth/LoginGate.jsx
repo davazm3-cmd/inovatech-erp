@@ -1,5 +1,7 @@
-import { ArrowRight, Loader2, ShieldAlert } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, ShieldAlert } from 'lucide-react';
 import { useSession, useEntorno } from '@/lib/session';
+import { cerrandoSesion } from '@/lib/salidaSesion';
 import escaner from '@/assets/acceso/escaner.jpg';
 import logo from '@/assets/acceso/logo.png';
 import jakarta from '@/assets/acceso/plus-jakarta-sans.woff2';
@@ -17,10 +19,53 @@ const IMAGEN = {
   maskImage: 'radial-gradient(ellipse 50% 50% at 50% 50%, #000 55%, transparent 100%)',
 };
 
+// Sin sesión se va directo a la página de acceso del proveedor (David, 2026-12-10: «es totalmente innecesario que me
+// pida Iniciar sesión»). Freno contra ciclos: si en VENTANA_MS ya hubo MAX_AUTOMATICOS idas automáticas sin llegar a una
+// sesión (cookies bloqueadas, cuenta sin vincular…), se queda aquí con el botón. Al tener sesión se borra la cuenta.
+const CLAVE = 'inv-acceso-automatico';
+const VENTANA_MS = 20000;
+const MAX_AUTOMATICOS = 2;
+function idasRecientes() {
+  try {
+    const ahora = Date.now();
+    return JSON.parse(sessionStorage.getItem(CLAVE) || '[]').filter((t) => typeof t === 'number' && ahora - t < VENTANA_MS);
+  } catch { return []; }
+}
+function puedeIrSolo() {
+  const idas = idasRecientes();
+  if (idas.length >= MAX_AUTOMATICOS) return false;
+  try { sessionStorage.setItem(CLAVE, JSON.stringify([...idas, Date.now()])); } catch { return false; } // sin almacenamiento no hay freno: botón
+  return true;
+}
+
 export default function LoginGate({ children }) {
   const { status, login, reload, error } = useSession();
   const entorno = useEntorno();
+  // La puerta con el botón solo se dibuja si el freno detuvo la ida automática; mientras se verifica la sesión o se va al
+  // proveedor, la pantalla queda en blanco para que no parpadee antes de la página de acceso (David, 2026-12-10).
+  const [conBoton, setConBoton] = useState(false);
+  const intentado = useRef(false);
+  useEffect(() => {
+    if (status === 'ready') { try { sessionStorage.removeItem(CLAVE); } catch { /* nada */ } return; }
+    if (status !== 'anonymous' || intentado.current || cerrandoSesion()) return;
+    intentado.current = true; // una sola ida por carga de la página
+    if (puedeIrSolo()) login(); else setConBoton(true);
+  }, [status, login]);
+  // Atrás desde la página de acceso puede restaurar esta página de la caché del navegador con el estado ya «intentado»:
+  // se recarga para pasar de nuevo por la ida automática o por el freno, y no quedar en blanco.
+  useEffect(() => {
+    const alVolver = (e) => { if (e.persisted && status !== 'ready') window.location.reload(); };
+    window.addEventListener('pageshow', alVolver);
+    return () => window.removeEventListener('pageshow', alVolver);
+  }, [status]);
   if (status === 'ready') return children;
+  if (status === 'loading' || (status === 'anonymous' && !conBoton)) {
+    return (
+      <div className="min-h-[100dvh] bg-white" aria-busy="true">
+        <p role="status" className="sr-only">Mancilla InovvaTech · Verificando sesión…</p>
+      </div>
+    );
+  }
   return (
     <div className="flex min-h-[100dvh] flex-col gap-6 bg-white px-6 py-6 text-[#0B1220] lg:gap-10 lg:px-12 lg:py-9">
       <style>{FUENTE}</style>
@@ -41,9 +86,7 @@ export default function LoginGate({ children }) {
             <h1 className="m-0 text-[28px] font-bold text-[#0B1220]" style={{ fontFamily: TITULOS }}>Inicia sesión</h1>
             {entorno === 'desarrollo' && <p className="m-0 text-xs text-slate-600" data-testid="aviso-entorno-inicio">Entorno de desarrollo · datos de ejemplo</p>}
           </div>
-          {status === 'loading' ? (
-            <p className="inline-flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Verificando sesión…</p>
-          ) : status === 'anonymous' ? (
+          {status === 'anonymous' ? (
             <>
               <p className="m-0 text-sm text-slate-600">Usa la cuenta que te dio el laboratorio.</p>
               <button type="button" onClick={login} className="flex min-h-[52px] items-center justify-between bg-blue-600 px-5 text-left text-[15px] font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">

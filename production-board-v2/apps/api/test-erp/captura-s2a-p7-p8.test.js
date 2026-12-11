@@ -102,7 +102,7 @@ test('P7 navegador: cuatro actores ven archivo personal y ayuda antes de aceptac
  const web=`http://127.0.0.1:${process.env.ERP_WEB_PORT}`,browser=await chromium.launch({headless:true});
  try{for(const name of names){
   const context=await browser.newContext(),page=await context.newPage();page.setDefaultTimeout(30000);
-  await page.goto(`${web}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+  await page.goto(`${web}/captura/ordenes`);
   await page.waitForURL(url=>url.port===String(process.env.ERP_OIDC_PORT));
   await page.locator('#username').fill(userNames[name]);await page.locator('#password').fill('Sintetico-local-123!');
   await page.locator('#kc-login').click();await page.waitForURL(url=>url.toString().startsWith(web));
@@ -192,7 +192,7 @@ test('P7/P8 navegador: archivo cerrado tras aceptar y solo dentistas ven accione
  const web=`http://127.0.0.1:${process.env.ERP_WEB_PORT}`,browser=await chromium.launch({headless:true});
  try{for(const name of names){
   const context=await browser.newContext(),page=await context.newPage();page.setDefaultTimeout(30000);
-  await page.goto(`${web}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+  await page.goto(`${web}/captura/ordenes`);
   await page.waitForURL(url=>url.port===String(process.env.ERP_OIDC_PORT));
   await page.locator('#username').fill(userNames[name]);await page.locator('#password').fill('Sintetico-local-123!');
   await page.locator('#kc-login').click();await page.waitForURL(url=>url.toString().startsWith(web));

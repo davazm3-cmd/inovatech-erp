@@ -31,7 +31,6 @@ test('Mi cuenta: el nombre de otra persona escrito de otra forma que se ve igual
   const errores = [];
   page.on('pageerror', e => errores.push(e.message));
   await page.goto(`${BASE}/`);
-  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
   await page.waitForURL(u => new URL(u).port === OIDC_PORT);
   await page.fill('#username', 'tecnico');
   await page.fill('#password', 'Sintetico-local-123!');

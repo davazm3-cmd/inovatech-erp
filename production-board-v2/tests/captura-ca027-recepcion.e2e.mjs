@@ -26,7 +26,7 @@ test('CA-027 navegador: contexto antiguo permite leer, sin ofrecer alta en ambos
   for(const permission of ['orders.read','orders.create'])await db.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[LAB_ID,context,permission]);
   browser=await chromium.launch();const page=await browser.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto(`${base}/captura/ordenes?context=${context}`);
-  await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
+  await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
   await page.locator('#username').fill('admin-lab');await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();
   await page.waitForURL(url=>url.toString().startsWith(base));
   await page.getByRole('combobox',{name:/Contexto de captura/}).selectOption(context);

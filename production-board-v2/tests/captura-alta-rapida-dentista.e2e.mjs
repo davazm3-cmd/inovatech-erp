@@ -25,7 +25,7 @@ test('CA-032 · alta rápida avisa homónimo y conserva la orden escrita',{timeo
    VALUES($1,$2,$3,'Sucursal CA032 SINTÉTICA',NULL,NULL,NULL,true,1)`,[LAB_ID,branchId,selected.customer_id]);
   await db.query('UPDATE customer_profiles SET branch_required=true,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2',[LAB_ID,selected.customer_id]);
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(`${base}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+  await page.goto(`${base}/captura/ordenes`);
   await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));await page.fill('#username','recepcion');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');
   await page.waitForURL(u=>u.toString().startsWith(base));await page.goto(`${base}/captura/ordenes?context=${selected.context_id}`);
   await page.getByRole('combobox',{name:/Dentista solicitante/}).waitFor();
@@ -73,7 +73,7 @@ test('«+ Nuevo dentista» desde la lista: clínica elegida en el formulario e i
   assert.ok(selected,'Recepción global y cliente CLN-001 SINTÉTICOS');
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.setViewportSize({width:1440,height:1000});
-  await page.goto(`${base}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+  await page.goto(`${base}/captura/ordenes`);
   await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));await page.fill('#username','recepcion');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');
   await page.waitForURL(u=>u.toString().startsWith(base));await page.goto(`${base}/captura/ordenes?context=${selected.context_id}`);
   const caja=page.getByRole('combobox',{name:/Dentista solicitante/});await caja.waitFor();

@@ -8,6 +8,7 @@ export function instalarSalidaSesion() {
 }
 
 export function marcarCierreSesion(activo = true) { cerrando = activo; }
+export const cerrandoSesion = () => cerrando; // la puerta de acceso no salta sola al proveedor mientras se sale
 
 // Salir (DV-1130-02): POST /auth/salir con el token CSRF cierra la sesión local y responde la dirección de cierre del
 // proveedor de identidad. Tres resultados: con URL (sesión cerrada: devuelve la URL), 401 (la sesión ya venció: devuelve

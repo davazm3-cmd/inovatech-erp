@@ -29,7 +29,6 @@ async function abrir() {
   const errores = [];
   page.on('pageerror', e => errores.push(String(e)));
   await page.goto(`${BASE}/`);
-  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
   await page.waitForURL(u => new URL(u).port === OIDC_PORT);
   await page.fill('#username', 'admin-lab');
   await page.fill('#password', 'Sintetico-local-123!');

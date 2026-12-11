@@ -55,7 +55,6 @@ async function entrar(usuario) {
   const errores = [];
   page.on('pageerror', (e) => errores.push(e.message));
   await page.goto(`${WEB}/`);
-  await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   await page.locator('#username').fill(usuario);
   await page.locator('#password').fill(PASSWORD);
   await page.locator('#kc-login').click();

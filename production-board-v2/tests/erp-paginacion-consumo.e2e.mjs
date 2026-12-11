@@ -33,7 +33,7 @@ test('Consumo: páginas completas, búsqueda, corte vencido y recuperación en n
   page.on('pageerror',e=>errors.push(String(e)));
   page.on('request',r=>{if(new URL(r.url()).pathname.includes('/inventario/consumo-up'))requests.push(r.url());});
   try{
-    await page.goto(BASE);await page.getByRole('button',{name:'Iniciar sesión'}).click();
+    await page.goto(BASE);
     await page.waitForURL(u=>new URL(u).port===String(process.env.ERP_OIDC_PORT));
     await page.fill('#username','admin-lab');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');
     await page.waitForURL(u=>u.toString().startsWith(BASE));await page.getByTestId('aviso-entorno').waitFor();

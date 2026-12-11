@@ -33,7 +33,7 @@ test('Lista de órdenes del portal: folio, dentista y estado, búsqueda sin bot�
   await db.query("INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,'orders.read')",[LAB_ID,context]);
   browser=await chromium.launch();const page=await browser.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(30000);
   await page.goto(`${base}/ordenes?context=${context}`);
-  await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
+  await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
   await page.locator('#username').fill('logistica');await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();
   await page.waitForURL(url=>url.toString().startsWith(base));
   await page.goto(`${base}/ordenes?context=${context}`);

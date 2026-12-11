@@ -25,7 +25,7 @@ Este archivo es la única lista de lo que falta preguntarle al laboratorio Inova
 | Arranque | Sin cuestionario de preguntas. Lo que el laboratorio debe mandar está en «Entregas del laboratorio», https://claude.ai/artifact/RAJdLA2uRqwVMrUL8n5MYT | |
 | Captura | https://claude.ai/artifact/My4CZWmcRRLTAbgttbQsqi (6) | Publicado el 2026-12-08 desde `tools/cuestionarios/html/captura.html`, con dudas a Claude |
 | Producción | https://claude.ai/artifact/PpfJ2138kTs9q7azifWX66 (16 abiertas, con PRO-67) | Publicado el 2026-12-08 desde `tools/cuestionarios/html/produccion.html`, con dudas a Claude |
-| Inventario | https://claude.ai/artifact/AGjb3vfE7YjJHJCgmLccWM (6) | Publicado el 2026-12-08 desde `tools/cuestionarios/html/inventario.html`, con dudas a Claude |
+| Inventario | https://claude.ai/artifact/AGjb3vfE7YjJHJCgmLccWM (5) | Publicado el 2026-12-10 desde `tools/cuestionarios/html/inventario.html`, con dudas a Claude |
 | Finanzas | sin cuestionario (nada abierto para el laboratorio) | |
 | Logística | sin cuestionario (nada abierto) | |
 | Operación | sin cuestionario (nada abierto) | |
@@ -46,7 +46,6 @@ Cada enlace se arma en `https://claude.ai/artifact/<id>`.
 
 | id | Prioridad | Pregunta | Hoy (verificado contra dev) | Opciones | Relacionadas | Origen |
 |---|---|---|---|---|---|---|
-| COB-06 | P1 | **Clientes con crédito y clientes de pago semanal.** Nos mandaron una lista de 8 doctores o clínicas que tienen crédito de 15 a 30 días. Antes nos dijeron que 2 doctores pagan cada semana. ¿Esos 8 son aparte de los 2 de pago semanal, o los incluyen? Si los incluyen, ¿cuáles son los 2 de pago semanal? **Para entenderla:** el sistema pone a cada cliente en un solo grupo de pago; los de pago semanal van en su grupo y los demás pueden tener sus días de crédito. | Grupo «Pago semanal» decidido (C11) y no construido; los días de crédito por cliente ya existen (0 a 365). | Respuesta libre en el comentario | COB-02, COB-05, C11 | Laboratorio · COB-02 (2026-11-24) |
 
 **Entregas pendientes del laboratorio (archivos y datos, no son preguntas)**
 
@@ -59,7 +58,7 @@ Se piden en el artefacto «Entregas del laboratorio» (https://claude.ai/artifac
 | ARR-09 | Razón social, domicilio y un contacto para el aviso de privacidad | 11-09 §1; 11-27E §2 |
 | ARR-10 (+DES-02, D-DES-09) | Las tarifas por pieza llegaron el 2026-11-24. Faltan el salario de garantía, la fecha desde la que rigen las tarifas (DES-02) y cada cuánto se paga: semanal, quincenal o mensual (D-DES-09) | 11-27E §1 y §2; PL·DES-02; PD·D-DES-09 |
 | ACC-04 | Cuántos equipos se conectan a la red (los dos enlaces ya llegaron) | 11-27E §1 y §2 |
-| COB-02 | Nombres de los 2 doctores que pagan cada semana (irán al grupo de pago «Pago semanal», C11). La lista del 2026-11-24 es de clientes con crédito de 15 a 30 días, no la de pago semanal | 11-09 §6; 11-27E §1, §2 y §3 (C-6) |
+| COB-02 | Nombres de los 2 doctores que pagan cada semana (irán al grupo de pago «Pago semanal», C11). La lista del 2026-11-24 es de clientes con crédito de 15 a 30 días, aparte del grupo de pago semanal | 11-09 §6; 11-27E §1, §2 y §3 (C-6) |
 | INV-03 (+INV-04, INV-06, INV-07, INV-08, INV-13, INV-20, INV-21, INV-31, SUP-11, SUP-15, 3.3-02, X9) | Lista de artículos en una sola plantilla de Excel, un renglón por artículo y por variante (tono, translucidez, espesor; polímero, monómero, acrílico claro, nylon y composite por separado; los de uso general como fresas, abrasivos, separadores y agua destilada solo si quieren controlarlos). Columnas: nombre y marca; familia; unidad de uso; presentación de compra y cuántas unidades de uso trae (caja de 5 discos, bolsa de 1 kg); proveedor principal y alternos; último costo de factura con fecha; si caduca; si Calidad lo revisa al recibirlo; si siempre se usa como pieza entera; si no puede faltar nunca. Las facturas recientes sirven en lugar de las marcas | Laboratorio · INV-03 y las demás; 10-30 §3 (D5, D22) |
 
 ---
@@ -122,7 +121,6 @@ Prioridad: **P1** necesaria para arrancar el ERP (captura de órdenes, producci�
 |---|---|---|---|---|---|---|
 | REC-18 | P1 | **Discos blancos de zirconia.** Nos dijeron que usan discos de color y también discos blancos, según el caso (REC-01). Los blancos, ¿se pintan con líquido colorante antes de meterlos al horno? **Para entenderla:** Si se pintan, el líquido es un material más que se descuenta del almacén. | No tiene recetas. | **A** Sí, se pintan con líquido; **B** No, se usan blancos | REC-01 | Laboratorio, 2026-11-19 · REC-01 |
 | INV-51 | P2 | **Días para el consumo diario.** Para saber cuánto gastan al día, ¿cuántos días hacia atrás contamos? (la respuesta de INV-12 b hablaba de caducidad). **Para entenderla:** Con lo que gastan al día y lo que tarda el proveedor, el sistema calcula el mínimo de cada material. | No hay valor: sin él el consumo diario no se calcula. | Respuesta libre en el comentario (número de días) | INV-12 | Laboratorio, 2026-11-19 · INV-12; (a) cerrado: no quieren aviso de caducidad (David, 2026-11-26) |
-| INV-52 | P2 | **El 33 %.** Nos dijeron «el mínimo lo podemos estipular cuando queda un 33 % del material, 1/3 parte del total» (INV-12 c). ¿De qué total es ese tercio: de lo que compran cada vez, de lo que gastan en un tiempo (cuánto), u otro? **Para entenderla:** El mínimo es la cantidad a la que el sistema avisa que hay que comprar. | Mínimo calculado (D22); el 33 % no está configurado. | Respuesta libre en el comentario | INV-12; INV-08 | Laboratorio, 2026-11-19 · INV-12 |
 | REC-20 | P2 | **Retenedores de los removibles.** La respuesta al inciso a de REC-07 habló de ortodoncia. La pregunta era por los retenedores (ganchos) de los removibles: ¿los doblan ustedes con alambre o los compran ya hechos? | No tiene recetas. | **A** Los doblamos con alambre; **B** Los compramos hechos | REC-07 | Laboratorio, 2026-11-19 · REC-07 |
 | SUP-23 | P2 | **En qué área va cada paso.** Sus áreas son 8: Escaneo, Diseño, Anidado/Fresado/impresión, Ajuste, Montaje/terminado, Prostodoncia/removibles, Control de calidad y Logística (SUP-10). ¿En cuál de ellas va cada uno de estos pasos: inyección, estratificado, duplicado, retenedores, cementado y modelos? | Sus 8 áreas sustituyen a las 10 que cargamos de sus flujos; faltan ubicar estos pasos. | Respuesta libre en el comentario (paso → área) | SUP-10; SUP-22 | Laboratorio, 2026-11-19 · SUP-10; (a) cerrado: las 8 sustituyen a las 10 (David, 2026-11-26) |
 | INV-49 | P1 | **Material surtido de un trabajo que ya se entregó.** Cuando se entrega un trabajo y en producción quedó material surtido que nadie registró como usado: (a) ¿normalmente se usó todo o sobra y se regresa? (b) ¿quién lo aclara y en cuánto tiempo? (c) ¿se puede entregar el trabajo antes de aclararlo? | La entrega cancela solo lo que estaba por surtir. Lo surtido queda en Inventarios › Material entregado con aviso a Almacén, que lo declara usado, perdido (con motivo) o devuelto. Mientras no lo aclare, la auditoría lo marca. | **A** Se entrega y Almacén lo aclara después, como hoy (propuesta); **B** No se entrega hasta aclararlo; **C** Al entregar, lo surtido se da por usado | INV-18, INV-25 | Jornada 26k 2026-11-19 §12.8 |
@@ -369,17 +367,17 @@ Son valores que hoy trae el sistema como ejemplo. Si la respuesta depende de dat
 
 ## Conteo final
 
-Conteo de preguntas abiertas para el laboratorio al 2026-12-06.
+Conteo de preguntas abiertas para el laboratorio al 2026-12-10 (INV-52 contestada por David).
 
 | Área | Abiertas para el laboratorio | P1 | P2 | P3 |
 |---|---|---|---|---|
-| Arranque | 1 (las entregas de la tabla se piden en «Entregas del laboratorio») | 1 | 0 | 0 |
+| Arranque | 0 (las entregas de la tabla se piden en «Entregas del laboratorio») | 0 | 0 | 0 |
 | Captura | 6 | 3 | 3 | 0 |
 | Producción | 16 | 6 | 10 | 0 |
-| Inventario | 6 | 2 | 4 | 0 |
+| Inventario | 5 | 2 | 3 | 0 |
 | Finanzas | 0 | 0 | 0 | 0 |
 | Logística | 0 | 0 | 0 | 0 |
 | Operación | 0 | 0 | 0 | 0 |
 | Plataforma | 0 | 0 | 0 | 0 |
 | Barras | 4 | 4 | 0 | 0 |
-| **Total** | **33** | **16** | **17** | **0** |
+| **Total** | **31** | **15** | **16** | **0** |

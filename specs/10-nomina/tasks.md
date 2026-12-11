@@ -64,8 +64,8 @@ Completada 2026-11-27: lectura completa y contraste con 11-27. `[x]` = existe en
 ## Contraste con las respuestas del 2026-11-27
 
 - [x] Leídas completas y contrastadas en `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`; detalle en `spec.md` §9.2
-- [ ] C-3/PAG-01: sueldo base para todos; hoy solo destajo (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`)
-- [ ] C-4/ARR-10: tarifas por tipo de trabajo y lado, sin estación; hoy por estación, línea y nodo (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`)
+- [ ] C-3/PAG-01: esquema de pago por colaborador (sueldo base más destajo, solo destajo, o destajo más bonos), configurado sin valores de fábrica; PAG-01 «sueldo base para todos» sin efecto (David, 2026-12-10, C-3); por construir; hoy solo destajo (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`)
+- [ ] C-4/ARR-10: tarifa solo por pieza hecha, por tipo de trabajo y lado; se retira la búsqueda por estación, línea y nodo (David, 2026-12-10, C-4); por construir; hoy por estación, línea y nodo (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`)
 - [ ] ARR-10b: salario de garantía, vigencia y periodicidad (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`)
 - [ ] C-7/ACC-01: producción no entra al sistema; existe el rol `tecnico` (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`)
 - [ ] COB-01: retrabajos 3-5 %; decide David (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`)
@@ -92,8 +92,8 @@ Completada 2026-11-27: lectura completa y contraste con 11-27. `[x]` = existe en
 
 - [ ] PEND-10-001: Construir la regla 70/30 de retrabajo sin culpa con decisión de Calidad (C8) (C8; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-10-002: Espera respuesta del laboratorio: confirmación del contador o abogado y base de cálculo; no construir el descuento del 30 % al trabajador (C7) (C7 (COB.desc-trabajador); requiere autorización de David; no se construye sin ella)
-- [ ] PEND-10-003: Espera respuesta del laboratorio: monto y duración; no construir el sueldo base con fecha de fin (PAG.sueldo-base) (PAG.sueldo-base; requiere autorización de David; no se construye sin ella)
-- [ ] PEND-10-004: Espera respuesta del laboratorio: salario de garantía (la regla del bono quedó retirada por CX-07); no construir los esquemas por técnico (PAG.colaboradores, DES-9.5.b; choca con C-3) (PAG.colaboradores y DES-9.5.b; requiere autorización de David; no se construye sin ella)
+- [ ] PEND-10-003: El sueldo base es parte del esquema por colaborador, decidido por David (2026-12-10, C-3); por construir, sin montos de fábrica; la duración (fecha de fin) sigue sin respuesta del laboratorio y no se construye (PAG.sueldo-base) (PAG.sueldo-base; requiere autorización de David; no se construye sin ella)
+- [ ] PEND-10-004: Esquema de pago por colaborador decidido por David (2026-12-10, C-3): sueldo base más destajo, solo destajo, o destajo más bonos, sin valores de fábrica; por construir. El salario de garantía sigue sin respuesta del laboratorio y no se construye (PAG.colaboradores, DES-9.5.b) (PAG.colaboradores y DES-9.5.b; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-10-005: Sin tarea en el ERP: la capacitación es entrega de Inovatech (PAG.capacitacion) (PAG.capacitacion; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-10-006: Espera respuesta del laboratorio: pago de emergencia o sueldo base; no construir vacaciones (C9) (C9 (PAG.vacaciones); requiere autorización de David; no se construye sin ella)
 - [ ] PEND-10-007: Construir los dos turnos y su asignación por técnico, tras la lista de PAG-01 (PAG.turnos, N9, PRO-T4) (PAG.turnos y N9 (PRO-T4); requiere autorización de David; no se construye sin ella)

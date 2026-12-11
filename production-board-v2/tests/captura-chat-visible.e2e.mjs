@@ -16,7 +16,6 @@ async function entrar(browser,username,destino){
  const context=await browser.newContext({viewport:{width:1500,height:950},locale:'es-MX'}),page=await context.newPage();page.setDefaultTimeout(30000);
  const errores=[];page.on('pageerror',e=>errores.push(e.message));
  await page.goto(`${base}/`);
- await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
  await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
  await page.locator('#username').fill(username);await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();
  await page.waitForURL(url=>url.toString().startsWith(base));

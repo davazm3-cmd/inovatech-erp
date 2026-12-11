@@ -27,7 +27,7 @@ test('CA-239 navegador: contador, límite visible, mensaje íntegro y solo alta'
  try{
   const fixture=await acceptedFixture(db);browser=await chromium.launch();context=await browser.newContext();const page=await context.newPage(),errors=[];
   page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(30000);
-  await page.goto(`${base}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+  await page.goto(`${base}/captura/ordenes`);
   await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));await page.locator('#username').fill('admin-lab');
   await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();
   await page.waitForURL(url=>url.toString().startsWith(base));

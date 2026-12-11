@@ -3,24 +3,7 @@
  "area": "Arranque",
  "intro": "Lo necesario para arrancar el sistema: la lista y la lista de archivos y datos que el laboratorio debe mandar. Marque «Ya lo mandé» cuando envíe cada uno; se guarda solo.",
  "generado": "2026-12-06",
- "abiertas": [
-  {
-   "id": "COB-06",
-   "docId": "COB-06",
-   "prioridad": "P1",
-   "titulo": "Clientes con crédito y clientes de pago semanal",
-   "explica": [
-    "el sistema pone a cada cliente en un solo grupo de pago; los de pago semanal van en su grupo y los demás pueden tener sus días de crédito."
-   ],
-   "pregunta": "Nos mandaron una lista de 8 doctores o clínicas que tienen crédito de 15 a 30 días. Antes nos dijeron que 2 doctores pagan cada semana. ¿Esos 8 son aparte de los 2 de pago semanal, o los incluyen? Si los incluyen, ¿cuáles son los 2 de pago semanal?",
-   "incisos": [],
-   "hoy": "Grupo «Pago semanal» decidido (C11) y no construido; los días de crédito por cliente ya existen (0 a 365).",
-   "opciones": [],
-   "notaOpciones": "",
-   "relacionadas": "COB-02, COB-05, C11",
-   "nota": ""
-  }
- ],
+ "abiertas": [],
  "entregas": [
   {
    "key": "ENT-ARR-04",
@@ -50,7 +33,7 @@
   {
    "key": "ENT-COB-02",
    "id": "COB-02",
-   "texto": "Nombres de los 2 doctores que pagan cada semana (irán al grupo de pago «Pago semanal», C11). La lista del 2026-11-24 es de clientes con crédito de 15 a 30 días, no la de pago semanal"
+   "texto": "Nombres de los 2 doctores que pagan cada semana (irán al grupo de pago «Pago semanal», C11). La lista del 2026-11-24 es de clientes con crédito de 15 a 30 días, aparte del grupo de pago semanal"
   },
   {
    "key": "ENT-INV-03",

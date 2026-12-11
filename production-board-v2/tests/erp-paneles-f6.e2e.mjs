@@ -39,7 +39,6 @@ async function login(usuario, {ruta = '/', ancho = 1500, quitarPermisos = []} = 
     });
   }
   await page.goto(`${BASE}${ruta}`);
-  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
   await page.waitForURL(u => new URL(u).port === OIDC_PORT);
   await page.fill('#username', usuario);
   await page.fill('#password', 'Sintetico-local-123!');

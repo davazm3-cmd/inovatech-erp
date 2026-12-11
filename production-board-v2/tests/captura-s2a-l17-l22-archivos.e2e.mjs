@@ -19,7 +19,7 @@ test('L21 navegador: Recepción reclasifica con motivo e Historia; cerrada queda
   const uploaded=await http.raw(reception,{method:'POST',url:`/api/v1/archivos?${new URLSearchParams({entidad:'orden',id:order.orderId,nombre:name,visibilidad:'interna'})}`,payload:Buffer.from('%PDF-1.4\nL21 SINTÉTICO\n%%EOF'),headers:{'content-type':'application/octet-stream','idempotency-key':randomUUID()}});
   assert.equal(uploaded.status,201,JSON.stringify(uploaded.body));
   browser=await chromium.launch();const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(`${base}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+  await page.goto(`${base}/captura/ordenes`);
   await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));await page.locator('#username').fill('recepcion');
   await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();
   await page.waitForURL(u=>u.toString().startsWith(base));

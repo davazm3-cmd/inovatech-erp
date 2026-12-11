@@ -105,10 +105,14 @@ try {
   await t.page.getByRole('alertdialog').getByRole('button', { name: 'Cerrar sesiones' }).click();
   await t.page.getByText(new RegExp(`Se cerraron ${otras} (sesión|sesiones)`)).waitFor();
   assert.equal(sql(util), '1', 'solo queda utilizable la sesión actual');
+  // La otra sesión queda revocada: deja de responder y, al recargar, la aplicación va sola al proveedor (acceso directo,
+  // 2026-12-10), que vuelve a pedir la contraseña de esa cuenta.
+  assert.equal((await otra.context.request.get(`${ORIGIN}/api/v1/cuenta`)).status(), 401, 'la sesión revocada ya no responde');
   await otra.page.reload();
-  await otra.page.getByRole('button', { name: 'Iniciar sesión' }).waitFor();
+  await otra.page.waitForURL(u => !u.toString().startsWith(ORIGIN), { timeout: 15000 });
+  await otra.page.locator('#password').waitFor();
   assert.equal((await t.context.request.get(`${ORIGIN}/api/v1/cuenta`)).status(), 200);
-  ok('Técnico: «Cerrar las demás sesiones» revoca la otra sesión (vuelve a pedir inicio de sesión) y conserva la actual');
+  ok('Técnico: «Cerrar las demás sesiones» revoca la otra sesión (vuelve a pedir la contraseña) y conserva la actual');
   await t.page.reload();
   await t.page.getByRole('button', { name: 'Cuenta', exact: true }).click();
   await t.page.getByRole('menuitem', { name: 'Mi cuenta' }).click();
