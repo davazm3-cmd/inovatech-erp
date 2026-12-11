@@ -20,7 +20,7 @@ Resumen: contradichas 28; no implementadas ni anotadas 117; no implementadas per
 | CIERRE-19.b | David | Los descuentos aparecen en «Historia» solo para el laboratorio y quien ve importes. | CONTRA | production-board-v2/apps/api/src/dominio/captura-historia.js; docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md |
 | D-CAP-53.b | David | DESCUENTO_DOBLE (resuelta 2026-10-21). | CONTRA | production-board-v2/shared/captura-textos-cotizacion.mjs; docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md; docs/specs/CONCILIACION-CAPTURA-ORDEN.md |
 
-#### No implementadas ni anotadas (anotar en la SPEC y construir con autorización) (21)
+#### No implementadas ni anotadas (anotar en la SPEC y construir con autorización) (20)
 
 | ID | Origen | Qué contestó | Estado | Evidencia o hueco |
 |---|---|---|---|---|
@@ -269,7 +269,6 @@ BAR-07; BAR-07.c; BAR-09; BAR-13; BAR-15; BAR-16; BAR-17; Barras como línea pro
 
 | ID | Origen | Qué contestó | Estado | Evidencia o hueco |
 |---|---|---|---|---|
-| INV-11.b | Laboratorio | El método que usa el laboratorio queda configurado según su respuesta. | DECIDIDA | docs/DECISIONES-DISCREPANCIAS-SPEC.md (2026-12-10); production-board-v2/docs/ERP-CARGA-LABORATORIO.md (fila 20) |
 | REC-03.a | Laboratorio | Cromo-cobalto para todo lo de metal cerámico y metal porcelana. | NOIMPL | docs/DECISIONES-RESPUESTAS-LABORATORIO-20261123.md; production-board-v2/apps/web/src/components/captura/capturaSimple.mjs; production-board-v2/apps/api/src/dominio/ruta-automatica.js |
 | REC-07.b | Laboratorio | Los rebases son de acrílico inyectado. | NOIMPL | solo en docs/DECISIONES-RESPUESTAS-LABORATORIO-20261123.md |
 | REC-07.c | Laboratorio | El esquelético no se duplica: se escanea el modelo, se diseña y se imprime directo a metal. | NOIMPL | solo en docs/DECISIONES-RESPUESTAS-LABORATORIO-20261123.md; production-board-v2/apps/api/src/semillas/015_catalogo_flujo.js (receta de «Esquelético» con SKU-COCR, sin pasos de escaneo ni impresión) |
