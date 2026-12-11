@@ -20,7 +20,7 @@ Resumen: contradichas 28; no implementadas ni anotadas 117; no implementadas per
 | CIERRE-19.b | David | Los descuentos aparecen en «Historia» solo para el laboratorio y quien ve importes. | CONTRA | production-board-v2/apps/api/src/dominio/captura-historia.js; docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md |
 | D-CAP-53.b | David | DESCUENTO_DOBLE (resuelta 2026-10-21). | CONTRA | production-board-v2/shared/captura-textos-cotizacion.mjs; docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md; docs/specs/CONCILIACION-CAPTURA-ORDEN.md |
 
-#### No implementadas ni anotadas (anotar en la SPEC y construir con autorización) (21)
+#### No implementadas ni anotadas (anotar en la SPEC y construir con autorización) (20)
 
 | ID | Origen | Qué contestó | Estado | Evidencia o hueco |
 |---|---|---|---|---|
@@ -269,7 +269,6 @@ BAR-07; BAR-07.c; BAR-09; BAR-13; BAR-15; BAR-16; BAR-17; Barras como línea pro
 
 | ID | Origen | Qué contestó | Estado | Evidencia o hueco |
 |---|---|---|---|---|
-| INV-11.b | Laboratorio | El método que usa el laboratorio queda configurado según su respuesta. | NOIMPL | production-board-v2/apps/api/src/ajustes/inventarios.js; production-board-v2/apps/api/src/dominio/inventarios.js; production-board-v2/apps/api/src/semillas/055_inventarios.js; docs/DECISIONES-RESPUESTAS-LABORATORIO-20261123.md |
 | REC-03.a | Laboratorio | Cromo-cobalto para todo lo de metal cerámico y metal porcelana. | NOIMPL | docs/DECISIONES-RESPUESTAS-LABORATORIO-20261123.md; production-board-v2/apps/web/src/components/captura/capturaSimple.mjs; production-board-v2/apps/api/src/dominio/ruta-automatica.js |
 | REC-07.b | Laboratorio | Los rebases son de acrílico inyectado. | NOIMPL | solo en docs/DECISIONES-RESPUESTAS-LABORATORIO-20261123.md |
 | REC-07.c | Laboratorio | El esquelético no se duplica: se escanea el modelo, se diseña y se imprime directo a metal. | NOIMPL | solo en docs/DECISIONES-RESPUESTAS-LABORATORIO-20261123.md; production-board-v2/apps/api/src/semillas/015_catalogo_flujo.js (receta de «Esquelético» con SKU-COCR, sin pasos de escaneo ni impresión) |
@@ -340,9 +339,9 @@ BAR-07; BAR-07.c; BAR-09; BAR-13; BAR-15; BAR-16; BAR-17; Barras como línea pro
 | SUP-03b | Laboratorio | Para el metal de impresión no hay dato de consumo. | ABIERTA+SPEC | docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md; specs/14-produccion/spec.md |
 | INV-03 | Laboratorio | Sin respuesta: falta la lista de artículos del almacén. | ABIERTA | docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md; docs/PREGUNTAS-LABORATORIO.md; specs/15-inventarios/spec.md; production-board-v2/apps/api/src/modulos/inventarios/carga-inicial.js |
 
-#### Abiertas, esperan al laboratorio (no se construyen; 56)
+#### Abiertas, esperan al laboratorio (no se construyen; 54)
 
-CAL-05; CAL-06; CAL-12; D12; D14; D22; D5; D6; INV-03; INV-04; INV-06; INV-07; INV-08; INV-10; INV-11.c; INV-12.b; INV-12.c; INV-13; INV-20; INV-21; INV-28.b2; INV-31; INV-40; INV-49; INV-51; INV-52; INV-54; REC-01; REC-02; REC-03; REC-04; REC-05; REC-06; REC-07; REC-08; REC-09; REC-10; REC-11; REC-12; REC-13; REC-14; REC-17; REC-18; REC-20; SUP-03b; SUP-11; SUP-12; SUP-13; SUP-15; SUP-23; SUP-3; SUP-4
+CAL-05; CAL-06; CAL-12; D12; D14; D22; D5; D6; INV-03; INV-04; INV-06; INV-07; INV-08; INV-10; INV-11.c; INV-12.b; INV-13; INV-20; INV-21; INV-28.b2; INV-31; INV-40; INV-49; INV-51; INV-54; REC-01; REC-02; REC-03; REC-04; REC-05; REC-06; REC-07; REC-08; REC-09; REC-10; REC-11; REC-12; REC-13; REC-14; REC-17; REC-18; REC-20; SUP-03b; SUP-11; SUP-12; SUP-13; SUP-15; SUP-23; SUP-3; SUP-4
 
 ## Finanzas y compras
 
