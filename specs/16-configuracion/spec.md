@@ -72,7 +72,7 @@ Cada uno cita la prueba de la que se derivó; las pruebas se leyeron, no se ejec
 - **CFG-FR-009.** Catálogos técnicos administrables con su propio permiso de lectura y de escritura (`apps/api/src/modulos/configuracion.js`; rutas). Los de fábrica son terminaciones y zonas (`apps/api/src/terminaciones-fabrica.js`, `apps/api/src/zonas-fabrica.js`).
 - **CFG-FR-010.** Personal y sedes se leen con `configuracion.leer` y se editan con comandos propios (`apps/api/src/modulos/configuracion.js`).
 - **CFG-FR-011.** Listas de precios y precios con lectura para economía; el retiro de un precio es un comando con motivo (`apps/api/src/modulos/configuracion.js`). La migración 231 retira segmentos y el descuento del dentista (`apps/api/migrations/231_retiro_segmentos_descuento_dentista.sql`).
-- **CFG-FR-012.** La importación de precios desde Excel está apagada: el botón «Importar Excel» está siempre deshabilitado (`apps/web/src/components/configuracion/Precios.jsx`; prueba `tests/configuracion-browser/f1-admin-3.mjs`).
+- **CFG-FR-012.** La importación de precios desde Excel está apagada: el botón «Importar Excel» está siempre deshabilitado y no se construye su importación: el laboratorio captura los precios desde cero (David, 2026-12-10, plan de carga) (`apps/web/src/components/configuracion/Precios.jsx`; prueba `tests/configuracion-browser/f1-admin-3.mjs`).
 - **CFG-FR-013.** Importación de clientes y de dentistas desde Excel: solo `.xlsx`, máximo 5 MB, todo o nada (`apps/web/src/components/configuracion/ImportarClientes.jsx`; `ImportarDentistas.jsx`).
 - **CFG-FR-014.** Reglas de avisos: se listan y se cambia a quién va cada aviso; la audiencia de un aviso no puede ser `configuracion.usuarios` (`apps/api/src/modulos/configuracion.js`).
 - **CFG-FR-015.** La auditoría se lista con 50 por página (`apps/api/src/modulos/configuracion.js`; `apps/web/src/components/configuracion/Auditoria.jsx`).
@@ -196,7 +196,7 @@ Solo propuestas; no se escribieron en `docs/PREGUNTAS-LABORATORIO.md`.
 3. ¿Los permisos directos que hoy solo concede el propietario de la base deben poder concederse desde una pantalla, y por quién?
 4. ACC-04: ¿cuántos equipos se conectan a la red?
 5. ARR-09: razón social, domicilio y contacto del aviso de privacidad.
-6. ¿Se enciende «Importar Excel» de precios (D-5 de nómina y ARR-04)?
+6. Resuelta (David, 2026-12-10, plan de carga): no se construye la importación de precios; el laboratorio los captura desde cero en Configuración › Precios.
 7. ¿Se quitan las opciones que hoy no hacen nada (precios con IVA incluido, tiempo como trabajo) o se construyen?
 
 ## 12. Límites de lectura

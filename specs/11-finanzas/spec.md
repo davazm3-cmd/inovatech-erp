@@ -269,7 +269,7 @@ Decisiones ya en `dev`:
 | D-2 | C4 y C11: cobro mensual y grupos de pago por cliente. | Ninguna referencia en API, migraciones ni web. | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md` |
 | D-3 | ARR-07 / FIN-01 CFDI por API de un proveedor; ARR-08 datos fiscales. | Sin CFDI ni datos fiscales. | `apps/api/src/modulos/finanzas.js`; `docs/PREGUNTAS-LABORATORIO.md` |
 | D-4 | FIN-02: renombrar `finanzas.facturar`. Lo decide David. | Se llama `facturar` y solo autoriza notas. | `docs/PREGUNTAS-LABORATORIO.md` |
-| D-5 | ARR-01: saldos iniciales por mes. | Sin cargador; la vía es la nota de cargo. | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md` |
+| D-5 | ARR-01: saldos iniciales por mes. **Retirado (David, 2026-12-10, C-1): no se cargan saldos, adeudos, saldos a favor ni anticipos anteriores.** | Sin cargador, y no se construye; la vía es la nota de cargo. | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md` |
 | D-6 | N7 y COM: compra que no es material de producción, fuera del almacén. | La factura exige OC y toda compra exige artículo de almacén. | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md`; `apps/api/src/modulos/finanzas-cxp.js` |
 | D-7 | C2/COB-04 (b): rechazo de Caja tras producción deja el cargo con descuento y saldo pendiente. | Coincide. | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md` |
 | D-8 | CAP-07: Dirección cambia la política de nómina; la de pagos manuales sigue pendiente de David. | Dirección no trae `finanzas.politica_pagos_manuales`. | `apps/api/src/roles-propuestos.js`; `apps/api/test-erp/finanzas-facultad-autoconcesion.test.js` |
@@ -285,9 +285,9 @@ Contraste con las respuestas del 2026-11-27 (todas son fuentes aún no en `dev`;
 | D-13 | COM-02: el material de depósito no tiene proveedor fijo. | `supplier_id` es obligatorio. | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md` **Decidido por David el 2026-11-30, DV-1130-09 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): se da de alta un proveedor genérico «Depósito» y en la nota de cada compra se escribe dónde se compró, sin construcción ni migración.** |
 | D-14 | COM-03: quién compra; ningún permiso distingue compra directa de compra en depósito. | No existe ese permiso. | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md` |
 | D-15 | COB-02: 8 clientes con crédito de 15 a 30 días (C-6). | `customer_profiles.credit_days` y `finanzas.credito` cubren el dato; falta cargarlo. | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md` |
-| D-16 | COB-03: los clientes son odontólogos o laboratorios (C-5). | `customers.kind` solo admite `independent_dentist` o `clinic`. | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md` |
+| D-16 | COB-03: los clientes son odontólogos o laboratorios (C-5). | `customers.kind` admite dentista independiente, clínica o laboratorio (migración 237, CX-09); por C-5 (David, 2026-12-10) el tipo no cambia el precio. | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md` |
 | D-17 | COB-01: retrabajos del 3 al 5 %. | Finanzas no mide retrabajos. | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md` |
-| D-18 | PAG-01: sueldo base para todos y destajo solo en producción (C-3). | Es de la spec 10. | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md` |
+| D-18 | PAG-01: sueldo base para todos y destajo solo en producción (C-3). Sin efecto (David, 2026-12-10, C-3): cada colaborador tiene su esquema de pago. | Es de la spec 10. | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md` |
 | D-19 | DES-20: hoja de cobro de Diseño. | Sin cobro propio de Diseño. | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md` |
 | D-20 | El PR #253 (`feat/barras-conceptos`, ya en dev) no trae filas de dinero. | No aplica. | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127.md` (BAR-11) |
 | D-21 | COM.externos (2026-11-09): sin servicios externos ni maquila en compras ni en producción; el mantenimiento es con distribuidor o fabricante (N6). Si ya está en pantallas o semillas, se oculta o se quita. | Existe el concepto de costo de mantenimiento «Servicio externo» y semillas con «Calibración … del proveedor». Sin resolver; se presenta a David con las tres salidas de AGENTS.md (prevalece la SPEC; prevalece el código y se actualiza la SPEC; o manda el levantamiento). | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md`; `apps/api/migrations/027_equipos.sql`; `apps/api/src/modulos/equipos.js`; `apps/web/src/components/equipos/meta.js`; `apps/api/src/semillas/060_equipos.js` **Decidida 2026-11-28: CX-06, manda la respuesta (docs/DECISIONES-DISCREPANCIAS-SPEC.md).** |
@@ -332,7 +332,7 @@ La lectura de Finanzas está completa. Lo que sigue **no existe en `dev`** y por
 - Devolución al proveedor (D16).
 - Descuento por dentista o por segmento: no aparece en ningún archivo de Finanzas leído.
 - Marca de técnico en cargos o pagos.
-- Cargador de saldos iniciales, IVA, CFDI y datos fiscales.
-- Condiciones de pago a proveedor y grupos de pago.
+- Cargador de saldos iniciales (retirado, no se construye: David, 2026-12-10, C-1), IVA, CFDI y datos fiscales (estos se capturarán en el alta del dentista independiente o de la clínica, por construir y sin reglas fiscales: David, 2026-12-10).
+- Condiciones de pago a proveedor (se guardarán en el proveedor, por construir: David, 2026-12-10) y grupos de pago.
 - Las fuentes del 2026-11-27 (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`), leídas solo en lo que toca dinero.
 - Hueco de texto y prueba desactualizados: la web dice «de fábrica, Recepción» paga con «Pagos y costos» (`apps/web/src/components/finanzas/NominaProductiva.jsx`) y el comentario del e2e dice que de fábrica solo Recepción lo tiene (`tests/erp-finanzas.e2e.mjs`); `roles-propuestos.js` dice lo contrario.

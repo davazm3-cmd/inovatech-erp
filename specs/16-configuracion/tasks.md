@@ -39,7 +39,7 @@ Completada 2026-11-27: lectura completa y contraste con 11-27. `[x]` = existe en
 - [x] Ajustes de fábrica de CAP-04 y accesos (`apps/api/src/instalar.js`)
 - [x] Catálogos de fábrica y 76 tipos de aviso (`apps/api/src/avisos-catalogo.js`)
 - [x] Dirección con «Política de nómina» (`apps/api/src/roles-propuestos.js`)
-- [ ] Importación de precios desde Excel: botón apagado (`apps/web/src/components/configuracion/Precios.jsx`)
+- [x] Importación de precios desde Excel: no se construye; el laboratorio captura sus precios desde cero y el botón sigue apagado (David, 2026-12-10) (`apps/web/src/components/configuracion/Precios.jsx`)
 - [ ] Checklist de arranque (no existe; `Checklist.jsx` es de Calidad)
 
 ## Web
@@ -72,7 +72,7 @@ Completada 2026-11-27: lectura completa y contraste con 11-27. `[x]` = existe en
 |---|---|---|
 | H-1 | Sin pantalla para permisos directos | `apps/web/src/components/configuracion/Usuarios.jsx` |
 | H-2 | Sin tope de privilegios del actor | `apps/api/migrations/020_administracion_accesos.sql` |
-| H-3 | Importar Excel de precios apagado | `apps/web/src/components/configuracion/Precios.jsx` |
+| H-3 | Importar Excel de precios apagado (se queda así: no se construye, David 2026-12-10) | `apps/web/src/components/configuracion/Precios.jsx` |
 | H-4 | Opciones sin efecto | `apps/web/src/components/configuracion/estructura.js` |
 | H-5 | `destajo.cuarentena` y objetos vacíos en el mapa de etiquetas | `apps/web/src/components/configuracion/estructura.js` |
 | H-6 | Inactividad y preferencias sin efecto | `apps/api/src/modulos/cuenta.js`; `apps/api/src/app.js` |

@@ -106,8 +106,8 @@ va en su fila.
 | ARR-04b | ARR-04 | Los precios con IVA de la maquila de cromo-cobalto y de los diseños digitales, que faltan en el PDF. |
 | COB-02b | COB-02 | Los nombres de los dos doctores que pagan cada semana: la lista que mandaron es la de clientes con crédito de 15 a 30 días. |
 | ACC-04b | ACC-04 | Cuántos equipos se conectan a la red. |
-| ARR-10b | ARR-10 | El salario de garantía (si todavía aplica, porque PAG-01 dice que todos tienen sueldo base), desde qué fecha valen las tarifas y cada cuánto se paga (semanal, quincenal o mensual). |
-| COB-06 (duda) | COB-02 | **Duda nueva** (fila en «Abiertas para el laboratorio»): los 8 doctores o clínicas con crédito de 15 a 30 días, ¿son aparte de los 2 que pagan cada semana o incluyen a esos 2? |
+| ARR-10b | ARR-10 | El salario de garantía, si alguien lo tiene (cada colaborador lleva su esquema de pago, C-3 decidido el 2026-12-10), desde qué fecha valen las tarifas y cada cuánto se paga (semanal, quincenal o mensual). |
+| COB-06 (duda) | COB-02 | **Cerrada por David el 2026-12-10 (C-6: son independientes); su fila se quitó de `PREGUNTAS-LABORATORIO.md`.** Era: los 8 doctores o clínicas con crédito de 15 a 30 días, ¿son aparte de los 2 que pagan cada semana o incluyen a esos 2? |
 
 ## 3. Choques con la SPEC, el código o decisiones anotadas (decide David)
 
@@ -127,6 +127,18 @@ levantamiento: la respuesta de esta tabla, o pendiente con su fila en `PREGUNTAS
 | C-6 | COB-02: lista de 8 clientes «que cuentan con crédito de 15 a 30 días» | C11 (David, 2026-11-19; texto aprobado el 2026-11-22): el grupo «Pago semanal» son los dos doctores de COB-02 (COB-05 en `PREGUNTAS-LABORATORIO.md`). Ningún texto anotado habla de crédito de 15 a 30 días. El código sí tiene días de crédito por cliente (`customer_profiles.credit_days`, de 0 a 365). | **S:** C11 sigue igual y se vuelven a pedir los dos doctores de pago semanal. **C:** los 8 se cargan como días de crédito por cliente, que el código ya admite, y C11 no cambia. **L:** se pregunta al laboratorio si esos 8 son los de pago semanal o un crédito aparte; mientras tanto C11 no cambia (duda COB-06 y entrega COB-02b en §2). |
 | C-7 | ACC-01: hoy producción no entra al sistema; accesos por puesto (coordinación interna, logística, recepción, administrativa jr, gerencia) | El rol `tecnico` de las semillas (`semillas/010_base_erp.js`) y la SPEC de captura (`SPEC-CAPTURA-ORDEN.md`: el técnico escribe notas con `produccion.operar`) suponen que el técnico entra. 11-09 §8: los permisos se ajustan cuando llegue la política. N5 y ACC-05 (11-09 §12): roles Dirección (director 2), asistente de dirección (Finanzas y Atención a clientes), jefa de producción (Coordinación de producción) y mensajero (Logística); no hay rol «administrativa jr» ni «gerencia». «Puestos gerenciales tienen acceso a todo» puede chocar con 11-09 §5 (sin suplentes; aprueban solo los dos directores) y §7 (la nómina la aprueba un director). | **S:** manda la SPEC: el técnico entra con su rol. **C:** se quedan los roles del código. **L:** se toma ACC-01 como la descripción de hoy y se arman los roles por puesto que describe. Si el técnico entrará al ERP o no se confirma con el laboratorio, porque ACC-01 dice «actualmente». |
 | C-8 | ARR-04 y COB-03: la lista de precios en PDF y los precios que faltan se piden «con iva» | C3 (11-09 §3): la lista de precios es sin IVA para pago en efectivo; con transferencia se suma el IVA. El código no calcula impuestos y fija `mostrar_iva_incluido: false` (`ajustes/base.js`). | **S:** se mantiene C3: se cargan los precios sin IVA (se quita el IVA a los del PDF). **C:** el código se queda sin impuestos y se carga lo que traiga el PDF. **L:** se pregunta si los precios del PDF ya traen IVA y cuál se cobra en efectivo; mientras tanto no se carga la lista. |
+
+**Decididos por David (2026-12-10)**, anotados en `DECISIONES-DISCREPANCIAS-SPEC.md`. La tabla de arriba se conserva
+como registro de cómo se presentaron:
+- C-1: salida L. No se cargan saldos ni anticipos anteriores.
+- C-2: salida L. Los dentistas se agregan día a día.
+- C-3: cada colaborador con su esquema (sueldo base más destajo, solo destajo, o destajo más bonos), configurado por el
+  laboratorio en Configuración.
+- C-4: salida L. Solo tarifas por pieza hecha.
+- C-5: solo la lista general y el descuento por pago anticipado; se retira C6.
+- C-6: son independientes. Los 8 llevan días de crédito y no son el grupo «Pago semanal»; COB-06 queda contestada.
+- C-8: salida S (C3). Con IVA solo quien paga por transferencia.
+- C-7: sigue abierto; David pidió que se le explique.
 
 **Sin choque, pero falta construir:**
 - COM-01: las condiciones de pago a proveedor (30 días, antes del envío, contra entrega) no existen en el modelo de

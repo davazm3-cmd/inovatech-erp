@@ -20,7 +20,7 @@ flowchart LR
   erp -. importa y exporta archivos .-> exocad
 ```
 
-Fuera del alcance del piloto: CFDI por API de un PAC, nómina (solo destajo) y el agente de dictado. Están decididos o
+Fuera del alcance del piloto: CFDI por API de un PAC, nómina (esquema de pago por colaborador: sueldo base más destajo, solo destajo, o destajo más bonos; C-3, David 2026-12-10) y el agente de dictado. Están decididos o
 pendientes en los documentos del §3; no hay código que los conecte.
 
 ## 2. Contenedores (C4 nivel 2)

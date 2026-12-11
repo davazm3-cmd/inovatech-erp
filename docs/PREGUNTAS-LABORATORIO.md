@@ -46,7 +46,6 @@ Cada enlace se arma en `https://claude.ai/artifact/<id>`.
 
 | id | Prioridad | Pregunta | Hoy (verificado contra dev) | Opciones | Relacionadas | Origen |
 |---|---|---|---|---|---|---|
-| COB-06 | P1 | **Clientes con crédito y clientes de pago semanal.** Nos mandaron una lista de 8 doctores o clínicas que tienen crédito de 15 a 30 días. Antes nos dijeron que 2 doctores pagan cada semana. ¿Esos 8 son aparte de los 2 de pago semanal, o los incluyen? Si los incluyen, ¿cuáles son los 2 de pago semanal? **Para entenderla:** el sistema pone a cada cliente en un solo grupo de pago; los de pago semanal van en su grupo y los demás pueden tener sus días de crédito. | Grupo «Pago semanal» decidido (C11) y no construido; los días de crédito por cliente ya existen (0 a 365). | Respuesta libre en el comentario | COB-02, COB-05, C11 | Laboratorio · COB-02 (2026-11-24) |
 
 **Entregas pendientes del laboratorio (archivos y datos, no son preguntas)**
 
@@ -59,7 +58,7 @@ Se piden en el artefacto «Entregas del laboratorio» (https://claude.ai/artifac
 | ARR-09 | Razón social, domicilio y un contacto para el aviso de privacidad | 11-09 §1; 11-27E §2 |
 | ARR-10 (+DES-02, D-DES-09) | Las tarifas por pieza llegaron el 2026-11-24. Faltan el salario de garantía, la fecha desde la que rigen las tarifas (DES-02) y cada cuánto se paga: semanal, quincenal o mensual (D-DES-09) | 11-27E §1 y §2; PL·DES-02; PD·D-DES-09 |
 | ACC-04 | Cuántos equipos se conectan a la red (los dos enlaces ya llegaron) | 11-27E §1 y §2 |
-| COB-02 | Nombres de los 2 doctores que pagan cada semana (irán al grupo de pago «Pago semanal», C11). La lista del 2026-11-24 es de clientes con crédito de 15 a 30 días, no la de pago semanal | 11-09 §6; 11-27E §1, §2 y §3 (C-6) |
+| COB-02 | Nombres de los 2 doctores que pagan cada semana (irán al grupo de pago «Pago semanal», C11). La lista del 2026-11-24 es de clientes con crédito de 15 a 30 días, aparte del grupo de pago semanal | 11-09 §6; 11-27E §1, §2 y §3 (C-6) |
 | INV-03 (+INV-04, INV-06, INV-07, INV-08, INV-13, INV-20, INV-21, INV-31, SUP-11, SUP-15, 3.3-02, X9) | Lista de artículos en una sola plantilla de Excel, un renglón por artículo y por variante (tono, translucidez, espesor; polímero, monómero, acrílico claro, nylon y composite por separado; los de uso general como fresas, abrasivos, separadores y agua destilada solo si quieren controlarlos). Columnas: nombre y marca; familia; unidad de uso; presentación de compra y cuántas unidades de uso trae (caja de 5 discos, bolsa de 1 kg); proveedor principal y alternos; último costo de factura con fecha; si caduca; si Calidad lo revisa al recibirlo; si siempre se usa como pieza entera; si no puede faltar nunca. Las facturas recientes sirven en lugar de las marcas | Laboratorio · INV-03 y las demás; 10-30 §3 (D5, D22) |
 
 ---
@@ -369,11 +368,11 @@ Son valores que hoy trae el sistema como ejemplo. Si la respuesta depende de dat
 
 ## Conteo final
 
-Conteo de preguntas abiertas para el laboratorio al 2026-12-06.
+Conteo de preguntas abiertas para el laboratorio al 2026-12-10.
 
 | Área | Abiertas para el laboratorio | P1 | P2 | P3 |
 |---|---|---|---|---|
-| Arranque | 1 (las entregas de la tabla se piden en «Entregas del laboratorio») | 1 | 0 | 0 |
+| Arranque | 0 (las entregas de la tabla se piden en «Entregas del laboratorio») | 0 | 0 | 0 |
 | Captura | 6 | 3 | 3 | 0 |
 | Producción | 16 | 6 | 10 | 0 |
 | Inventario | 6 | 2 | 4 | 0 |
@@ -382,4 +381,4 @@ Conteo de preguntas abiertas para el laboratorio al 2026-12-06.
 | Operación | 0 | 0 | 0 | 0 |
 | Plataforma | 0 | 0 | 0 | 0 |
 | Barras | 4 | 4 | 0 | 0 |
-| **Total** | **33** | **16** | **17** | **0** |
+| **Total** | **32** | **15** | **17** | **0** |

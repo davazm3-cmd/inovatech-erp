@@ -174,12 +174,12 @@ Viven en `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`. La respu
 
 | # | Qué dice la respuesta | Qué hace el código | Cita |
 |---|---|---|---|
-| PAG-01 / C-3 | Sueldo base para todos; FIN-06 pierde su premisa «nómina solo destajo» | Productividad por persona y costo directo parten de destajo (`apps/api/src/modulos/inteligencia.js`) | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md` |
+| PAG-01 / C-3 | Sueldo base para todos; FIN-06 pierde su premisa «nómina solo destajo». **Decidida 2026-12-10 (David, C-3): PAG-01 sin efecto; cada colaborador tiene su esquema de pago (sueldo base más destajo, solo destajo, o destajo más bonos), por construir.** | Productividad por persona y costo directo parten de destajo (`apps/api/src/modulos/inteligencia.js`) | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md` |
 | COB-01 | Retrabajos de 3 a 5 %, «Sin choque» | No hay meta ni indicador con ese porcentaje; `calidad.tasa_nc` admite meta (`apps/api/src/dominio/inteligencia-kpis.js`) y no se fija valor | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md` |
-| COB-02b / COB-06 / C-6 | Cambios en cobranza y grupos de pago | Alerta `cartera_vencida` con rangos y `monto_minimo` sin valor de fábrica (`apps/api/src/ajustes/inteligencia.js`) | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md` |
+| COB-02b / COB-06 / C-6 | Cambios en cobranza y grupos de pago. **Decidida 2026-12-10 (David, C-6): los 8 clientes con crédito son independientes del grupo «Pago semanal»; COB-06 queda cerrada.** | Alerta `cartera_vencida` con rangos y `monto_minimo` sin valor de fábrica (`apps/api/src/ajustes/inteligencia.js`) | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md` |
 | TIE-01 / PRO-09 | Tiempos por paso y ajuste de capacidad | Alimentan capacidad y plazos de Producción, no Inteligencia | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md` |
 
-Filas que ya están en dev (`docs/PREGUNTAS-LABORATORIO.md`) y por eso no llevan la marca: FIN-05, PRO-25, DES-16, CAP-04, CAP-07, PLA-07, PRO-08 y COB-02. Ningún cambio del 2026-11-27 modifica un indicador, una alerta ni una meta en el código; la decisión de cada choque espera a David.
+Filas que ya están en dev (`docs/PREGUNTAS-LABORATORIO.md`) y por eso no llevan la marca: FIN-05, PRO-25, DES-16, CAP-04, CAP-07, PLA-07, PRO-08 y COB-02. Ningún cambio del 2026-11-27 modifica un indicador, una alerta ni una meta en el código; la decisión de cada choque la tomó David el 2026-12-10 (`docs/DECISIONES-DISCREPANCIAS-SPEC.md`), salvo C-7, que sigue abierto.
 
 ## 10. Dudas
 
@@ -202,7 +202,7 @@ Solo propuestas; no se escribieron en `docs/PREGUNTAS-LABORATORIO.md`.
 1. ¿La dirección necesita ver la clasificación A/B/C de dentistas dentro de Inteligencia › Clientes, o basta con verla en Dentistas?
 2. ¿Necesitan descargar los informes de Inteligencia (a Excel o PDF)? ¿Cuáles?
 3. ¿Quién debe registrar el pronóstico semanal: una persona o el sistema por su cuenta?
-4. PAG-01 / C-3: con sueldo base para todos, ¿qué debe medir «productividad por persona» y de dónde sale el costo de mano de obra de la rentabilidad?
+4. PAG-01 / C-3: con el esquema de pago por colaborador (David, 2026-12-10: sueldo base más destajo, solo destajo, o destajo más bonos), ¿qué debe medir «productividad por persona» y de dónde sale el costo de mano de obra de la rentabilidad?
 5. COB-01: ¿el retrabajo de 3 a 5 % es una meta que debe mostrarse en Calidad y con qué definición de retrabajo?
 
 ## 12. Límites de lectura

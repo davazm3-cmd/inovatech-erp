@@ -92,6 +92,6 @@ PLA-D-01 a PLA-D-11 y preguntas propuestas P-1 a P-9 en `spec.md` §9 y §10. No
 - [ ] PEND-19-002: que «Cerrar otras sesiones» cierre también la sesión del proveedor de identidad (PLA-06; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-19-003: respaldos automáticos de base y archivos con prueba de restauración (Respaldos automáticos, D10-RESPALDOS, RESP-9.4; requiere autorización de David; espera respuesta del laboratorio y de David sobre dónde corre; no se construye sin ella)
 - [ ] PEND-19-004: carga inicial de existencias con Excel (ARR-05; requiere autorización de David; espera respuesta del laboratorio: el archivo con lote, caducidad y costo; no se construye sin ella)
-- [ ] PEND-19-005: importar catálogo y precios desde Excel (ARR-04; requiere autorización de David; espera respuesta del laboratorio: el archivo; no se construye sin ella)
+- [x] PEND-19-005: importar catálogo y precios desde Excel — no se construye (David, 2026-12-10): el laboratorio captura sus precios desde cero
 - [ ] PEND-19-006: búsqueda en servidor en los filtros de doctor de Órdenes y Producción (ARR-06 c; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-19-007: puesto de asistente de dirección (N5 b, ACC-05 b; espera respuesta: si es rol propio o combinación de roles; no se construye)
