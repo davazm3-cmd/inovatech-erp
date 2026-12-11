@@ -165,7 +165,7 @@ David, 2026-12-08: «bien, haz la propuesta 1».
 - `guardar_consulta` subió: el guardado en segundo plano compite con la consulta siguiente.
 - Un corte de Consumo agotó el `statement_timeout` de 10 s (57014) y respondió 503.
 
-## Sprint 6: serializar por tramos y localizar la espera de Consumo (hecho en local; serializar por tramos, abandonado; choque de limpiezas, arreglado; David 2026-12-10, opción A)
+## Sprint 6: serializar por tramos y localizar la espera de Consumo (hecho; PR #376; serializar por tramos, abandonado; choque de limpiezas, arreglado y confirmado en Railway; metas del tablero, no cumplidas; David 2026-12-10, opción A)
 
 - **Diagnóstico** (evidencia de rep14 y del perfil local `local-20261210-s5medida2`):
   - Serializar una versión cuesta ≈125 ms de CPU de una sola vez, en el hilo que atiende las peticiones. Pasa en el precálculo del refrescador (≈2/3) y en el guardado posterior (≈1/3); en 900 s locales suman 9,6 s. Lo que coincide con ese lapso se espera: de ahí el p95 de `guardar_consulta`.
@@ -209,9 +209,68 @@ David, 2026-12-08: «bien, haz la propuesta 1».
   | Choques 40001 / cancelaciones 57014 | 1 / 1 | 0 / 0 |
 
   Sin esperas por bloqueo en Postgres durante la medición y sin fallos de aceptación.
-- **Sigue.** Railway confirma la meta (autor del tablero y ningún corte de Consumo cancelado) con el OK de David.
 
-## Después del sprint 6
+## Resultado del sprint 6 (Railway, 2026-12-11, INFORME-RAILWAY-20261211-CHOQUE)
+
+Código de #376, misma copia y mismo guion que rep14 (339 de 339 escrituras, certificado en verde al inicio y al final),
+con `log_lock_waits` en `pgcarga`.
+
+| Medida | rep14 | rep15 | Meta |
+|---|---:|---:|---|
+| Cortes de Consumo cancelados (57014) | 1 (10,9 s) | 0 | Cumplida |
+| Choques 40001 | 0 | 0 | — |
+| Esperas de bloqueo sobre `read_queries` | — | 0 | — |
+| Corte de Consumo, máximo | 10 932 ms | 4 583 ms | — |
+| Autor del tablero p95 | 1 848 ms | 1 707 ms | No cumplida (1 600 ms) |
+| `guardar_consulta` del tablero p95 | 354 ms | 340 ms | No cumplida (50 ms) |
+
+- El corte de Consumo más lento pasó su tiempo en `resolver_corte`, no en el guardado.
+- Postgres registró solo dos esperas, de 1,2 s y 1,5 s, ambas en `sessions` (la hora de la última actividad).
+- En el tablero, `gc_bloqueo` p95 es de 298 ms, con la CPU del proceso igual al tiempo transcurrido. El guardado espera al
+  hilo de la API, ocupado en otros cálculos, no a la base.
+- Autores p95: Órdenes 1 957 → 1 623 ms, Consumo 1 961 → 1 548 ms. La API usó en promedio 0,21 vCPU, con un máximo por
+  minuto de 0,85, de 32 disponibles (`railway metrics` del servicio `carga` durante la medición).
+
+## Sprint 7: decidir cómo sacar el cálculo del tablero del hilo de la API (plan; David 2026-12-11)
+
+- **Problema.** El autor del tablero paga `calcular_tablero` (p95 1 162 ms en rep15) y `guardar_consulta` (340 ms).
+  Las dos cosas corren en el único hilo de la API. Lo que caiga en ese momento (el precálculo y el guardado de versiones,
+  con serializaciones de ≈260 ms en Railway según el contador `serializar_ms_ultima` de la API, los cortes de Órdenes y Consumo, Salud) se forma detrás. Railway tiene 32
+  vCPU y la API usa menos de una.
+- **Opciones a comparar.**
+  - **A. Un hilo de trabajo dueño del tablero** (`worker_threads`). El hilo guarda la preparación, lee la base con su
+    propia conexión, construye el modelo y la versión y la serializa. El hilo principal le manda los filtros y recibe
+    posiciones e id de versión, que pesan poco. Es el cambio más grande: la caché, el refrescador y la memo de resúmenes
+    se mudan al hilo.
+  - **B. Hilos para las piezas puras** (`construirPreparado`, `versionDePreparado`, `serializarVersion`). La caché se
+    queda en el hilo principal y la preparación viaja al hilo en cada llamada. Es el cambio más chico, pero copiar la
+    preparación puede costar tanto como calcularla.
+  - **C. Varios procesos de la API** (réplicas en Railway o `cluster`). No mueve el cálculo, solo lo reparte. Cada
+    proceso tiene su propia caché, así que calcula lo mismo N veces y multiplica la carga sobre la base. Además, las
+    páginas de una versión aún no guardada salen de la memoria de un solo proceso (rep15: 470 páginas de memoria y 0 de la tabla, contadores `paginas_memoria` y `paginas_tabla` de la API), así que la petición
+    siguiente tendría que llegar al mismo proceso o esperar el guardado.
+- **Hipótesis por verificar** (local, misma copia de 26 000 órdenes, sin Railway):
+  1. **El autor espera trabajo ajeno.** Se mide el retraso del bucle de eventos (`monitorEventLoopDelay`, solo con
+     `P7_PHASE_TRACE=1`) junto a cada corte del tablero. Si el retraso explica menos de un tercio del p95 del autor,
+     sacar el trabajo ajeno no basta y gana la opción que haga más rápido su propio cálculo.
+  2. **Copiar la preparación a un hilo cuesta poco.** Se mide el tamaño y el tiempo de `structuredClone` de la
+     preparación y de la versión. Si copiar cuesta más de la mitad de calcular, B se descarta.
+  3. **Un hilo calcula igual de rápido.** Se mide `construirPreparado` y `serializarVersion` en un hilo de prueba
+     con los mismos datos. Si tarda más del 20 % que en el hilo principal, A y B
+     pierden esa parte de su ganancia y la tabla lo descuenta.
+  4. **Varios procesos aguantan en la base.** Del rep15 se cuentan las preparaciones y las versiones por proceso y las
+     consultas de cada una (`pgss.json`), y se estima la carga con 2 y 4 procesos. Si con 4 procesos la base pasa del
+     doble de rep15, C se descarta.
+- **Dónde vale.** Lo medido en local es una estimación: el Mac reparte la CPU distinto que Railway. La opción elegida
+  se confirma en Railway en el sprint 8.
+- **Qué se entrega.** Una tabla con las tres opciones: cuánto bajaría el autor del tablero (estimado con lo medido), el
+  costo de construirla, el riesgo y lo que se descartó con datos. Construir C en Railway (réplicas o servicios nuevos)
+  requiere la autorización de David para recursos de pago. David elige. Lo elegido va al sprint 8 con su meta
+  (autor del tablero p95 < 1 600 ms y `guardar_consulta` p95 < 50 ms en Railway) y su puerta de abandono.
+- **Puerta de abandono del diagnóstico.** Si las cuatro hipótesis no se pueden medir en una corrida local de 60 minutos
+  más las pruebas sueltas, se informa lo que se tenga y no se agrega más medición.
+
+## Otros candidatos (después del tablero)
 Candidatos:
 - Diferencias: la consulta de demanda original y las dos validaciones de su certificado;
 - preparación del tablero en el proceso (`build_flow_model` y `construir_preparado`, ≈330 ms p95 cada una);
