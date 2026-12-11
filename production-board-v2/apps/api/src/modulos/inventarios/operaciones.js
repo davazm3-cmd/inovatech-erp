@@ -7,7 +7,7 @@ import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, iso
   quantity, positiveQuantity, labScope} from '../../comun.js';
 import {MODULO, LEER, verCostos, verPacientes, folio, fechaLaboratorio, metodoCosteo, bloquearClaves, disponibilidad, loteEnAlmacen, almacenActivo,
   compara, calcula, insertarMovimiento, existeActivo, codigoCatalogo, unidadProduccion, avisarReorden, avisarMaterialPorFaltar, heldSql, enCuarentenaSql, estadoSql,
-  ESTADOS_PERDIDA, proyeccionMaterialValida} from '../../dominio/inventarios.js';
+  ESTADOS_PERDIDA, proyeccionMaterialValida, exigirPiezaEntera} from '../../dominio/inventarios.js';
 import {anotar, moverCustodia, reponerNecesidad, diferenciaPorExcedente, consumoDeCustodia, exigirSinRestricciones, NECESIDAD_SQL} from '../../dominio/custodia.js';
 import {excesoDeConsumo, motivoDeExceso, constanciaDeCobertura} from '../../dominio/diferencias.js';
 import {degradarReservas} from '../../dominio/reservas.js';
@@ -58,6 +58,8 @@ async function aplicarConsumo(c, config, {up, warehouse, lineas, auth, key, extr
   const lotes = new Map((await c.query('SELECT l.id,l.sku_id,s.unit,s.code FROM stock_lots l JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) WHERE l.laboratory_id=$1 AND l.id=ANY($2::uuid[])',
     [config.labId, loteIds])).rows.map(r => [r.id, r]));
   for (const id of loteIds) if (!lotes.has(id)) fail(422, 'DATOS_INVALIDOS', `lote ${id} inexistente`);
+  // D5: sin unidad abierta, una pieza entera no se consume en fracciones.
+  if (!extra.open_unit_id) for (const l of lineas) await exigirPiezaEntera(c, config, {skuId: lotes.get(l.lot_id).sku_id, quantity: l.quantity});
   const skuIds = [...new Set([...lotes.values()].map(l => l.sku_id))];
   const pre = (await c.query(`SELECT id,sku_id,warehouse_id FROM stock_reservations WHERE laboratory_id=$1 AND work_id=$2 AND sku_id=ANY($3::uuid[])
     AND status IN ('reservada','faltante')`, [config.labId, up.work_id, skuIds])).rows;
@@ -363,6 +365,7 @@ export function registrarOperaciones({read, command, config, app}) {
     execute: async ({client: c, auth, key, body}) => {
       const w = (await c.query('SELECT id,code FROM warehouses WHERE laboratory_id=$1 AND id=$2', [config.labId, body.warehouse_id])).rows[0];
       if (!w) fail(422, 'DATOS_INVALIDOS', 'almacén inexistente');
+      await exigirPiezaEntera(c, config, {lotId: body.lot_id, quantity: body.quantity});
       const loss = await registrarPerdida(c, config, {kind: body.kind, lotId: body.lot_id, warehouse: w, quantity: body.quantity, reasonCode: body.reason_code,
         stationId: body.station_id, staffId: body.staff_id, unitId: body.unit_id, note: body.note, auth, key});
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'merma', entityId: loss.id, action: `${body.kind}_registrada`,
@@ -486,6 +489,7 @@ export function registrarOperaciones({read, command, config, app}) {
       const lot = (await c.query('SELECT l.id,l.sku_id,l.code,s.unit FROM stock_lots l JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) WHERE l.laboratory_id=$1 AND l.id=$2',
         [config.labId, body.lot_id])).rows[0];
       if (!lot) fail(422, 'DATOS_INVALIDOS', 'lote inexistente');
+      await exigirPiezaEntera(c, config, {skuId: lot.sku_id, quantity: body.quantity});
       // Orden común: trabajo → custodias → claves de inventario. El trabajo serializa sus devoluciones (DEF-INV-01).
       await c.query('SELECT 1 FROM works WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, up.work_id]);
       const custodias = (await c.query(`SELECT delivery_movement_id,assigned::text AS assigned FROM inventory_delivery_custody
@@ -1160,6 +1164,7 @@ export async function transferir(c, config, {lotId, origen, destino, quantity, r
   const lot = (await c.query('SELECT l.id,l.sku_id,l.code,s.unit FROM stock_lots l JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) WHERE l.laboratory_id=$1 AND l.id=$2',
     [config.labId, lotId])).rows[0];
   if (!lot) fail(422, 'DATOS_INVALIDOS', 'lote inexistente');
+  await exigirPiezaEntera(c, config, {skuId: lot.sku_id, quantity});
   await bloquearClaves(c, config, [{sku_id: lot.sku_id, warehouse_id: origen.id}, {sku_id: lot.sku_id, warehouse_id: destino.id}]);
   const fecha = await fechaLaboratorio(c, config);
   const r = await loteEnAlmacen(c, config, lot.id, origen.id, fecha);

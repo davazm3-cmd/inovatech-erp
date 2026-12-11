@@ -213,7 +213,7 @@ export function registrarMaestros({read, command, config}) {
     const costos = verCostos(auth);
     const items = (await c.query(`SELECT s.id,s.code,s.display_name AS name,s.unit,s.active,sp.category_code,ct.label AS category_label,sp.presentation,sp.storage,
         sp.purchase_unit,sp.purchase_factor::text AS purchase_factor,${costos ? 'sp.reference_cost::text' : 'NULL::text'} AS reference_cost,
-        sp.default_supplier_id,sup.name AS default_supplier,sp.yield_per_unit::text AS yield_per_unit,sp.yield_label,sp.photo_key,sp.notes,
+        sp.default_supplier_id,sup.name AS default_supplier,sp.yield_per_unit::text AS yield_per_unit,sp.yield_label,coalesce(sp.whole_units,false) AS whole_units,sp.photo_key,sp.notes,
         coalesce(sp.revision,0)::text AS revision,
         coalesce((SELECT sum(b.on_hand) FROM stock_balances b WHERE b.laboratory_id=s.laboratory_id AND b.sku_id=s.id),0)::text AS on_hand,
         (SELECT count(*) FROM stock_balances b WHERE b.laboratory_id=s.laboratory_id AND b.sku_id=s.id AND b.on_hand>0)::int AS positions,
@@ -264,6 +264,8 @@ export function registrarMaestros({read, command, config}) {
     default_supplier_id: uuid.nullable().optional().default(null),
     yield_per_unit: positiveQuantity.nullable().optional().default(null), yield_label: optionalText(60),
     photo_key: z.enum(PHOTOS).nullable().optional().default(null), notes: optionalText(1000),
+    // D5: pieza entera; una fracción solo se mueve desde una unidad abierta.
+    whole_units: z.boolean().optional().default(false),
   };
   const coherente = v => (v.purchase_unit === null) === (v.purchase_factor === null) && (v.yield_per_unit === null) === (v.yield_label === null);
   const MSG = 'presentación de compra y factor, así como rendimiento y su etiqueta, se capturan juntos';
@@ -283,11 +285,11 @@ export function registrarMaestros({read, command, config}) {
       const id = randomUUID();
       await funcionControlada(c, 'SELECT * FROM inventory_save_sku($1,$2,$3,$4,$5,$6,$7)', [auth.user_id, key, id, body.code, body.name, body.unit, body.active]);
       await c.query(`INSERT INTO inventory_sku_profiles(laboratory_id,sku_id,category_code,presentation,storage,purchase_unit,purchase_factor,reference_cost,
-        default_supplier_id,yield_per_unit,yield_label,photo_key,notes) VALUES($1,$2,$3,$4,$5,$6,$7::numeric,$8::numeric,$9,$10::numeric,$11,$12,$13)`,
+        default_supplier_id,yield_per_unit,yield_label,photo_key,notes,whole_units) VALUES($1,$2,$3,$4,$5,$6,$7::numeric,$8::numeric,$9,$10::numeric,$11,$12,$13,$14)`,
       [config.labId, id, body.category_code, body.presentation, body.storage, body.purchase_unit, body.purchase_factor, body.reference_cost ?? null,
-        body.default_supplier_id, body.yield_per_unit, body.yield_label, body.photo_key, body.notes]);
+        body.default_supplier_id, body.yield_per_unit, body.yield_label, body.photo_key, body.notes, body.whole_units]);
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'articulo', entityId: id, action: 'articulo_creado',
-        data: {code: body.code, unit: body.unit, reference_cost: body.reference_cost ?? null}});
+        data: {code: body.code, unit: body.unit, reference_cost: body.reference_cost ?? null, whole_units: body.whole_units}});
       return {status: 201, result: {operation_id: key, sku_id: id, sku_code: body.code, active: body.active, revision: '1', created: true}};
     },
   });
@@ -299,7 +301,7 @@ export function registrarMaestros({read, command, config}) {
     execute: async ({client: c, auth, key, params, body}) => {
       const s = (await c.query('SELECT code,active FROM skus WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, params.id])).rows[0];
       if (!s) fail(404, 'NO_ENCONTRADO');
-      const p = (await c.query('SELECT revision::text AS revision,reference_cost::text AS reference_cost FROM inventory_sku_profiles WHERE laboratory_id=$1 AND sku_id=$2 FOR UPDATE',
+      const p = (await c.query('SELECT revision::text AS revision,reference_cost::text AS reference_cost,whole_units FROM inventory_sku_profiles WHERE laboratory_id=$1 AND sku_id=$2 FOR UPDATE',
         [config.labId, params.id])).rows[0];
       const actual = p?.revision ?? '0';
       if (actual !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `el artículo cambió (revisión vigente ${actual})`);
@@ -307,15 +309,16 @@ export function registrarMaestros({read, command, config}) {
       await funcionControlada(c, 'SELECT * FROM inventory_save_sku($1,$2,$3,NULL,$4,NULL,$5)', [auth.user_id, key, params.id, body.name, s.active]);
       const costo = body.reference_cost === undefined ? (p?.reference_cost ?? null) : body.reference_cost;
       const args = [config.labId, params.id, body.category_code, body.presentation, body.storage, body.purchase_unit, body.purchase_factor, costo,
-        body.default_supplier_id, body.yield_per_unit, body.yield_label, body.photo_key, body.notes];
+        body.default_supplier_id, body.yield_per_unit, body.yield_label, body.photo_key, body.notes, body.whole_units];
       const rev = p
         ? (await c.query(`UPDATE inventory_sku_profiles SET category_code=$3,presentation=$4,storage=$5,purchase_unit=$6,purchase_factor=$7::numeric,reference_cost=$8::numeric,
-            default_supplier_id=$9,yield_per_unit=$10::numeric,yield_label=$11,photo_key=$12,notes=$13,revision=revision+1,updated_at=clock_timestamp()
+            default_supplier_id=$9,yield_per_unit=$10::numeric,yield_label=$11,photo_key=$12,notes=$13,whole_units=$14,revision=revision+1,updated_at=clock_timestamp()
             WHERE laboratory_id=$1 AND sku_id=$2 RETURNING revision::text AS r`, args)).rows[0].r
         : (await c.query(`INSERT INTO inventory_sku_profiles(laboratory_id,sku_id,category_code,presentation,storage,purchase_unit,purchase_factor,reference_cost,
-            default_supplier_id,yield_per_unit,yield_label,photo_key,notes) VALUES($1,$2,$3,$4,$5,$6,$7::numeric,$8::numeric,$9,$10::numeric,$11,$12,$13) RETURNING revision::text AS r`, args)).rows[0].r;
+            default_supplier_id,yield_per_unit,yield_label,photo_key,notes,whole_units) VALUES($1,$2,$3,$4,$5,$6,$7::numeric,$8::numeric,$9,$10::numeric,$11,$12,$13,$14) RETURNING revision::text AS r`, args)).rows[0].r;
       const data = {code: s.code, revision: rev};
       if (body.reference_cost !== undefined && body.reference_cost !== (p?.reference_cost ?? null)) Object.assign(data, {reference_cost_before: p?.reference_cost ?? null, reference_cost: body.reference_cost});
+      if (body.whole_units !== (p?.whole_units ?? false)) Object.assign(data, {whole_units_before: p?.whole_units ?? false, whole_units: body.whole_units});
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'articulo', entityId: params.id, action: 'articulo_editado', data});
       return {status: 200, result: {operation_id: key, sku_id: params.id, sku_code: s.code, active: s.active, revision: rev, created: false}};
     },

@@ -1,0 +1,250 @@
+import {test, before, after} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
+import {createDispatcher} from '../src/dispatcher.js';
+import {poolRuntime} from '../src/conexiones.js';
+
+// D5 (David, 2026-10-30, opción B; migración 266): el perfil del artículo marca «pieza entera»; una cantidad fraccionaria solo se
+// mueve mediante una unidad abierta. Sobre PostgreSQL real con los comandos reales y datos sintéticos.
+let app, http, runtime;
+const S = {};
+const lab = config.labId;
+const PRINCIPAL = ALMACEN_PRINCIPAL;
+const sufijo = randomUUID().slice(0, 6).toUpperCase();
+let seq = 0;
+const codigo = p => `${p}-${sufijo}-${++seq}`;
+const CON_PAGOS = ['admin', 'almacen', 'finanzas', 'recepcion'];
+let produccion, entera, libre, ordenUP;
+
+before(async () => {
+  app = await nuevaApp();
+  http = cliente(app);
+  runtime = poolRuntime(config);
+  for (const u of ['admin', 'almacen', 'tecnico', 'recepcion', 'coordinador', 'finanzas']) S[u] = await sesion(u);
+  await pagosYCostos(http, S.admin, CON_PAGOS);
+  produccion = (await owner.query("SELECT id FROM warehouses WHERE laboratory_id=$1 AND code='PRODUCCION'", [lab])).rows[0].id;
+  entera = await articulo({whole_units: true, yield_per_unit: '8', yield_label: 'restauraciones'});
+  libre = await articulo({});
+  // Una orden con su unidad de producción para consumir y devolver.
+  const {orderId} = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-001', variant: 'Corona de zirconio · EJEMPLO', quantity: '1'});
+  const d = (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}`)).body;
+  const q = (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cotizacion`)).body;
+  const r = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: d.revision, priority: 'normal',
+    committed_due_date: q.suggested_committed_due_date, incorporar: true});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  ordenUP = (await owner.query('SELECT id FROM production_units WHERE laboratory_id=$1 AND order_id=$2', [lab, orderId])).rows[0].id;
+});
+after(async () => {await pagosYCostos(http, S.admin, CON_PAGOS, false); await app.close(); await runtime.end(); await owner.end();});
+
+async function articulo(extra) {
+  const r = await http.post(S.almacen, '/api/v1/inventario/articulos', {code: codigo('PE'), name: `Pieza entera de prueba ${sufijo} · SINTÉTICO`, unit: 'unidad', ...extra});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  return {id: r.body.sku_id, code: r.body.sku_code};
+}
+const fecha = async () => (await owner.query("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+365)::text AS d")).rows[0].d;
+async function recibir(sku, quantity) {
+  const r = await http.post(S.almacen, '/api/v1/inventario/recepciones', {contract_version: '1', warehouse_id: PRINCIPAL, reference: `PRUEBA ${sufijo}`,
+    lines: [{sku_id: sku.id, new_lot: {code: codigo('L'), expires_at: await fecha()}, quantity}]});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  return r.body.lines[0].lot_id;
+}
+const saldo = async lot => (await owner.query('SELECT coalesce(sum(on_hand),0)::text AS q FROM stock_balances WHERE laboratory_id=$1 AND lot_id=$2', [lab, lot])).rows[0].q;
+const rechazo = r => [r.status, r.body.code];
+
+test('el perfil guarda la marca, la lectura la muestra y la bitácora anota el cambio solo cuando cambia', async () => {
+  const det = (await http.get(S.almacen, `/api/v1/inventario/articulos/${entera.id}`)).body;
+  assert.equal(det.sku.whole_units, true);
+  assert.equal((await http.get(S.almacen, `/api/v1/inventario/articulos/${libre.id}`)).body.sku.whole_units, false, 'sin marca de fábrica');
+  const lista = (await http.get(S.almacen, '/api/v1/inventario/articulos')).body.items;
+  assert.deepEqual([lista.find(a => a.id === entera.id).whole_units, lista.find(a => a.id === libre.id).whole_units], [true, false]);
+  const cambia = await http.post(S.almacen, `/api/v1/inventario/articulos/${libre.id}`, {expected_revision: '1', name: 'Pieza libre editada (prueba)', whole_units: true});
+  assert.equal(cambia.status, 200, JSON.stringify(cambia.body));
+  const mismo = await http.post(S.almacen, `/api/v1/inventario/articulos/${libre.id}`, {expected_revision: '2', name: 'Pieza libre editada (prueba)', whole_units: true});
+  assert.equal(mismo.status, 200, JSON.stringify(mismo.body));
+  const vuelve = await http.post(S.almacen, `/api/v1/inventario/articulos/${libre.id}`, {expected_revision: '3', name: 'Pieza libre editada (prueba)', whole_units: false});
+  assert.equal(vuelve.status, 200, JSON.stringify(vuelve.body));
+  const bitacora = (await owner.query("SELECT data FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 AND data ? 'whole_units_before' ORDER BY occurred_at", [lab, libre.id])).rows.map(x => x.data);
+  assert.deepEqual(bitacora.map(x => [x.whole_units_before, x.whole_units]), [[false, true], [true, false]], 'el segundo guardado sin cambio no deja huella');
+});
+
+test('movimientos de una pieza entera: la fracción se rechaza antes de escribir; el entero y el artículo sin marca pasan', async () => {
+  const lote = await recibir(entera, '4'), loteLibre = await recibir(libre, '4');
+  const antes = await saldo(lote);
+  const consumo = q => http.post(S.tecnico, '/api/v1/inventario/consumos', {unit_id: ordenUP, warehouse_id: PRINCIPAL, lines: [{lot_id: lote, quantity: q}], excess_reason_code: 'repeticion'});
+  assert.deepEqual(rechazo(await consumo('0.5')), [409, 'PIEZA_ENTERA']);
+  assert.deepEqual(rechazo(await http.post(S.almacen, '/api/v1/inventario/transferencias', {lot_id: lote, from_warehouse_id: PRINCIPAL, to_warehouse_id: produccion, quantity: '0.5'})),
+    [409, 'PIEZA_ENTERA']);
+  assert.deepEqual(rechazo(await http.post(S.almacen, '/api/v1/inventario/mermas', {kind: 'merma', lot_id: lote, warehouse_id: PRINCIPAL, quantity: '0.5', reason_code: 'manipulacion'})),
+    [409, 'PIEZA_ENTERA']);
+  assert.deepEqual(rechazo(await http.post(S.almacen, '/api/v1/inventario/devoluciones', {unit_id: ordenUP, lot_id: lote, warehouse_id: PRINCIPAL, quantity: '0.5'})),
+    [409, 'PIEZA_ENTERA']);
+  const fraccion = await http.post(S.almacen, '/api/v1/inventario/recepciones', {contract_version: '1', warehouse_id: PRINCIPAL, reference: `PRUEBA ${sufijo}`,
+    lines: [{sku_id: entera.id, lot_id: lote, quantity: '1.5'}]});
+  assert.deepEqual(rechazo(fraccion), [409, 'PIEZA_ENTERA'], 'la recepción general tampoco admite fracción');
+  assert.equal(await saldo(lote), antes, 'nada se escribió');
+  // Los enteros pasan.
+  assert.equal((await http.post(S.almacen, '/api/v1/inventario/transferencias', {lot_id: lote, from_warehouse_id: PRINCIPAL, to_warehouse_id: produccion, quantity: '1'})).status, 201);
+  assert.equal((await http.post(S.almacen, '/api/v1/inventario/mermas', {kind: 'merma', lot_id: lote, warehouse_id: PRINCIPAL, quantity: '1', reason_code: 'manipulacion'})).status, 201);
+  // Sin la marca, la fracción se mueve como siempre.
+  assert.equal((await http.post(S.almacen, '/api/v1/inventario/transferencias', {lot_id: loteLibre, from_warehouse_id: PRINCIPAL, to_warehouse_id: produccion, quantity: '0.5'})).status, 201);
+  assert.equal((await http.post(S.almacen, '/api/v1/inventario/mermas', {kind: 'merma', lot_id: loteLibre, warehouse_id: PRINCIPAL, quantity: '0.5', reason_code: 'manipulacion'})).status, 201);
+});
+
+test('unidad abierta: atribuir una fracción y cerrar con resto funcionan aunque la pieza sea entera', async () => {
+  const lote = await recibir(entera, '2');
+  let r = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lote, from_warehouse_id: PRINCIPAL, to_warehouse_id: produccion, machine: null, note: 'Prueba D5'});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const ua = r.body.open_unit_id;
+  r = await http.post(S.tecnico, `/api/v1/inventario/unidades-abiertas/${ua}/atribucion`, {unit_id: ordenUP, quantity: '0.25'});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const u = (await http.get(S.almacen, '/api/v1/inventario/unidades-abiertas?estado=todas')).body.items.find(x => x.id === ua);
+  r = await http.post(S.almacen, `/api/v1/inventario/unidades-abiertas/${ua}/cierre`, {expected_revision: u.revision, reason_code: 'remanente', note: null});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.waste, '0.7500', 'el resto de la unidad pasa a merma al cerrar');
+});
+
+test('compras: la línea de la OC y la recepción piden piezas completas; la corrección de una recepción no deja fracción', async () => {
+  const prv = (await owner.query('SELECT id FROM inventory_suppliers WHERE laboratory_id=$1 AND active ORDER BY code LIMIT 1', [lab])).rows[0].id;
+  const nueva = lines => http.post(S.almacen, '/api/v1/inventario/compras/ordenes', {supplier_id: prv, warehouse_id: PRINCIPAL, lines});
+  assert.deepEqual(rechazo(await nueva([{sku_id: entera.id, quantity: '1.5'}])), [409, 'PIEZA_ENTERA']);
+  assert.deepEqual(rechazo(await http.post(S.almacen, '/api/v1/inventario/compras/solicitudes', {sku_id: entera.id, warehouse_id: PRINCIPAL, quantity: '1.5', reason: 'Prueba D5'})),
+    [409, 'PIEZA_ENTERA']);
+  let r = await nueva([{sku_id: entera.id, quantity: '2'}, {sku_id: libre.id, quantity: '1.5'}]);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const id = r.body.purchase_order_id;
+  r = await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${id}`, {expected_revision: r.body.revision, lines: [{sku_id: entera.id, quantity: '2.5'}, {sku_id: libre.id, quantity: '1.5'}]});
+  assert.deepEqual(rechazo(r), [409, 'PIEZA_ENTERA'], 'editar la OC tampoco admite la fracción');
+  const rev = (await http.get(S.almacen, `/api/v1/inventario/compras/ordenes/${id}`)).body.revision;
+  r = await http.post(S.recepcion, `/api/v1/inventario/compras/ordenes/${id}/precios`, {expected_revision: rev, lines: [{line: 1, unit_cost: '10'}, {line: 2, unit_cost: '10'}]});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  r = await http.post(S.admin, `/api/v1/inventario/compras/ordenes/${id}/aprobacion`, {expected_revision: r.body.revision, note: 'Aprobada (prueba D5)'});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  r = await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${id}/envio`, {expected_revision: r.body.revision});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const recibe = (line, quantity, rv) => http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${id}/recepcion`, {expected_revision: rv,
+    lines: [{line, new_lot: {code: codigo('L'), expires_at: '2099-12-31'}, quantity}]});
+  assert.deepEqual(rechazo(await recibe(1, '1.5', r.body.revision)), [409, 'PIEZA_ENTERA']);
+  const ok = await recibe(1, '2', r.body.revision);
+  assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  // Corregir 0.5 de esa recepción dejaría media pieza; corregir una pieza completa sí se puede.
+  const mov = (await owner.query("SELECT id FROM stock_movements WHERE laboratory_id=$1 AND id=$2", [lab, ok.body.lines[0].movement_id])).rows[0].id;
+  const corrige = q => http.post(S.admin, `/api/v1/inventario/movimientos/${mov}/correccion`, {quantity: q, reason: 'Se capturó de más (prueba D5)'});
+  const c1 = await corrige('0.5');
+  assert.deepEqual(rechazo(c1), [409, 'PIEZA_ENTERA'], JSON.stringify(c1.body));
+  const c2 = await corrige('1');
+  assert.equal(c2.status, 201, JSON.stringify(c2.body));
+});
+
+// Orden real cuya receta usa `sku` por rendimiento (1 trabajo = 1/8 de pieza = 0.125); se procesa su evento con el consumidor de reservas.
+async function ordenConFraccion(sku) {
+  const variante = 'Corona de zirconio · EJEMPLO';
+  const id = (await owner.query(`SELECT ci.id FROM catalog_items ci JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(ci.laboratory_id,ci.id,ci.current_version)
+    WHERE ci.laboratory_id=$1 AND v.display_name=$2`, [lab, variante])).rows[0].id;
+  const vigente = (await http.get(S.coordinador, `/api/v1/produccion/recetas/${id}`)).body;
+  const original = vigente.lines.map(l => ({sku_id: l.sku_id, quantity: l.quantity, route_node: l.route_node}));
+  let r = await http.post(S.coordinador, `/api/v1/produccion/recetas/${id}`, {expected_version: vigente.recipe_version, reason: 'Fracción de pieza entera (prueba D5)', notes: null,
+    lines: [{sku_id: sku.id, yield_pieces: '8', route_node: vigente.lines[0].route_node}]});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  try {
+    const {orderId} = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-001', variant: variante, quantity: '1', patient: `Paciente D5 ${sufijo}-${++seq} · SINTÉTICO`});
+    const d = (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}`)).body;
+    const q = (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cotizacion`)).body;
+    r = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: d.revision, priority: 'normal',
+      committed_due_date: q.suggested_committed_due_date, incorporar: true});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const ids = (await owner.query("SELECT id FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND published_at IS NULL AND type='orden_enviada'", [lab, orderId])).rows.map(x => x.id);
+    const errores = [];
+    await createDispatcher(runtime, {...config, reservarAlCapturar: true}, {eventIds: ids, batch: ids.length + 1, onError: e => errores.push(e)}).tick();
+    assert.deepEqual(errores.map(e => e.message), []);
+    const res = (await owner.query('SELECT id,quantity::text AS quantity,fulfilled::text AS fulfilled,status,warehouse_id FROM stock_reservations WHERE laboratory_id=$1 AND order_id=$2 AND sku_id=$3',
+      [lab, orderId, sku.id])).rows[0];
+    const up = (await owner.query('SELECT id FROM production_units WHERE laboratory_id=$1 AND order_id=$2', [lab, orderId])).rows[0].id;
+    return {orderId, res, up};
+  } finally {
+    const v2 = (await http.get(S.coordinador, `/api/v1/produccion/recetas/${id}`)).body;
+    const b = await http.post(S.coordinador, `/api/v1/produccion/recetas/${id}`, {expected_version: v2.recipe_version, reason: 'Restaurar la receta de la semilla (prueba D5)', notes: null, lines: original});
+    assert.equal(b.status, 201, JSON.stringify(b.body));
+  }
+}
+
+test('surtido: la reserva fraccionaria de una pieza entera se rechaza; la misma fracción atribuida desde una unidad abierta la cubre', async () => {
+  const sku = await articulo({whole_units: true, yield_per_unit: '8', yield_label: 'restauraciones'});
+  const lote = await recibir(sku, '3');
+  const {orderId, res, up} = await ordenConFraccion(sku);
+  assert.deepEqual([res.quantity, res.status], ['0.1250', 'reservada'], JSON.stringify(res));
+  const r = await http.post(S.almacen, '/api/v1/inventario/surtidos', {contract_version: '1', order_id: orderId, warehouse_id: res.warehouse_id,
+    lines: [{reservation_id: res.id, lot_id: lote, quantity: '0.125'}]});
+  assert.deepEqual(rechazo(r), [409, 'PIEZA_ENTERA'], JSON.stringify(r.body));
+  assert.equal(await saldo(lote), '3.0000', 'nada salió del almacén');
+  // Desde una unidad abierta la fracción sí se atribuye y cubre la reserva.
+  const ab = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lote, from_warehouse_id: PRINCIPAL, to_warehouse_id: produccion, machine: null, note: 'Prueba D5'});
+  assert.equal(ab.status, 201, JSON.stringify(ab.body));
+  const at = await http.post(S.tecnico, `/api/v1/inventario/unidades-abiertas/${ab.body.open_unit_id}/atribucion`, {unit_id: up, quantity: '0.125'});
+  assert.equal(at.status, 201, JSON.stringify(at.body));
+  const despues = (await owner.query('SELECT fulfilled::text AS fulfilled,status FROM stock_reservations WHERE laboratory_id=$1 AND id=$2', [lab, res.id])).rows[0];
+  assert.deepEqual([despues.fulfilled, despues.status], ['0.1250', 'surtida'], JSON.stringify(despues));
+  // Corregir esa atribución (fracción que vuelve a la unidad) no exige entero.
+  const cor = await http.post(S.almacen, `/api/v1/inventario/consumos/${at.body.lines[0].consumption_id}/correccion`, {quantity: at.body.lines[0].quantity, reason: 'Atribución equivocada (prueba D5)'});
+  assert.equal(cor.status, 201, JSON.stringify(cor.body));
+});
+
+test('carga inicial: una fila fraccionaria de una pieza entera es un error de su línea y la carga se rechaza', async () => {
+  const sku = await articulo({whole_units: true});
+  const f = await fecha();
+  const csv = ['articulo,almacen,lote,caducidad,cantidad,costo_unitario,documento',
+    `${sku.code},ALMACEN-PRINCIPAL,${codigo('L')},${f},2,,`, `${sku.code},ALMACEN-PRINCIPAL,${codigo('L')},${f},1.5,,`].join('\r\n');
+  const v = await http.post(S.almacen, '/api/v1/inventario/carga-inicial/validacion', {csv, reference: `D5 ${sufijo}`});
+  assert.equal(v.status, 200, JSON.stringify(v.body));
+  assert.deepEqual(v.body.lines.map(l => l.errors.length > 0), [false, true]);
+  assert.match(v.body.lines[1].errors[0], /pieza entera/);
+  const c = await http.post(S.almacen, '/api/v1/inventario/carga-inicial', {csv, reference: `D5 ${sufijo}`, file_name: 'existencias.csv'});
+  assert.ok(c.status >= 400 && c.status < 500, JSON.stringify(c.body));
+});
+
+test('«Sugerir compra»: la cantidad sugerida de una pieza entera sale en piezas completas y la OC derivada no da 409', async () => {
+  const sku = await articulo({whole_units: true});
+  let r = await http.post(S.almacen, '/api/v1/inventario/reorden', {sku_id: sku.id, warehouse_id: PRINCIPAL, min_qty: '0.5', max_qty: '2.5', expected_revision: '0'});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  r = await http.post(S.almacen, '/api/v1/inventario/reorden/solicitudes', {sku_id: sku.id, warehouse_id: PRINCIPAL});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const sol = r.body.request_id;
+  assert.equal((await owner.query('SELECT quantity::text AS q FROM inventory_purchase_requests WHERE laboratory_id=$1 AND id=$2', [lab, sol])).rows[0].q, '3.0000', 'la sugerencia 2.5 sube a 3 piezas');
+  const prv = (await owner.query('SELECT id FROM inventory_suppliers WHERE laboratory_id=$1 AND active ORDER BY code LIMIT 1', [lab])).rows[0].id;
+  r = await http.post(S.almacen, `/api/v1/inventario/compras/solicitudes/${sol}/cotizaciones`, {expected_revision: '1', supplier_id: prv, unit_cost: '11'});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  r = await http.post(S.almacen, `/api/v1/inventario/compras/solicitudes/${sol}/seleccion`, {expected_revision: '2', quote_id: r.body.quote_id});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  if (r.body.status !== 'aprobada') {
+    r = await http.post(S.admin, `/api/v1/inventario/compras/solicitudes/${sol}/decision`, {expected_revision: '3', decision: 'aprobar', note: 'Conforme (prueba D5)'});
+    assert.equal(r.body.status, 'aprobada', JSON.stringify(r.body));
+  }
+  r = await http.post(S.almacen, '/api/v1/inventario/compras/ordenes', {request_ids: [sol]});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+});
+
+test('correcciones: traspaso, merma y consumo directo de una pieza entera no dejan fracciones; sin configurar no se cambia la marca', async () => {
+  const sku = await articulo({whole_units: true});
+  const lote = await recibir(sku, '6');
+  const tr = await http.post(S.almacen, '/api/v1/inventario/transferencias', {lot_id: lote, from_warehouse_id: PRINCIPAL, to_warehouse_id: produccion, quantity: '2'});
+  assert.equal(tr.status, 201, JSON.stringify(tr.body));
+  const me = await http.post(S.almacen, '/api/v1/inventario/mermas', {kind: 'merma', lot_id: lote, warehouse_id: PRINCIPAL, quantity: '2', reason_code: 'manipulacion'});
+  assert.equal(me.status, 201, JSON.stringify(me.body));
+  const corrige = (mov, q) => http.post(S.admin, `/api/v1/inventario/movimientos/${mov}/correccion`, {quantity: q, reason: 'Capturado de más (prueba D5)'});
+  const movTr = tr.body.movements?.[0]?.movement_id ?? tr.body.out_movement_id ?? tr.body.movement_id;
+  const movMe = me.body.movement_id ?? me.body.movements?.[0]?.movement_id;
+  assert.ok(movTr && movMe, JSON.stringify([tr.body, me.body]));
+  assert.deepEqual(rechazo(await corrige(movTr, '0.5')), [409, 'PIEZA_ENTERA']);
+  assert.deepEqual(rechazo(await corrige(movMe, '0.5')), [409, 'PIEZA_ENTERA']);
+  // Consumo directo de 2 piezas desde el almacén: devolver 0.5 dejaría media pieza; devolver 1 sí se puede.
+  const con = await http.post(S.tecnico, '/api/v1/inventario/consumos', {unit_id: ordenUP, warehouse_id: PRINCIPAL, lines: [{lot_id: lote, quantity: '2'}], excess_reason_code: 'repeticion'});
+  assert.equal(con.status, 201, JSON.stringify(con.body));
+  const cid = con.body.lines[0].consumption_id;
+  const c1 = await http.post(S.admin, `/api/v1/inventario/consumos/${cid}/correccion`, {quantity: '0.5', reason: 'Se capturó de más (prueba D5)'});
+  assert.deepEqual(rechazo(c1), [409, 'PIEZA_ENTERA'], JSON.stringify(c1.body));
+  const c2 = await http.post(S.admin, `/api/v1/inventario/consumos/${cid}/correccion`, {quantity: '1', reason: 'Se capturó de más (prueba D5)'});
+  assert.equal(c2.status, 201, JSON.stringify(c2.body));
+  // La marca la cambia quien configura el inventario, no un técnico.
+  const marca = await http.post(S.tecnico, `/api/v1/inventario/articulos/${libre.id}`, {expected_revision: '4', name: 'Pieza libre editada (prueba)', whole_units: true});
+  assert.equal(marca.status, 403, JSON.stringify(marca.body));
+});

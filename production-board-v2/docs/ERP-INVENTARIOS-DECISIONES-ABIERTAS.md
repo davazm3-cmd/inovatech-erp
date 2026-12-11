@@ -224,6 +224,7 @@ Van agrupadas por dependencia, primero cantidades, disponibilidad, reservas, dis
   - los comandos rechazarían las fracciones fuera de una unidad abierta.
 - **Bloquea:** no bloquea.
 **Decidida por David el 2026-10-30:** opción B — marca «pieza entera»; fracción solo con unidad abierta. Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
+**Construida el 2026-12-10 (migración 266):** casilla «Pieza entera» en el perfil del artículo, sin valor de fábrica; sin unidad abierta se rechaza toda fracción con 409 `PIEZA_ENTERA` (consumo, traspaso, merma, devolución, surtido, recepción, OC, solicitud, carga inicial y correcciones de recepción).
 
 ### D6 · Roles todavía sin decidir (resto de DEC-INV-12)
 La parte de compras ya está decidida y construida. Quedan tres preguntas:

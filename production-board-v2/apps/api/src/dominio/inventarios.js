@@ -201,6 +201,15 @@ export async function calcula(c, expr, params) {
   return (await c.query(`SELECT (${expr})::text AS v`, params)).rows[0].v;
 }
 
+// D5 (David, 2026-10-30, opción B): un artículo marcado «pieza entera» solo mueve cantidades enteras; una fracción se consume
+// desde una unidad abierta (inventory_open_units). Los comandos que escriben el libro mayor la llaman antes de escribir.
+export async function exigirPiezaEntera(c, config, {skuId = null, lotId = null, quantity}) {
+  const r = (await c.query(`SELECT s.code FROM skus s JOIN inventory_sku_profiles sp ON (sp.laboratory_id,sp.sku_id)=(s.laboratory_id,s.id)
+    WHERE s.laboratory_id=$1 AND sp.whole_units AND $4::numeric<>trunc($4::numeric)
+      AND s.id=coalesce($2::uuid,(SELECT l.sku_id FROM stock_lots l WHERE l.laboratory_id=$1 AND l.id=$3))`, [config.labId, skuId, lotId, quantity])).rows[0];
+  if (r) throw new ApiError(409, 'PIEZA_ENTERA', `PIEZA_ENTERA: ${r.code} se maneja por pieza entera: una fracción solo se consume desde una unidad abierta (Unidades abiertas)`);
+}
+
 // ── Movimientos ─────────────────────────────────────────────────────────────────────────────────────────────────
 // Inserta un movimiento del libro mayor con instante propio (clock_timestamp: orden estricto dentro de la transacción).
 // Las restricciones conocidas se convierten en rechazos de negocio terminales.

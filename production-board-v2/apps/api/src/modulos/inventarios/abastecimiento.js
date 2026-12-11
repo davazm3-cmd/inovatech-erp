@@ -5,7 +5,7 @@ import {parse, uuid} from '../../contracts.js';
 import {almacenPredeterminado} from '../../almacen.js';
 import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, marcarLeidoParaTodos, isoText, quantity, positiveQuantity, labScope} from '../../comun.js';
 import {MODULO, LEER, COSTOS, verCostos, folio, fechaLaboratorio, bloquearClaves, almacenActivo, compara, calcula, insertarMovimiento, ajustesRequeridos,
-  ajustesOpcionales, existeActivo, codigoCatalogo, ocultosPorConteo} from '../../dominio/inventarios.js';
+  ajustesOpcionales, existeActivo, codigoCatalogo, ocultosPorConteo, exigirPiezaEntera} from '../../dominio/inventarios.js';
 import {reordenSql, materialPorFaltarSql} from './abastecimiento-sql.js';
 import {NO_CADUCA, skusSinCaducidad, caducidadNueva, vencidoEn} from '../../dominio/caducidad.js';
 import {fechaDiaTexto} from '../../../../../shared/fechas-texto.js';
@@ -224,7 +224,11 @@ export function registrarAbastecimiento({read, command, config}) {
       if (!p) fail(422, 'DATOS_INVALIDOS', 'el artículo no tiene punto de reorden activo en ese almacén');
       if (p.open_requests > 0) fail(409, 'SOLICITUD_EXISTENTE', 'ya hay una solicitud de compra en proceso para ese artículo y almacén');
       if (!(await compara(c, p.suggestion, '>', '0'))) fail(409, 'SIN_SUGERENCIA', 'la posición cubre el máximo: no hay cantidad sugerida');
-      const cantidad = p.purchase_factor ? await calcula(c, '(ceil($1::numeric/$2::numeric)*$2::numeric)::numeric(14,4)', [p.suggestion, p.purchase_factor]) : p.suggestion;
+      let cantidad = p.purchase_factor ? await calcula(c, '(ceil($1::numeric/$2::numeric)*$2::numeric)::numeric(14,4)', [p.suggestion, p.purchase_factor]) : p.suggestion;
+      // D5: un artículo de pieza entera se compra por piezas completas; la sugerencia puede traer fracciones (faltantes de 0.125 de disco).
+      const entera = (await c.query('SELECT whole_units FROM inventory_sku_profiles WHERE laboratory_id=$1 AND sku_id=$2', [config.labId, body.sku_id])).rows[0]?.whole_units;
+      if (entera) cantidad = await calcula(c, 'ceil($1::numeric)::numeric(14,4)', [cantidad]);
+      await exigirPiezaEntera(c, config, {skuId: body.sku_id, quantity: cantidad});
       const s = await crearSolicitud(c, config, {skuId: body.sku_id, warehouseId: body.warehouse_id, cantidad, origin: 'reorden',
         reason: `Sugerida por reorden: libre ${p.l}, en pedido ${p.on_order}, faltantes ${p.shortages}, mínimo ${p.min}, máximo ${p.max}`, auth, key});
       return {status: 201, result: {operation_id: key, request_id: s.id, folio: s.folio, status: 'abierta', revision: '1'}};
@@ -336,6 +340,7 @@ export function registrarAbastecimiento({read, command, config}) {
     schema: z.strictObject({sku_id: uuid, warehouse_id: uuid, quantity: positiveQuantity, reason: optionalText(500)}),
     receipt: solicitudReceipt,
     execute: async ({client: c, auth, key, body}) => {
+      await exigirPiezaEntera(c, config, {skuId: body.sku_id, quantity: body.quantity}); // D5
       const s = await crearSolicitud(c, config, {skuId: body.sku_id, warehouseId: body.warehouse_id, cantidad: body.quantity, origin: 'manual', reason: body.reason, auth, key});
       return {status: 201, result: {operation_id: key, request_id: s.id, folio: s.folio, status: 'abierta', revision: '1'}};
     },
@@ -546,6 +551,7 @@ export function registrarAbastecimiento({read, command, config}) {
         }
         lineas = body.lines.map(l => ({sku_id: l.sku_id, unit: skus.get(l.sku_id).unit, quantity: l.quantity, unit_cost: l.unit_cost ?? null}));
       }
+      for (const l of lineas) await exigirPiezaEntera(c, config, {skuId: l.sku_id, quantity: l.quantity}); // D5: la OC se captura en unidad de existencia
       await existeActivo(c, config, 'suppliers', supplierId, 'proveedor');
       await almacenActivo(c, config, warehouseId);
       const id = randomUUID();
@@ -613,6 +619,7 @@ export function registrarAbastecimiento({read, command, config}) {
           const x = skus.get(l.sku_id);
           if (!x) fail(422, 'DATOS_INVALIDOS', 'artículo inexistente');
           if (!x.active) fail(409, 'ARTICULO_INACTIVO', `el artículo ${x.code} está inactivo`);
+          await exigirPiezaEntera(c, config, {skuId: l.sku_id, quantity: l.quantity}); // D5
         }
         // Una línea sin precio conserva el que ya tenía su artículo (quien no ve precios edita cantidades sin borrarlos), salvo
         // si cambia el proveedor: entonces queda pendiente (R16/R25).
@@ -867,6 +874,7 @@ export function registrarAbastecimiento({read, command, config}) {
         if (lot.sku_id !== pl.sku_id) fail(422, 'DATOS_INVALIDOS', `el lote ${lot.code} no pertenece al artículo de la línea ${l.line}`);
         lotes.push({...l, lot, pl});
       }
+      for (const x of lotes) await exigirPiezaEntera(c, config, {skuId: x.pl.sku_id, quantity: x.quantity}); // D5
       const pos = new Set();
       for (const x of lotes) {const k = `${x.line}|${x.lot.id}`; if (pos.has(k)) fail(422, 'DATOS_INVALIDOS', `lote repetido en la línea ${x.line}`); pos.add(k);}
       // 2. Inventario en orden global; 3. fecha del laboratorio tras los bloqueos.

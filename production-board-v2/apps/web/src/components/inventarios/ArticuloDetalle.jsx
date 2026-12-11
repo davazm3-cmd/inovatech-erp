@@ -90,6 +90,7 @@ const ArticuloDetalle = ({ skuId, onVolver, onSelectLot }) => {
                         <Field label="Presentación" value={sku.presentation} />
                         <Field label="Compra" value={sku.purchase_unit ? `${sku.purchase_unit} = ${fmtQty(sku.purchase_factor)} ${sku.unit}` : '—'} />
                         <Field label="Almacenamiento" value={sku.storage} />
+                        <Field label="Pieza entera" value={sku.whole_units ? 'Sí' : 'No'} />
                         <Field label="Rendimiento" value={sku.yield_per_unit ? `${fmtQty(sku.yield_per_unit)} ${sku.yield_label} por ${sku.unit}` : '—'} />
                         {/* AUD-35: quien tiene el permiso de costos cambia aquí solo el costo de referencia, sin editar el artículo. */}
                         {sku.costs_visible && (
