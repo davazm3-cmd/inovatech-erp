@@ -567,6 +567,8 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
 - **Bloquea:** no bloquea. Mientras tanto, la evidencia se adjunta a la recepción o a la OC.
 **Decidida por David el 2026-10-30:** opción B — diferencias con efectos (dañado aceptado a cuarentena; rechazado queda pendiente). Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
 
+**Construida el 2026-12-10 (migración 267):** tabla inmutable `inventory_receipt_differences`; `recibirOrdenCompra` acepta por línea `damaged_accepted` (entra a cuarentena con su evaluación de Calidad y cuenta como recibido), `rejected` y `missing` (no entran, siguen pendientes), cada uno con motivo obligatorio. Sin almacén de cuarentena activo: 409 `ALMACEN_CUARENTENA_PENDIENTE`. El detalle de la OC muestra «Diferencias al recibir». Ver INV-FR-149. La reposición o la nota de crédito del rechazado esperan D16.
+
 ### D19 · ¿El sobrante devuelto desde producción pasa por los criterios de reutilización?
 - **Hoy:** hay dos vías para devolver lo entregado a un trabajo.
   - La resolución en «Material entregado» crea una devolución. Almacén la recibe con medición y aplica el criterio del
