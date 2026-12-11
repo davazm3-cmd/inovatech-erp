@@ -88,7 +88,7 @@ export async function registrar({app,pool,config}) {
             persistirTrasConfirmar(c,poolVersiones,config,version);
             trace?.mark('persistir_version');
             limpiarVersiones(c,pool,config,version.id);
-            const cut=await guardarConsulta(c,config,auth,'produccion',body,{summary,version:{id:version.id,posiciones,reloj,economia}});
+            const cut=await guardarConsulta(c,config,auth,'produccion',body,{summary,version:{id:version.id,posiciones,reloj,economia},trace});
             trace?.mark('guardar_consulta');
             return {status:201,result:{operation_id:key,...cut,calculado_en}};
           }
@@ -103,7 +103,7 @@ export async function registrar({app,pool,config}) {
         }
         trace?.mark('comprimir_bloques');
         compact=null;
-        const cut=await guardarConsulta(c,config,auth,'produccion',body,stored);
+        const cut=await guardarConsulta(c,config,auth,'produccion',body,{...stored,trace});
         trace?.mark('guardar_consulta');
         return {status:201,result:{operation_id:key,...cut,calculado_en}};
       } finally { trace?.finish(); }
