@@ -96,7 +96,7 @@ test('todas las tablas de la tanda tienen RLS (sin FORCE) y una sola política d
       (SELECT string_agg(DISTINCT r.rolname,',') FROM pg_policy p CROSS JOIN LATERAL unnest(p.polroles) o(oid) JOIN pg_roles r ON r.oid=o.oid
         WHERE p.polrelid=c.oid) AS roles
     FROM pg_class c WHERE ${TABLAS} ORDER BY 1`)).rows;
-  assert.equal(filas.length, 55, `${filas.length} tablas`);
+  assert.equal(filas.length, 56, `${filas.length} tablas`);
   for (const f of filas) {
     assert.equal(f.relrowsecurity, true, f.relname);
     assert.equal(f.relforcerowsecurity, false, f.relname);
@@ -107,7 +107,7 @@ test('todas las tablas de la tanda tienen RLS (sin FORCE) y una sola política d
   for (const necesaria of ['stock_lots', 'stock_balances', 'stock_movements', 'skus', 'warehouses', 'inventory_consumptions', 'inventory_custody_entries',
     'inventory_work_demand_current_lines', 'supplier_invoices']) assert.ok(filas.some(f => f.relname === necesaria), necesaria);
   assert.equal((await owner.query("SELECT relrowsecurity FROM pg_class WHERE oid='public.laboratory_context'::regclass")).rows[0].relrowsecurity, false);
-  // Con RLS en la instalación al menos logística 16 + captura y órdenes 77 + inventario 55 (las tandas siguientes suman); las 55 de esta son exactas arriba.
+  // Con RLS en la instalación al menos logística 16 + captura y órdenes 77 + inventario 55 (las tandas siguientes suman); las 56 de esta son exactas arriba (55 + 1 de D21).
   assert.ok((await owner.query("SELECT count(*)::int AS n FROM pg_class WHERE relnamespace='public'::regnamespace AND relrowsecurity")).rows[0].n >= 149);
   // Las vistas leen con la política de quien las consulta; con el rol runtime sin variable no ven filas.
   for (const v of VISTAS) {
