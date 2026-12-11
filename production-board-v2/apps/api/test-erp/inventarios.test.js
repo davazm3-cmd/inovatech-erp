@@ -703,10 +703,14 @@ test('recall de lote: bloquea en todos los almacenes, lista afectados y se cierr
   // Trazabilidad: el paciente solo se proyecta a quien lee órdenes.
   const t1 = (await http.get(S.almacen, `/api/v1/inventario/recalls/lote/${lot}`)).body;
   assert.equal(t1.summary.ordenes, 1);
+  assert.equal(t1.summary.pacientes, 1);
   assert.equal(t1.uses[0].consumo, '0.2000');
   assert.ok(t1.uses[0].patient);
   const t2 = (await http.get(S.configurador, `/api/v1/inventario/recalls/lote/${lot}`)).body;
   assert.equal(t2.uses[0].patient, null);
+  // Tampoco el número de pacientes afectados: se deduce de la referencia del paciente.
+  assert.deepEqual([t2.summary.pacientes, t2.summary.ordenes], [null, 1]);
+  assert.equal((await http.get(S.configurador, `/api/v1/inventario/lotes/${lot}`)).body.uses_summary.pacientes, null);
   const cierre = await http.post(S.almacen, `/api/v1/inventario/recalls/${r.body.recall_id}/cierre`, {expected_revision: '1', resolution: 'baja', reason_code: 'contaminacion', note: 'Lote descartado (prueba)'});
   assert.equal(cierre.status, 200, JSON.stringify(cierre.body));
   assert.equal(cierre.body.losses.length, 2);

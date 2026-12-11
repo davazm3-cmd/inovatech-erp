@@ -157,8 +157,8 @@ const RecallLote = ({ onSelectLot }) => {
                     </div>
                   </div>
 
-                  <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    <Kpi icon={Users} label="Pacientes afectados" value={s.pacientes} tone="red" />
+                  <div className={cn('mt-3 grid grid-cols-2 gap-3', x.patients_visible ? 'sm:grid-cols-4' : 'sm:grid-cols-3')}>
+                    {x.patients_visible && <Kpi icon={Users} label="Pacientes afectados" value={s.pacientes} tone="red" />}
                     <Kpi icon={Building2} label="Clientes afectados" value={s.clientes} tone="orange" />
                     <Kpi icon={Package} label="Órdenes con uso" value={s.ordenes} tone="amber" />
                     <Kpi icon={AlertTriangle} label="Cantidad neta usada" value={fmtQty(s.neto, x.lot.unit)} tone="slate" />
