@@ -48,22 +48,6 @@
    "nota": ""
   },
   {
-   "id": "INV-52",
-   "docId": "INV-52",
-   "prioridad": "P2",
-   "titulo": "El 33 %",
-   "explica": [
-    "El mínimo es la cantidad a la que el sistema avisa que hay que comprar."
-   ],
-   "pregunta": "Nos dijeron «el mínimo lo podemos estipular cuando queda un 33 % del material, 1/3 parte del total» (INV-12 c). ¿De qué total es ese tercio: de lo que compran cada vez, de lo que gastan en un tiempo (cuánto), u otro?",
-   "incisos": [],
-   "hoy": "Mínimo calculado (D22); el 33 % no está configurado.",
-   "opciones": [],
-   "notaOpciones": "",
-   "relacionadas": "INV-12; INV-08",
-   "nota": ""
-  },
-  {
    "id": "REC-20",
    "docId": "REC-20",
    "prioridad": "P2",
