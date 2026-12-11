@@ -84,7 +84,7 @@ Carpeta `apps/web/src/components/inteligencia/`: 7 vistas con subvistas (`Inteli
 
 ## 9. Diferencias con las respuestas del 2026-11-27
 
-Ver `spec.md` §9.2. Resumen: PAG-01 / C-3, COB-01, COB-02b, COB-06 / C-6, TIE-01 y PRO-09 (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`) no cambian código de Inteligencia; la respuesta de barras BAR-11 es solo de Captura.
+Ver `spec.md` §9.2. Resumen: PAG-01 / C-3 (decidida 2026-12-10: esquema de pago por colaborador), COB-01, COB-02b, COB-06 / C-6 (decidida 2026-12-10: los 8 con crédito son independientes del grupo «Pago semanal»), TIE-01 y PRO-09 (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`) no cambian código de Inteligencia; la respuesta de barras BAR-11 es solo de Captura.
 
 ## 10. Límites
 

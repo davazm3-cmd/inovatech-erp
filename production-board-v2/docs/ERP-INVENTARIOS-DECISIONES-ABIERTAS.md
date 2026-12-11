@@ -4,7 +4,7 @@
 > documentos lo enlazan. David decidió el resto el 2026-10-30 (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3)
 > y D16 el 2026-11-10 (§4 de ese archivo). D4, D19 y D23 se quedan como hoy; D6 está construida (CX-02). D5, D10,
 > D12–D14, D16, D21, D22 y D25 están decididas y por construir. Lo que sigue esperando al laboratorio está en
-> `docs/PREGUNTAS-LABORATORIO.md` §4 (INV-49, INV-51, INV-52, REC-18, REC-20 y SUP-23; INV-54 la contestó el laboratorio el 2026-12-04: sí quieren mínimos, se queda D22).
+> `docs/PREGUNTAS-LABORATORIO.md` §4 (INV-49, INV-51, REC-18, REC-20 y SUP-23; INV-54 la contestó el laboratorio el 2026-12-04: sí quieren mínimos, se queda D22).
 
 Revisión de cada pendiente de `ERP-AUDITORIA-INVENTARIOS.md` §6 y de `ERP-DECISIONES-PENDIENTES.md` §4.6 frente a las
 instrucciones más recientes de David: la política de material entregado (INV-10), la autorización de construcción del
@@ -541,6 +541,7 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
 - **Bloquea:** no bloquea.
 **Decidida por David el 2026-10-30:** respondió «no hay devoluciones a proveedor»; choca con el laboratorio del 2026-11-09 §5; decide David. Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
 **Choque resuelto por David el 2026-11-10:** opción A, «sí existen; el proveedor descuenta sobre la factura y el sistema lo registra» (manda el laboratorio del 2026-11-09 §5). Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §4. Por construir: nota de crédito o devolución al proveedor, ligada a la OC y a CxP.
+**Forma decidida por David el 2026-12-10:** devolución de material. Almacén registra lote y cantidad que regresan de una OC; salen del inventario y el sistema genera la nota de crédito (cantidad × precio de la OC) que baja el saldo por pagar de la factura de esa OC (`docs/DECISIONES-DISCREPANCIAS-SPEC.md`, 2026-12-10).
 
 ### D21 · Diferencias en la recepción (C3.05)
 - **Hoy:**

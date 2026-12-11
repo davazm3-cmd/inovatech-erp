@@ -130,7 +130,7 @@ Pendientes menores (no materiales):
 | «Reglas de aviso y auditoría» | Configurar reglas · emitir «Saldo vencido» | Verificado · **verificado en el bloque F** (IMP-06) |
 | «Usuarios: lista, invitar/cancelar…» | Registrar la invitación · crear la cuenta en el proveedor de identidad | Verificado · **pendiente de decisión** (TRV-04) |
 | «Alta de clínica (asistente) y de doctor» | Alta · respetar «Aceptar doctores sin clínica» | Verificado · **verificado en el bloque G** (IMP-07) |
-| «Importar precios desde Excel; eliminar precio» (nombre anterior; hoy dos filas) | Retirar precio · importar | **Verificado en el bloque E** (IMP-04) · alcance por confirmar (E-12) |
+| «Importar precios desde Excel; eliminar precio» (nombre anterior; hoy dos filas) | Retirar precio · importar | **Verificado en el bloque E** (IMP-04) · importar: no se construye (E-12 decidido, David, 2026-12-10) |
 | «Envío de OC por correo, aviso externo de recall, números de serie» (nombre anterior; hoy dos filas) | Series y artículos sin caducidad · correo de OC y recall externo | Pendiente de decisión (INV-02) · alcance por confirmar (E-13) |
 | «Detalle clínico» | Estructurado · texto libre · archivos clínicos · dónde se muestra · nombre del paciente | Pendiente de decisión: una sola decisión (DEC-2) que cubre CLI-01 a CLI-05 |
 | «Tipos de nodo opcional/condicional/paralelo/decisión» | Cuatro semánticas distintas + publicación | Pendiente de decisión (DEC-1, con siete conceptos a distinguir) |

@@ -377,7 +377,7 @@ Las respuestas del 2026-11-27 están en dev: PR #253 (`feat/barras-conceptos`) y
 | Punto 2026-11-27 | Qué pide | Estado en dev | R que toca | Fuente |
 |---|---|---|---|---|
 | BAR-11 | Marca y conexión; pilar obligatorio con altura y diámetro y código de referencia opcional; color; tipo de barra; botón de dudas con texto libre | Hecho: campo «Diámetro». Por construir: validación al enviar, código de referencia, botón de dudas (no hay `referencia`/`dudas` en `shared` ni `apps`) | R-01, R-06, R-41, R-60 a R-68, R-157, R-158, R-204, R-207 | en dev (PR #253) |
-| COB-03 y C-5 | Tipo de cliente laboratorio / odontólogo | No construido: `customers.kind` solo admite `independent_dentist` y `clinic` | R-18, R-19, R-20, R-30, R-33, R-165, R-208, R-209, R-251 | en dev (PR #255) |
+| COB-03 y C-5 | Tipo de cliente laboratorio / odontólogo | Construido: `customers.kind` admite laboratorio (migración 237, CX-09); por C-5 (David, 2026-12-10) no cambia el precio | R-18, R-19, R-20, R-30, R-33, R-165, R-208, R-209, R-251 | en dev (PR #255) |
 | COB-02 y C-6 | Crédito de 15 a 30 días, pago semanal | Parcial: `credit_days` existe; la regla de pago semanal no | R-251, R-253 | en dev (PR #255) |
 | ACC-01 y C-7 | Roles por puesto; el director 2 administra usuarios | Parcial: PR #257 ya dio a director 2 la administración de usuarios | R-12, R-17, R-27, R-28 | en dev (PR #255) |
 | C-8 | IVA en la lista de precios | No leído en código | R-20, R-194 | en dev (PR #255) |
