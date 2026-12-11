@@ -118,6 +118,7 @@ export function RegistrarNcDialog({ open, onOpenChange, onDone }) {
 // AUD-103 (David, 2026-10-08): rehacer una unidad lista desde Calidad con su no conformidad no pide supervisión; sin no conformidad
 // la pide (produccion.supervisar), y el diálogo lo avisa antes de enviar (el servidor lo vuelve a comprobar). AUD-104: si la unidad
 // estaba en un envío abierto, el acuse dice de cuál salió.
+const SIN_PRESET = {};
 export function CrearRetrabajoDialog({ open, onOpenChange, preset, onDone, staff = [] }) {
   const { enviarComando } = useCommand();
   const { can } = useSession();
@@ -130,14 +131,20 @@ export function CrearRetrabajoDialog({ open, onOpenChange, preset, onDone, staff
   const [busy, setBusy] = useState(false);
   // DEC-4: estación con equipo bloqueado; quien tiene produccion.supervisar la fuerza con un motivo desde este mismo diálogo.
   const [pedidoForzar, setPedidoForzar] = useState(null);
-  useEffect(() => {
-    if (!open) return;
-    setUnitId(preset?.unitId || '');
-    setOrigin(preset?.ncId ? 'no-conformidad' : 'inspeccion');
-    setReason(preset?.reason || '');
-    setToNode('');
-    setAssigned('');
-  }, [open, preset]);
+  // Al abrir (o cambiar el preset) el estado se ajusta durante el render, no en un efecto: con el efecto, el primer render
+  // del diálogo abierto salía con la unidad vacía y mostraba un instante el aviso de «sin no conformidad».
+  const apertura = open ? (preset ?? SIN_PRESET) : null;
+  const [aperturaPrevia, setAperturaPrevia] = useState(null);
+  if (apertura !== aperturaPrevia) {
+    setAperturaPrevia(apertura);
+    if (open) {
+      setUnitId(preset?.unitId || '');
+      setOrigin(preset?.ncId ? 'no-conformidad' : 'inspeccion');
+      setReason(preset?.reason || '');
+      setToNode('');
+      setAssigned('');
+    }
+  }
   const unit = selection.unit;
   const anteriores = useMemo(() => (unit?.nodes || []).filter((n) => n.ordinal < unit.nodeOrdinal), [unit]);
   const conNc = !!preset?.ncId && origin === 'no-conformidad' && preset?.unitId === unitId;
