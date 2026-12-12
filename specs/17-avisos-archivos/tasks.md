@@ -26,7 +26,7 @@ Completada 2026-11-27: lectura completa y contraste con 11-27. `[x]` = construid
 
 - [ ] PLA-04 (figura «Hecha»): la casilla de correo y de push sigue activable sin emisor; ocultarla es la duda D-1.
 - [ ] PLA-08: `retencion_anios` y `anonimizar_pacientes` no tienen función que los aplique (D-3); el aviso de privacidad sigue «por construir» y faltan domicilio y contacto (ARR-09).
-- [ ] ACC-01 / C-7: espera la decisión de David sobre a quién llegan los avisos de producción (D-7).
+- [ ] ACC-01 / C-7: C-7 decidido (2026-12-10: técnicos sin usuario); sigue pendiente a quién llegan los avisos de producción (D-7).
 - [ ] INV-12(d): aviso tras 1 día hábil, por construir; sin aviso de caducidad.
 - [ ] PRO-40: sin plazo de aviso para trabajos detenidos.
 - [ ] BAR-11: botón de dudas libre del dentista, por construir; la decisión no dice si es aviso y el catálogo no tiene tipo para ello.

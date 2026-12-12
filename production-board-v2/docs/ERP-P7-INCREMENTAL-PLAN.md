@@ -127,7 +127,7 @@ David, 2026-12-08: «bien, haz la propuesta 1».
 - De 283 lecturas del historial, 282 fueron incrementales. La puerta de abandono no se activa.
 - Lectores y escrituras salieron más lentos en todas las rutas, también en las que el sprint no toca, aunque la media de las sentencias fue la misma. La API usó menos CPU que en rep12 (763 s contra 948 s). Probablemente fue el entorno.
 
-## Sprint 5: guardar la versión del tablero después de responder (hecho; David 2026-12-10, opción B)
+## Sprint 5: guardar la versión del tablero después de responder (hecho; PR #367; David 2026-12-10, opción B)
 
 - **Diagnóstico.** Se hizo con un perfil de CPU en local, sobre la misma copia de 26 000 órdenes (`lecturas-30s/local-20261210-s5diag`).
   - `leer_unidades` ya era incremental. Su p95 vienen de 16 lecturas completas, ninguna junto a un autor lento.
@@ -152,13 +152,128 @@ David, 2026-12-08: «bien, haz la propuesta 1».
   - La puerta local (menos del 25 %) se activó.
   - David eligió de todos modos la opción B: conservar el guardado posterior y la 265, y confirmar en Railway, donde `persistir_version` era de 297 ms p50 y al autor le faltaban 89 ms.
 - **Descartado.** Se probó «congelar una sola vez», que registraba como inmutables las filas de las listas. Bajó la CPU de `congelarLectura` de 17,6 a 15,3 s, pero encareció el corte de Órdenes, y no compensa el riesgo.
-- **Pendiente.** Medirlo en Railway, con el OK de David.
 
-## Sprint 6: lo que siga dominando (se decide con la medición)
+## Resultado del sprint 5 (Railway, 2026-12-10, INFORME-RAILWAY-20261210-VERSIONES)
+
+| Medida | rep13 | rep14 | Meta |
+|---|---:|---:|---|
+| Autor del tablero p95 | 2 089 ms | 1 848 ms | Cumplida (2 000 ms) |
+| `persistir_version` p50 | 297 ms | 0 ms | — |
+| `guardar_consulta` p95 | 21 ms | 354 ms | — |
+
+- Ningún guardado falló y los lectores bajaron en todas las rutas.
+- `guardar_consulta` subió: el guardado en segundo plano compite con la consulta siguiente.
+- Un corte de Consumo agotó el `statement_timeout` de 10 s (57014) y respondió 503.
+
+## Sprint 6: serializar por tramos y localizar la espera de Consumo (hecho; PR #376; serializar por tramos, abandonado; choque de limpiezas, arreglado y confirmado en Railway; metas del tablero, no cumplidas; David 2026-12-10, opción A)
+
+- **Diagnóstico** (evidencia de rep14 y del perfil local `local-20261210-s5medida2`):
+  - Serializar una versión cuesta ≈125 ms de CPU de una sola vez, en el hilo que atiende las peticiones. Pasa en el precálculo del refrescador (≈2/3) y en el guardado posterior (≈1/3); en 900 s locales suman 9,6 s. Lo que coincide con ese lapso se espera: de ahí el p95 de `guardar_consulta`.
+  - El corte de Consumo que falló obtuvo la foto en 37 ms (`resolver_corte`) y pasó los 10,9 s restantes dentro de `guardarConsulta`, que no tenía medición por sentencia. El mismo usuario no tenía otra petición en curso y la limpieza periódica no registró borrados en toda la corrida. El registro de Postgres no dice qué sentencia se canceló.
+  - El aviso de pg «client.query() when the client is already executing a query» sale una vez, al arrancar. Lo causa `conexiones.js`: al conectar, fija `transaction_timeout` y pg encola esa sentencia antes de la primera consulta del pool. Es inofensivo y no tiene relación con el error de Consumo.
+- **Qué cambia.**
+  - Se probó serializar por tramos de 500 filas, cediendo el hilo entre tramos (revertido; ver la medición).
+  - Con `P7_PHASE_TRACE=1`, cada sentencia de `guardarConsulta` queda medida en la traza de los tres cortes (`gc_bloqueo`, `gc_vencidos`, `gc_propios`, `gc_insertar`, `gc_items`). Una sentencia cancelada queda también en la traza.
+  - En la medición: `log_lock_waits` en el Postgres de prueba (local y `pgcarga`) y `--trace-deprecation` en la API.
+- **Meta** (misma copia y mismo guion):
+  - Railway: autor del tablero p95 por debajo de 1 600 ms y `guardar_consulta` p95 por debajo de 50 ms.
+  - Ningún corte de Consumo cancelado por tiempo, con la causa identificada y una prueba que la cubra.
+- **Puerta de abandono.** Si en local la serialización por tramos no baja `guardar_consulta` p95 a menos de la mitad (196 ms), o si aparece cualquier diferencia entre la versión guardada y la leída, se revierte esa parte. La de Consumo sigue por su lado.
+
+- **Medido en local** (`lecturas-30s/local-20261210-s6medida`, misma copia y mismo guion que `s5medida2`):
+
+  | Medida | s5medida2 | s6medida |
+  |---|---:|---:|
+  | `guardar_consulta` del tablero, p95 | 196 ms | 212 ms |
+  | CPU de `serializarVersion` por versión | ≈109 ms | ≈141 ms |
+  | Recolector de basura | 16 s | 28 s |
+  | Heap máximo | 1 047 MB | 1 462 MB |
+  | Bloqueos del hilo de más de 400 ms | 0 | 25 (máximo 1 387 ms) |
+
+  - Se activó la puerta de abandono: `guardar_consulta` no bajó, y armar el JSON por tramos retuvo más memoria y duplicó el trabajo del recolector. La serialización por tramos se revirtió.
+  - En Consumo, la sentencia más cara de `guardarConsulta` es la inserción de los bloques (`gc_items`: p95 343 ms, máximo 631 ms). En local no se reprodujo ninguna espera de 10 s.
+- **Mover la serialización fuera del precálculo: descartado sin construirlo.** En `s5medida2` se precalcularon 60 versiones y se guardaron 77: casi todas las precalculadas se guardan después, así que el trabajo solo cambiaría de momento.
+- **Causa de la espera de Consumo** (demostrada en local; en Railway es la causa probable hasta medirla allá; 60 usuarios, `local-20261210-s6consumo60`, con la medición por sentencia):
+  - `guardarConsulta` borra dos cosas dentro del comando: los cortes vencidos del laboratorio (`gc_vencidos`, a lo sumo cada 30 s por proceso, solo sin la limpieza periódica) y los cortes del actor más allá de los tres más recientes (`gc_propios`). El segundo borraba también cortes ya vencidos del actor.
+  - Cuando un corte borraba los vencidos y otro actor borraba a la vez su propio corte vencido, el primero esperaba a que el otro confirmara y luego fallaba con 40001; el comando se repetía completo. Medido: un corte de Consumo con `gc_vencidos` falló así, y su reintento tardó 255 ms en `gc_propios`. Si la otra transacción tarda, la espera llega al `statement_timeout` (57014).
+  - La medición, en local y en Railway (`api-concurrente`), corre sin la limpieza periódica, así que este camino es el mismo en las dos. En rep14 el pico de 9 s del corte de Órdenes encaja con el mismo choque. No se vio qué transacción de Railway tardó 10 s.
+- **Arreglo.** `gc_propios` borra solo cortes vigentes del actor y `gc_vencidos` solo los vencidos hace más de un minuto (el margen de la limpieza periódica). Como ninguna transacción dura más de 60 s (`transaction_timeout`, con PostgreSQL 17 o posterior), los dos nunca tocan la misma fila. Los cortes vencidos del actor los borra la limpieza, como los de cualquiera. Prueba `test-erp/consultas-choque-vencidos.test.js` (con `lock_timeout`, en los dos sentidos): con el código anterior, 0 de 2; con el arreglo, 2 de 2.
+- **Medido con el arreglo** (`local-20261211-s6consumo60d`, 60 usuarios, Mac recién reiniciado; la corrida sin arreglo se hizo con el Mac más ocupado, así que la mejora de los cortes completos no es toda del arreglo):
+
+  | Medida (p95) | Sin arreglo | Con arreglo |
+  |---|---:|---:|
+  | `guardar_consulta` de Consumo | 244 ms | 79 ms |
+  | Corte de Consumo | 442 ms | 308 ms |
+  | Corte de Órdenes | 488 ms | 296 ms |
+  | Corte de Producción | 859 ms | 595 ms |
+  | Choques 40001 / cancelaciones 57014 | 1 / 1 | 0 / 0 |
+
+  Sin esperas por bloqueo en Postgres durante la medición y sin fallos de aceptación.
+
+## Resultado del sprint 6 (Railway, 2026-12-11, INFORME-RAILWAY-20261211-CHOQUE)
+
+Código de #376, misma copia y mismo guion que rep14 (339 de 339 escrituras, certificado en verde al inicio y al final),
+con `log_lock_waits` en `pgcarga`.
+
+| Medida | rep14 | rep15 | Meta |
+|---|---:|---:|---|
+| Cortes de Consumo cancelados (57014) | 1 (10,9 s) | 0 | Cumplida |
+| Choques 40001 | 0 | 0 | — |
+| Esperas de bloqueo sobre `read_queries` | — | 0 | — |
+| Corte de Consumo, máximo | 10 932 ms | 4 583 ms | — |
+| Autor del tablero p95 | 1 848 ms | 1 707 ms | No cumplida (1 600 ms) |
+| `guardar_consulta` del tablero p95 | 354 ms | 340 ms | No cumplida (50 ms) |
+
+- El corte de Consumo más lento pasó su tiempo en `resolver_corte`, no en el guardado.
+- Postgres registró solo dos esperas, de 1,2 s y 1,5 s, ambas en `sessions` (la hora de la última actividad).
+- En el tablero, `gc_bloqueo` p95 es de 298 ms, con la CPU del proceso igual al tiempo transcurrido. El guardado espera al
+  hilo de la API, ocupado en otros cálculos, no a la base.
+- Autores p95: Órdenes 1 957 → 1 623 ms, Consumo 1 961 → 1 548 ms. La API usó en promedio 0,21 vCPU, con un máximo por
+  minuto de 0,85, de 32 disponibles (`railway metrics` del servicio `carga` durante la medición).
+
+## Sprint 7: decidir cómo sacar el cálculo del tablero del hilo de la API (plan; David 2026-12-11)
+
+- **Problema.** El autor del tablero paga `calcular_tablero` (p95 1 162 ms en rep15) y `guardar_consulta` (340 ms).
+  Las dos cosas corren en el único hilo de la API. Lo que caiga en ese momento (el precálculo y el guardado de versiones,
+  con serializaciones de ≈260 ms en Railway según el contador `serializar_ms_ultima` de la API, los cortes de Órdenes y Consumo, Salud) se forma detrás. Railway tiene 32
+  vCPU y la API usa menos de una.
+- **Opciones a comparar.**
+  - **A. Un hilo de trabajo dueño del tablero** (`worker_threads`). El hilo guarda la preparación, lee la base con su
+    propia conexión, construye el modelo y la versión y la serializa. El hilo principal le manda los filtros y recibe
+    posiciones e id de versión, que pesan poco. Es el cambio más grande: la caché, el refrescador y la memo de resúmenes
+    se mudan al hilo.
+  - **B. Hilos para las piezas puras** (`construirPreparado`, `versionDePreparado`, `serializarVersion`). La caché se
+    queda en el hilo principal y la preparación viaja al hilo en cada llamada. Es el cambio más chico, pero copiar la
+    preparación puede costar tanto como calcularla.
+  - **C. Varios procesos de la API** (réplicas en Railway o `cluster`). No mueve el cálculo, solo lo reparte. Cada
+    proceso tiene su propia caché, así que calcula lo mismo N veces y multiplica la carga sobre la base. Además, las
+    páginas de una versión aún no guardada salen de la memoria de un solo proceso (rep15: 470 páginas de memoria y 0 de la tabla, contadores `paginas_memoria` y `paginas_tabla` de la API), así que la petición
+    siguiente tendría que llegar al mismo proceso o esperar el guardado.
+- **Hipótesis por verificar** (local, misma copia de 26 000 órdenes, sin Railway):
+  1. **El autor espera trabajo ajeno.** Se mide el retraso del bucle de eventos (`monitorEventLoopDelay`, solo con
+     `P7_PHASE_TRACE=1`) junto a cada corte del tablero. Si el retraso explica menos de un tercio del p95 del autor,
+     sacar el trabajo ajeno no basta y gana la opción que haga más rápido su propio cálculo.
+  2. **Copiar la preparación a un hilo cuesta poco.** Se mide el tamaño y el tiempo de `structuredClone` de la
+     preparación y de la versión. Si copiar cuesta más de la mitad de calcular, B se descarta.
+  3. **Un hilo calcula igual de rápido.** Se mide `construirPreparado` y `serializarVersion` en un hilo de prueba
+     con los mismos datos. Si tarda más del 20 % que en el hilo principal, A y B
+     pierden esa parte de su ganancia y la tabla lo descuenta.
+  4. **Varios procesos aguantan en la base.** Del rep15 se cuentan las preparaciones y las versiones por proceso y las
+     consultas de cada una (`pgss.json`), y se estima la carga con 2 y 4 procesos. Si con 4 procesos la base pasa del
+     doble de rep15, C se descarta.
+- **Dónde vale.** Lo medido en local es una estimación: el Mac reparte la CPU distinto que Railway. La opción elegida
+  se confirma en Railway en el sprint 8.
+- **Qué se entrega.** Una tabla con las tres opciones: cuánto bajaría el autor del tablero (estimado con lo medido), el
+  costo de construirla, el riesgo y lo que se descartó con datos. Construir C en Railway (réplicas o servicios nuevos)
+  requiere la autorización de David para recursos de pago. David elige. Lo elegido va al sprint 8 con su meta
+  (autor del tablero p95 < 1 600 ms y `guardar_consulta` p95 < 50 ms en Railway) y su puerta de abandono.
+- **Puerta de abandono del diagnóstico.** Si las cuatro hipótesis no se pueden medir en una corrida local de 60 minutos
+  más las pruebas sueltas, se informa lo que se tenga y no se agrega más medición.
+
+## Otros candidatos (después del tablero)
 Candidatos:
 - Diferencias: la consulta de demanda original y las dos validaciones de su certificado;
 - preparación del tablero en el proceso (`build_flow_model` y `construir_preparado`, ≈330 ms p95 cada una);
-- `guardar_consulta` del corte de Producción (p95 196 ms en local tras el sprint 5);
 - el corte de Órdenes (`proyectarComprimir`) y Salud, los mayores consumidores de CPU en el perfil local;
 - retención de `history_change_days` (2,6 M filas en la copia anual, sobre todo del reanclaje);
 - la fuente del corte de Órdenes (`ordenes-corte`), con el mismo patrón.
