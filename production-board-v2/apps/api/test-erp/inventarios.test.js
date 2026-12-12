@@ -836,11 +836,12 @@ test('kardex del lote e invariante del libro mayor: el saldo es la suma de sus m
     WHERE (m.laboratory_id,m.sku_id,m.lot_id,m.warehouse_id)=(b.laboratory_id,b.sku_id,b.lot_id,b.warehouse_id))`, [lab])).rows[0].n;
   assert.equal(desc, 0);
   // Cada movimiento creado por el módulo queda ligado a su hecho (ningún 'ajuste' huérfano de este módulo): traspaso, conteo o
-  // corrección de una captura (D15, migración 046).
+  // corrección de una captura (D15, migración 046) o devolución al proveedor (D16, migración 268).
   const huerfanos = (await owner.query(`SELECT count(*)::int AS n FROM stock_movements m WHERE m.laboratory_id=$1 AND m.movement_type='ajuste' AND m.actor_id=$2
     AND NOT EXISTS(SELECT 1 FROM inventory_transfers t WHERE t.laboratory_id=m.laboratory_id AND m.id IN (t.out_movement_id,t.in_movement_id))
     AND NOT EXISTS(SELECT 1 FROM inventory_count_lines l WHERE l.laboratory_id=m.laboratory_id AND l.adjustment_movement_id=m.id)
-    AND NOT EXISTS(SELECT 1 FROM inventory_capture_corrections cc WHERE cc.laboratory_id=m.laboratory_id AND m.id IN (cc.out_movement_id,cc.in_movement_id))`,
+    AND NOT EXISTS(SELECT 1 FROM inventory_capture_corrections cc WHERE cc.laboratory_id=m.laboratory_id AND m.id IN (cc.out_movement_id,cc.in_movement_id))
+    AND NOT EXISTS(SELECT 1 FROM inventory_supplier_returns sr WHERE sr.laboratory_id=m.laboratory_id AND sr.movement_id=m.id)`,
   [lab, S.almacen.user])).rows[0].n;
   assert.equal(huerfanos, 0);
 });

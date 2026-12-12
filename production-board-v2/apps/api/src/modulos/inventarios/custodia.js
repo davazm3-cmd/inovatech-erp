@@ -95,7 +95,7 @@ export function registrarCustodia({read, command, config}) {
     // Cuarentena: todo lo que entró a un almacén de tipo cuarentena, con su origen (devolución, traspaso, recepción o ajuste).
     const cuarentena = (await c.query(`SELECT qi.id,${folio('CU', 'qi.number')} AS folio,qi.revision::text AS revision,qi.origin,qi.sku_id,s.code AS sku_code,s.display_name AS sku_name,
         qi.lot_id,l.code AS lot_code,l.expires_at::text AS expires_at,qi.unit,qi.warehouse_id,wh.code AS warehouse_code,qi.quantity::text AS quantity,
-        qi.pending::text AS pending,qi.released::text AS released,qi.rejected::text AS rejected,qi.written_off::text AS written_off,${isoText('qi.created_at')} AS entered_at,
+        qi.pending::text AS pending,qi.released::text AS released,qi.rejected::text AS rejected,qi.written_off::text AS written_off,qi.returned::text AS returned,${isoText('qi.created_at')} AS entered_at,
         m.reason AS movement_reason,mu.display_name AS entered_by,${folio('TR', 't.number')} AS transfer_folio,t.from_warehouse_id,fw.code AS from_warehouse_code,
         coalesce(${folio('DEV', 'dr.number')},${folio('MC', 'ce.number')}) AS return_folio,dk.warehouse_id AS return_origin_warehouse_id,oa.folio AS order_folio,
         dw.position AS work_position,${metodo ? 'mc.unit_cost::numeric(14,4)::text' : 'NULL::text'} AS unit_cost

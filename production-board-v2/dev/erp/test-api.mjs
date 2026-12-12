@@ -171,6 +171,8 @@ const aislados = [
   ['api_pieza_entera', 'inventario-pieza-entera.test.js'],
   // D21: la prueba apaga un momento el almacén de cuarentena de la semilla (409 ALMACEN_CUARENTENA_PENDIENTE) y crea lotes, OC y avisos SINTÉTICOS.
   ['api_recepcion_diferencias', 'recepcion-diferencias.test.js'],
+  // D16: devolución al proveedor y nota de crédito; crea OC, lotes, facturas, pagos y notas SINTÉTICOS en un proveedor propio.
+  ['api_devolucion_proveedor', 'devolucion-proveedor.test.js'],
   // INV-12 (d): instala versiones de laboratorio.calendario (global y sin vuelta atrás); las pruebas de Captura cuentan con su
   // ausencia: base propia.
   ['api_reservas_dias_habiles', 'reservas-dias-habiles.test.js'],

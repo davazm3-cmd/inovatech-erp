@@ -3,7 +3,7 @@ import {fail, guarded} from '../comun.js';
 
 // Dominio de cuentas por pagar (migración 034) sobre las compras de Inventarios (026). Dinero en numeric de PostgreSQL y
 // como texto. Fórmulas (nada se almacena; todo se deriva a la fecha del laboratorio):
-//  · saldo de la factura = importe − Σ aplicaciones (con signo); 0 si está anulada;
+//  · saldo de la factura = importe − Σ aplicaciones de pago (con signo) − Σ notas de crédito aplicadas (D16, 268); 0 si está anulada;
 //  · estado: anulada · pagada (saldo 0) · vencida (saldo > 0 y vencimiento < hoy) · abierta;
 //  · remanente del pago = importe − Σ aplicaciones (0 si está reversado); estado: aplicado · parcial · sin_aplicar · reversado;
 //  · valor recibido de una recepción = Σ cantidad × costo unitario de sus líneas (costo de la línea de OC que Inventarios
@@ -12,8 +12,10 @@ import {fail, guarded} from '../comun.js';
 
 // $1 = laboratorio.
 export const FACTURAS_CTE = `fpa AS (SELECT a.invoice_id,sum(a.amount) AS applied FROM supplier_payment_applications a WHERE a.laboratory_id=$1 GROUP BY a.invoice_id),
- facturas AS (SELECT i.*,coalesce(fpa.applied,0) AS applied,CASE WHEN i.cancelled_at IS NULL THEN i.amount-coalesce(fpa.applied,0) ELSE 0 END AS balance
-   FROM supplier_invoices i LEFT JOIN fpa ON fpa.invoice_id=i.id WHERE i.laboratory_id=$1)`;
+ fnc AS (SELECT a.invoice_id,sum(a.amount) AS credited FROM supplier_credit_note_applications a WHERE a.laboratory_id=$1 GROUP BY a.invoice_id),
+ facturas AS (SELECT i.*,coalesce(fpa.applied,0) AS applied,coalesce(fnc.credited,0) AS credited,
+   CASE WHEN i.cancelled_at IS NULL THEN i.amount-coalesce(fpa.applied,0)-coalesce(fnc.credited,0) ELSE 0 END AS balance
+   FROM supplier_invoices i LEFT JOIN fpa ON fpa.invoice_id=i.id LEFT JOIN fnc ON fnc.invoice_id=i.id WHERE i.laboratory_id=$1)`;
 export const PAGOS_PROVEEDOR_CTE = `ppa AS (SELECT a.payment_id,sum(a.amount) AS applied FROM supplier_payment_applications a WHERE a.laboratory_id=$1 GROUP BY a.payment_id),
  pagos_prov AS (SELECT p.*,coalesce(ppa.applied,0) AS applied,CASE WHEN p.reversed_at IS NULL THEN p.amount-coalesce(ppa.applied,0) ELSE 0 END AS unapplied
    FROM supplier_payments p LEFT JOIN ppa ON ppa.payment_id=p.id WHERE p.laboratory_id=$1)`;
@@ -114,4 +116,45 @@ export async function resumenCxp(c, config, hoy) {
         (SELECT count(*) FROM facturas f WHERE f.balance>0 AND (NOT EXISTS(SELECT 1 FROM supplier_invoice_receipts s WHERE s.laboratory_id=f.laboratory_id
           AND s.invoice_id=f.id) OR f.amount<>(SELECT coalesce(sum(x.valor),0.00) FROM supplier_invoice_receipts s JOIN recepciones x ON x.id=s.receipt_id
           WHERE s.laboratory_id=f.laboratory_id AND s.invoice_id=f.id)))::int AS por_conciliar`, [config.labId, hoy])).rows[0];
+}
+
+// D16 (268): notas de crédito con lo aplicado (neto, solo en facturas vigentes), lo reembolsado (suma de sus reembolsos) y su estado,
+// todo DERIVADO de importes (no hay candado). $1 = laboratorio. Pendiente = importe − aplicado − reembolsado (0 si la devolución se
+// anuló) = el «saldo a favor» con el proveedor, que se aplica solo a la siguiente factura de esa OC. Estado: anulada · reembolsada (hubo
+// reembolso y no queda pendiente) · por_aplicar (nada aplicado ni reembolsado) · aplicada (sin pendiente y sin reembolso) · parcial.
+export const NOTAS_CTE = `nota_ap AS (SELECT a.note_id,sum(a.amount) AS aplicado FROM supplier_credit_note_applications a
+    JOIN supplier_invoices i ON (i.laboratory_id,i.id)=(a.laboratory_id,a.invoice_id) WHERE a.laboratory_id=$1 AND i.cancelled_at IS NULL GROUP BY a.note_id),
+ nota_rf AS (SELECT f.note_id,sum(f.amount) AS reembolsado FROM supplier_credit_note_refunds f WHERE f.laboratory_id=$1 GROUP BY f.note_id),
+ notas_cr AS (SELECT n.*,coalesce(nap.aplicado,0) AS aplicado,coalesce(nrf.reembolsado,0) AS reembolsado,v.id IS NOT NULL AS anulada,
+   CASE WHEN v.id IS NOT NULL THEN 0 ELSE n.amount-coalesce(nap.aplicado,0)-coalesce(nrf.reembolsado,0) END AS pendiente,
+   CASE WHEN v.id IS NOT NULL THEN 'anulada'
+     WHEN coalesce(nrf.reembolsado,0)>0 AND n.amount-coalesce(nap.aplicado,0)-nrf.reembolsado<=0 THEN 'reembolsada'
+     WHEN coalesce(nap.aplicado,0)=0 AND coalesce(nrf.reembolsado,0)=0 THEN 'por_aplicar'
+     WHEN n.amount-coalesce(nap.aplicado,0)-coalesce(nrf.reembolsado,0)<=0 THEN 'aplicada' ELSE 'parcial' END AS estado
+   FROM supplier_credit_notes n LEFT JOIN nota_ap nap ON nap.note_id=n.id LEFT JOIN nota_rf nrf ON nrf.note_id=n.id
+   LEFT JOIN inventory_supplier_return_voids v ON (v.laboratory_id,v.return_id)=(n.laboratory_id,n.return_id) WHERE n.laboratory_id=$1)`;
+
+// Adelanta el invariante diferido de las aplicaciones de nota para que un fallo sea un rechazo 409 y no un 503 al COMMIT.
+export async function comprobarNotasCredito(c) {
+  await guarded({P0001: [409, 'SALDO_CAMBIO', 'el saldo de la cuenta cambió durante la operación; vuelve a consultar la cuenta del proveedor']},
+    () => c.query('SET CONSTRAINTS public.check_supplier_credit_note_application IMMEDIATE'));
+}
+
+// D16 (268): aplica las notas de crédito pendientes de una orden de compra a las facturas vigentes de esa misma orden con saldo. Las
+// notas van en orden de creación; las facturas, de la más antigua a la más reciente; el reparto es por tramos acumulados, todo en
+// numeric de PostgreSQL (sin redondeos de JavaScript). Lo que no alcanza queda «por aplicar» y se reintenta al registrar la factura,
+// anularla o reversar un pago. Quien la llama ya bloqueó la ficha del proveedor. Devuelve lo aplicado, en pesos, y las aplicaciones.
+export async function aplicarNotasCredito(c, config, {purchaseOrderId, actor, operation}) {
+  const r = await c.query(`WITH ${FACTURAS_CTE}, ${NOTAS_CTE},
+    nt AS (SELECT n.id,n.pendiente AS monto,sum(n.pendiente) OVER (ORDER BY n.note_number) AS hi FROM notas_cr n
+      WHERE n.purchase_order_id=$2 AND n.pendiente>0),
+    nt2 AS (SELECT id,hi-monto AS lo,hi FROM nt),
+    fa AS (SELECT f.id,f.balance AS monto,sum(f.balance) OVER (ORDER BY f.invoice_number) AS hi FROM facturas f
+      WHERE f.purchase_order_id=$2 AND f.cancelled_at IS NULL AND f.balance>0),
+    fa2 AS (SELECT id,hi-monto AS lo,hi FROM fa)
+    INSERT INTO supplier_credit_note_applications(laboratory_id,id,note_id,invoice_id,purchase_order_id,amount,applied_by,operation_id)
+    SELECT $1,gen_random_uuid(),n.id,f.id,$2,least(n.hi,f.hi)-greatest(n.lo,f.lo),$3,$4 FROM nt2 n JOIN fa2 f ON least(n.hi,f.hi)>greatest(n.lo,f.lo)
+    RETURNING id,note_id,invoice_id,amount::text AS amount`, [config.labId, purchaseOrderId, actor, operation]);
+  const total = (await c.query('SELECT coalesce(sum(x::numeric),0)::numeric(14,2)::text AS t FROM unnest($1::text[]) x', [r.rows.map(x => x.amount)])).rows[0].t;
+  return {total, aplicaciones: r.rows};
 }
