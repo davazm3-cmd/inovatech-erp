@@ -224,7 +224,9 @@ Van agrupadas por dependencia, primero cantidades, disponibilidad, reservas, dis
   - los comandos rechazarían las fracciones fuera de una unidad abierta.
 - **Bloquea:** no bloquea.
 **Decidida por David el 2026-10-30:** opción B — marca «pieza entera»; fracción solo con unidad abierta. Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
-**Construida el 2026-12-10 (migración 266):** casilla «Pieza entera» en el perfil del artículo, sin valor de fábrica; sin unidad abierta se rechaza toda fracción con 409 `PIEZA_ENTERA` (consumo, traspaso, merma, devolución, surtido, recepción, OC, solicitud, carga inicial y correcciones de recepción).
+**Construida el 2026-12-10 (migración 266):** casilla «Pieza entera» en el perfil del artículo, sin valor de fábrica; sin unidad abierta se rechaza toda fracción con 409 `PIEZA_ENTERA` (consumo, traspaso, merma, devolución, surtido, recepción, OC, solicitud, carga inicial, correcciones de recepción, conteos, devolución de material en custodia y liberación apta de cuarentena).
+
+**Regla de David (2026-12-13):** «En un artículo de pieza entera se acepta una fracción en un lote solo hasta lo que queda de su unidad abierta en ese almacén: el conteo puede registrar 0,75, el recall y la merma pueden dar de baja ese resto. Sin unidad abierta, nada fraccionario.» Aplica a todo comando que mueva existencia, incluida la evaluación de cuarentena apta o no apta y la baja posterior, el cierre de recall y los conteos; dar de baja todo el saldo ya no exime. Cerrar una unidad abierta acota el remanente al saldo vigente del lote en su almacén.
 
 ### D6 · Roles todavía sin decidir (resto de DEC-INV-12)
 La parte de compras ya está decidida y construida. Quedan tres preguntas:

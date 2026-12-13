@@ -309,6 +309,14 @@ test('una OC enviada que solo recibió diferencias se cierra con motivo; sin rec
   const d = await detalle(oc.id);
   const cancel = await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc.id}/cancelacion`, {expected_revision: d.revision, reason: 'Intento de cancelar'});
   assert.deepEqual(rechazo(cancel), [409, 'TRANSICION_INVALIDA'], JSON.stringify(cancel.body));
+  // Sin permiso de comprar, ni el cierre ni la cancelación de la OC con recepciones.
+  for (const ruta of ['cierre', 'cancelacion']) {
+    const x = await http.post(S.lectura, `/api/v1/inventario/compras/ordenes/${oc.id}/${ruta}`, {expected_revision: d.revision, reason: 'Sin permiso'});
+    assert.equal(x.status, 403, `${ruta}: ${JSON.stringify(x.body)}`);
+  }
+  // La base repite la regla: ni por fuera de la ruta se cancela una OC con recepciones.
+  await assert.rejects(owner.query("UPDATE inventory_purchase_orders SET status='cancelada',revision=revision+1 WHERE laboratory_id=$1 AND id=$2",
+    [config.labId, oc.id]), /purchase order transition not allowed/);
   const c = await cerrar(oc, d.revision);
   assert.equal(c.status, 200, JSON.stringify(c.body));
   assert.equal(c.body.status, 'cerrada');

@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {uuid, parse} from '../../contracts.js';
 import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, isoText, positiveQuantity} from '../../comun.js';
-import {MODULO, LEER, folio, metodoCosteo, verCostos, bloquearClaves, compara, calcula, insertarMovimiento, almacenActivo, codigoCatalogo, fechaLaboratorio}
+import {MODULO, LEER, folio, metodoCosteo, verCostos, bloquearClaves, compara, calcula, insertarMovimiento, almacenActivo, codigoCatalogo, fechaLaboratorio, exigirPiezaEntera}
   from '../../dominio/inventarios.js';
 import {criterioAplicable, moverCustodia, anotar, reservarAdicional, reponerNecesidad, diferenciaPorExcedente, consumoDeCustodia, exigirSinRestricciones, restriccionesDeLotes, medir, responsable, METODOS_MEDICION, UNIDADES_SQL, COLUMNAS_CUSTODIA}
   from '../../dominio/custodia.js';
@@ -236,6 +236,7 @@ export function registrarCustodia({read, command, config}) {
           note: nota(l.note), source, auth, key}));
       }
       if (!cero(q.devolucion)) {
+        await exigirPiezaEntera(c, config, {skuId: k.sku_id, quantity: q.devolucion}); // D5
         const l = body.lines.find(x => x.kind === 'devolucion');
         const id = randomUUID();
         const motivoNota = body.motivo ? `Motivo: ${body.motivo === 'sustitucion' ? 'sustitución' : 'excedente'}${nota(l.note) ? ` · ${nota(l.note)}` : ''}` : nota(l.note);
@@ -359,6 +360,7 @@ export function registrarCustodia({read, command, config}) {
     if (!(await compara(c, m.quantity, '<=', r.quantity))) {
       fail(409, 'CANTIDAD_EXCEDE_REGISTRADA', `la devolución ${r.folio} registra ${r.quantity} ${r.unit}; lo medido (${m.quantity}) no puede ser mayor`);
     }
+    await exigirPiezaEntera(c, config, {skuId: r.sku_id, quantity: m.quantity}); // D5
     await bloquearClaves(c, config, [{sku_id: r.sku_id, warehouse_id: destino.id}]);
     const mov = await insertarMovimiento(c, config, {type: 'devolucion', sku_id: r.sku_id, lot_id: r.lot_id, warehouse_id: destino.id, quantity: m.quantity,
       unit: r.unit, order_id: r.order_id, work_id: r.work_id, actor: auth.user_id, operation: key, reason: `devolución ${r.folio} de la entrega ${r.delivery_movement_id}`});
@@ -482,6 +484,8 @@ export function registrarCustodia({read, command, config}) {
       const m = await medir(c, config, it.sku_id, body.measurement, criterio);
       const quien = await responsable(c, config, body.measured_by, auth);
       if (!(await compara(c, m.quantity, '<=', it.pending))) fail(409, 'CANTIDAD_EXCEDE_PENDIENTE', `en evaluación ${it.pending} ${it.unit}; se midió ${m.quantity}`);
+      // D5: lo medido es captura del usuario, puede ser parcial y fraccionario; vale para lo apto y para lo no apto.
+      await exigirPiezaEntera(c, config, {skuId: it.sku_id, quantity: m.quantity});
       let destino = null, transfer = null;
       if (body.result === 'apto') {
         const destinoId = body.warehouse_id ?? it.return_origin_warehouse_id ?? it.from_warehouse_id;
