@@ -54,7 +54,10 @@ BEGIN
   OR NEW.revision IS DISTINCT FROM OLD.revision+1
   OR NOT (NEW.status=OLD.status OR regreso
    OR (OLD.status='borrador' AND NEW.status IN ('enviada','cancelada'))
-   OR (OLD.status='enviada' AND NEW.status IN ('parcial','recibida','cancelada'))
+   OR (OLD.status='enviada' AND NEW.status IN ('parcial','recibida'))
+   -- D21 (267): una OC enviada se cancela solo si no tiene recepciones; con recepciones (aunque solo diferencias) se cierra.
+   OR (OLD.status='enviada' AND NEW.status='cancelada' AND NOT EXISTS(SELECT 1 FROM public.inventory_purchase_receipts r
+    WHERE r.laboratory_id=OLD.laboratory_id AND r.purchase_order_id=OLD.id))
    -- D21 (267; David, 2026-12-10): una OC enviada que solo recibió diferencias (nada entró) se cierra con motivo; exige una recepción registrada.
    OR (OLD.status='enviada' AND NEW.status='cerrada' AND EXISTS(SELECT 1 FROM public.inventory_purchase_receipts r
     WHERE r.laboratory_id=OLD.laboratory_id AND r.purchase_order_id=OLD.id))
