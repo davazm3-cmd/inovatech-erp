@@ -100,7 +100,7 @@ Cifras del código: 11 submódulos en `API/modulos/inventarios/` 111 rutas (61 c
 
 ### 4.7 Recall
 
-- INV-FR-060. Abrir un recall retiene el lote en todos los almacenes con un bloqueo ligado al caso; los afectados (órdenes, pacientes, clientes) se derivan del libro mayor (`API/modulos/inventarios/recall.js, 108`).
+- INV-FR-060. Abrir un recall retiene el lote en todos los almacenes con un bloqueo ligado al caso; los afectados (órdenes, pacientes, clientes) se derivan del libro mayor (`API/modulos/inventarios/recall.js, 108`). El paciente y el número de pacientes afectados solo los ve quien lee órdenes (`ordenes.leer`); a los demás no se les muestran (2026-12-10).
 - INV-FR-061. Cerrar el recall exige resolución: liberar el lote o darlo de baja con una merma `baja` de toda su existencia; permiso `inventario.ajustar` o `calidad.gestionar` (`API/modulos/inventarios/recall.js, 67`).
 
 ### 4.8 Carga inicial
