@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {ApiError} from '../../security.js';
 import {parse, uuid} from '../../contracts.js';
 import {receiptFrom, revision, shortText, fail, audit, notify, isoText} from '../../comun.js';
-import {MODULO, LEER, folio, bloquearClaves, codigoCatalogo} from '../../dominio/inventarios.js';
+import {MODULO, LEER, folio, bloquearClaves, codigoCatalogo, verPacientes} from '../../dominio/inventarios.js';
 import {registrarPerdida} from './operaciones.js';
 import {degradarReservas} from '../../dominio/reservas.js';
 import {usosDeLote} from './lecturas.js';
@@ -109,6 +109,6 @@ export function registrarRecall({read, command, config}) {
     const {id} = parse(idParam, req.params);
     if (!(await c.query('SELECT 1 FROM stock_lots WHERE laboratory_id=$1 AND id=$2', [config.labId, id])).rowCount) throw new ApiError(404, 'NO_ENCONTRADO');
     const u = await usosDeLote(c, config, auth, id);
-    return {lot_id: id, uses: u.items, summary: u.resumen};
+    return {lot_id: id, uses: u.items, summary: u.resumen, patients_visible: verPacientes(auth)};
   });
 }
