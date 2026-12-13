@@ -484,11 +484,12 @@ export function registrarCustodia({read, command, config}) {
       const m = await medir(c, config, it.sku_id, body.measurement, criterio);
       const quien = await responsable(c, config, body.measured_by, auth);
       if (!(await compara(c, m.quantity, '<=', it.pending))) fail(409, 'CANTIDAD_EXCEDE_PENDIENTE', `en evaluación ${it.pending} ${it.unit}; se midió ${m.quantity}`);
+      // D5: lo medido es captura del usuario, puede ser parcial y fraccionario; vale para lo apto y para lo no apto.
+      await exigirPiezaEntera(c, config, {skuId: it.sku_id, quantity: m.quantity});
       let destino = null, transfer = null;
       if (body.result === 'apto') {
         const destinoId = body.warehouse_id ?? it.return_origin_warehouse_id ?? it.from_warehouse_id;
         if (!destinoId) fail(422, 'DATOS_INVALIDOS', 'indica el almacén al que se libera');
-        await exigirPiezaEntera(c, config, {skuId: it.sku_id, quantity: m.quantity}); // D5: lo medido es captura del usuario, puede ser parcial y fraccionario
         destino = await almacenActivo(c, config, destinoId);
         if (destino.kind === 'cuarentena' || destino.id === it.warehouse_id) fail(422, 'DATOS_INVALIDOS', 'lo apto sale de cuarentena a un almacén que no sea de cuarentena');
         await exigirSinRestricciones(c, config, {lotId: it.lot_id, almacenes: [it.warehouse_id, destino.id],

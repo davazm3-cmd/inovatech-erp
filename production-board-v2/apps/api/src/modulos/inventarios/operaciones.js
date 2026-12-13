@@ -1195,6 +1195,8 @@ export async function registrarPerdida(c, config, {kind, lotId, warehouse, quant
   const lot = (await c.query('SELECT l.id,l.sku_id,l.code,s.unit FROM stock_lots l JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) WHERE l.laboratory_id=$1 AND l.id=$2',
     [config.labId, lotId])).rows[0];
   if (!lot) fail(422, 'DATOS_INVALIDOS', 'lote inexistente');
+  // D5: toda baja fuera de una unidad abierta respeta la pieza entera (merma manual, baja de lo no apto, cierre de recall).
+  if (!openUnitId) await exigirPiezaEntera(c, config, {skuId: lot.sku_id, quantity});
   await bloquearClaves(c, config, [{sku_id: lot.sku_id, warehouse_id: warehouse.id}]);
   const fecha = await fechaLaboratorio(c, config);
   const saldo = (await c.query('SELECT coalesce(on_hand,0)::text AS q FROM stock_balances WHERE laboratory_id=$1 AND sku_id=$2 AND lot_id=$3 AND warehouse_id=$4',

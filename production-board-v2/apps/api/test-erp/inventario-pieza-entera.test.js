@@ -21,7 +21,7 @@ before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   runtime = poolRuntime(config);
-  for (const u of ['admin', 'almacen', 'tecnico', 'recepcion', 'coordinador', 'finanzas']) S[u] = await sesion(u);
+  for (const u of ['admin', 'almacen', 'tecnico', 'recepcion', 'coordinador', 'finanzas', 'calidad']) S[u] = await sesion(u);
   await pagosYCostos(http, S.admin, CON_PAGOS);
   produccion = (await owner.query("SELECT id FROM warehouses WHERE laboratory_id=$1 AND code='PRODUCCION'", [lab])).rows[0].id;
   entera = await articulo({whole_units: true, yield_per_unit: '8', yield_label: 'restauraciones'});
@@ -316,6 +316,17 @@ test('custodia: la devolución de material entregado en fracción se rechaza al 
     const devId = dev.body.returns[0].return_id;
     const recibe = m => http.post(S.almacen, `/api/v1/inventario/material-entregado/devoluciones/${devId}/recepcion`, {measurement: {quantity: m, unit: unidadDisco, method: 'conteo'}});
     assert.deepEqual(rechazo(await recibe('0.5')), [409, 'PIEZA_ENTERA']);
+    // La pieza entera recibida queda en evaluación: medir una fracción no vale ni para liberarla ni para darla de baja.
+    const rec = await recibe('1');
+    assert.equal(rec.status, 200, JSON.stringify(rec.body));
+    const item = (await owner.query('SELECT id,revision::text AS revision FROM inventory_quarantine_items WHERE laboratory_id=$1 AND movement_id=$2',
+      [lab, rec.body.movement_id])).rows[0];
+    assert.ok(item, `la devolución recibida abre su registro de cuarentena: ${JSON.stringify(rec.body)}`);
+    for (const result of ['apto', 'no_apto']) {
+      const ev = await http.post(S.calidad, `/api/v1/inventario/cuarentena/${item.id}/evaluacion`, {expected_revision: item.revision, result,
+        measurement: {quantity: '0.5', unit: unidadDisco, method: 'conteo'}, justification: 'Dictamen SINTÉTICO de prueba', warehouse_id: result === 'apto' ? PRINCIPAL : null});
+      assert.deepEqual(rechazo(ev), [409, 'PIEZA_ENTERA'], `${result}: ${JSON.stringify(ev.body)}`);
+    }
   } finally {
     await marca(false);
   }
