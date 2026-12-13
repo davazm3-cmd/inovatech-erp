@@ -38,7 +38,7 @@ async function aplicarAjustes(c, config, k, auth, key) {
     WHERE laboratory_id=$1 AND count_id=$2 AND counted_qty IS NOT NULL AND counted_qty<>book_qty_at_count AND adjustment_movement_id IS NULL ORDER BY line`, [config.labId, k.id])).rows;
   await bloquearClaves(c, config, lineas.map(l => ({sku_id: l.sku_id, warehouse_id: k.warehouse_id})));
   for (const l of lineas) {
-    await exigirPiezaEntera(c, config, {skuId: l.sku_id, quantity: l.diff}); // D5: defensa; la captura ya rechaza fracciones
+    await exigirPiezaEntera(c, config, {skuId: l.sku_id, lotId: l.lot_id, warehouseId: k.warehouse_id, quantity: l.diff}); // D5: defensa; la captura ya rechaza fracciones
     let mov;
     try {
       mov = await insertarMovimiento(c, config, {type: 'ajuste', sku_id: l.sku_id, lot_id: l.lot_id, warehouse_id: k.warehouse_id, quantity: l.diff, unit: l.unit,
@@ -188,7 +188,7 @@ export function registrarConteos({read, command, config}) {
       await bloquearClaves(c, config, lineas.map(l => ({sku_id: l.sku_id, warehouse_id: k.warehouse_id})));
       for (const l of body.lines) {
         const x = lineas.find(y => y.line === l.line);
-        await exigirPiezaEntera(c, config, {skuId: x.sku_id, quantity: l.counted_qty}); // D5
+        await exigirPiezaEntera(c, config, {skuId: x.sku_id, lotId: x.lot_id, warehouseId: k.warehouse_id, quantity: l.counted_qty}); // D5
         await c.query(`UPDATE inventory_count_lines SET counted_qty=$4::numeric,book_qty_at_count=coalesce((SELECT on_hand FROM stock_balances WHERE laboratory_id=$1
             AND sku_id=$5 AND lot_id=$6 AND warehouse_id=$7),0),counted_by=$8,counted_at=clock_timestamp(),note=$9,revision=revision+1
           WHERE laboratory_id=$1 AND count_id=$2 AND line=$3`, [config.labId, k.id, l.line, l.counted_qty, x.sku_id, x.lot_id, k.warehouse_id, auth.user_id, l.note]);
@@ -272,7 +272,7 @@ export function registrarConteos({read, command, config}) {
       const lot = (await c.query('SELECT l.id,l.sku_id,s.unit FROM stock_lots l JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) WHERE l.laboratory_id=$1 AND l.id=$2',
         [config.labId, body.lot_id])).rows[0];
       if (!lot) fail(422, 'DATOS_INVALIDOS', 'lote inexistente');
-      await exigirPiezaEntera(c, config, {skuId: lot.sku_id, quantity: body.counted_qty}); // D5
+      await exigirPiezaEntera(c, config, {skuId: lot.sku_id, lotId: lot.id, warehouseId: body.warehouse_id, quantity: body.counted_qty}); // D5
       await bloquearClaves(c, config, [{sku_id: lot.sku_id, warehouse_id: w.id}]);
       const enCurso = (await c.query(`SELECT ${folio('CC', 'k.number')} AS folio FROM inventory_count_lines x JOIN inventory_counts k ON (k.laboratory_id,k.id)=(x.laboratory_id,x.count_id)
         WHERE x.laboratory_id=$1 AND x.warehouse_id=$2 AND x.lot_id=$3 AND k.status IN ('abierto','en_revision') LIMIT 1`, [config.labId, w.id, lot.id])).rows[0];

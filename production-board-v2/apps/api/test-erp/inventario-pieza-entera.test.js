@@ -104,15 +104,12 @@ test('unidad abierta: atribuir una fracción y cerrar con resto funcionan aunque
   assert.equal(r.body.waste, '0.7500', 'el resto de la unidad pasa a merma al cerrar');
 });
 
-test('recall: el cierre con baja retira todo el saldo, también el resto fraccionario de una unidad abierta', async () => {
+test('recall: el cierre con baja retira todo el saldo, también el resto fraccionario de una unidad abierta (resto 0.75)', async () => {
   const lote = await recibir(entera, '2');
   let r = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lote, from_warehouse_id: PRINCIPAL, to_warehouse_id: produccion, machine: null, note: 'Prueba D5 recall'});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   r = await http.post(S.tecnico, `/api/v1/inventario/unidades-abiertas/${r.body.open_unit_id}/atribucion`, {unit_id: ordenUP, quantity: '0.25'});
   assert.equal(r.status, 201, JSON.stringify(r.body));
-  // Una merma parcial y fraccionaria del resto sigue rechazada fuera de la unidad abierta.
-  r = await http.post(S.almacen, '/api/v1/inventario/mermas', {kind: 'merma', lot_id: lote, warehouse_id: produccion, quantity: '0.5', reason_code: 'contaminacion'});
-  assert.deepEqual(rechazo(r), [409, 'PIEZA_ENTERA'], JSON.stringify(r.body));
   const rc = await http.post(S.almacen, '/api/v1/inventario/recalls', {lot_id: lote, reason: 'Prueba D5 · SINTÉTICO', severity: 'baja'});
   assert.equal(rc.status, 201, JSON.stringify(rc.body));
   const cierre = await http.post(S.almacen, `/api/v1/inventario/recalls/${rc.body.recall_id}/cierre`, {expected_revision: '1', resolution: 'baja', reason_code: 'contaminacion', note: 'Lote descartado (prueba D5)'});
@@ -237,6 +234,66 @@ test('«Sugerir compra»: la cantidad sugerida de una pieza entera sale en pieza
   }
   r = await http.post(S.almacen, '/api/v1/inventario/compras/ordenes', {request_ids: [sol]});
   assert.equal(r.status, 201, JSON.stringify(r.body));
+});
+
+// Deja 0.75 en PRODUCCION dentro de una unidad abierta (1 pieza trasladada, 0.25 atribuido).
+async function unidadConResto(sku, nota) {
+  const lote = await recibir(sku, '2');
+  let r = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lote, from_warehouse_id: PRINCIPAL, to_warehouse_id: produccion, machine: null, note: nota});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const ua = r.body.open_unit_id;
+  r = await http.post(S.tecnico, `/api/v1/inventario/unidades-abiertas/${ua}/atribucion`, {unit_id: ordenUP, quantity: '0.25'});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  return {lote, ua};
+}
+const saldoEn = async (lot, wh) => (await owner.query('SELECT coalesce(sum(on_hand),0)::text AS q FROM stock_balances WHERE laboratory_id=$1 AND lot_id=$2 AND warehouse_id=$3', [lab, lot, wh])).rows[0].q;
+
+test('D5 (2026-12-13): una merma fraccionaria cabe hasta el resto de la unidad abierta y cerrar la unidad acota el remanente al saldo', async () => {
+  const {lote, ua} = await unidadConResto(entera, 'Prueba D5 resto');
+  const merma = q => http.post(S.almacen, '/api/v1/inventario/mermas', {kind: 'merma', lot_id: lote, warehouse_id: produccion, quantity: q, reason_code: 'contaminacion'});
+  const ok = await merma('0.5');
+  assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  assert.equal(Number(await saldoEn(lote, produccion)), 0.25);
+  const u = (await http.get(S.almacen, '/api/v1/inventario/unidades-abiertas?estado=todas')).body.items.find(x => x.id === ua);
+  const cierre = await http.post(S.almacen, `/api/v1/inventario/unidades-abiertas/${ua}/cierre`, {expected_revision: u.revision, reason_code: 'remanente', note: null});
+  assert.equal(cierre.status, 200, JSON.stringify(cierre.body));
+  assert.equal(cierre.body.waste, '0.2500', 'el remanente se acota al saldo vigente');
+  assert.equal(Number(await saldoEn(lote, produccion)), 0);
+});
+
+test('D5 (2026-12-13): sin unidad abierta, una merma fraccionaria se rechaza aunque sea todo el saldo', async () => {
+  const {lote, ua} = await unidadConResto(entera, 'Prueba D5 sin unidad');
+  // Se arma el caso: la unidad queda cerrada sin tocar el saldo (0.75 en PRODUCCION, sin unidad abierta).
+  await owner.query("UPDATE inventory_open_units SET status='cerrada',revision=revision+1,closed_by=opened_by,closed_at=clock_timestamp(),close_operation_id=operation_id WHERE laboratory_id=$1 AND id=$2", [lab, ua]);
+  assert.equal(Number(await saldoEn(lote, produccion)), 0.75);
+  const r = await http.post(S.almacen, '/api/v1/inventario/mermas', {kind: 'merma', lot_id: lote, warehouse_id: produccion, quantity: '0.75', reason_code: 'contaminacion'});
+  assert.deepEqual(rechazo(r), [409, 'PIEZA_ENTERA'], JSON.stringify(r.body));
+  assert.equal(Number(await saldoEn(lote, produccion)), 0.75, 'nada se escribió');
+});
+
+test('D5 (2026-12-13): el conteo acepta la fracción que cabe en el resto de la unidad abierta; sin unidad abierta sigue rechazada', async () => {
+  const {lote} = await unidadConResto(entera, 'Prueba D5 conteo');
+  const merma = await http.post(S.almacen, '/api/v1/inventario/mermas', {kind: 'merma', lot_id: lote, warehouse_id: produccion, quantity: '0.5', reason_code: 'contaminacion'});
+  assert.equal(merma.status, 201, JSON.stringify(merma.body));
+  const c = await http.post(S.almacen, '/api/v1/inventario/conteos', {warehouse_id: produccion, scope: 'lote', lot_id: lote});
+  assert.equal(c.status, 201, JSON.stringify(c.body));
+  const linea = (q, rev) => http.post(S.almacen, `/api/v1/inventario/conteos/${c.body.count_id}/lineas`, {expected_revision: rev, lines: [{line: 1, counted_qty: q}]});
+  assert.deepEqual(rechazo(await linea('0.8', c.body.revision)), [409, 'PIEZA_ENTERA'], 'excede el resto');
+  const bien = await linea('0.75', c.body.revision);
+  assert.equal(bien.status, 200, JSON.stringify(bien.body));
+  assert.equal(Number((await owner.query('SELECT counted_qty FROM inventory_count_lines WHERE laboratory_id=$1 AND count_id=$2', [lab, c.body.count_id])).rows[0].counted_qty), 0.75);
+  // Aplicar el conteo (diferencia +0.5) también pasa.
+  let k = (await http.get(S.almacen, `/api/v1/inventario/conteos/${c.body.count_id}`)).body;
+  const envio = await http.post(S.almacen, `/api/v1/inventario/conteos/${c.body.count_id}/envio`, {expected_revision: k.revision});
+  assert.equal(envio.status, 200, JSON.stringify(envio.body));
+  if (envio.body.status === 'en_revision') {
+    const dec = await http.post(S.admin, `/api/v1/inventario/conteos/${c.body.count_id}/decision`, {expected_revision: envio.body.revision, decision: 'aprobar', note: 'Prueba D5'});
+    assert.equal(dec.status, 200, JSON.stringify(dec.body));
+  }
+  assert.equal(Number(await saldoEn(lote, produccion)), 0.75);
+  // Sin unidad abierta (otro lote, solo en PRINCIPAL), 0.5 sigue rechazada.
+  const lote2 = await recibir(entera, '2');
+  assert.deepEqual(rechazo(await http.post(S.almacen, '/api/v1/inventario/conteos/movil', {lot_id: lote2, warehouse_id: PRINCIPAL, counted_qty: '1.5'})), [409, 'PIEZA_ENTERA']);
 });
 
 test('correcciones: traspaso, merma y consumo directo de una pieza entera no dejan fracciones; sin configurar no se cambia la marca', async () => {

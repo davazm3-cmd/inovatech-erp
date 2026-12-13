@@ -201,13 +201,23 @@ export async function calcula(c, expr, params) {
   return (await c.query(`SELECT (${expr})::text AS v`, params)).rows[0].v;
 }
 
-// D5 (David, 2026-10-30, opción B): un artículo marcado «pieza entera» solo mueve cantidades enteras; una fracción se consume
-// desde una unidad abierta (inventory_open_units). Los comandos que escriben el libro mayor la llaman antes de escribir.
-export async function exigirPiezaEntera(c, config, {skuId = null, lotId = null, quantity}) {
-  const r = (await c.query(`SELECT s.code FROM skus s JOIN inventory_sku_profiles sp ON (sp.laboratory_id,sp.sku_id)=(s.laboratory_id,s.id)
+// D5 (David, 2026-10-30, opción B; 2026-12-13): un artículo marcado «pieza entera» solo mueve cantidades enteras. Una fracción se
+// acepta en un lote solo hasta lo que queda de su unidad abierta en ese almacén (inventory_open_units, status 'abierta'): el conteo puede
+// registrar 0,75, el recall y la merma pueden dar de baja ese resto. Sin unidad abierta (o sin lote y almacén), nada fraccionario.
+// Los comandos que escriben el libro mayor la llaman antes de escribir.
+export async function exigirPiezaEntera(c, config, {skuId = null, lotId = null, quantity, warehouseId = null}) {
+  const r = (await c.query(`SELECT s.code,
+      CASE WHEN $3::uuid IS NULL OR $5::uuid IS NULL THEN 0::numeric ELSE coalesce((
+        SELECT sum(greatest(1-(coalesce((SELECT sum(n.quantity) FROM inventory_consumptions_net n WHERE n.laboratory_id=ou.laboratory_id AND n.open_unit_id=ou.id),0)
+          +coalesce((SELECT sum(x.quantity) FROM inventory_losses x WHERE x.laboratory_id=ou.laboratory_id AND x.open_unit_id=ou.id),0)),0))
+        FROM inventory_open_units ou WHERE ou.laboratory_id=$1 AND ou.lot_id=$3 AND ou.warehouse_id=$5 AND ou.status='abierta'),0) END AS resto,
+      (abs($4::numeric)-trunc(abs($4::numeric))) AS fraccion
+    FROM skus s JOIN inventory_sku_profiles sp ON (sp.laboratory_id,sp.sku_id)=(s.laboratory_id,s.id)
     WHERE s.laboratory_id=$1 AND sp.whole_units AND $4::numeric<>trunc($4::numeric)
-      AND s.id=coalesce($2::uuid,(SELECT l.sku_id FROM stock_lots l WHERE l.laboratory_id=$1 AND l.id=$3))`, [config.labId, skuId, lotId, quantity])).rows[0];
-  if (r) throw new ApiError(409, 'PIEZA_ENTERA', `PIEZA_ENTERA: ${r.code} se maneja por pieza entera: una fracción solo se consume desde una unidad abierta (Unidades abiertas)`);
+      AND s.id=coalesce($2::uuid,(SELECT l.sku_id FROM stock_lots l WHERE l.laboratory_id=$1 AND l.id=$3))`, [config.labId, skuId, lotId, quantity, warehouseId])).rows[0];
+  if (r && !(await compara(c, r.fraccion, '<=', r.resto))) {
+    throw new ApiError(409, 'PIEZA_ENTERA', `PIEZA_ENTERA: ${r.code} se maneja por pieza entera: una fracción solo se consume desde una unidad abierta (Unidades abiertas) y solo cabe hasta lo que queda de una unidad abierta en ese almacén`);
+  }
 }
 
 // ── Movimientos ─────────────────────────────────────────────────────────────────────────────────────────────────
