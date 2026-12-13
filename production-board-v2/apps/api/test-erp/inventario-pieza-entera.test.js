@@ -104,6 +104,22 @@ test('unidad abierta: atribuir una fracción y cerrar con resto funcionan aunque
   assert.equal(r.body.waste, '0.7500', 'el resto de la unidad pasa a merma al cerrar');
 });
 
+test('recall: el cierre con baja retira todo el saldo, también el resto fraccionario de una unidad abierta', async () => {
+  const lote = await recibir(entera, '2');
+  let r = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lote, from_warehouse_id: PRINCIPAL, to_warehouse_id: produccion, machine: null, note: 'Prueba D5 recall'});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  r = await http.post(S.tecnico, `/api/v1/inventario/unidades-abiertas/${r.body.open_unit_id}/atribucion`, {unit_id: ordenUP, quantity: '0.25'});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  // Una merma parcial y fraccionaria del resto sigue rechazada fuera de la unidad abierta.
+  r = await http.post(S.almacen, '/api/v1/inventario/mermas', {kind: 'merma', lot_id: lote, warehouse_id: produccion, quantity: '0.5', reason_code: 'contaminacion'});
+  assert.deepEqual(rechazo(r), [409, 'PIEZA_ENTERA'], JSON.stringify(r.body));
+  const rc = await http.post(S.almacen, '/api/v1/inventario/recalls', {lot_id: lote, reason: 'Prueba D5 · SINTÉTICO', severity: 'baja'});
+  assert.equal(rc.status, 201, JSON.stringify(rc.body));
+  const cierre = await http.post(S.almacen, `/api/v1/inventario/recalls/${rc.body.recall_id}/cierre`, {expected_revision: '1', resolution: 'baja', reason_code: 'contaminacion', note: 'Lote descartado (prueba D5)'});
+  assert.equal(cierre.status, 200, JSON.stringify(cierre.body));
+  assert.equal(Number(await saldo(lote)), 0, 'el recall dio de baja todo, incluido el resto de la unidad abierta');
+});
+
 test('compras: la línea de la OC y la recepción piden piezas completas; la corrección de una recepción no deja fracción', async () => {
   const prv = (await owner.query('SELECT id FROM inventory_suppliers WHERE laboratory_id=$1 AND active ORDER BY code LIMIT 1', [lab])).rows[0].id;
   const nueva = lines => http.post(S.almacen, '/api/v1/inventario/compras/ordenes', {supplier_id: prv, warehouse_id: PRINCIPAL, lines});

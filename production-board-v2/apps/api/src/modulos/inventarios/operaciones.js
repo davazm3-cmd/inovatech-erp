@@ -365,7 +365,6 @@ export function registrarOperaciones({read, command, config, app}) {
     execute: async ({client: c, auth, key, body}) => {
       const w = (await c.query('SELECT id,code FROM warehouses WHERE laboratory_id=$1 AND id=$2', [config.labId, body.warehouse_id])).rows[0];
       if (!w) fail(422, 'DATOS_INVALIDOS', 'almacén inexistente');
-      await exigirPiezaEntera(c, config, {lotId: body.lot_id, quantity: body.quantity});
       const loss = await registrarPerdida(c, config, {kind: body.kind, lotId: body.lot_id, warehouse: w, quantity: body.quantity, reasonCode: body.reason_code,
         stationId: body.station_id, staffId: body.staff_id, unitId: body.unit_id, note: body.note, auth, key});
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'merma', entityId: loss.id, action: `${body.kind}_registrada`,
@@ -1195,8 +1194,6 @@ export async function registrarPerdida(c, config, {kind, lotId, warehouse, quant
   const lot = (await c.query('SELECT l.id,l.sku_id,l.code,s.unit FROM stock_lots l JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) WHERE l.laboratory_id=$1 AND l.id=$2',
     [config.labId, lotId])).rows[0];
   if (!lot) fail(422, 'DATOS_INVALIDOS', 'lote inexistente');
-  // D5: toda baja fuera de una unidad abierta respeta la pieza entera (merma manual, baja de lo no apto, cierre de recall).
-  if (!openUnitId) await exigirPiezaEntera(c, config, {skuId: lot.sku_id, quantity});
   await bloquearClaves(c, config, [{sku_id: lot.sku_id, warehouse_id: warehouse.id}]);
   const fecha = await fechaLaboratorio(c, config);
   const saldo = (await c.query('SELECT coalesce(on_hand,0)::text AS q FROM stock_balances WHERE laboratory_id=$1 AND sku_id=$2 AND lot_id=$3 AND warehouse_id=$4',
@@ -1209,6 +1206,9 @@ export async function registrarPerdida(c, config, {kind, lotId, warehouse, quant
     }
   }
   if (!(await compara(c, quantity, '<=', saldo))) fail(409, 'EXISTENCIA_INSUFICIENTE', `lote ${lot.code} en ${warehouse.code}: solicitado ${quantity}, existencia ${saldo}`);
+  // D5: toda baja fuera de una unidad abierta respeta la pieza entera (merma manual, baja de lo no apto, cierre de recall). Dar de baja
+  // todo el saldo no fracciona ninguna pieza: así el cierre de un recall retira también el resto de una unidad abierta que quedó en la máquina.
+  if (!openUnitId && !(await compara(c, quantity, '=', saldo))) await exigirPiezaEntera(c, config, {skuId: lot.sku_id, quantity});
   const mov = await insertarMovimiento(c, config, {type: 'merma', sku_id: lot.sku_id, lot_id: lot.id, warehouse_id: warehouse.id, quantity: `-${quantity}`, unit: lot.unit,
     actor: auth.user_id, operation: key, reason: `${kind} (${reasonCode})${note ? `: ${note.slice(0, 200)}` : ''}`});
   const id = randomUUID();
