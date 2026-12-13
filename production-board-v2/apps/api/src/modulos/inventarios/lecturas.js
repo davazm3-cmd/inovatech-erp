@@ -502,8 +502,9 @@ export async function usosDeLote(c, config, auth, lotId) {
     WHERE m.laboratory_id=$1 AND m.lot_id=$2 AND m.movement_type IN ('surtido','consumo','devolucion')
     GROUP BY m.order_id,oa.folio,m.work_id,pu.id,pu.code,h.patient_reference,d.display_name,cu.id,cu.display_name,cu.kind ORDER BY max(m.created_at) DESC`,
   [config.labId, lotId])).rows;
+  // El número de pacientes sale de la referencia del paciente: como el detalle, solo para quien lee órdenes (`verPacientes`).
   const resumen = (await c.query(`SELECT count(DISTINCT m.order_id)::int AS ordenes,count(DISTINCT o.customer_id)::int AS clientes,
-      count(DISTINCT (h.patient_reference,o.customer_id))::int AS pacientes,coalesce(-sum(m.quantity),0)::text AS neto
+      ${pacientes ? 'count(DISTINCT (h.patient_reference,o.customer_id))::int' : 'NULL::int'} AS pacientes,coalesce(-sum(m.quantity),0)::text AS neto
     FROM stock_movements m JOIN orders o ON (o.laboratory_id,o.id)=(m.laboratory_id,m.order_id)
     JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
     WHERE m.laboratory_id=$1 AND m.lot_id=$2 AND m.movement_type IN ('surtido','consumo','devolucion')`, [config.labId, lotId])).rows[0];

@@ -389,14 +389,14 @@ export async function registrar({app, pool, config}) {
       const calculado_en=meta.calculado_en??new Date().toISOString();
       trace?.mark('resolver_corte');
       let cut;
-      if(CORTE_BLOQUES_POR_ACTOR)cut=await guardarConsulta(c, config, auth, 'ordenes', q, {...compact,chunkSize:50,encodeChunk:compactarBloqueOrdenes});
+      if(CORTE_BLOQUES_POR_ACTOR)cut=await guardarConsulta(c, config, auth, 'ordenes', q, {...compact,chunkSize:50,encodeChunk:compactarBloqueOrdenes,trace});
       else {
         // Sprint 4b: una versión por corte compartido; el primer actor la persiste y los demás solo la referencian.
         const version=versionDeCorte(compact,'ordenes');
         await persistirVersionLectura(c,config,version);
         trace?.mark('persistir_version');
         limpiarVersionesLectura(c,pool,config,version.id);
-        cut=await guardarConsulta(c, config, auth, 'ordenes', q, {summary:compact.summary,bloques:{id:version.id,total:version.total}});
+        cut=await guardarConsulta(c, config, auth, 'ordenes', q, {summary:compact.summary,bloques:{id:version.id,total:version.total},trace});
       }
       trace?.mark('guardar_consulta');
       return {status: 201, result: {operation_id: key, ...cut, calculado_en}};
