@@ -1,7 +1,7 @@
 # Plan por sprints · Equipo de auditoría
 
 **Fecha:** 2026-12-15 · **Estado:** S1 a S9 aprobados por David el 2026-12-15 («adelante»). **S1 cerrado.** S2 se replanteó ese día en
-S2A a S2E, y David aprobó el rumbo y las metas. **S2A cerrado**, salvo las respuestas de la reserva. Siguen S2B y, en paralelo, S5 · **SPEC:** `docs/specs/SPEC-AUDITORIA.md` 2.0. Este plan ordena la construcción; no cambia las reglas de la SPEC.
+S2A a S2E, y David aprobó el rumbo y las metas. **S2A cerrado.** Siguen S2B y, en paralelo, S5 · **SPEC:** `docs/specs/SPEC-AUDITORIA.md` 2.0. Este plan ordena la construcción; no cambia las reglas de la SPEC.
 
 Un sprint a la vez. La fase 1 va con detalle; las fases 2 y 3 se detallan al llegar, con lo aprendido.
 
@@ -79,9 +79,12 @@ cita solo una spec migrada. Si no llega tras dos ajustes, se replantea con David
 **Terminado cuando:** el examinador reproduce los resultados ya conocidos de `cazador-bugs` en dos casos, y la huella de
 `reservados.txt` coincide con la de RAU-66.
 
-**Resultado (2026-12-15): cerrado, salvo el punto 4.** El catálogo tiene 39 clases y los 147 fallos. Las 20 causas comprobadas al azar
+**Resultado (2026-12-15): cerrado.** El catálogo tiene 39 clases y los 147 fallos. Las 20 causas comprobadas al azar
 coinciden con su diff. El examinador repitió dos exámenes: `5ac184e6` encontrado y `60fdf200` no, igual que antes; y se niega a
-abrir un caso reservado. Las respuestas de la reserva las está preparando un agente aparte, y se necesitan hasta S2E.
+abrir un caso reservado. Las respuestas de la reserva ya
+están completas, validadas solo con conteos: 66 arreglos, 84 fallos, 36 importantes; la meta pide encontrar al menos 22. Con 36
+casos, el resultado tiene un margen de unos 16 puntos. SHA-256 de `respuestas.json`:
+`9baa4366f96deb9c5a60de43a4396ae1ce4d65fc34d69f8fe52097b6f1c6201d`.
 
 ### S2B · Red 1: reglas
 **Archivos:** `production-board-v2/dev/erp/auditoria/reglas/`, una por clase, con su prueba de admisión.
@@ -92,6 +95,15 @@ abrir un caso reservado. Las respuestas de la reserva las está preparando un ag
 
 **Terminado cuando:** cada regla cumple las tres condiciones de RAU-62 (CAU-08), y está medido cuántos fallos del estudio
 detecta esta red.
+
+**Avance (2026-12-15): primera tanda, 10 reglas de código.** Las 10 detectan sus 13 casos de origen y callan tras el arreglo;
+11 de esos 13 fallos son importantes. En el código actual dan 12 avisos: 11 son fallos leídos y 1 está en duda. Se descartaron
+cuatro:
+- **Ciclo sin llaves:** ya lo cubre `no-undef` del lint de la API.
+- **Anulación que pisa y paciente fuera de órdenes:** demasiado ruido. Sus clases pasan a las pruebas sistemáticas (S2C).
+- **Ajuste sin valor de fábrica:** muchos nacen vacíos a propósito (AGENTS.md). Se prueba con una instalación real en S2C.
+
+**Faltan:** las reglas sobre la base migrada (disparadores de Salud, `search_path`, certificados) y el orden de bloqueos.
 
 ### S2C · Red 2: pruebas sistemáticas
 **Archivos:** `production-board-v2/dev/erp/auditoria/sistematicas/`. Corren con el arnés y un `--caso` propio.
