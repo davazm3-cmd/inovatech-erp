@@ -1,7 +1,10 @@
 # SPEC · Equipo de auditoría del ERP (Inovatech)
 
-**Fecha:** 2026-12-15 · **Versión:** 1.0, **aprobada por David el 2026-12-15** · **Base:** la idea de David del
-2026-12-15 (ocho puntos, §2), los subagentes que ya existen en `.claude/agents/` y el código de `dev` `a1fb4423`.
+**Fecha:** 2026-12-15 · **Versión:** 2.0, **aprobada por David el 2026-12-15** · **Base:** la idea de David del 2026-12-15 (ocho puntos, §2), los subagentes que
+ya existen en `.claude/agents/`, el código de `dev` `a1fb4423` y el estudio de 117 arreglos de este ERP (§3.1).
+
+**Qué cambia de la 1.0.** La búsqueda de fallos deja de depender de un solo agente y pasa a cuatro redes medidas con
+fallos reales del ERP (§7.2). David aprobó el rumbo y las metas el 2026-12-15 (D-AU-11 y D-AU-12). Lo demás sigue como se aprobó en la 1.0.
 
 **Qué cubre.** Un equipo de agentes de IA que audita la construcción y la operación del ERP y le avisa a David. Solo
 observa e informa. **No cambia reglas de negocio** ni sustituye las revisiones de cada PR (`revisor-spec`,
@@ -11,8 +14,8 @@ observa e informa. **No cambia reglas de negocio** ni sustituye las revisiones d
 el código (AGENTS.md). Lo deducido va marcado **[I]** y quedó aprobado con la SPEC. Las cinco preguntas que tenía el
 borrador ya están contestadas (§10).
 
-**Estado.** Sin construir. El plan y sus sprints están en `docs/specs/PLAN-AUDITORIA.md`, aprobado
-por David el 2026-12-15.
+**Estado.** Construidos el recolector, `auditor-avance`, el registro de hallazgos y el skill; falta la búsqueda de fallos
+en cuatro redes. El detalle por sprint está en `docs/specs/PLAN-AUDITORIA.md`.
 
 ## 1. Decisiones de David
 
@@ -27,13 +30,17 @@ por David el 2026-12-15.
 | D-AU-7 | 2026-12-15 | Sin muestra mínima por privacidad: el informe es solo para David, que no dará nombres a los dueños, pero «sí necesito saber quién es para saber cómo se le ayuda a ese cliente». |
 | D-AU-8 | 2026-12-15 | La alerta inmediata llega por correo, solo a David. |
 | D-AU-9 | 2026-12-15 | El informe semanal se corre a mano y todo queda preparado para que lo extraiga **Claude Duet**, asistente de David desde esta fecha. |
+| D-AU-10 | 2026-12-15 | Calidad antes que prisa: «es más importante del deber ser que acabar ya». El equipo se afina para este ERP: «no tiene que encontrar BUgs hoy, pero sí que tengamos la confianza de que está el mayor porcentaje posibe adaptado a nuestro ERP». |
+| D-AU-11 | 2026-12-15 | Aprueba estudiar los arreglos reales, cambiar la SPEC y el plan con metas numéricas, y examinar con arreglos reservados. Sustituye la condición anterior de 3 de 4 fallos conocidos. |
+| D-AU-12 | 2026-12-15 | Aprueba las metas de RAU-67. |
+| D-AU-13 | 2026-12-15 | La alerta de caída del portal se adelanta y va en paralelo. Se le presentan opciones con su costo; no se contrata nada sin su OK. |
 
 ## 2. Qué pidió David y quién lo atiende
 
 | # | Punto | Lo atiende | Fase |
 |---|---|---|---|
 | 1 | Cómo va la construcción contra la SPEC general y las particulares | `auditor-avance` (nuevo) | 1 |
-| 2 | Bugs | `cazador-bugs` (nuevo) | 1 |
+| 2 | Bugs | Cuatro redes: reglas automáticas, pruebas sistemáticas, `cazador-bugs` con verificador y, desde la fase 2, el uso real (§7.2) | 1 y 2 |
 | 3 | Seguridad del código | `revisor-seguridad` (ya existe) | 1 |
 | 4 | Seguridad del ERP en producción | `auditor-produccion` (nuevo) | 2 |
 | 5 | Errores internos con usuarios reales | Alerta sin IA, más el resumen de `auditor-produccion` | 2 |
@@ -60,6 +67,33 @@ Los reúne el skill **`/auditoria`**, que reparte el trabajo, junta los resultad
 - **Los errores de pantalla se pierden.** `BarreraErrores.jsx` solo los escribe en la consola del navegador del usuario.
 - **Las 12 specs de módulo de `specs/` no sirven para medir avance.** Son `status: migrated`: se escribieron a partir del
   código, así que el código siempre las cumple. El avance se mide contra otras fuentes (RAU-20).
+
+### 3.1 Qué fallos ha tenido este ERP
+
+Se estudiaron 117 de los 183 arreglos de producto que hay en `dev` (2026-10-11 a 2026-12-14). De ahí salieron **147 fallos, 89 de ellos
+importantes**. La clasificación la hicieron analistas de IA; en 14 arreglos se comparó la causa con el diff y coincidió.
+Que una regla se pueda escribir no prueba que funcione: eso lo decide RAU-62.
+
+| Lo más barato que lo habría detectado | Importantes |
+|---|---|
+| Regla de código o de base, sin ejecutar el ERP | 28 |
+| Prueba sistemática, ejecutando el ERP con datos ficticios | 28 |
+| Un lector con criterio | 22 |
+| Un lector que compara con una decisión o SPEC | 11 |
+
+**Entre los importantes, 56 de 89 admiten una regla o una prueba.** Por eso un solo lector no alcanzaba: en tres exámenes,
+`cazador-bugs` encontró 4 de 16 fallos conocidos, contando tres que se repitieron. Seis familias reúnen 51 de esos 89:
+
+| Familia | Fallos | Importantes | Red principal |
+|---|---|---|---|
+| Dos operaciones a la vez: duplicados, bloqueos cruzados, reintentos | 17 | 16 | Pruebas sistemáticas |
+| La pantalla muestra un dato viejo o vacío, o pierde lo escrito | 15 | 12 | Lector, reglas y pruebas |
+| Una regla se aplica en un camino y no en su gemelo | 12 | 9 | Reglas y lector |
+| Un dato o efecto de dinero, paciente o uso interno llega a quien no tiene permiso | 7 | 6 | Pruebas sistemáticas |
+| Un rechazo previsible sale como error del sistema | 5 | 5 | Reglas |
+| La pantalla ofrece algo que el servidor rechaza | 11 | 3 | Pruebas y reglas |
+
+**Límite.** Son los fallos que alguien ya encontró. Los que nadie ha visto pueden ser de otro tipo.
 
 ## 4. Reglas de todo el equipo
 
@@ -96,7 +130,9 @@ script. La IA interpreta el resultado.
 4. **Qué no se revisó** y por qué.
 
 **RAU-11 · Semáforo.** Rojo: hay un hallazgo importante cierto. Amarillo: hay una sospecha importante o un requisito del
-piloto sin construir. Verde: se revisó y no hay nada de lo anterior. Gris: no se revisó en esta corrida. **[I]**
+piloto sin construir. Verde: se revisó y no hay nada de lo anterior. Gris: no se ha revisado completo. **[I]**
+En la columna de bugs, el verde exige que hayan corrido completas las reglas, las pruebas sistemáticas y el lector de ese
+módulo. **Que un agente no encuentre nada nunca basta para el verde**, y junto al color van las últimas mediciones (RAU-67).
 
 **RAU-12 · Memoria entre informes.** Cada hallazgo recibe un número fijo (`HAL-001`) y un estado: nuevo, abierto,
 corregido, aceptado por David o descartado. Lo aceptado o descartado no se vuelve a reportar, salvo que cambie el código
@@ -170,13 +206,75 @@ laboratorio.
 
 **RAU-23 · Discrepancias.** No las resuelve: las entrega en la tabla de tres salidas de `REVIEW.md`.
 
-### 7.2 `cazador-bugs` (fase 1)
+### 7.2 Búsqueda de fallos (fase 1)
 
-**RAU-24.** Busca fallos de corrección según `REVIEW.md`, empezando por «Errores que ya se repitieron aquí». Mira los
-cruces entre módulos, que la revisión de un solo PR no alcanza a ver. Los fallos intermitentes del CI cuentan como pista.
+**RAU-60 · Cada fallo, a su red más barata.** Cada clase de fallo se asigna a la primera red de esta lista que la detecte de
+forma confiable. Un agente no busca lo que una regla ya vigila.
 
-**RAU-25 · Confirmación.** Un bug importante se marca «cierto» si se ve en el código sin duda o si una prueba en el arnés
-aislado lo reproduce. Lo demás es sospecha y dice qué prueba lo confirmaría.
+| Red | Qué es | Cuándo corre |
+|---|---|---|
+| 1 · Reglas | Programas sin IA que revisan el código y el catálogo de una base recién migrada | En cada auditoría |
+| 2 · Pruebas sistemáticas | Recorren rutas, comandos y roles en el arnés aislado, con datos ficticios | En cada auditoría |
+| 3 · Lector y verificador | Agentes con criterio, para lo que no se puede volver regla | Módulos completos y lo que cambió |
+| 4 · Uso real | Errores y rechazos en producción (§7.4) | Desde la fase 2 |
+
+**RAU-61 · Catálogo de clases.** Un archivo versionado lista cada clase: qué es, sus arreglos de origen, su red, su regla o
+pregunta y su última medición. Es la memoria técnica del equipo, y de ahí salen las instrucciones de los agentes. Ninguna
+instrucción se ajusta a un caso suelto.
+
+**RAU-62 · Admisión de una regla.** Una regla entra solo si cumple las tres:
+1. En el código anterior al arreglo, detecta los casos que le dieron origen.
+2. En el código ya arreglado, calla sobre esos casos.
+3. En el código actual, al menos 8 de cada 10 avisos son fallos reales. Se revisan todos, o 20 al azar si son más.
+
+Las excepciones legítimas van en una lista con su motivo. Si la regla deja de cumplir, se corrige o se retira.
+
+**RAU-63 · Pruebas sistemáticas.** Generan los casos a partir de las rutas y comandos registrados, no de una lista a mano, para
+que lo nuevo entre solo. Cubren al menos:
+- **Permisos:** cada rol contra cada ruta, y lo que la pantalla le ofrece a ese rol contra lo que la API le acepta.
+- **Datos protegidos:** importes, pacientes y notas internas sembrados con un texto señuelo, que no debe llegar a quien no
+  tiene permiso, tampoco en un mensaje de error.
+- **A la vez:** el mismo comando dos veces, y pares de comandos sobre el mismo registro. Solo uno debe tener efecto, sin
+  error del sistema.
+- **Bordes:** cero, vacío, fracción, repetido, todo el saldo y el registro que falta. Un rechazo previsible nunca sale 5xx.
+
+Solo corren en el arnés aislado. Nunca contra la base de trabajo, el portal ni producción. Lo que un comando necesite y no se
+pueda generar se declara «no cubierto», con su causa.
+
+**RAU-64 · Lector.** `cazador-bugs` recibe un expediente armado por un programa: la operación completa, con pantalla, ruta,
+dominio, base y sus operaciones gemelas. Contesta pocas preguntas concretas del catálogo, con la evidencia de ambos lados.
+Cada área la leen al menos dos lectores que no ven el trabajo del otro, y se juntan sus hallazgos.
+
+**RAU-65 · Verificador.** Otro agente recibe cada hallazgo importante **sin** saber quién lo reportó, y su tarea es refutarlo. Si
+se sostiene y se puede ejecutar, se reproduce en el arnés. «Cierto» exige que el código no deje duda o que la reproducción
+falle; lo demás es sospecha y dice qué prueba la confirmaría. Esto sustituye a RAU-24 y RAU-25 de la 1.0.
+
+**RAU-66 · Examen reservado.** Los otros 66 arreglos no se usan para diseñar nada. Sus identificadores están en
+`_privado/auditoria/banco/reservados.txt` (SHA-256 `4e5765706aaf0f0f4ffe7d9ddde2d3d170d49eda56270d9ea93afbfa2d398eda`).
+1. Se separaron por días completos, para que los arreglos de un mismo cambio no queden en ambos lados.
+2. Un agente aparte prepara las respuestas. Quien diseña no las ve hasta tener los resultados.
+3. Cada caso corre sobre el código anterior al arreglo, sin historial de Git ni documentos posteriores.
+4. Encontrar otro fallo en el mismo archivo no cuenta como acierto. Lo que no se pudo ejecutar cuenta como no encontrado.
+5. Se usa **una sola vez**. Después, la nueva reserva se forma con los arreglos que vayan llegando.
+
+**RAU-67 · Metas.** Aprobadas por David (D-AU-12):
+
+| Medida | Meta | Para qué sirve |
+|---|---|---|
+| Fallos importantes del examen que encuentra el equipo completo | **Al menos 6 de cada 10** | Entregar el primer informe |
+| Hallazgos importantes que se confirman en el código actual | **Al menos 8 de cada 10** | Que el informe no haga perder tiempo |
+| Fallos que se escaparon (RAU-68) | Se mide desde el primer informe; la meta se fija tras tres | Saber si mejora con el tiempo |
+
+Se informan siempre como «x de y», por familia y por red. Si no se llega a una meta, se replantea con David; no se baja la
+meta ni se repite el examen con los mismos casos. Miden fallos parecidos a los ya conocidos: **nunca se presentan como el
+porcentaje de todos los fallos del ERP**, que nadie puede conocer.
+
+**RAU-68 · Cada fallo que se escapa enseña.** En cada auditoría se revisan los arreglos hechos desde la anterior. Si el fallo ya
+existía y no se reportó, es un escape: se anota qué red debió verlo y se propone la regla, la prueba o la pregunta que falta.
+
+**RAU-69 · Avisan, no bloquean.** Las reglas y pruebas viven con la herramienta de auditoría, y construirlas sigue el camino normal de
+ramas y revisiones. No corrigen el producto ni detienen un PR. Pasar una al control de cada PR es decisión de David, una
+por una, cuando ya demostró que no da avisos falsos. Los fallos intermitentes del CI cuentan como pista.
 
 ### 7.3 `revisor-seguridad` (fase 1, ya existe)
 
@@ -231,11 +329,14 @@ ayudar a un cliente concreto consulta quién es «Cliente 07» dentro del ERP (R
 **Fase 1 · Auditoría del repositorio.** David la corre a mano. No toca el ERP ni producción.
 - **CAU-01.** `/auditoria` entrega un informe con las cuatro partes de RAU-10.
 - **CAU-02.** Tras la corrida, `git status` no muestra cambios en fuentes, pruebas ni documentos.
-- **CAU-03.** Encuentra los errores de una muestra ya conocida: commits viejos con fallos de `REVIEW.md`.
+- **CAU-03.** El equipo completo cumple las metas de RAU-67 en el examen reservado, usado una sola vez.
 - **CAU-04.** Una segunda corrida sin cambios en el código no reporta hallazgos nuevos repetidos.
 - **CAU-05.** Ningún requisito se da por construido citando solo una spec migrada.
 - **CAU-06.** Claude Duet, con acceso solo a su carpeta, le resume a David el informe vigente y avisa si está viejo.
 - **CAU-07.** `ULTIMO.md` no contiene nombres de clientes, importes ni el detalle de una falla de seguridad abierta.
+- **CAU-08.** Cada regla del catálogo tiene su prueba de admisión: detecta antes del arreglo y calla después (RAU-62).
+- **CAU-09.** Una ruta nueva sin caso en las pruebas sistemáticas aparece como «no cubierta», sin que nadie la agregue a mano.
+- **CAU-13.** Ningún módulo queda verde en bugs si falta una de sus tres redes (RAU-11).
 
 **Fase 2 · Producción vigilada.** Antes del piloto del 2027-01-15.
 - **CAU-10.** Con la API detenida en un entorno de prueba, el aviso llega a David.

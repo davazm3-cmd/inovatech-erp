@@ -1,14 +1,19 @@
 # Plan por sprints · Equipo de auditoría
 
-**Fecha:** 2026-12-15 · **Estado:** **aprobado por David el 2026-12-15** («adelante»). **S1 cerrado** el 2026-12-15; sigue S2 · **SPEC:** `docs/specs/SPEC-AUDITORIA.md`
-1.0. Este plan ordena la construcción; no cambia las reglas de la SPEC.
+**Fecha:** 2026-12-15 · **Estado:** S1 a S9 aprobados por David el 2026-12-15 («adelante»). **S1 cerrado.** S2 se replanteó ese día en
+S2A a S2E, y David aprobó el rumbo y las metas. Siguen S2A y, en paralelo, S5 · **SPEC:** `docs/specs/SPEC-AUDITORIA.md` 2.0. Este plan ordena la construcción; no cambia las reglas de la SPEC.
 
 Un sprint a la vez. La fase 1 va con detalle; las fases 2 y 3 se detallan al llegar, con lo aprendido.
 
 | Sprint | Fase | Resultado que David puede ver | Necesita de David |
 |---|---|---|---|
 | S1 | 1 | Un comando junta los datos de la auditoría, sin IA | — |
-| S2 | 1 | Los dos agentes nuevos encuentran errores ya conocidos | — |
+| S2 | 1 | `auditor-avance` mide el avance; `cazador-bugs` no pasó y se replanteó | — |
+| S2A | 1 | El catálogo de fallos del ERP y el examinador que pone calificación | — |
+| S2B | 1 | Reglas automáticas que encuentran fallos conocidos | — |
+| S2C | 1 | Pruebas de permisos, datos protegidos, bordes y dos a la vez | — |
+| S2D | 1 | Lector con expediente y verificador que refuta | — |
+| S2E | 1 | La calificación en el examen reservado | Leerla y decidir |
 | S3 | 1 | `/auditoria` entrega el primer informe y la carpeta de Duet | Leer el informe |
 | S4 | 1 | Duet le resume el informe | Autorizar la carpeta en Duet |
 | S5 | 2 | Le llega un correo si el portal se cae | Elegir el servicio y su costo |
@@ -17,8 +22,8 @@ Un sprint a la vez. La fase 1 va con detalle; las fases 2 y 3 se detallan al lle
 | S8 | 3 | El ERP arma el paquete de métricas y muestra quién es «Cliente 07» | Vista previa en su portal |
 | S9 | 3 | Informe de uso y de negocio | 4 semanas de uso real |
 
-**Orden recomendado.** S5 y S6 empiezan al terminar S4, sin esperar los cuatro informes a mano: el piloto es el 2027-01-15 y
-hoy nadie se entera de una caída.
+**Orden recomendado.** S2A a S2E van en orden. **S5 no debe esperarlos:** el piloto es el 2027-01-15, hoy nadie se entera de una
+caída y no depende de esto. David lo adelantó el 2026-12-15 (D-AU-13): va en paralelo en cuanto elija el servicio. Después, S6.
 
 ## Fase 1 · Auditoría del repositorio
 
@@ -50,11 +55,71 @@ va antes del PR.
    momento, para que la lista actual no le dé la respuesta.
 3. Probar `auditor-avance` con un módulo del que ya se sabe qué falta, y revisar a mano una muestra de 20 requisitos.
 
-**Terminado cuando:** `cazador-bugs` encuentra al menos 3 de 4 fallos conocidos, y `auditor-avance` acierta 18 de 20 y
-nunca cita solo una spec migrada (CAU-03 y CAU-05). Si no llega tras dos ajustes, se replantea con David.
+**Condición original:** `cazador-bugs` encuentra al menos 3 de 4 fallos conocidos, y `auditor-avance` acierta 18 de 20 y nunca
+cita solo una spec migrada. Si no llega tras dos ajustes, se replantea con David.
+
+**Resultado (2026-12-15).**
+- **`auditor-avance`: aprobado**, 18 de 20 en Equipos. Sus dos errores fueron dar «con prueba» a requisitos probados a medias.
+  También confundió lo que espera a David con lo que espera al laboratorio. Las dos instrucciones se corrigieron; falta
+  comprobarlas en la siguiente corrida.
+- **`cazador-bugs`: no aprobado.** Con las tres versiones encontró 2 de 5, 0 de 7 y 2 de 4. Un sexto caso de la primera se anuló por estar mal
+  planteado, y tres de la segunda eran repetidos.
+- Reportó fallos que no se buscaban. Se contrastaron seis importantes con el código actual: cinco siguen ahí y uno ya se
+  había corregido. La muestra no fue al azar.
+- **Causa:** se le pedía a un solo lector encontrar todo, y sus instrucciones se ajustaban con muy pocos casos. El estudio de
+  117 arreglos (SPEC §3.1) cambió el diseño.
+
+### S2A · Catálogo de fallos y examinador
+**Archivos:** `production-board-v2/dev/erp/auditoria/banco/clases.json`, `production-board-v2/dev/erp/auditoria/examinar.mjs` y sus pruebas.
+1. Convertir los 147 fallos estudiados en clases (RAU-61): origen, red y regla o pregunta. Unir las que son la misma.
+2. Comprobar a mano la causa de 20 fallos al azar contra su diff. Si falla más de uno, se repite el estudio con otra instrucción.
+3. El examinador prepara el código anterior a un arreglo, sin historial, corre una red y guarda el resultado sin calificarlo.
+4. Un agente aparte prepara las respuestas de los 66 reservados en `_privado/auditoria/banco/`. Quien diseña no las abre.
+
+**Terminado cuando:** el examinador reproduce los resultados ya conocidos de `cazador-bugs` en dos casos, y la huella de
+`reservados.txt` coincide con la de RAU-66.
+
+### S2B · Red 1: reglas
+**Archivos:** `production-board-v2/dev/erp/auditoria/reglas/`, una por clase, con su prueba de admisión.
+1. Empezar por las familias con más importantes que admiten regla: orden de bloqueos, regla en un camino y no en su gemelo, rechazo que sale
+   como error del sistema, dato viejo antes de cargar y permiso de pantalla contra permiso de la API.
+2. Las de base consultan el catálogo de una base recién migrada en el arnés.
+3. Descartar las que no pasen RAU-62 y anotar por qué. Su clase pasa a otra red.
+
+**Terminado cuando:** cada regla cumple las tres condiciones de RAU-62 (CAU-08), y está medido cuántos fallos del estudio
+detecta esta red.
+
+### S2C · Red 2: pruebas sistemáticas
+**Archivos:** `production-board-v2/dev/erp/auditoria/sistematicas/`. Corren con el arnés y un `--caso` propio.
+1. Sacar la lista de rutas y comandos de la aplicación registrada, con sus permisos y su esquema.
+2. Construir en este orden: permisos y datos protegidos; bordes; dos a la vez.
+3. Reutilizar los datos de ejemplo y los ayudantes de `apps/api/test-erp`. Un comando sin datos de partida queda «no cubierto».
+
+**Terminado cuando:** se cumple CAU-09, hay un conteo de rutas y comandos cubiertos por módulo, y está medido cuántos fallos
+del estudio detecta.
+
+### S2D · Red 3: lector y verificador
+**Archivos:** `.claude/agents/cazador-bugs.md`, `.claude/agents/verificador-hallazgos.md` y el armador de expedientes.
+1. El programa arma el expediente de cada operación: pantalla, ruta, dominio, base y operaciones gemelas.
+2. Reescribir `cazador-bugs` con las preguntas del catálogo, solo de las clases que no cubren las redes 1 y 2.
+3. Escribir el verificador, que intenta refutar (RAU-65).
+4. Calibrar con los casos del estudio, separados en dos mitades: se ajusta con una y se mide con la otra.
+
+**Terminado cuando:** está medido cuánto encuentra con uno, dos y tres lectores, y se elige el número con esos datos.
+
+### S2E · Examen reservado
+1. Congelar las tres redes en un commit. Después de abrir el examen no se cambia nada.
+2. Correr los 66 casos una sola vez y calificar con las respuestas del agente aparte.
+3. Correr el equipo sobre un módulo actual y comprobar sus hallazgos importantes, para la segunda meta.
+4. Entregar a David la tabla «x de y» por familia y por red, con lo que se escapó.
+
+**Terminado cuando:** se cumple CAU-03. Si no, se replantea con David (RAU-67).
 
 ### S3 · El skill `/auditoria` y el primer informe
 **Archivos:** `.claude/skills/auditoria/SKILL.md` con sus plantillas, y `AGENTS.md`, para nombrar al equipo.
+**Ya construido:** el registro, el resumen para Duet y el skill, con `npm test` en verde. **Falta:** conectar las redes de S2B a S2D,
+el verde de RAU-11 (CAU-13) y los escapes de RAU-68. El primer informe espera a S2E.
+
 1. El skill corre el recolector, lanza a los especialistas (máximo 3 a la vez), quita repetidos y escribe el informe.
 2. Lleva el registro de hallazgos `HAL-001…` en `_privado/auditoria/hallazgos.json`.
 3. Genera `duet/LEEME.md`, `duet/ULTIMO.md` y `duet/estado.json` (RAU-14 y RAU-15). Un script revisa CAU-07 antes de
@@ -71,7 +136,7 @@ comparte. Cada informe revisa además lo que cambió desde el anterior:
 | 3 | Finanzas, Nómina, Dentistas, Logística |
 | 4 | Configuración, Avisos y archivos, Inteligencia, Plataforma |
 
-**Terminado cuando:** se cumplen CAU-01, CAU-02, CAU-04 y CAU-07, y David leyó el informe 1 y marcó qué hallazgos acepta o
+**Terminado cuando:** se cumplen CAU-01, CAU-02, CAU-04, CAU-07 y CAU-13, y David leyó el informe 1 y marcó qué hallazgos acepta o
 descarta.
 
 ### S4 · Entrega a Claude Duet
@@ -117,7 +182,11 @@ detiene y se replantea.
 
 | Riesgo | Cómo se atiende |
 |---|---|
-| Muchos hallazgos falsos | La calibración de S2, el registro de descartados y la puerta de la fase 1 |
+| Muchos hallazgos falsos | La admisión de reglas, el verificador, la meta de 8 de cada 10 y la puerta de la fase 1 |
+| Afinar para el examen y no para el ERP | Casos reservados por días, respuestas preparadas aparte y un solo uso |
+| Confiar de más en un porcentaje | Siempre «x de y», por familia, y nunca como el total de fallos del ERP |
+| Construir reglas que nadie mantiene | Cada regla se vuelve a medir en cada informe y se retira si deja de cumplir |
+| S2A a S2E retrasan lo urgente del piloto | S5 va en paralelo |
 | Gasta demasiado uso de la suscripción | Máximo 3 agentes a la vez, línea base repartida y scripts para lo mecánico |
 | Duet ve más de lo debido | Carpeta propia, resumen sin detalle de fallas y equivalencias solo en el ERP |
 | La fase 2 no llega al piloto | S5 va primero y no depende de los informes |
