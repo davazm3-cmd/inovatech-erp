@@ -33,7 +33,7 @@ export const MODULOS = {
   captura: /^(captura-|erp-captura-|erp-lectura-clinica$|ordenes-lista-portal$|erp-recarga-parte$)/,
   ordenes: /^(erp-(ordenes|orden-pagina|paginacion-ordenes|por-decidir-ordenes|cancelacion|correcciones|rutas-alternas|respuesta-perdida|precio-aprobacion)|ordenes-)/,
   produccion: /^(erp-(paginacion-produccion|tablero-barras|tiempos|bloques|bloque-a|seguimiento|cierre|up-pagina)|estacion|etiqueta-unidad|rutas-browser$)/,
-  inventarios: /^(erp-(b8-vistas|recepcion|conteo|compras|material|inventario|surtido|reservas|recetas|pieza-entera|recall-pacientes|diferencias|paginacion-consumo|excedente|custodia)|ordenes-resumen-material$)/,
+  inventarios: /^(erp-(b8-vistas|recepcion|conteo|compras|material|inventario|surtido|reservas|recetas|pieza-entera|recall-pacientes|diferencias|devolucion-proveedor|paginacion-consumo|excedente|custodia)|ordenes-resumen-material$)/,
   cuarentena: /^erp-cuarentena/,
   finanzas: /^erp-(b8-vistas|finanzas|caja|cartera|ingreso|pagos|concesiones|vencidos|nomina|precio|avisos-cxp|equipos-costos)/,
   logistica: /^(erp-(b8-vistas|custodia|bloques|reservas|paneles-f6)|logistica-)/,

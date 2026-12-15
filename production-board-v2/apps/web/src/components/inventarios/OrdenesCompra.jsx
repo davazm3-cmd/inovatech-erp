@@ -20,6 +20,7 @@ import { QueryState, Vacio, CampoSelect, CampoTexto, CampoCaducidad, CampoNota, 
 import { useDebounced, useInvCommand, useInvQuery, usePermisos } from './useInventario';
 import Evidencias from './Evidencias';
 import CorregirCaptura from './CorregirCaptura';
+import DevolucionesOC from './DevolucionesOC';
 
 const lineaVacia = () => ({ key: Math.random().toString(36).slice(2), sku_id: '', quantity: '', unit_cost: '' });
 const LOTE_RE = /^[A-Za-z0-9][A-Za-z0-9._\-/]*$/;
@@ -410,6 +411,7 @@ function OCDetalle({ id }) {
                 </ul>
               </div>
             )}
+            {o.receipts.length > 0 && (permisos.recibir || permisos.comprar || permisos.costos || permisos.aprobarCompras) && <DevolucionesOC orden={o} puedeDevolver={permisos.recibir} />}
             <div className="mt-4"><Evidencias entidad="orden_compra" id={o.id} puedeSubir={permisos.comprar || permisos.recibir} /></div>
             {corregir && <CorregirCaptura movementId={corregir} onClose={() => setCorregir(null)} />}
             {o.status === 'borrador' && <div className="mt-3"><NoDisponible>Enviar la OC al proveedor por correo no está disponible en este entorno: «Enviar» la registra como enviada.</NoDisponible></div>}

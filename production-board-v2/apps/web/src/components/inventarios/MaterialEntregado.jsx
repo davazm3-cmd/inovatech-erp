@@ -197,6 +197,7 @@ export default function MaterialEntregado({ onSelectLot }) {
                           {!cero(q.released) && <span>Liberado {fmtQty(q.released, q.unit)}</span>}
                           {!cero(q.rejected) && <span className="text-red-700">No apto por dar de baja {fmtQty(q.rejected, q.unit)}</span>}
                           {!cero(q.written_off) && <span>Dado de baja {fmtQty(q.written_off, q.unit)}</span>}
+                          {!cero(q.returned) && <span data-testid="mat-cu-devuelto">Devuelto al proveedor {fmtQty(q.returned, q.unit)}</span>}
                           <span className="ml-auto">
                             {!cero(q.pending) && permisos.liberarMaterial && (
                               <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => setDialogo({ tipo: 'evaluar', sujeto: 'cuarentena', x: q })} data-testid="mat-cu-evaluar">

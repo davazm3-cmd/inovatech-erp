@@ -113,6 +113,10 @@ export const CATALOGO_AVISOS = Object.freeze({
   'finanzas.orden_cancelada': {audiencia: 'finanzas.cobranza'},
   'finanzas.trabajo_cancelado': {audiencia: 'finanzas.cobranza'},
   'finanzas.recepcion_corregida': {audiencia: 'finanzas.cxp'},
+  // D16 (David, 2026-12-10): Almacén devolvió material al proveedor y el sistema generó la nota de crédito; va a quien lleva Cuentas por pagar, sin importes.
+  'finanzas.devolucion_proveedor': {audiencia: 'finanzas.cxp'},
+  // D16 ronda 1 (David, 2026-12-11): Cuentas por pagar anuló una devolución; el material regresó al almacén. Va a Almacén, sin importes.
+  'inventario.devolucion_anulada': {audiencia: 'inventario.recibir'},
   // AUD-126 (2026-10-08): el excedente de una factura de proveedor subió al recalcularse (AUD-117) y lo nuevo pide autorización;
   // va a quien autoriza excedentes (con «lo autoriza otra persona» encendida, menos quien registró la factura), sin importes.
   'finanzas.excedente_subio': {audiencia: 'finanzas.cxp'},

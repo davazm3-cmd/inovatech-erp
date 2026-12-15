@@ -1061,6 +1061,8 @@ export const AVISOS = {
   'finanzas.anticipo_por_validar': 'Anticipo con 10 % por validar en Caja',
   'finanzas.anticipo_rechazado': 'Anticipo con 10 % rechazado por Caja',
   'finanzas.recepcion_corregida': 'Recepción de compra corregida (cuentas por pagar)',
+  'finanzas.devolucion_proveedor': 'Devolución de material a un proveedor: nota de crédito generada (quien lleva cuentas por pagar)',
+  'inventario.devolucion_anulada': 'Devolución a un proveedor anulada: el material regresó al almacén (quien recibe en Almacén)',
   'finanzas.excedente_subio': 'Excedente de una factura de proveedor subió (quien autoriza excedentes)',
   'dentistas.alerta': 'Alerta de CRM de un cliente',
   'cliente.estado': 'Cambio de estado de un cliente',

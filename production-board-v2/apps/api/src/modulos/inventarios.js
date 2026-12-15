@@ -11,6 +11,7 @@ import {registrarExportaciones} from './inventarios/exportaciones.js';
 import {registrarDiferencias} from './inventarios/diferencias.js';
 import {registrarCargaInicial} from './inventarios/carga-inicial.js';
 import {registrarCorrecciones} from './inventarios/correcciones.js';
+import {registrarDevolucionProveedor} from './inventarios/devolucion-proveedor.js';
 
 // Módulo Inventarios (migración 026). Amplía el inventario heredado (006–018: SKU, lotes, libro mayor, reservas por orden,
 // recepción general, surtido y cuarentena de eventos) sin duplicarlo: toda existencia cambia por un movimiento del libro
@@ -47,4 +48,5 @@ export async function registrar({app, pool, config}) {
   registrarDiferencias(ctx);
   registrarCargaInicial(ctx);
   registrarCorrecciones(ctx);
+  registrarDevolucionProveedor(ctx);
 }
