@@ -486,6 +486,8 @@ export function registrarCustodia({read, command, config}) {
       const original = (await c.query('SELECT review_of_lot_id FROM stock_lots WHERE laboratory_id=$1 AND id=$2', [config.labId, it.lot_id])).rows[0]?.review_of_lot_id ?? null;
       if (body.result === 'apto' && !original) fail(409, 'CUARENTENA_HEREDADA', `${it.folio} no está en un lote en revisión: no hay lote al que regresarlo (puede declararse no apto)`);
       if (body.result === 'apto') {
+        // Se bloquea la clave antes de leer recall y restricciones: el cierre de un recall bloquea la misma clave, así que no se cruzan.
+        await bloquearClaves(c, config, [{sku_id: it.sku_id, warehouse_id: it.warehouse_id}]);
         // Un lote original retirado por un recall que cerró en baja no recibe de vuelta lo que estaba en revisión.
         if ((await c.query("SELECT 1 FROM inventory_recalls WHERE laboratory_id=$1 AND lot_id=$2 AND status='cerrado' AND resolution='baja'", [config.labId, original])).rowCount) {
           fail(409, 'LOTE_RETIRADO', `el lote original de ${it.folio} se dio de baja por recall: lo que está en revisión solo puede declararse no apto`);

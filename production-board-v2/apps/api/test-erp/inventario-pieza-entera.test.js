@@ -410,7 +410,7 @@ test('custodia: la devolución de material entregado en fracción se rechaza al 
     assert.ok(item, `la devolución recibida abre su registro de cuarentena: ${JSON.stringify(rec.body)}`);
     for (const result of ['apto', 'no_apto']) {
       const ev = await http.post(S.calidad, `/api/v1/inventario/cuarentena/${item.id}/evaluacion`, {expected_revision: item.revision, result,
-        measurement: {quantity: '0.5', unit: unidadDisco, method: 'conteo'}, justification: 'Dictamen SINTÉTICO de prueba', warehouse_id: result === 'apto' ? PRINCIPAL : null});
+        measurement: {quantity: '0.5', unit: unidadDisco, method: 'conteo'}, justification: 'Dictamen SINTÉTICO de prueba'});
       assert.deepEqual(rechazo(ev), [409, 'PIEZA_ENTERA'], `${result}: ${JSON.stringify(ev.body)}`);
     }
   } finally {
