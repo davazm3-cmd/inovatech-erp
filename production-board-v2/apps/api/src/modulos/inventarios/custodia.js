@@ -482,7 +482,7 @@ export function registrarCustodia({read, command, config}) {
       await exigirPiezaEntera(c, config, {skuId: it.sku_id, quantity: m.quantity});
       let regreso = null;
       // 270 (David, 2026-12-15): lo que está en un lote «en revisión» vuelve, si es apto, a su lote original en la misma Bodega. Un registro
-      // de un almacén de cuarentena anterior ya no existe con existencia (la 270 desactiva esos almacenes vacíos y se detiene si no lo están).
+      // de un almacén de cuarentena anterior queda desechado con su almacén (la 270 los desactiva con lo que contengan): no vuelve a ningún lote.
       const original = (await c.query('SELECT review_of_lot_id FROM stock_lots WHERE laboratory_id=$1 AND id=$2', [config.labId, it.lot_id])).rows[0]?.review_of_lot_id ?? null;
       if (body.result === 'apto' && !original) fail(409, 'CUARENTENA_HEREDADA', `${it.folio} no está en un lote en revisión: no hay lote al que regresarlo (puede declararse no apto)`);
       if (body.result === 'apto') {
