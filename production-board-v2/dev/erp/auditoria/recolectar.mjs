@@ -149,7 +149,7 @@ export function integracion(gh, desdeFecha) {
     fallidas.push({...c, trabajos: j.filas ? j.filas.map(x => x.trabajo).sort() : null});
   }
   return {estado: 'ejecutado', desde: desdeFecha, terminadas: r.filas.length, fallidas,
-    // Pasó al repetirla sobre el mismo commit: pista de prueba intermitente (RAU-24).
+    // Pasó al repetirla sobre el mismo commit: pista de prueba intermitente (RAU-69).
     aprobadas_al_repetir: r.filas.filter(x => x.intento > 1 && x.resultado === 'success').sort((a, b) => a.id - b.id)};
 }
 
