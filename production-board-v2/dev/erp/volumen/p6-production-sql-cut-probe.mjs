@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
 import pg from 'pg';
 import {cargarConfig,ownerDb,LAB_ID} from '../../../apps/api/src/config.js';
-import {crearLecturaTablero,coincideUnidad,ordenarUnidades,unidadesBajoDemanda} from '../../../apps/api/src/dominio/tablero-produccion.js';
+import {crearLecturaTablero,coincideUnidad,ordenarUnidades,unidadesBajoDemanda,sinHiloTablero} from '../../../apps/api/src/dominio/tablero-produccion.js';
 import {nuevaApp,cliente,sesion,capturarOrden,aprobarOrden,owner} from '../../../apps/api/test-erp/helpers.js';
 
 const cfg=cargarConfig(),config={...cfg,labId:LAB_ID};
@@ -77,7 +77,7 @@ try{
   await c.query(`CREATE TABLE p6_cut_probe.refs(laboratory_id uuid NOT NULL,cut_id uuid NOT NULL,pos bigint NOT NULL,
     row_id bigint NOT NULL REFERENCES p6_cut_probe.rows(row_id),PRIMARY KEY(laboratory_id,cut_id,pos))`);
   await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
-  const before=await crearLecturaTablero(config)(c,auth,{detalleEntregadas:false});
+  const before=await crearLecturaTablero(sinHiloTablero(config))(c,auth,{detalleEntregadas:false});
   const canonicalBefore=norm(ordenarUnidades(before.model.units.filter(u=>coincideUnidad(u,f,before.hoy,before.motor,cfg.laboratoryTimezone)),
     before.motor,before.model.stations,f.vista));
   const rank=stationRank(before.model.stations);
@@ -99,7 +99,7 @@ try{
   const walEnd=(await c.query('SELECT pg_current_wal_lsn()::text AS lsn')).rows[0].lsn;
   const walBytes=(await c.query('SELECT pg_wal_lsn_diff($1::pg_lsn,$2::pg_lsn)::text AS n',[walEnd,walStart])).rows[0].n;
   await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-  const after=await crearLecturaTablero(config)(c,auth,{detalleEntregadas:false});
+  const after=await crearLecturaTablero(sinHiloTablero(config))(c,auth,{detalleEntregadas:false});
   const canonicalAfter=norm(ordenarUnidades(after.model.units.filter(u=>coincideUnidad(u,f,after.hoy,after.motor,cfg.laboratoryTimezone)),
     after.motor,after.model.stations,f.vista));
   await c.query('COMMIT');

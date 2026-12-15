@@ -4,7 +4,7 @@ import {isDeepStrictEqual} from 'node:util';
 import pg from 'pg';
 import {performance} from 'node:perf_hooks';
 import {cargarConfig,ownerDb,LAB_ID} from '../../../apps/api/src/config.js';
-import {crearLecturaTablero,resumenTablero} from '../../../apps/api/src/dominio/tablero-produccion.js';
+import {crearLecturaTablero,resumenTablero,sinHiloTablero} from '../../../apps/api/src/dominio/tablero-produccion.js';
 import {leerHistorial} from '../../../apps/api/src/modulos/produccion.js';
 import {historiaYPeriodo} from '../../../shared/flujo/operacion.js';
 
@@ -32,7 +32,7 @@ try{
   await c.query(`CREATE TABLE p6_station_probe.slim_facts(laboratory_id uuid NOT NULL,ordinal int NOT NULL,
     fact jsonb NOT NULL,PRIMARY KEY(laboratory_id,ordinal))`);
   await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
-  const data=await crearLecturaTablero(config)(c,auth,{detalleEntregadas:false});
+  const data=await crearLecturaTablero(sinHiloTablero(config))(c,auth,{detalleEntregadas:false});
   const stations=data.model.stations.map(s=>s.id),known=new Set(stations);
   const active=data.model.units.filter(u=>!u.delivered&&known.has(u.station));
   const wipCodes=new Set(['EN_COLA','ASIGNADA','EN_PROCESO','INSPECCION','RETRABAJO','BLOQUEADA']);

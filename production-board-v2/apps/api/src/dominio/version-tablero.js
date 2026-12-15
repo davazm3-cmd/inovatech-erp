@@ -39,8 +39,31 @@ function recordar(v){
 // Versiones que se están guardando tras el COMMIT de su corte (sprint 5): siguen en memoria aunque el LRU las expulse,
 // porque sus cortes ya respondieron y aún no están en la tabla.
 const pendientes=new Map();
-export const versionEnMemoria=id=>{const v=lru.get(id);if(v){lru.delete(id);lru.set(id,v);}return v??pendientes.get(id)?.v??null;};
-export const olvidarVersiones=()=>lru.clear();
+// En el hilo del tablero (sprint 8) quien guarda es el hilo principal. Cada corte que recibe una versión la retiene aquí
+// (retenerVersion, al construir su respuesta) hasta que el hilo principal la suelta: al revertirse su comando, al quedar
+// guardada o al descartarse. Una retención olvidada (un comando que falló entre el corte y su guardado) vence a los
+// RETENCION_MAX_MS.
+const retenidas=new Map(),RETENCION_MAX_MS=10*60_000;
+export function retenerVersion(v) {
+  const r=retenidas.get(v.id);
+  if(r){r.n++;r.desde=Date.now();}else retenidas.set(v.id,{v,n:1,desde:Date.now()});
+  const limite=Date.now()-RETENCION_MAX_MS;
+  for(const [id,x] of retenidas)if(x.desde<limite)retenidas.delete(id);
+}
+export const soltarVersion=id=>{const r=retenidas.get(id);if(r&&--r.n<=0)retenidas.delete(id);};
+export const versionesRetenidas=()=>retenidas.size;
+export const versionEnMemoria=id=>{const v=lru.get(id);if(v){lru.delete(id);lru.set(id,v);}return v??pendientes.get(id)?.v??retenidas.get(id)?.v??null;};
+// Lo que olvida este hilo lo olvida también el del tablero (sprint 8; pruebas y diagnóstico): `alOlvidar` lo registra
+// tablero-hilo-cliente.js.
+const alOlvidar=new Set();
+export const alOlvidarVersiones=f=>{alOlvidar.add(f);return ()=>alOlvidar.delete(f);};
+export const olvidarVersiones=()=>{lru.clear();for(const f of alOlvidar)try{f();}catch{/* el aviso nunca falla */}};
+// Contadores del hilo del tablero (sprint 8): lo que se construye y carga allá se suma aquí, para que estadisticasVersiones
+// siga contando todo el proceso. `cambio`: diferencias desde el último aviso del mismo hilo.
+export function sumarEstadisticasHilo(cambio) {
+  for(const k of ['construidas','cargadas','expulsadas'])if(Number.isFinite(cambio[k]))contadores[k]+=cambio[k];
+  if(Number.isFinite(cambio.serializar_ms_ultima))contadores.serializar_ms_ultima=cambio.serializar_ms_ultima;
+}
 
 // `memo`: el WeakMap de filas derivadas de la preparación para esa clave de facetas; `entrada`: la entrada del motor
 // (apiUnits y pending, en ese orden, una fila por elemento). Devuelve null si falta alguna fila memorizada.
@@ -158,6 +181,66 @@ async function guardar(pool,config,v) {
   v.persistiendo=false;pendientes.delete(v.id);
 }
 export const esperarPersistencias=()=>Promise.all([...pendientes.values()].map(p=>p.promesa));
+
+// Sprint 8: la versión vive en el hilo del tablero (`hilo`, tablero-hilo-cliente.js) y aquí solo su descriptor. Si el hilo
+// cae antes de entregar el payload, la versión se pierde como si muriera el proceso: sus cortes responden CONSULTA_VENCIDA
+// y la pantalla pide uno nuevo (la misma garantía de arriba, con un modo de fallo más: la caída del hilo).
+// Descriptor {id,total,clave,remota:true}. Mismo contrato que persistirTrasConfirmar: tras el COMMIT, en la misma cadena y con el mismo
+// tope de pendientes; el hilo la retiene (sus páginas siguen saliendo de memoria) y entrega el payload ya serializado,
+// y aquí solo se sube. Las versiones ya guardadas o en curso se recuerdan por id (las últimas GUARDADAS_RECORDADAS).
+const remotas=new Map(),GUARDADAS_RECORDADAS=64;
+const anotarRemota=(id,estado)=>{remotas.delete(id);remotas.set(id,estado);while(remotas.size>GUARDADAS_RECORDADAS)remotas.delete(remotas.keys().next().value);};
+export function persistirRemotaTrasConfirmar(c,pool,config,hilo,v) {
+  // El corte ya retuvo la versión en el hilo; esta retención se suelta pase lo que pase.
+  if(remotas.has(v.id)){hilo.soltar(v.id);return false;}
+  anotarRemota(v.id,'guardando');
+  trasRevertir(c,()=>{if(remotas.get(v.id)==='guardando')remotas.delete(v.id);hilo.soltar(v.id);});
+  trasConfirmar(c,()=>{
+    if(pendientes.size>=PENDIENTES_MAX){remotas.delete(v.id);hilo.soltar(v.id);contadores.persistencias_omitidas++;registrarFallo(new Error('guardados pendientes al tope'));return;}
+    const promesa=cadena.then(()=>new Promise(r=>setTimeout(r,ESPERA_MS))).then(()=>guardarRemota(pool,config,hilo,v));
+    cadena=promesa;
+    // Sin `v`: la versión no está en este hilo (versionEnMemoria no la sirve), solo cuenta para el tope y el cierre.
+    pendientes.set(v.id,{v:null,promesa});
+  });
+  return true;
+}
+async function guardarRemota(pool,config,hilo,v) {
+  let guardada=false;
+  for(let intento=1;;intento++){
+    try {
+      const payload=await hilo.payload(v.id);
+      if(!payload)throw new Error('La versión ya no está en el hilo del tablero');
+      await pool.query(`INSERT INTO production_board_versions(laboratory_id,id,generation,rows_total,bytes,payload)
+        VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,[config.labId,v.id,`${v.clave}:${v.id}`,v.total,payload.length,payload]);
+      guardada=true;contadores.persistidas++;contadores.bytes_ultima=payload.length;
+      break;
+    } catch(e) {
+      contadores.persistencias_fallidas++;
+      if(intento<2){await new Promise(r=>setTimeout(r,REINTENTO_MS));continue;}
+      registrarFallo(e);
+      break;
+    }
+  }
+  if(guardada)anotarRemota(v.id,'guardada');else remotas.delete(v.id);
+  pendientes.delete(v.id);
+  hilo.soltar(v.id);
+}
+
+// Página de una versión que vive en el hilo del tablero: si el hilo ya no la tiene (expulsada o reinicio), se lee de la
+// tabla y se le entrega para que la cargue, como cargarVersion en este hilo.
+export async function paginaRemota(c,config,hilo,id,posiciones,nowMs,economia) {
+  const filas=await hilo.pagina(id,posiciones,nowMs,economia);
+  if(filas){contadores.paginas_memoria++;return filas;}
+  const row=(await c.query('SELECT payload FROM production_board_versions WHERE laboratory_id=$1 AND id=$2',[config.labId,id])).rows[0];
+  if(!row)return null;
+  contadores.paginas_tabla++;
+  try { return await hilo.cargarYPaginar(id,row.payload,posiciones,nowMs,economia); }
+  catch(e) {
+    if(e?.code!=='PREPARACION_DESCONOCIDA')throw e;
+    // El hilo cayó mientras cargaba: se carga en este hilo, como con el hilo apagado.
+    return filasDePagina(await deserializarVersion(id,row.payload),posiciones,nowMs,economia);
+  }
+}
 
 // Versión por id: memoria o tabla (sin reconstruir el modelo).
 export async function cargarVersion(c,config,id) {
