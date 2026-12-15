@@ -33,7 +33,7 @@ const ESTADO_UNIDAD = {
   cerrada: { label: 'Cerrada', tone: 'emerald' },
 };
 
-// Abrir: mueve UNA unidad física del lote al almacén de producción (transferencia ligada) y registra su rendimiento
+// Abrir: abre UNA unidad física del lote en la Bodega (bodega única, sin traspaso) y registra su rendimiento
 // configurado en el catálogo. Atribuir: consumo de la fracción usada por una UP (piezas ÷ rendimiento, o fracción).
 // Cerrar: el remanente se registra como merma con motivo. Nunca se suman unidades distintas.
 function AbrirSheet({ open, onOpenChange }) {
@@ -41,24 +41,19 @@ function AbrirSheet({ open, onOpenChange }) {
   const cat = catalogos.data;
   const [sku, setSku] = useState('');
   const [pos, setPos] = useState('');
-  const [destino, setDestino] = useState('');
   const [maquina, setMaquina] = useState('');
   const [nota, setNota] = useState('');
   const { run, busy } = useInvCommand();
   const articulos = useMemo(() => (cat?.articulos ?? []).filter((a) => a.active && a.yield_per_unit), [cat]);
-  const almacenes = useMemo(() => (cat?.almacenes ?? []).filter((w) => w.active), [cat]);
   useEffect(() => {
     if (!open) return;
     setSku(''); setPos(''); setMaquina(''); setNota('');
   }, [open]);
-  useEffect(() => {
-    if (cat && !destino) setDestino(almacenes.find((w) => w.kind === 'produccion')?.id ?? cat.default_warehouse_id);
-  }, [cat, destino, almacenes]);
   const articulo = articulos.find((a) => a.id === sku);
-  const [lotId, whId] = pos ? pos.split('|') : [null, null];
+  const [lotId] = pos ? pos.split('|') : [null];
   const enviar = async () => {
-    const r = await run('/inventario/unidades-abiertas', { lot_id: lotId, from_warehouse_id: whId, to_warehouse_id: destino, machine: maquina.trim() || null, note: nota.trim() || null },
-      { success: (x) => `${x.folio} abierta (rinde ${fmtQty(x.capacity)})${x.transfer_folio ? ` · ${x.transfer_folio}` : ''}` });
+    const r = await run('/inventario/unidades-abiertas', { lot_id: lotId, machine: maquina.trim() || null, note: nota.trim() || null },
+      { success: (x) => `${x.folio} abierta (rinde ${fmtQty(x.capacity)})` });
     if (r) onOpenChange(false);
   };
   return (
@@ -66,20 +61,19 @@ function AbrirSheet({ open, onOpenChange }) {
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
         <SheetHeader>
           <SheetTitle className="text-base">Abrir unidad física</SheetTitle>
-          <SheetDescription className="text-xs">Solo artículos con rendimiento por unidad configurado en el catálogo. Si el almacén de origen es distinto del de uso, se registra la transferencia de 1 unidad.</SheetDescription>
+          <SheetDescription className="text-xs">Solo artículos con rendimiento por unidad configurado en el catálogo. La unidad se abre en la Bodega.</SheetDescription>
         </SheetHeader>
         <div className="grid gap-3 px-4 py-4">
           <CampoSelect label="Artículo con rendimiento" value={sku} onChange={(v) => { setSku(v); setPos(''); }} testId="inv-ua-sku"
             placeholder={articulos.length ? 'Selecciona…' : 'Ningún artículo tiene rendimiento configurado'}
             options={articulos.map((a) => ({ value: a.id, label: `${a.code} · ${a.name} · 1 ${a.unit} → ${fmtQty(a.yield_per_unit)} ${a.yield_label ?? ''}` }))} />
-          <PosicionSelect skuId={sku} value={pos} onChange={(v) => setPos(v)} soloElegibles fefo label="Lote y almacén de origen" testId="inv-ua-posicion" />
-          <CampoSelect label="Almacén de uso (donde queda abierta)" value={destino} onChange={setDestino} options={almacenes.map((w) => ({ value: w.id, label: w.name }))} />
+          <PosicionSelect skuId={sku} value={pos} onChange={(v) => setPos(v)} soloElegibles fefo label="Lote" testId="inv-ua-posicion" />
           <CampoTexto label="Máquina / estrategia (opcional)" value={maquina} onChange={setMaquina} placeholder="Fresadora, horno…" />
           <CampoNota value={nota} onChange={setNota} placeholder="Observaciones…" />
           {articulo && <p className="text-xs text-muted-foreground">Rendimiento configurado: 1 {articulo.unit} = {fmtQty(articulo.yield_per_unit)} {articulo.yield_label ?? 'piezas'}.</p>}
         </div>
         <SheetFooter className="px-4 pb-6">
-          <Button className="gap-1.5" disabled={!lotId || !destino || busy} onClick={enviar} data-testid="inv-ua-abrir-confirmar">
+          <Button className="gap-1.5" disabled={!lotId || busy} onClick={enviar} data-testid="inv-ua-abrir-confirmar">
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackageOpen className="h-4 w-4" />} Abrir unidad
           </Button>
         </SheetFooter>

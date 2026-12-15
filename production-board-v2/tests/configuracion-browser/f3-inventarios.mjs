@@ -1,4 +1,5 @@
-// Fase 3 · Inventarios y almacenes como admin-lab: almacenes y ubicaciones (API de Inventarios), 5 ámbitos, catálogo y avisos.
+// Fase 3 · Inventarios y almacenes como admin-lab: 5 ámbitos, catálogo y avisos. Desde la bodega única (David, 2026-12-15) ya no
+// hay pantalla de almacenes: la Bodega queda como la crea la instalación.
 import assert from 'node:assert/strict';
 import { chromium, abrir, irA, shot, sql } from './pw.mjs';
 import { abrirModulo } from '../_modulos.mjs';
@@ -17,111 +18,28 @@ try {
   const { page, errores } = await abrir(browser, 'admin-lab');
   await abrirModulo(page, 'Configuración');
   await irA(page, 'Inventarios y almacenes');
-  const alm = page.getByRole('region', { name: 'Almacenes y ubicaciones' });
-  const activos = sql('SELECT count(*) FROM warehouses WHERE active');
-  await alm.getByText(`${activos} almacenes activos`).waitFor();
-  ok(`lista real: ${activos} almacenes activos (BD)`);
-
-  // 1. Alta con tipo, sede y dirección.
-  const code = `REC-${sufijo}`.toUpperCase();
-  const nombre = `Almacén de recorrido ${sufijo}`;
-  await alm.getByRole('button', { name: 'Agregar almacén' }).click();
-  let dlg = page.getByRole('dialog');
-  await dlg.getByLabel('Código').fill(code);
-  await dlg.getByLabel('Nombre').fill(nombre);
-  await dlg.getByLabel('Tipo').selectOption('cuarentena');
-  assert.equal(await dlg.getByLabel('Sede').count(), 0, 'sedes apagadas: el diálogo no muestra la sede');
-  await dlg.getByLabel('Dirección (opcional)').fill('Pasillo 4 · SINTÉTICO');
-  await dlg.getByRole('button', { name: 'Agregar almacén' }).click();
-  await page.getByText('Almacén agregado').waitFor();
-  const fila = () => sql(`SELECT w.display_name||' | '||w.active||' | '||wp.kind||' | '||wp.revision||' | '||(wp.site_id IS NULL)||' | '||coalesce(wp.address,'-')||' | '||coalesce(wp.description,'-')
-    FROM warehouses w JOIN inventory_warehouse_profiles wp ON wp.warehouse_id=w.id WHERE w.code='${code}'`);
-  assert.equal(fila(), `${nombre} | true | cuarentena | 1 | true | Pasillo 4 · SINTÉTICO | -`);
-  ok(`almacén ${code} creado: cuarentena, sin sede (apagadas) y con dirección (BD revisión 1)`);
-
-  // 2. Edición del perfil con revisión.
-  await alm.getByRole('button', { name: `Acciones de ${nombre}` }).click();
-  await page.getByRole('menuitem', { name: 'Editar…' }).click();
-  dlg = page.getByRole('dialog');
-  await dlg.getByLabel('Tipo').selectOption('otro');
-  await dlg.getByLabel('Descripción (opcional)').fill('Almacén temporal de prueba');
-  await dlg.getByRole('button', { name: 'Guardar almacén' }).click();
-  await page.getByText('Almacén actualizado').waitFor();
-  assert.equal(fila(), `${nombre} | true | otro | 2 | true | Pasillo 4 · SINTÉTICO | Almacén temporal de prueba`);
-  ok('almacén editado: tipo «otro» y descripción; el código no cambia (BD revisión 2)');
-
-  // 3. Ubicaciones: alta, cambio de nombre y desactivación.
-  await alm.getByRole('button', { name: `Ubicaciones de ${nombre}` }).click();
-  dlg = page.getByRole('dialog');
-  const ubi = `E-${sufijo}`.toUpperCase();
-  await dlg.getByLabel('Código').fill(ubi);
-  await dlg.getByLabel('Nombre', { exact: true }).fill('Estante de prueba');
-  await dlg.getByRole('button', { name: 'Agregar ubicación' }).click();
-  await page.getByText('Ubicación agregada').waitFor();
-  await dlg.getByLabel(`Nombre de la ubicación ${ubi}`).fill('Estante de prueba (renombrado)');
-  await dlg.getByRole('button', { name: 'Guardar', exact: true }).click();
+  // Bodega única: la sección no administra almacenes ni ubicaciones.
+  await page.getByRole('region', { name: 'Método de costeo' }).waitFor();
+  assert.equal(await page.getByRole('region', { name: 'Almacenes y ubicaciones' }).count(), 0, 'sin la pantalla de almacenes');
+  assert.equal(await page.getByRole('button', { name: 'Agregar almacén' }).count(), 0);
+  assert.equal(sql('SELECT count(*) FROM warehouses WHERE active'), '1', 'solo la Bodega está activa');
+  ok('sin «Almacenes y ubicaciones»: la Bodega queda como la crea la instalación (BD: 1 almacén activo)');
+  // Ubicaciones de la Bodega: se agregan, se renombran y se desactivan.
+  const ubi = page.getByRole('region', { name: 'Ubicaciones de la Bodega' });
+  const codUbi = `U-${sufijo}`.toUpperCase();
+  await ubi.getByLabel('Código').fill(codUbi);
+  await ubi.getByLabel('Nombre', { exact: true }).fill('Estante de prueba');
+  await ubi.getByRole('button', { name: 'Agregar ubicación' }).click();
+  await ubi.getByText(codUbi).waitFor();
+  assert.equal(sql(`SELECT l.label FROM inventory_locations l JOIN warehouses w ON w.id=l.warehouse_id WHERE w.is_default AND l.code='${codUbi}'`), 'Estante de prueba');
+  await ubi.getByLabel(`Nombre de la ubicación ${codUbi}`).fill('Refrigerador de prueba');
+  await ubi.getByRole('button', { name: 'Guardar' }).click();
   await page.getByText('Ubicación actualizada').first().waitFor();
-  await page.waitForFunction((c) => [...document.querySelectorAll('[role="dialog"] input')].some((i) => i.value === 'Estante de prueba (renombrado)' && i.getAttribute('aria-label') === `Nombre de la ubicación ${c}`), ubi);
-  await dlg.getByRole('switch', { name: `Ubicación ${ubi} activa` }).click();
-  await page.waitForFunction(() => true);
-  await page.waitForTimeout(800);
-  assert.equal(sql(`SELECT label||' | '||active||' | '||revision FROM inventory_locations WHERE code='${ubi}'`), 'Estante de prueba (renombrado) | false | 3');
-  await dlg.getByRole('button', { name: 'Cerrar', exact: true }).last().click();
-  ok(`ubicación ${ubi}: alta, renombrada y desactivada (BD revisión 3)`);
-
-  // 4. Reglas del servidor al desactivar: predeterminado (deshabilitado) y con existencia (409).
-  await alm.getByRole('button', { name: 'Acciones de Almacén principal · SINTÉTICO' }).click();
-  assert.equal(await page.getByRole('menuitem', { name: 'Desactivar…' }).getAttribute('aria-disabled'), 'true');
-  // El menú atiende Escape cuando ya tiene el foco (tras su apertura).
-  await page.waitForFunction(() => ['menu', 'menuitem'].includes(document.activeElement?.getAttribute('role')));
-  await page.keyboard.press('Escape');
-  await page.getByRole('menu').waitFor({ state: 'detached' });
-  const prod = sql("SELECT display_name FROM warehouses WHERE code='PRODUCCION'");
-  await alm.getByRole('button', { name: `Acciones de ${prod}` }).click();
-  await page.getByRole('menuitem', { name: 'Desactivar…' }).click();
-  dlg = page.getByRole('dialog');
-  await dlg.getByLabel('Motivo (obligatorio)').fill('Prueba de regla');
-  await dlg.getByRole('button', { name: 'Desactivar', exact: true }).click();
-  const rechazo = await dlg.getByRole('alert').textContent();
-  assert.match(rechazo, /existencia/);
-  assert.equal(sql("SELECT active FROM warehouses WHERE code='PRODUCCION'"), 't');
-  await dlg.getByRole('button', { name: 'Cancelar' }).click();
-  ok(`predeterminado: «Desactivar» deshabilitado; con existencia: «${rechazo.trim()}» (BD activo)`);
-
-  // 5. Desactivar y reactivar con motivo (auditoría de Inventarios).
-  await alm.getByRole('button', { name: `Acciones de ${nombre}` }).click();
-  await page.getByRole('menuitem', { name: 'Desactivar…' }).click();
-  dlg = page.getByRole('dialog');
-  await dlg.getByLabel('Motivo (obligatorio)').fill(`Cierre de prueba ${sufijo}`);
-  await dlg.getByRole('button', { name: 'Desactivar', exact: true }).click();
-  await page.getByText('Almacén desactivado').waitFor();
-  await alm.getByRole('switch', { name: 'Mostrar almacenes inactivos' }).click();
-  await alm.getByRole('button', { name: `Acciones de ${nombre}` }).click();
-  await page.getByRole('menuitem', { name: 'Reactivar…' }).click();
-  dlg = page.getByRole('dialog');
-  await dlg.getByLabel('Motivo (obligatorio)').fill(`Reapertura de prueba ${sufijo}`);
-  await dlg.getByRole('button', { name: 'Reactivar', exact: true }).click();
-  await page.getByText('Almacén reactivado').waitFor();
-  const auditoria = sql(`SELECT string_agg(action||':'||coalesce(data->>'reason','-'), ' , ' ORDER BY occurred_at) FROM audit_entries WHERE entity='almacen' AND entity_id=(SELECT id FROM warehouses WHERE code='${code}')`);
-  assert.equal(auditoria, `almacen_creado:- , almacen_editado:- , almacen_desactivado:Cierre de prueba ${sufijo} , almacen_activado:Reapertura de prueba ${sufijo}`);
-  assert.equal(fila().split(' | ').slice(1, 4).join(' | '), 'true | otro | 4');
-  ok('desactivado y reactivado con motivo; auditoría: creado, editado, desactivado, activado (BD revisión 4)');
-
-  // 5b. Sedes apagadas: con una sede asignada por SQL, editar otro campo del almacén por la interfaz no la borra.
-  const sedeAlm = sql(`UPDATE inventory_warehouse_profiles SET site_id=(SELECT id FROM sites WHERE code='centro'), revision=revision+1 WHERE warehouse_id=(SELECT id FROM warehouses WHERE code='${code}') RETURNING site_id`).split('\n')[0].trim();
-  assert.ok(sedeAlm, 'el almacén quedó con sede asignada');
-  await page.reload();
-  await abrirModulo(page, 'Configuración');
-  await irA(page, 'Inventarios y almacenes');
-  await alm.getByRole('button', { name: `Acciones de ${nombre}` }).click();
-  await page.getByRole('menuitem', { name: 'Editar…' }).click();
-  dlg = page.getByRole('dialog');
-  assert.equal(await dlg.getByLabel('Sede').count(), 0, 'el diálogo de almacén no muestra la sede');
-  await dlg.getByLabel('Descripción (opcional)').fill('Descripción editada con sede asignada');
-  await dlg.getByRole('button', { name: 'Guardar almacén' }).click();
-  await page.getByText('Almacén actualizado').waitFor();
-  assert.equal(sql(`SELECT wp.description||' | '||wp.site_id||' | '||wp.revision FROM inventory_warehouse_profiles wp JOIN warehouses w ON w.id=wp.warehouse_id WHERE w.code='${code}'`), `Descripción editada con sede asignada | ${sedeAlm} | 6`);
-  ok('editar la descripción conserva la sede del almacén (BD: site_id sin cambio, revisión 6)');
+  await ubi.getByLabel(`Ubicación ${codUbi} activa`).click();
+  await shot(page, 'f3-ubicaciones');
+  for (let i = 0; i < 20 && sql(`SELECT active FROM inventory_locations WHERE code='${codUbi}'`) !== 'f'; i++) await page.waitForTimeout(250);
+  assert.deepEqual(sql(`SELECT label||'|'||active FROM inventory_locations WHERE code='${codUbi}'`), 'Refrigerador de prueba|false');
+  ok(`Ubicaciones de la Bodega: ${codUbi} agregada, renombrada y desactivada (BD)`);
 
   // 6. Ámbitos: costeo, caducidad (solo las categorías que no caducan), reorden, conteos y compras con un solo motivo.
   const scopes = ['inventario.costeo', 'inventario.caducidad', 'inventario.reorden', 'inventario.conteos', 'inventario.compras'];
@@ -165,6 +83,7 @@ try {
 
   // 7. Catálogo de categorías de inventario y avisos de Inventarios.
   const cat = page.getByRole('region', { name: 'Categorías de inventario' });
+  let dlg;
   await cat.getByRole('button', { name: 'Agregar' }).click();
   dlg = page.getByRole('dialog');
   await dlg.getByLabel('Clave').fill(`rec-${sufijo}`);

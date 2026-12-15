@@ -169,7 +169,7 @@ const InventariosPage = ({ volver, quickNav, onNavigateModule }) => {
       .reduce((n, k) => n + (r.alertas[k] ?? 0), 0),
   } : {}), [r]);
 
-  const puedeMover = permisos.transferir || permisos.ajustar || permisos.consumir;
+  const puedeMover = permisos.ajustar || permisos.consumir;
   const abrirMovimientos = () => {
     if (!puedeMover) return;
     ir('movimientos');

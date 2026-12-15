@@ -21,7 +21,8 @@ export function registrarRecall({read, command, config}) {
         ${isoText('r.opened_at')} AS opened_at,ou.display_name AS opened_by,${isoText('r.closed_at')} AS closed_at,cu.display_name AS closed_by,
         l.id AS lot_id,l.code AS lot_code,l.expires_at::text AS expires_at,s.id AS sku_id,s.code AS sku_code,s.display_name AS sku_name,s.unit,
         coalesce((SELECT sum(b.on_hand) FROM stock_balances b WHERE b.laboratory_id=r.laboratory_id AND b.lot_id=r.lot_id),0)::text AS on_hand,
-        (SELECT count(DISTINCT m.order_id) FROM stock_movements m WHERE m.laboratory_id=r.laboratory_id AND m.lot_id=r.lot_id
+        (SELECT count(DISTINCT m.order_id) FROM stock_movements m JOIN stock_lots ml ON (ml.laboratory_id,ml.id)=(m.laboratory_id,m.lot_id)
+          WHERE m.laboratory_id=r.laboratory_id AND (ml.id=r.lot_id OR ml.review_of_lot_id=r.lot_id)
           AND m.movement_type IN ('surtido','consumo','devolucion'))::int AS orders
       FROM inventory_recalls r JOIN stock_lots l ON (l.laboratory_id,l.id)=(r.laboratory_id,r.lot_id) JOIN skus s ON (s.laboratory_id,s.id)=(r.laboratory_id,r.sku_id)
       JOIN users ou ON (ou.laboratory_id,ou.id)=(r.laboratory_id,r.opened_by) LEFT JOIN users cu ON (cu.laboratory_id,cu.id)=(r.laboratory_id,r.closed_by)
@@ -53,8 +54,9 @@ export function registrarRecall({read, command, config}) {
       // D3: el lote bloqueado deja de ser utilizable; las reservas que pierden cobertura pasan a faltante.
       await degradarReservas(c, config, {claves: almacenes.map(w => ({sku_id: lot.sku_id, warehouse_id: w.warehouse_id})), motivo: `recall ${r.folio} del lote ${lot.code}`,
         actor: auth.user_id, operation: key});
-      const afectadas = (await c.query(`SELECT count(DISTINCT order_id)::int AS n FROM stock_movements WHERE laboratory_id=$1 AND lot_id=$2
-        AND movement_type IN ('surtido','consumo','devolucion')`, [config.labId, lot.id])).rows[0].n;
+      // El lote y su lote «en revisión» (270) son el mismo material del proveedor: las órdenes afectadas cuentan los dos.
+      const afectadas = (await c.query(`SELECT count(DISTINCT m.order_id)::int AS n FROM stock_movements m JOIN stock_lots l ON (l.laboratory_id,l.id)=(m.laboratory_id,m.lot_id)
+        WHERE m.laboratory_id=$1 AND (l.id=$2 OR l.review_of_lot_id=$2) AND m.movement_type IN ('surtido','consumo','devolucion')`, [config.labId, lot.id])).rows[0].n;
       await notify(c, config, {kind: 'inventario.recall', severity: body.severity === 'alta' ? 'critica' : 'advertencia', module: MODULO,
         title: `Recall ${r.folio}: lote ${lot.code} (${lot.sku_code}) bloqueado`, body: `${afectadas} orden(es) con uso del lote. ${body.reason.slice(0, 150)}`,
         entity: 'lote', entityId: lot.id, audience: 'inventario.leer'});

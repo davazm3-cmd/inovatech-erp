@@ -126,15 +126,14 @@ test('A1 · participación desde el avance: sin destajo.registrar, 403 sin efect
 });
 
 test('A2 · unidad abierta: con remanente solo cierra quien ajusta inventario (control oculto y 403 sin efectos); sin remanente el técnico cierra sin merma', async () => {
-  // Preparación con comandos reales de Almacén: dos unidades abiertas de disco de zirconio (Principal → Producción).
+  // Preparación con comandos reales de Almacén: dos unidades abiertas de disco de zirconio (se abren en la Bodega).
   const [principal] = await q("SELECT id FROM warehouses WHERE id=(SELECT 'a1a1a1a1-0000-4000-8000-000000000001'::uuid)");
-  const [produccion] = await q("SELECT id FROM warehouses WHERE code='PRODUCCION'");
   const [lote] = await q(`SELECT b.lot_id FROM stock_balances b JOIN stock_lots l ON l.id=b.lot_id JOIN skus s ON s.id=l.sku_id
     WHERE s.code='SKU-ZIR-DISCO' AND b.warehouse_id=$1 AND b.on_hand>=2 AND l.expires_at>current_date ORDER BY b.on_hand DESC LIMIT 1`, [principal.id]);
   assert.ok(lote, 'hay discos de zirconio en el almacén principal');
   const [up] = await q("SELECT id FROM production_units WHERE status='en_flujo' ORDER BY unit_number LIMIT 1");
   const alm = await login('almacen');
-  const abrir = () => comando(alm.page, '/inventario/unidades-abiertas', {lot_id: lote.lot_id, from_warehouse_id: principal.id, to_warehouse_id: produccion.id, machine: 'Fresadora (e2e)'});
+  const abrir = () => comando(alm.page, '/inventario/unidades-abiertas', {lot_id: lote.lot_id, machine: 'Fresadora (e2e)'});
   const u1 = await abrir(), u2 = await abrir();
   assert.equal(u1.status, 201, JSON.stringify(u1.body));
   assert.equal(u2.status, 201, JSON.stringify(u2.body));

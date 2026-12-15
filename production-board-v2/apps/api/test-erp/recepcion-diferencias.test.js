@@ -4,8 +4,8 @@ import {randomUUID} from 'node:crypto';
 import {owner, sesion, nuevaApp, cliente, config, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
 import {poolRuntime} from '../src/conexiones.js';
 
-// D21 (David, 2026-10-30, opción B; migración 267): al recibir contra una OC, lo dañado que se acepta entra a CUARENTENA para que
-// Calidad lo evalúe; lo rechazado y lo que no llegó no entran y siguen pendientes hasta recibirse o cerrar la OC con motivo.
+// D21 (David, 2026-10-30, opción B; migración 267): al recibir contra una OC, lo dañado que se acepta entra a la Bodega como lote «en revisión»
+// (bodega única, 270) para que Calidad lo evalúe; lo rechazado y lo que no llegó no entran y siguen pendientes hasta recibirse o cerrar la OC con motivo.
 // Sobre PostgreSQL real con los comandos reales y datos sintéticos.
 let app, http, runtime;
 const S = {};
@@ -13,23 +13,20 @@ const lab = config.labId;
 const PRINCIPAL = ALMACEN_PRINCIPAL;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 let seq = 0;
-let cuarentena;
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   runtime = poolRuntime(config);
   for (const u of ['recepcion', 'almacen', 'admin', 'lectura', 'calidad', 'finanzas']) S[u] = await sesion(u);
   await pagosYCostos(http, S.admin, ['recepcion']);
-  cuarentena = (await owner.query(`SELECT w.id FROM warehouses w JOIN inventory_warehouse_profiles wp ON (wp.laboratory_id,wp.warehouse_id)=(w.laboratory_id,w.id)
-    WHERE w.laboratory_id=$1 AND wp.kind='cuarentena' ORDER BY w.code LIMIT 1`, [lab])).rows[0].id;
 });
 after(async () => {
-  await owner.query('UPDATE warehouses SET active=true WHERE laboratory_id=$1 AND id=$2', [lab, cuarentena]);
   await pagosYCostos(http, S.admin, ['recepcion'], false); await app.close(); await runtime.end(); await owner.end();
 });
 
 const uno = async (sql, params = []) => (await owner.query(sql, params)).rows[0];
 const hoyMas = async d => (await uno("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+$1::int)::text AS d", [d])).d;
+const revisionDe = async lot => (await uno('SELECT id FROM stock_lots WHERE laboratory_id=$1 AND review_of_lot_id=$2', [lab, lot])).id;
 const saldo = async (lot, wh) => (await uno('SELECT coalesce(sum(on_hand),0)::numeric(14,4)::text AS q FROM stock_balances WHERE laboratory_id=$1 AND lot_id=$2 AND warehouse_id=$3', [lab, lot, wh])).q;
 const rechazo = r => [r.status, r.body.code];
 async function articulo(extra = {}) {
@@ -55,7 +52,7 @@ const recibir = (oc, lines, who = S.almacen, revision = oc.revision) =>
   http.post(who, `/api/v1/inventario/compras/ordenes/${oc.id}/recepcion`, {expected_revision: revision, lines});
 const dif = (quantity, reason) => ({quantity, reason});
 
-test('bueno + dañado + rechazado + faltante: solo lo bueno al almacén de la OC, lo dañado a cuarentena con su registro abierto y lo recibido cuenta bueno + dañado', async () => {
+test('bueno + dañado + rechazado + faltante: lo bueno a su lote, lo dañado a su lote en revisión (en la Bodega) con su registro abierto y lo recibido cuenta bueno + dañado', async () => {
   const sku = await articulo();
   const oc = await ocNueva(sku, '100');
   const lote = `D21-${sufijo}-A`;
@@ -66,12 +63,14 @@ test('bueno + dañado + rechazado + faltante: solo lo bueno al almacén de la OC
   const lotId = r.body.lines[0].lot_id;
   assert.equal(r.body.lines.length, 2);
   assert.equal(r.body.lines.filter(l => l.quarantine).length, 1);
+  const rev = await revisionDe(lotId);
+  assert.equal(r.body.lines.find(l => l.quarantine).lot_id, rev, 'lo dañado entra a su lote en revisión');
   assert.deepEqual(r.body.differences.map(d => d.kind).sort(), ['danado_aceptado', 'faltante', 'rechazado']);
-  assert.equal(await saldo(lotId, PRINCIPAL), '60.0000', 'solo lo bueno al almacén de la OC');
-  assert.equal(await saldo(lotId, cuarentena), '10.0000', 'lo dañado a cuarentena');
+  assert.equal(await saldo(lotId, PRINCIPAL), '60.0000', 'lo bueno, en su lote');
+  assert.equal(await saldo(rev, PRINCIPAL), '10.0000', 'lo dañado, en su lote en revisión de la misma Bodega');
   const cu = await uno(`SELECT q.pending::text AS pending,q.quantity::text AS quantity,q.origin,q.warehouse_id FROM inventory_quarantine_items q
     JOIN inventory_receipt_differences d ON (d.laboratory_id,d.movement_id)=(q.laboratory_id,q.movement_id) WHERE d.laboratory_id=$1 AND d.operation_id=$2`, [lab, r.body.operation_id]);
-  assert.deepEqual([cu.quantity, cu.pending, cu.origin, cu.warehouse_id], ['10.0000', '10.0000', 'recepcion', cuarentena]);
+  assert.deepEqual([cu.quantity, cu.pending, cu.origin, cu.warehouse_id], ['10.0000', '10.0000', 'recepcion', PRINCIPAL]);
   const d = await detalle(oc.id);
   assert.equal(d.status, 'parcial');
   assert.deepEqual([d.lines_list[0].received_qty, d.lines_list[0].pending], ['70.0000', '30.0000'], 'recibido = bueno + dañado; pendiente incluye rechazado y faltante');
@@ -106,19 +105,25 @@ test('las diferencias son inmutables para el rol de la API y la recepción avisa
   assert.ok(kinds.some(k => k.kind === 'inventario.en_evaluacion'), JSON.stringify(kinds));
 });
 
-test('sin almacén de cuarentena activo, lo dañado se rechaza con 409 y nada se registra', async () => {
+test('lo dañado no depende de un almacén de cuarentena: la Bodega no tiene ninguno y entra a su lote en revisión', async () => {
   const sku = await articulo();
   const oc = await ocNueva(sku, '10');
-  await owner.query('UPDATE warehouses SET active=false WHERE laboratory_id=$1 AND id=$2', [lab, cuarentena]);
-  try {
+  const sinCuarentena = await uno(`SELECT count(*)::int AS n FROM warehouses w JOIN inventory_warehouse_profiles wp ON (wp.laboratory_id,wp.warehouse_id)=(w.laboratory_id,w.id)
+    WHERE w.laboratory_id=$1 AND wp.kind='cuarentena' AND w.active`, [lab]);
+  assert.equal(sinCuarentena.n, 0, 'la instalación no trae almacén de cuarentena');
+  {
     const r = await recibir(oc, [{line: 1, new_lot: {code: `D21-${sufijo}-C`, expires_at: await hoyMas(400)}, quantity: '4', damaged_accepted: dif('1', 'Dañado')}]);
-    assert.deepEqual(rechazo(r), [409, 'ALMACEN_CUARENTENA_PENDIENTE'], JSON.stringify(r.body));
-    // Lo que no es dañado sigue recibiéndose sin cuarentena.
-    const ok = await recibir(oc, [{line: 1, new_lot: {code: `D21-${sufijo}-C`, expires_at: await hoyMas(400)}, quantity: '4', rejected: dif('1', 'Rechazado')}]);
-    assert.equal(ok.status, 201, JSON.stringify(ok.body));
-  } finally {await owner.query('UPDATE warehouses SET active=true WHERE laboratory_id=$1 AND id=$2', [lab, cuarentena]);}
-  assert.equal((await uno('SELECT count(*)::int AS n FROM inventory_receipt_differences WHERE laboratory_id=$1 AND purchase_order_id=$2 AND kind=$3', [lab, oc.id, 'danado_aceptado'])).n, 0);
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const rev = await revisionDe(r.body.lines.find(l => !l.quarantine).lot_id);
+    assert.equal(await saldo(rev, PRINCIPAL), '1.0000');
+    const hold = await uno("SELECT count(*)::int AS n FROM inventory_lot_holds WHERE laboratory_id=$1 AND lot_id=$2 AND kind='cuarentena' AND released_at IS NULL", [lab, rev]);
+    assert.equal(hold.n, 1, 'el lote en revisión queda retenido');
+  }
+  assert.equal((await uno('SELECT count(*)::int AS n FROM inventory_receipt_differences WHERE laboratory_id=$1 AND purchase_order_id=$2 AND kind=$3', [lab, oc.id, 'danado_aceptado'])).n, 1);
 });
+
+const avisosDe = async (entityId, kind) => (await owner.query('SELECT title,body,audience_permission FROM notifications WHERE laboratory_id=$1 AND entity_id=$2 AND kind=$3', [lab, entityId, kind])).rows;
+const cerrar = (oc, revision, reason = 'El proveedor no surtirá lo pendiente') => http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc.id}/cierre`, {expected_revision: revision, reason});
 
 test('el motivo es obligatorio en cada diferencia y la línea debe traer algo', async () => {
   const sku = await articulo();
@@ -189,20 +194,18 @@ test('la tolerancia de sobre-recepción cuenta bueno + dañado aceptado', async 
   assert.deepEqual(rechazo(r), [409, 'RECEPCION_EXCEDE_OC'], JSON.stringify(r.body));
 });
 
-const avisosDe = async (entityId, kind) => (await owner.query('SELECT title,body,audience_permission FROM notifications WHERE laboratory_id=$1 AND entity_id=$2 AND kind=$3', [lab, entityId, kind])).rows;
-const cerrar = (oc, revision, reason = 'El proveedor no surtirá lo pendiente') => http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc.id}/cierre`, {expected_revision: revision, reason});
-
 test('corrección de una recepción con dañado: el movimiento de cuarentena no se corrige desde Almacén y lo bueno sí, sin tocar lo dañado recibido', async () => {
   const sku = await articulo();
   const oc = await ocNueva(sku, '50');
   const r = await recibir(oc, [{line: 1, new_lot: {code: `D21-${sufijo}-I`, expires_at: await hoyMas(400)}, quantity: '20', damaged_accepted: dif('5', 'Dañado')}]);
   assert.equal(r.status, 201, JSON.stringify(r.body));
-  const movs = (await owner.query('SELECT m.id,m.warehouse_id FROM stock_movements m WHERE m.laboratory_id=$1 AND m.operation_id=$2 AND m.movement_type=\'recepcion\'', [lab, r.body.operation_id])).rows;
+  const movs = (await owner.query('SELECT m.id,m.lot_id FROM stock_movements m WHERE m.laboratory_id=$1 AND m.operation_id=$2 AND m.movement_type=\'recepcion\'', [lab, r.body.operation_id])).rows;
   assert.equal(movs.length, 2);
-  const mCu = movs.find(m => m.warehouse_id === cuarentena), mBueno = movs.find(m => m.warehouse_id === PRINCIPAL);
+  const bueno = r.body.lines.find(l => !l.quarantine).lot_id, rev = await revisionDe(bueno);
+  const mCu = movs.find(m => m.lot_id === rev), mBueno = movs.find(m => m.lot_id === bueno);
   const vCu = await http.get(S.almacen, `/api/v1/inventario/movimientos/${mCu.id}/correccion`);
   assert.equal(vCu.status, 200, JSON.stringify(vCu.body));
-  assert.equal(vCu.body.correctable, false, 'lo que está en cuarentena lo resuelve Calidad');
+  assert.equal(vCu.body.correctable, false, 'lo que está en revisión lo resuelve Calidad');
   const cCu = await http.post(S.almacen, `/api/v1/inventario/movimientos/${mCu.id}/correccion`, {quantity: '1', reason: 'Intento sobre cuarentena'});
   assert.deepEqual(rechazo(cCu), [409, 'CAPTURA_NO_CORREGIBLE'], JSON.stringify(cCu.body));
   const cOk = await http.post(S.almacen, `/api/v1/inventario/movimientos/${mBueno.id}/correccion`, {quantity: '4', reason: 'Se capturaron 4 de más'});
@@ -255,29 +258,15 @@ test('avisos: lo rechazado o faltante avisa a Compras; lo dañado a Calidad; con
   assert.equal((await avisosDe(oc2.id, 'inventario.recepcion_diferencia')).length, 0, 'solo dañado: lo dañado ya entró; avisa a Calidad, no a Compras');
 });
 
-test('dos almacenes de cuarentena activos: sin elegir 422; eligiendo, lo dañado entra al elegido', async () => {
-  const alta = await http.post(S.almacen, '/api/v1/inventario/almacenes', {code: `CU2-${sufijo}`, name: `Cuarentena 2 ${sufijo} · SINTÉTICO`, kind: 'cuarentena'});
-  assert.equal(alta.status, 201, JSON.stringify(alta.body));
-  const otra = alta.body.warehouse_id;
-  try {
-    const sku = await articulo();
-    const oc = await ocNueva(sku, '20');
-    // El detalle de la OC (que también lee quien solo recibe) trae las cuarentenas para elegir.
-    const det = (await http.get(S.almacen, `/api/v1/inventario/compras/ordenes/${oc.id}`)).body;
-    assert.ok([cuarentena, otra].every(id => det.quarantine_warehouses.some(w => w.id === id)), JSON.stringify(det.quarantine_warehouses));
-    const linea = async () => [{line: 1, new_lot: {code: `D21-${sufijo}-M`, expires_at: await hoyMas(400)}, quantity: '5', damaged_accepted: dif('2', 'Dañado')}];
-    const sin = await recibir(oc, await linea());
-    assert.deepEqual(rechazo(sin), [422, 'DATOS_INVALIDOS'], JSON.stringify(sin.body));
-    assert.match(sin.body.message ?? '', /elige uno|varios/);
-    const con = await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc.id}/recepcion`, {expected_revision: oc.revision, quarantine_warehouse_id: otra, lines: await linea()});
-    assert.equal(con.status, 201, JSON.stringify(con.body));
-    const lotId = con.body.lines.find(l => l.quarantine).lot_id;
-    assert.equal(await saldo(lotId, otra), '2.0000');
-    assert.equal(await saldo(lotId, cuarentena), '0.0000');
-    const raro = await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc.id}/recepcion`, {expected_revision: con.body.revision, quarantine_warehouse_id: otra,
-      lines: [{line: 1, rejected: dif('1', 'Sin dañado')}]});
-    assert.equal(raro.status, 422, 'un almacén de cuarentena sin dañado aceptado es un error');
-  } finally {await owner.query('UPDATE warehouses SET active=false WHERE laboratory_id=$1 AND id=$2', [lab, otra]);}
+test('ya no se elige almacén de cuarentena: el detalle no lo ofrece y el campo se rechaza', async () => {
+  const sku = await articulo();
+  const oc = await ocNueva(sku, '20');
+  const det = (await http.get(S.almacen, `/api/v1/inventario/compras/ordenes/${oc.id}`)).body;
+  assert.equal(det.quarantine_warehouses, undefined);
+  const r = await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc.id}/recepcion`, {expected_revision: oc.revision, quarantine_warehouse_id: PRINCIPAL,
+    lines: [{line: 1, new_lot: {code: `D21-${sufijo}-M`, expires_at: await hoyMas(400)}, quantity: '5', damaged_accepted: dif('2', 'Dañado')}]});
+  assert.deepEqual(rechazo(r), [400, 'DATOS_INVALIDOS'], JSON.stringify(r.body));
+  assert.equal((await uno('SELECT count(*)::int AS n FROM inventory_purchase_receipts WHERE laboratory_id=$1 AND purchase_order_id=$2', [lab, oc.id])).n, 0, 'nada se registra');
 });
 
 test('tope por línea: bueno + dañado + rechazado + faltante no excede lo pendiente más la tolerancia, y nada se registra', async () => {
