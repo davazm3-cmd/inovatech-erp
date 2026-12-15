@@ -226,6 +226,21 @@ export async function exigirPiezaEntera(c, config, {skuId = null, lotId = null, 
   }
 }
 
+// Cuarentena por lote (270; David, 2026-12-15): lo dañado o lo que pide evaluación entra a la Bodega como un lote propio «en
+// revisión» del lote original (mismo código del proveedor con la marca). Uno por lote original; la base le pone su retención
+// «cuarentena» y abre el registro en evaluación con cada entrada. Devuelve el lote en revisión (si ya lo es, el mismo).
+export const MARCA_EN_REVISION = ' (en revisión)';
+export async function loteEnRevision(c, config, lotId) {
+  const sql = 'SELECT id,sku_id,code,expires_at,review_of_lot_id FROM stock_lots WHERE laboratory_id=$1 AND ';
+  const o = (await c.query(sql + 'id=$2', [config.labId, lotId])).rows[0];
+  if (!o) throw new ApiError(422, 'DATOS_INVALIDOS', 'lote inexistente');
+  if (o.review_of_lot_id) return o;
+  await c.query(`INSERT INTO stock_lots(laboratory_id,id,sku_id,code,expires_at,review_of_lot_id) VALUES($1,$2,$3,$4,$5,$6)
+    ON CONFLICT (laboratory_id,review_of_lot_id) WHERE review_of_lot_id IS NOT NULL DO NOTHING`,
+  [config.labId, randomUUID(), o.sku_id, `${o.code}${MARCA_EN_REVISION}`, o.expires_at, o.id]);
+  return (await c.query(sql + 'review_of_lot_id=$2', [config.labId, o.id])).rows[0];
+}
+
 // ── Movimientos ─────────────────────────────────────────────────────────────────────────────────────────────────
 // Inserta un movimiento del libro mayor con instante propio (clock_timestamp: orden estricto dentro de la transacción).
 // Las restricciones conocidas se convierten en rechazos de negocio terminales.
