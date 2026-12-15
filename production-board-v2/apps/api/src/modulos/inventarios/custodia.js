@@ -460,7 +460,8 @@ export function registrarCustodia({read, command, config}) {
   // ── Evaluar lo que está en cuarentena (Calidad): apto = traspaso al almacén elegido; no apto = pendiente de baja ──────
   command('/api/v1/inventario/cuarentena/:id/evaluacion', {
     name: 'evaluarMaterial', params: idParam, permissions: ['calidad.liberar_material'],
-    schema: z.strictObject({expected_revision: revision, ...evaluacionSchema, warehouse_id: uuid.nullable().optional().default(null)}),
+    // Bodega única (270): lo apto vuelve a su lote original; ya no se elige almacén de destino.
+    schema: z.strictObject({expected_revision: revision, ...evaluacionSchema}),
     receipt: receiptFrom({operation_id: z.string(), evaluation_id: z.string(), folio: z.string(), result: z.string(), quantity: z.string(), manual: z.boolean(),
       item_folio: z.string(), pending: z.string(), warehouse_code: z.string().nullable(), transfer_folio: z.string().nullable()}),
     execute: async ({client: c, auth, key, params, body}) => {
@@ -479,19 +480,14 @@ export function registrarCustodia({read, command, config}) {
       if (!(await compara(c, m.quantity, '<=', it.pending))) fail(409, 'CANTIDAD_EXCEDE_PENDIENTE', `en evaluación ${it.pending} ${it.unit}; se midió ${m.quantity}`);
       // D5: lo medido es captura del usuario, puede ser parcial y fraccionario; vale para lo apto y para lo no apto.
       await exigirPiezaEntera(c, config, {skuId: it.sku_id, quantity: m.quantity});
-      let destino = null, transfer = null, regreso = null;
-      // 270 (David, 2026-12-15): lo que está en un lote «en revisión» vuelve, si es apto, a su lote original en la misma Bodega.
+      let regreso = null;
+      // 270 (David, 2026-12-15): lo que está en un lote «en revisión» vuelve, si es apto, a su lote original en la misma Bodega. Un registro
+      // de un almacén de cuarentena anterior ya no existe con existencia (la 270 desactiva esos almacenes vacíos y se detiene si no lo están).
       const original = (await c.query('SELECT review_of_lot_id FROM stock_lots WHERE laboratory_id=$1 AND id=$2', [config.labId, it.lot_id])).rows[0]?.review_of_lot_id ?? null;
-      if (body.result === 'apto' && original) {
+      if (body.result === 'apto' && !original) fail(409, 'CUARENTENA_HEREDADA', `${it.folio} no está en un lote en revisión: no hay lote al que regresarlo (puede declararse no apto)`);
+      if (body.result === 'apto') {
         await exigirSinRestricciones(c, config, {lotId: original, almacenes: [it.warehouse_id],
           accion: 'la evaluación no puede regresarlo a su lote; sigue en revisión (puede declararse no apto)'});
-      } else if (body.result === 'apto') {
-        const destinoId = body.warehouse_id ?? it.return_origin_warehouse_id ?? it.from_warehouse_id;
-        if (!destinoId) fail(422, 'DATOS_INVALIDOS', 'indica el almacén al que se libera');
-        destino = await almacenActivo(c, config, destinoId);
-        if (destino.kind === 'cuarentena' || destino.id === it.warehouse_id) fail(422, 'DATOS_INVALIDOS', 'lo apto sale de cuarentena a un almacén que no sea de cuarentena');
-        await exigirSinRestricciones(c, config, {lotId: it.lot_id, almacenes: [it.warehouse_id, destino.id],
-          accion: 'la evaluación no puede liberarlo; sigue en cuarentena (puede declararse no apto)'});
       }
       // Primero se descuenta lo que sigue en evaluación (la base impide cualquier salida por debajo de lo retenido).
       const restante = (await c.query(`UPDATE inventory_quarantine_items SET pending=pending-$3::numeric,released=released+$4::numeric,rejected=rejected+$5::numeric,
@@ -502,26 +498,14 @@ export function registrarCustodia({read, command, config}) {
         regreso = await moverEntreLotes(c, config, {lotId: it.lot_id, warehouseId: it.warehouse_id, quantity: m.quantity, unit: it.unit, actor: auth.user_id,
           operation: key, reason: `Apto de ${it.folio}: vuelve a su lote: ${body.justification}`.slice(0, 500), aRevision: false});
       }
-      if (destino) {
-        const origen = await almacenActivo(c, config, it.warehouse_id);
-        await bloquearClaves(c, config, [{sku_id: it.sku_id, warehouse_id: origen.id}, {sku_id: it.sku_id, warehouse_id: destino.id}]);
-        const motivo = `Liberación de ${it.folio} (apto): ${body.justification}`.slice(0, 500);
-        const salida = await insertarMovimiento(c, config, {type: 'ajuste', sku_id: it.sku_id, lot_id: it.lot_id, warehouse_id: origen.id, quantity: `-${m.quantity}`, unit: it.unit,
-          actor: auth.user_id, operation: key, reason: `transferencia a ${destino.code}: ${motivo}`.slice(0, 500)});
-        const entrada = await insertarMovimiento(c, config, {type: 'ajuste', sku_id: it.sku_id, lot_id: it.lot_id, warehouse_id: destino.id, quantity: m.quantity, unit: it.unit,
-          actor: auth.user_id, operation: key, reason: `transferencia desde ${origen.code}: ${motivo}`.slice(0, 500)});
-        transfer = (await c.query(`INSERT INTO inventory_transfers(laboratory_id,id,sku_id,lot_id,unit,from_warehouse_id,to_warehouse_id,quantity,out_movement_id,in_movement_id,
-            purpose,reason,created_by,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9,$10,'traspaso',$11,$12,$13) RETURNING id,${folio('TR', 'number')} AS folio`,
-        [config.labId, randomUUID(), it.sku_id, it.lot_id, it.unit, origen.id, destino.id, m.quantity, salida.id, entrada.id, motivo, auth.user_id, key])).rows[0];
-      }
       const id = randomUUID();
       const ev = (await c.query(`INSERT INTO inventory_material_evaluations(laboratory_id,id,subject,item_id,sku_id,lot_id,unit,result,quantity,measured_quantity,measured_unit,
           measure_factor,measure_method,measured_by,criterion,justification,destination_warehouse_id,transfer_id,evaluated_by,operation_id,release_out_movement_id,release_in_movement_id)
         VALUES($1,$2,'cuarentena',$3,$4,$5,$6,$7,$8::numeric,$9::numeric,$10,$11::numeric,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING ${folio('EV', 'number')} AS folio`,
       [config.labId, id, it.id, it.sku_id, it.lot_id, it.unit, body.result, m.quantity, m.measured_quantity, m.unit, m.factor, m.method, quien.id, criterio,
-        body.justification, destino?.id ?? null, transfer?.id ?? null, auth.user_id, key, regreso?.salida.id ?? null, regreso?.entrada.id ?? null])).rows[0].folio;
+        body.justification, null, null, auth.user_id, key, regreso?.salida.id ?? null, regreso?.entrada.id ?? null])).rows[0].folio;
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'cuarentena', entityId: it.id, action: 'material_evaluado',
-        data: {folio: ev, item: it.folio, result: body.result, quantity: m.quantity, to: destino?.code ?? (regreso ? 'lote original' : null), returned_to_lot: regreso?.revision.review_of_lot_id ?? null, transfer: transfer?.folio ?? null, manual: !criterio,
+        data: {folio: ev, item: it.folio, result: body.result, quantity: m.quantity, to: regreso ? 'lote original' : null, returned_to_lot: regreso?.revision.review_of_lot_id ?? null, transfer: null, manual: !criterio,
           criterion: criterio, justification: body.justification,
           measurement: {quantity: m.measured_quantity, unit: m.unit, factor: m.factor, method: m.method, by: quien.display_name}}});
       if (body.result === 'no_apto') {
@@ -530,7 +514,7 @@ export function registrarCustodia({read, command, config}) {
       }
       const bodega = regreso ? await almacenActivo(c, config, it.warehouse_id) : null;
       return {status: 200, result: {operation_id: key, evaluation_id: id, folio: ev, result: body.result, quantity: m.quantity, manual: !criterio, item_folio: it.folio,
-        pending: restante, warehouse_code: destino?.code ?? bodega?.code ?? null, transfer_folio: transfer?.folio ?? null}};
+        pending: restante, warehouse_code: bodega?.code ?? null, transfer_folio: null}};
     },
   });
 

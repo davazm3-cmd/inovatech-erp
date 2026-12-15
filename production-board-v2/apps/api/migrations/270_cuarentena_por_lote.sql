@@ -265,6 +265,27 @@ REVOKE ALL ON FUNCTION public.inventory_guard_no_quarantine_profile() FROM PUBLI
 CREATE TRIGGER inventory_guard_no_quarantine_profile BEFORE INSERT OR UPDATE OF kind ON public.inventory_warehouse_profiles
  FOR EACH ROW EXECUTE FUNCTION public.inventory_guard_no_quarantine_profile();
 
+-- 4c. Bodega única (David, 2026-12-15, «Desecharlo»): los almacenes que no son la Bodega (producción, salida, cuarentena de antes)
+-- se desactivan. Uno con existencia, reservas abiertas o compras abiertas detiene la migración con su código: su baja la decide y
+-- la registra el laboratorio por la vía normal (merma o baja), nunca una migración a ciegas. Solo el dueño de la base la llama.
+CREATE FUNCTION public.inventory_retire_legacy_warehouses(lab uuid) RETURNS integer LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
+DECLARE pendientes text; n integer;
+BEGIN
+ SELECT string_agg(w.code,', ' ORDER BY w.code) INTO pendientes FROM public.warehouses w
+  WHERE w.laboratory_id=lab AND w.active AND NOT w.is_default AND (
+   EXISTS(SELECT 1 FROM public.stock_balances b WHERE b.laboratory_id=lab AND b.warehouse_id=w.id AND b.on_hand<>0)
+   OR EXISTS(SELECT 1 FROM public.stock_reservations r WHERE r.laboratory_id=lab AND r.warehouse_id=w.id AND r.status IN ('reservada','faltante'))
+   OR EXISTS(SELECT 1 FROM public.inventory_purchase_orders o WHERE o.laboratory_id=lab AND o.warehouse_id=w.id AND o.status IN ('borrador','enviada','parcial')));
+ IF pendientes IS NOT NULL THEN
+  RAISE EXCEPTION 'BODEGA_UNICA: estos almacenes aún tienen existencia, reservas o compras abiertas: %. Dé de baja o reciba en la Bodega antes de migrar.',pendientes;
+ END IF;
+ UPDATE public.warehouses w SET active=false WHERE w.laboratory_id=lab AND w.active AND NOT w.is_default;
+ GET DIAGNOSTICS n=ROW_COUNT;
+ RETURN n;
+END $$;
+REVOKE ALL ON FUNCTION public.inventory_retire_legacy_warehouses(uuid) FROM PUBLIC;
+SELECT public.inventory_retire_legacy_warehouses(x.laboratory_id) FROM (SELECT DISTINCT laboratory_id FROM public.warehouses) x;
+
 -- 5. Esta migración altera tablas fuente de Historial (100) y Unidades (101) (stock_lots, stock_movements): se recertifican como en
 -- la 257.
 SELECT public.history_change_rebuild();

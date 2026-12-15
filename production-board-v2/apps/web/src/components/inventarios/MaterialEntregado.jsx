@@ -240,7 +240,7 @@ export default function MaterialEntregado({ onSelectLot }) {
                 </Seccion>
 
                 {dialogo?.tipo === 'resolver' && <ResolverDialog e={dialogo.e} origen={dialogo.origen} motivos={d.reasons} motivosExceso={d.excess_reasons ?? []} onClose={cerrar} />}
-                {dialogo?.tipo === 'evaluar' && <EvaluarDialog sujeto={dialogo.sujeto} origen={dialogo.origen} x={dialogo.x} almacenes={d.warehouses} personas={d.people} onClose={cerrar} />}
+                {dialogo?.tipo === 'evaluar' && <EvaluarDialog sujeto={dialogo.sujeto} origen={dialogo.origen} x={dialogo.x} personas={d.people} onClose={cerrar} />}
                 {['recibir', 'cuantificar'].includes(dialogo?.tipo) && (
                   <RecibirDialog modo={dialogo.tipo} r={dialogo.r} almacenes={d.warehouses} personas={d.people} onClose={cerrar} />
                 )}
@@ -467,12 +467,11 @@ function ResolverDialog({ e, origen = 'pendiente', motivos, motivosExceso = [], 
 // Evaluación de Calidad sobre lo entregado (sujeto «entrega») o sobre un registro en cuarentena (sujeto «cuarentena»).
 // Con origen «asignado» Calidad solo declara no apto lo asignado al trabajo (sustitución): el trabajo conserva su
 // necesidad y Almacén da de baja lo no apto una sola vez.
-function EvaluarDialog({ sujeto, origen = 'pendiente', x, almacenes, personas, onClose }) {
+function EvaluarDialog({ sujeto, origen = 'pendiente', x, personas, onClose }) {
   const { run, busy } = useInvCommand();
   const asignado = sujeto === 'entrega' && origen === 'asignado';
   const [resultado, setResultado] = useState(asignado ? 'no_apto' : '');
   const [m, setM] = useState(medicionVacia);
-  const [almacen, setAlmacen] = useState('');
   const [justificacion, setJustificacion] = useState('');
   const entrega = sujeto === 'entrega';
   const c = x.criterion;
@@ -486,11 +485,9 @@ function EvaluarDialog({ sujeto, origen = 'pendiente', x, almacenes, personas, o
     : x.retired ? 'Trabajo retirado: su material no se conserva ni se reasigna a otro trabajo.'
     : cero(x.max_conservable) ? 'La demanda corregida no pide más de este material: no hay qué conservar.' : null;
   const limite = entrega && resultado === 'apto' ? menor(pendiente, x.max_conservable) : pendiente;
-  // Bodega única (270): lo apto de un lote «en revisión» vuelve a su lote original, sin elegir almacén.
-  const aLote = !entrega && Boolean(x.en_revision);
-  const destinos = almacenes.filter((w) => w.kind !== 'cuarentena');
-  const omision = x.return_origin_warehouse_id ?? x.from_warehouse_id ?? '';
-  const destino = almacen || (destinos.some((w) => w.id === omision) ? omision : '');
+  // Bodega única (270): lo apto de un lote «en revisión» vuelve a su lote original, sin elegir almacén. Un registro anterior, fuera
+  // de un lote en revisión, ya no tiene a dónde volver: solo se declara no apto.
+  const heredado = !entrega && !x.en_revision;
   const eq = equivalente(m, x.units);
   const errores = [
     !resultado ? 'Elige el resultado.' : null,
@@ -498,12 +495,12 @@ function EvaluarDialog({ sujeto, origen = 'pendiente', x, almacenes, personas, o
     m.quantity && !eq ? 'Cantidad medida inválida (hasta 4 decimales, mayor que cero).' : null,
     eq && cero(eq) ? 'La medición convertida es cero.' : null,
     eq && aDiez(eq) > aDiez(limite) ? `Excede lo que admite: ${fmtQty(limite, x.unit)}.` : null,
-    !entrega && !aLote && resultado === 'apto' && !destino ? 'Elige el almacén al que se libera.' : null,
+    heredado && resultado === 'apto' ? 'Este registro es anterior a la Bodega única: no tiene lote al que volver; solo puede declararse no apto.' : null,
   ].filter(Boolean);
   const listo = resultado && eq && justificacion.trim() && errores.length === 0 && !sinMetodo(c);
   const enviar = async () => {
     const body = { expected_revision: x.revision, result: resultado, ...medicionBody(m, x.units, c), justification: justificacion.trim(),
-      ...(!entrega && !aLote && resultado === 'apto' ? { warehouse_id: destino } : {}), ...(asignado ? { origen: 'asignado' } : {}) };
+      ...(asignado ? { origen: 'asignado' } : {}) };
     const path = entrega ? `/inventario/material-entregado/${x.delivery_movement_id}/evaluacion` : `/inventario/cuarentena/${x.id}/evaluacion`;
     const r = await run(path, body, {
       success: (y) => (entrega
@@ -544,15 +541,11 @@ function EvaluarDialog({ sujeto, origen = 'pendiente', x, almacenes, personas, o
               <p className="text-xs text-muted-foreground" data-testid="mat-evaluar-aviso">
                 {aptoBloqueo ? `${aptoBloqueo} ` : ''}
                 {resultado === 'apto' && entrega && `Apto: sigue asignado al trabajo corregido (hasta ${fmtQty(x.max_conservable, x.unit)} según su demanda). No hay devolución ni salida.`}
-                {resultado === 'apto' && !entrega && (aLote ? 'Apto: vuelve a su lote original y queda disponible.' : 'Apto: se libera con un traspaso de cuarentena al almacén elegido.')}
+                {resultado === 'apto' && !entrega && !heredado && 'Apto: vuelve a su lote original y queda disponible.'}
                 {resultado === 'no_apto' && entrega && `No apto: queda identificado y retenido hasta que Almacén registre su baja. Ya salió con la entrega: la baja no descuenta existencias otra vez.${asignado ? ' El trabajo conserva su necesidad: lo que falte se reserva por la vía normal.' : ''}`}
                 {resultado === 'no_apto' && !entrega && 'No apto: sigue en revisión, fuera del disponible, hasta que Almacén registre su baja.'}
               </p>
               <Medicion value={m} onChange={setM} units={x.units} criterio={c} personas={personas} />
-              {!entrega && !aLote && resultado === 'apto' && (
-                <CampoSelect label="Almacén al que se libera" value={destino} onChange={setAlmacen} testId="mat-evaluar-almacen"
-                  options={destinos.map((w) => ({ value: w.id, label: `${w.code} · ${w.name}` }))} />
-              )}
               <Campo label="Justificación (dictamen)">
                 <Textarea value={justificacion} onChange={(y) => setJustificacion(y.target.value)} className="min-h-[60px] text-xs" placeholder="Qué se verificó y por qué…" data-testid="mat-justificacion" />
               </Campo>

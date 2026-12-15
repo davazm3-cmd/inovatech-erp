@@ -560,8 +560,12 @@ const CATEGORIAS_COMPLETAS = [
   },
   {
     id: 'inventarios', label: 'Inventarios y almacenes', icon: 'Warehouse',
-    description: 'Catálogos y políticas de costeo, caducidad, reorden, conteos y compras (una sola Bodega).',
+    description: 'Ubicaciones de la Bodega, catálogos y políticas de costeo, caducidad, reorden, conteos y compras.',
     sections: [
+      { id: 'ubicaciones', kind: 'vista', view: 'ubicaciones', leer: ['inventario.leer', 'configuracion.leer'], title: 'Ubicaciones de la Bodega',
+        description: 'Lugares dentro de la Bodega (estante, refrigerador…) donde se ubica cada lote; ubicarlo no mueve existencia.',
+        datosLaboratorio: { texto: 'Las ubicaciones de la Bodega las define el laboratorio.', mientras: 'los lotes no se pueden ubicar dentro de la Bodega.' },
+      },
       {
         id: 'costeo', kind: 'ambito', scope: 'inventario.costeo', title: 'Método de costeo',
         description: 'Valuación del inventario. Solo lo consultan quienes ven costos.',

@@ -125,8 +125,9 @@ const resolver = (who, id, revision, lines, {key = randomUUID()} = {}) => http.p
 const medicion = (quantity, unit = 'disco', method = 'conteo') => ({quantity, unit, method});
 const evaluarEntrega = (who, id, revision, result, measurement, {key = randomUUID(), justification = 'Dictamen SINTÉTICO de prueba'} = {}) => http.post(who,
   `/api/v1/inventario/material-entregado/${id}/evaluacion`, {expected_revision: revision, result, measurement, justification}, {key});
-const evaluarCuarentena = (who, id, revision, result, measurement, {key = randomUUID(), justification = 'Dictamen SINTÉTICO de prueba', warehouse_id = null} = {}) =>
-  http.post(who, `/api/v1/inventario/cuarentena/${id}/evaluacion`, {expected_revision: revision, result, measurement, justification, warehouse_id}, {key});
+// Bodega única (270): la evaluación ya no lleva almacén de destino; lo apto vuelve a su lote original.
+const evaluarCuarentena = (who, id, revision, result, measurement, {key = randomUUID(), justification = 'Dictamen SINTÉTICO de prueba'} = {}) =>
+  http.post(who, `/api/v1/inventario/cuarentena/${id}/evaluacion`, {expected_revision: revision, result, measurement, justification}, {key});
 const recibir = (who, id, body, {key = randomUUID()} = {}) => http.post(who, `/api/v1/inventario/material-entregado/devoluciones/${id}/recepcion`, body, {key});
 const baja = (who, evaluationId, quantity, reason_code, {key = randomUUID()} = {}) => http.post(who, `/api/v1/inventario/evaluaciones/${evaluationId}/baja`,
   {quantity, reason_code, note: 'Baja SINTÉTICA de prueba'}, {key});

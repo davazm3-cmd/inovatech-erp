@@ -28,6 +28,7 @@ import { salirConGuarda } from '@/lib/guardaSalida';
 import ManualPaymentGrants from './ManualPaymentGrants';
 import MiCuenta from './MiCuenta';
 import { CATEGORIAS } from './estructura';
+import { UbicacionesView } from './Ubicaciones';
 import { useVisibilidad } from './visibilidad';
 import { Aviso, ConfigSection, SaveBar } from './shared';
 import { AmbitoSection, BorradoresContext, RegistradosContext } from './Ambitos';
@@ -73,6 +74,7 @@ const VISTAS = {
   'removible-clinico':RemovibleConceptosConfig,
   'conceptos-captura':ConceptosCapturaConfig,
   usuarios: UsuariosView,
+  ubicaciones: UbicacionesView,
   roles: RolesView,
   sedes: SedesView,
   personal: PersonalView,

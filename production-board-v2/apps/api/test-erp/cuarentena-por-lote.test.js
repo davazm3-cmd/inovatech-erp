@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {loteEnRevision, MARCA_EN_REVISION} from '../src/dominio/inventarios.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Cuarentena por lote en la Bodega única (270; David, 2026-12-14 y 2026-12-15; PEND-15-020): lo dañado entra como un lote propio
 // «en revisión» del lote original. Sobre PostgreSQL real con datos sintéticos.
@@ -54,4 +55,37 @@ test('la evaluación apta acepta el regreso al lote original en lugar del traspa
   const vieja = (await owner.query(`SELECT count(*)::int AS n FROM pg_constraint WHERE conrelid='public.inventory_material_evaluations'::regclass
     AND pg_get_constraintdef(oid) LIKE '%= (transfer_id IS NOT NULL)))'`)).rows[0].n;
   assert.equal(vieja, 0, 'ya no exige el traspaso');
+});
+
+test('bodega única (270): los almacenes que no son la Bodega se desactivan; uno con existencia detiene el retiro con su código', async () => {
+  const c = await owner.connect();
+  try {
+    await c.query('BEGIN');
+    // Solo los almacenes de esta prueba cuentan: el resto de los no predeterminados se apaga dentro de la transacción (ROLLBACK al final).
+    const nuevo = async (code) => (await c.query(`INSERT INTO warehouses(laboratory_id,id,code,display_name) VALUES($1,gen_random_uuid(),$2,'Heredado · SINTÉTICO') RETURNING id`,
+      [lab, code])).rows[0].id;
+    const vacio = await nuevo(codigo('HV')), conSaldo = await nuevo(codigo('HS'));
+    await c.query('UPDATE warehouses SET active=false WHERE laboratory_id=$1 AND active AND NOT is_default AND id<>ALL($2::uuid[])', [lab, [vacio, conSaldo]]);
+    const sku = (await c.query("SELECT id,unit FROM skus WHERE laboratory_id=$1 AND active ORDER BY code LIMIT 1", [lab])).rows[0];
+    const lote = (await c.query("INSERT INTO stock_lots(laboratory_id,id,sku_id,code,expires_at) VALUES($1,gen_random_uuid(),$2,$3,'2099-12-31') RETURNING id", [lab, sku.id, codigo('LH')])).rows[0].id;
+    // Los movimientos exigen una operación registrada de su actor: se reutiliza una de la semilla (todo se deshace al final).
+    const op = (await c.query("SELECT actor_id,operation_id FROM operations WHERE laboratory_id=$1 ORDER BY operation_id LIMIT 1", [lab])).rows[0];
+    await c.query(`INSERT INTO stock_movements(laboratory_id,id,sku_id,lot_id,warehouse_id,movement_type,quantity,unit,actor_id,operation_id,reason,created_at)
+      VALUES($1,gen_random_uuid(),$2,$3,$4,'ajuste',2,$5,$6,$7,'Existencia heredada (prueba)',clock_timestamp())`, [lab, sku.id, lote, conSaldo, sku.unit, op.actor_id, op.operation_id]);
+    await c.query('SAVEPOINT s');
+    await assert.rejects(c.query('SELECT public.inventory_retire_legacy_warehouses($1)', [lab]), (e) => /BODEGA_UNICA/.test(e.message) && e.message.includes('HS-') && !e.message.includes('HV-'));
+    await c.query('ROLLBACK TO SAVEPOINT s');
+    const activos = async () => (await c.query('SELECT code FROM warehouses WHERE laboratory_id=$1 AND active AND NOT is_default ORDER BY code', [lab])).rows.map(r => r.code);
+    assert.equal((await activos()).length, 2, 'el rechazo no desactiva nada');
+    // Sin la existencia, los dos se desactivan y la Bodega sigue activa.
+    await c.query(`INSERT INTO stock_movements(laboratory_id,id,sku_id,lot_id,warehouse_id,movement_type,quantity,unit,actor_id,operation_id,reason,created_at)
+      VALUES($1,gen_random_uuid(),$2,$3,$4,'ajuste',-2,$5,$6,$7,'Baja de lo heredado (prueba)',clock_timestamp())`, [lab, sku.id, lote, conSaldo, sku.unit, op.actor_id, op.operation_id]);
+    assert.equal((await c.query('SELECT public.inventory_retire_legacy_warehouses($1) AS n', [lab])).rows[0].n, 2);
+    assert.deepEqual(await activos(), []);
+    assert.equal((await c.query('SELECT active FROM warehouses WHERE laboratory_id=$1 AND is_default', [lab])).rows[0].active, true);
+  } finally {await c.query('ROLLBACK'); c.release();}
+  // El runtime no la puede llamar.
+  const runtime = poolRuntime(config, {max: 1});
+  try {await assert.rejects(runtime.query('SELECT public.inventory_retire_legacy_warehouses($1)', [lab]), /permission denied/);}
+  finally {await runtime.end();}
 });

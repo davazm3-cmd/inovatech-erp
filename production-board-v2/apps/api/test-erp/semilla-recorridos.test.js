@@ -39,7 +39,7 @@ const costo = async movementId => (await owner.query('SELECT cost_promedio::text
   [lab, movementId])).rows[0];
 const medicion = (quantity, unit = 'disco') => ({quantity, unit, method: 'conteo'});
 const evaluarCuarentena = (id, revision, result, measurement, justification = 'Dictamen SINTÉTICO (prueba de la semilla)') =>
-  http.post(S.calidad, `/api/v1/inventario/cuarentena/${id}/evaluacion`, {expected_revision: revision, result, measurement, justification, warehouse_id: null}, {key: randomUUID()});
+  http.post(S.calidad, `/api/v1/inventario/cuarentena/${id}/evaluacion`, {expected_revision: revision, result, measurement, justification}, {key: randomUUID()});
 const auditar = async () => {
   const c = await owner.connect();
   try {return await auditarInventario(c, config);} finally {c.release();}

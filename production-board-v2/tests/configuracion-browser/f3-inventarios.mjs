@@ -24,6 +24,22 @@ try {
   assert.equal(await page.getByRole('button', { name: 'Agregar almacén' }).count(), 0);
   assert.equal(sql('SELECT count(*) FROM warehouses WHERE active'), '1', 'solo la Bodega está activa');
   ok('sin «Almacenes y ubicaciones»: la Bodega queda como la crea la instalación (BD: 1 almacén activo)');
+  // Ubicaciones de la Bodega: se agregan, se renombran y se desactivan.
+  const ubi = page.getByRole('region', { name: 'Ubicaciones de la Bodega' });
+  const codUbi = `U-${sufijo}`.toUpperCase();
+  await ubi.getByLabel('Código').fill(codUbi);
+  await ubi.getByLabel('Nombre', { exact: true }).fill('Estante de prueba');
+  await ubi.getByRole('button', { name: 'Agregar ubicación' }).click();
+  await ubi.getByText(codUbi).waitFor();
+  assert.equal(sql(`SELECT l.label FROM inventory_locations l JOIN warehouses w ON w.id=l.warehouse_id WHERE w.is_default AND l.code='${codUbi}'`), 'Estante de prueba');
+  await ubi.getByLabel(`Nombre de la ubicación ${codUbi}`).fill('Refrigerador de prueba');
+  await ubi.getByRole('button', { name: 'Guardar' }).click();
+  await page.getByText('Ubicación actualizada').first().waitFor();
+  await ubi.getByLabel(`Ubicación ${codUbi} activa`).click();
+  await shot(page, 'f3-ubicaciones');
+  for (let i = 0; i < 20 && sql(`SELECT active FROM inventory_locations WHERE code='${codUbi}'`) !== 'f'; i++) await page.waitForTimeout(250);
+  assert.deepEqual(sql(`SELECT label||'|'||active FROM inventory_locations WHERE code='${codUbi}'`), 'Refrigerador de prueba|false');
+  ok(`Ubicaciones de la Bodega: ${codUbi} agregada, renombrada y desactivada (BD)`);
 
   // 6. Ámbitos: costeo, caducidad (solo las categorías que no caducan), reorden, conteos y compras con un solo motivo.
   const scopes = ['inventario.costeo', 'inventario.caducidad', 'inventario.reorden', 'inventario.conteos', 'inventario.compras'];
