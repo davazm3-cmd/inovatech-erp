@@ -92,9 +92,9 @@ export function registrarCustodia({read, command, config}) {
       LEFT JOIN inventory_quarantine_items qi ON (qi.laboratory_id,qi.movement_id)=(r.laboratory_id,r.movement_id)
       WHERE r.laboratory_id=$1 AND ($2<>'abiertos' OR r.status IN ('registrada','sin_cuantificar'))
       ORDER BY (r.status<>'recibida') DESC,r.registered_at DESC LIMIT 300`, [config.labId, q.estado])).rows;
-    // Cuarentena: todo lo que entró a un almacén de tipo cuarentena, con su origen (devolución, traspaso, recepción o ajuste).
+    // Cuarentena: lo que entró a un lote «en revisión» (bodega única, 270) o, antes, a un almacén de tipo cuarentena, con su origen.
     const cuarentena = (await c.query(`SELECT qi.id,${folio('CU', 'qi.number')} AS folio,qi.revision::text AS revision,qi.origin,qi.sku_id,s.code AS sku_code,s.display_name AS sku_name,
-        qi.lot_id,l.code AS lot_code,l.expires_at::text AS expires_at,qi.unit,qi.warehouse_id,wh.code AS warehouse_code,qi.quantity::text AS quantity,
+        qi.lot_id,l.code AS lot_code,(l.review_of_lot_id IS NOT NULL) AS en_revision,l.review_of_lot_id,l.expires_at::text AS expires_at,qi.unit,qi.warehouse_id,wh.code AS warehouse_code,qi.quantity::text AS quantity,
         qi.pending::text AS pending,qi.released::text AS released,qi.rejected::text AS rejected,qi.written_off::text AS written_off,qi.returned::text AS returned,${isoText('qi.created_at')} AS entered_at,
         m.reason AS movement_reason,mu.display_name AS entered_by,${folio('TR', 't.number')} AS transfer_folio,t.from_warehouse_id,fw.code AS from_warehouse_code,
         coalesce(${folio('DEV', 'dr.number')},${folio('MC', 'ce.number')}) AS return_folio,dk.warehouse_id AS return_origin_warehouse_id,oa.folio AS order_folio,
@@ -134,7 +134,9 @@ export function registrarCustodia({read, command, config}) {
     const unidades = new Map((await c.query(UNIDADES_SQL, [config.labId, skus])).rows.map(u => [u.sku_id, u]));
     const conEval = ev => ({...ev, disposals: bajas.filter(b => b.evaluation_id === ev.id)});
     // Restricciones vigentes del lote (informativas: los comandos las vuelven a exigir bajo bloqueo).
-    const restricciones = await restriccionesDeLotes(c, config, [...new Set([...entregas.map(e => e.lot_id), ...cuarentena.map(x => x.lot_id)])],
+    // Un lote en revisión lleva su retención propia hasta el dictamen: lo que decide si puede ser apto es su lote original (como al evaluar).
+    const loteJuzgado = x => x.review_of_lot_id ?? x.lot_id;
+    const restricciones = await restriccionesDeLotes(c, config, [...new Set([...entregas.map(e => e.lot_id), ...cuarentena.map(loteJuzgado)])],
       await fechaLaboratorio(c, config));
     return {
       costs: {visible: conCostos, method: metodo, pending: conCostos && !metodo},
@@ -144,7 +146,7 @@ export function registrarCustodia({read, command, config}) {
         evaluations: evaluaciones.filter(ev => ev.delivery_movement_id === e.delivery_movement_id).map(conEval)})),
       returns: devoluciones.map(d => ({...d, criterion_now: criterios.get(d.sku_id), units: unidades.get(d.sku_id)})),
       quarantine: cuarentena.map(x => ({...x, unit_cost: conCostos ? x.unit_cost : null, criterion: criterios.get(x.sku_id), units: unidades.get(x.sku_id),
-        restrictions: restricciones(x.lot_id, [x.warehouse_id]),
+        restrictions: restricciones(loteJuzgado(x), [x.warehouse_id]),
         evaluations: evaluaciones.filter(ev => ev.item_id === x.id).map(conEval)})),
       warehouses: (await c.query(`SELECT w.id,w.code,w.display_name AS name,w.active,wp.kind FROM warehouses w
         LEFT JOIN inventory_warehouse_profiles wp ON (wp.laboratory_id,wp.warehouse_id)=(w.laboratory_id,w.id) WHERE w.laboratory_id=$1 AND w.active ORDER BY w.code`,

@@ -14,10 +14,10 @@ Esto corrige un fallo actual: con la instalación real, que no tiene almacén de
 
 ## Diseño de datos (migración 270, «cuarentena por lote»)
 **Lote en revisión**
-- `stock_lots.review_of_lot_id` es nulo en un lote normal. En un lote en revisión guarda el lote original (FK compuesta con `sku_id`).
-- El UNIQUE `(laboratory_id, sku_id, code)` se cambia por dos índices únicos parciales, según `review_of_lot_id` sea nulo o no.
-- Los `ON CONFLICT` se ajustan en `recepcion.js`, `abastecimiento.js` y `carga-inicial.js`.
-- Las consultas que buscan un lote por código ignoran los lotes en revisión.
+- `stock_lots.review_of_lot_id` es nulo en un lote normal. En un lote en revisión guarda el lote original (FK compuesta con `sku_id`); a lo más uno por lote original y nunca en cadena.
+- Hecho: el lote en revisión lleva el código del original más « (en revisión)», así que el UNIQUE `(laboratory_id, sku_id, code)` se conserva y los `ON CONFLICT` no cambian (se descartaron los índices parciales).
+- Las entradas que piden evaluación (dañado de una OC, devolución de custodia, devolución de un trabajo con `revision`) entran directo al lote en revisión; 270 adapta las guardas de devolución de la 040 y la auditoría `DEVOLUCION_ORIGEN` para aceptarlo como el mismo lote.
+- El costo del lote en revisión (y del reintegro) es el del lote original: 270 reescribe `inventory_freeze_movement_cost` e `inventory_lot_costs` para buscar recepciones y facturas en la familia del lote.
 
 **Evaluación**
 - `inventory_quarantine_inflow` abre el registro en evaluación cuando entra material a un lote en revisión. Antes lo abría cuando entraba material a un almacén de tipo cuarentena.
@@ -25,8 +25,7 @@ Esto corrige un fallo actual: con la instalación real, que no tiene almacén de
 - `inventory_guard_evaluation` valida el par de movimientos: mismo SKU, de revisión a original, misma cantidad y la Bodega.
 
 **Retención**
-- La retención del lote en revisión dura mientras haya algo pendiente o rechazado y se libera una sola vez.
-- Una guarda en la base impide que un lote en revisión tenga existencia sin retención activa.
+- Hecho: el lote en revisión queda retenido siempre (retención de cuarentena en todos los almacenes, la abre la base con la primera entrada y no se libera); lo apto sale de él hacia el lote original.
 
 **Bases existentes**
 - Lo que haya en almacenes de tipo cuarentena se da de baja con motivo y los almacenes se desactivan, sin borrarlos.
@@ -40,7 +39,7 @@ Esto corrige un fallo actual: con la instalación real, que no tiene almacén de
 2. **Entradas dañadas y evaluación.** Custodia (entrada y evaluación con reintegro), D21 y D16. El caso de la instalación real debe pasar de punta a punta.
    *Puerta:* si D16 no se resuelve por lote en revisión, se para y se consulta.
 3. **Quitar el traspaso.** Endpoints y función `transferir`. `abrirUnidad` abre sin mover. Se ajustan correcciones, lecturas y disponibilidad.
-4. **Un solo almacén en API, Configuración y semilla.** Se quitan el alta de almacenes y `warehouse_id` de las entradas. La semilla queda solo con la Bodega.
+4. **Un solo almacén en API, Configuración y semilla.** Alta, edición y estado de almacenes responden 409 `ALMACEN_UNICO`. `warehouse_id` se conserva en las entradas de la API (solo existe la Bodega); las pantallas dejan de pedirlo. La semilla queda solo con la Bodega.
 5. **Pantallas.** Sin selectores de almacén, con la etiqueta «en revisión», la evaluación sin destino y sin la pantalla Almacenes. Se reescriben las pruebas e2e.
 6. **Baja de lo que quede en cuarentena, SPEC y cierre.** Se actualizan INV-FR-001, 014, 015, 017, 051, 053, 106, 131, 135, 149, 150 y PEND-15-007, y se anotan las decisiones en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`.
 
@@ -52,3 +51,5 @@ Esto corrige un fallo actual: con la instalación real, que no tiene almacén de
 - Una línea de OC con lo bueno y lo dañado ahora tiene dos lotes.
 - El orden de bloqueos al crear el lote en revisión.
 - El volumen de pruebas: unas 11 de API con traspasos, 35 con cuarentena y 4 e2e.
+
+- Etapa 4–5 (2026-12-15): se retiró la prueba de API «recibir directamente en cuarentena» (material-correcciones): la guarda de la 270 ya no deja crear almacenes de cuarentena y la etapa 6 retira esa ruta heredada. `inventory_lot_costs` vuelve sin SET para que el planificador la expanda (H-10) y entra a EN_LINEA (tests/rls-security-definer.test.mjs). La lista de Calidad juzga un lote en revisión por su lote original, como el comando de evaluación. Las pruebas que necesitan una segunda posición usan `almacenHeredado()` (test-erp/helpers.js).

@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos, ALMACEN_PRINCIPAL, esperarBloqueadas, afirmarEsperaEn} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos, ALMACEN_PRINCIPAL, esperarBloqueadas, afirmarEsperaEn, almacenHeredado} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {poolRuntime} from '../src/conexiones.js';
 
@@ -35,7 +35,8 @@ before(async () => {
   S.configurador = await sesion(uid);
   const cat = (await http.get(S.almacen, '/api/v1/inventario/catalogos')).body;
   W.principal = ALMACEN_PRINCIPAL;
-  W.produccion = cat.almacenes.find(w => w.code === 'PRODUCCION').id;
+  // Bodega única: un almacén heredado solo para los escenarios de base con dos posiciones (recall, concurrencia).
+  W.produccion = await almacenHeredado();
   for (const s of cat.articulos) SKU[s.code] = s;
   CAT.estacion = cat.estaciones.find(s => s.code === 'produccion').id;
   CAT.personal = cat.personal[0].id;
@@ -139,47 +140,29 @@ test('permisos: sesión obligatoria, lectura por rol y costos solo con inventari
   assert.equal((await http.post(S.almacen, '/api/v1/inventario/mermas', {kind: 'merma'})).status, 400);
 });
 
-test('almacenes: alta idempotente, edición con revisión, ubicaciones y desactivación con reglas', async () => {
-  const code = codigo('ALM');
-  const body = {code, name: `Almacén de prueba ${sufijo}`, kind: 'otro', address: 'Dirección de ensayo'};
-  const r = await http.post(S.almacen, '/api/v1/inventario/almacenes', body);
-  assert.equal(r.status, 201, JSON.stringify(r.body));
-  const replay = await http.post(S.almacen, '/api/v1/inventario/almacenes', body, {key: r.key});
-  assert.deepEqual(replay.body, r.body);
-  assert.equal((await http.post(S.almacen, '/api/v1/inventario/almacenes', {...body, name: 'otro'}, {key: r.key})).body.code, 'OPERACION_REUTILIZADA');
-  const dup = await http.post(S.almacen, '/api/v1/inventario/almacenes', body);
-  assert.equal(dup.status, 409);
-  assert.equal(dup.body.code, 'CODIGO_DUPLICADO');
-  const id = r.body.warehouse_id;
-  let w = (await http.get(S.almacen, `/api/v1/inventario/almacenes/${id}`)).body;
-  assert.equal(w.revision, '1');
-  assert.equal(w.kind, 'otro');
-  let e = await http.post(S.admin, `/api/v1/inventario/almacenes/${id}`, {expected_revision: '1', name: 'Almacén editado (prueba)', kind: 'salida'});
-  assert.equal(e.status, 200, JSON.stringify(e.body));
-  assert.equal(e.body.revision, '2');
-  e = await http.post(S.admin, `/api/v1/inventario/almacenes/${id}`, {expected_revision: '1', name: 'otra', kind: 'salida'});
-  assert.equal(e.body.code, 'REVISION_CAMBIO');
-  assert.equal((await owner.query('SELECT display_name FROM warehouses WHERE laboratory_id=$1 AND id=$2', [lab, id])).rows[0].display_name, 'Almacén editado (prueba)');
-  // La tabla protegida sigue cerrada al runtime: solo la función controlada la cambia.
-  await assert.rejects(runtime.query("UPDATE warehouses SET display_name='x' WHERE laboratory_id=$1 AND id=$2", [lab, id]), /runtime cannot edit/);
-  // Ubicaciones.
-  const u = await http.post(S.almacen, `/api/v1/inventario/almacenes/${id}/ubicaciones`, {code: 'L-1', label: 'Estante de prueba'});
-  assert.equal(u.status, 201);
-  assert.equal((await http.post(S.almacen, `/api/v1/inventario/almacenes/${id}/ubicaciones`, {code: 'L-1', label: 'Repetida'})).body.code, 'CODIGO_DUPLICADO');
-  // Desactivación: no con existencia, nunca el predeterminado; sí vacío.
-  await recibir('SKU-YESO-IV', '10', {wh: id});
-  const des = await http.post(S.almacen, `/api/v1/inventario/almacenes/${id}/estado`, {expected_revision: '2', active: false, reason: 'Prueba'});
-  assert.equal(des.status, 409);
-  assert.equal(des.body.code, 'ALMACEN_CON_EXISTENCIA');
+test('bodega única: no se crean, editan ni desactivan almacenes; las ubicaciones de la Bodega sí se administran', async () => {
+  // David, 2026-12-15: el laboratorio tiene un solo almacén, la Bodega que crea la instalación.
+  const fila = async () => (await owner.query('SELECT w.display_name,w.active,p.revision::text AS revision FROM warehouses w LEFT JOIN inventory_warehouse_profiles p ON (p.laboratory_id,p.warehouse_id)=(w.laboratory_id,w.id) WHERE w.laboratory_id=$1 AND w.id=$2', [lab, W.principal])).rows[0];
+  const antes = await fila();
+  const alta = await http.post(S.almacen, '/api/v1/inventario/almacenes', {code: codigo('ALM'), name: `Almacén de prueba ${sufijo}`, kind: 'otro'});
+  assert.deepEqual([alta.status, alta.body.code], [409, 'ALMACEN_UNICO'], JSON.stringify(alta.body));
   const pred = (await http.get(S.almacen, `/api/v1/inventario/almacenes/${W.principal}`)).body;
-  assert.equal((await http.post(S.almacen, `/api/v1/inventario/almacenes/${W.principal}/estado`, {expected_revision: pred.revision, active: false, reason: 'Prueba'})).body.code, 'ALMACEN_PREDETERMINADO');
-  const vacio = await http.post(S.almacen, '/api/v1/inventario/almacenes', {code: codigo('ALM'), name: 'Vacío (prueba)', kind: 'otro'});
-  const off = await http.post(S.almacen, `/api/v1/inventario/almacenes/${vacio.body.warehouse_id}/estado`, {expected_revision: '1', active: false, reason: 'Ya no se usa (prueba)'});
-  assert.equal(off.status, 200, JSON.stringify(off.body));
-  assert.equal(off.body.active, false);
-  assert.equal((await owner.query('SELECT active FROM warehouses WHERE laboratory_id=$1 AND id=$2', [lab, vacio.body.warehouse_id])).rows[0].active, false);
-  const audit = (await owner.query("SELECT action FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 ORDER BY occurred_at", [lab, vacio.body.warehouse_id])).rows.map(a => a.action);
-  assert.deepEqual(audit, ['almacen_creado', 'almacen_desactivado']);
+  const edita = await http.post(S.admin, `/api/v1/inventario/almacenes/${W.principal}`, {expected_revision: pred.revision, name: 'Otra', kind: 'otro'});
+  assert.deepEqual([edita.status, edita.body.code], [409, 'ALMACEN_UNICO']);
+  const apaga = await http.post(S.almacen, `/api/v1/inventario/almacenes/${W.principal}/estado`, {expected_revision: pred.revision, active: false, reason: 'Prueba'});
+  assert.deepEqual([apaga.status, apaga.body.code], [409, 'ALMACEN_UNICO']);
+  assert.deepEqual(await fila(), antes, 'nada cambió');
+  assert.equal((await owner.query('SELECT count(*)::int AS n FROM warehouses WHERE laboratory_id=$1 AND code LIKE $2', [lab, `ALM-${sufijo}%`])).rows[0].n, 0, 'no se creó almacén');
+  // Ni el dueño de la base crea almacenes de cuarentena: la cuarentena es por lote (270).
+  const otro = await almacenHeredado(codigo('HER'));
+  await assert.rejects(owner.query("INSERT INTO inventory_warehouse_profiles(laboratory_id,warehouse_id,kind) VALUES($1,$2,'cuarentena')", [lab, otro]), /quarantine is by lot/);
+  // La tabla protegida sigue cerrada al runtime.
+  await assert.rejects(runtime.query("UPDATE warehouses SET display_name='x' WHERE laboratory_id=$1 AND id=$2", [lab, W.principal]), /runtime cannot edit/);
+  // Ubicaciones de la Bodega.
+  const ub = codigo('U');
+  const u = await http.post(S.almacen, `/api/v1/inventario/almacenes/${W.principal}/ubicaciones`, {code: ub, label: 'Estante de prueba'});
+  assert.equal(u.status, 201, JSON.stringify(u.body));
+  assert.equal((await http.post(S.almacen, `/api/v1/inventario/almacenes/${W.principal}/ubicaciones`, {code: ub, label: 'Repetida'})).body.code, 'CODIGO_DUPLICADO');
 });
 
 test('catálogo: alta y edición de artículo con unidad, presentación, rendimiento y costo protegido', async () => {

@@ -13,18 +13,14 @@ const lab = config.labId;
 const PRINCIPAL = ALMACEN_PRINCIPAL;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 let seq = 0;
-let cuarentena;
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   runtime = poolRuntime(config);
   for (const u of ['recepcion', 'almacen', 'admin', 'lectura', 'calidad', 'finanzas']) S[u] = await sesion(u);
   await pagosYCostos(http, S.admin, ['recepcion']);
-  cuarentena = (await owner.query(`SELECT w.id FROM warehouses w JOIN inventory_warehouse_profiles wp ON (wp.laboratory_id,wp.warehouse_id)=(w.laboratory_id,w.id)
-    WHERE w.laboratory_id=$1 AND wp.kind='cuarentena' ORDER BY w.code LIMIT 1`, [lab])).rows[0].id;
 });
 after(async () => {
-  await owner.query('UPDATE warehouses SET active=true WHERE laboratory_id=$1 AND id=$2', [lab, cuarentena]);
   await pagosYCostos(http, S.admin, ['recepcion'], false); await app.close(); await runtime.end(); await owner.end();
 });
 
@@ -109,18 +105,20 @@ test('las diferencias son inmutables para el rol de la API y la recepción avisa
   assert.ok(kinds.some(k => k.kind === 'inventario.en_evaluacion'), JSON.stringify(kinds));
 });
 
-test('lo dañado no depende de un almacén de cuarentena: aunque no haya ninguno activo, entra a su lote en revisión', async () => {
+test('lo dañado no depende de un almacén de cuarentena: la Bodega no tiene ninguno y entra a su lote en revisión', async () => {
   const sku = await articulo();
   const oc = await ocNueva(sku, '10');
-  await owner.query('UPDATE warehouses SET active=false WHERE laboratory_id=$1 AND id=$2', [lab, cuarentena]);
-  try {
+  const sinCuarentena = await uno(`SELECT count(*)::int AS n FROM warehouses w JOIN inventory_warehouse_profiles wp ON (wp.laboratory_id,wp.warehouse_id)=(w.laboratory_id,w.id)
+    WHERE w.laboratory_id=$1 AND wp.kind='cuarentena' AND w.active`, [lab]);
+  assert.equal(sinCuarentena.n, 0, 'la instalación no trae almacén de cuarentena');
+  {
     const r = await recibir(oc, [{line: 1, new_lot: {code: `D21-${sufijo}-C`, expires_at: await hoyMas(400)}, quantity: '4', damaged_accepted: dif('1', 'Dañado')}]);
     assert.equal(r.status, 201, JSON.stringify(r.body));
     const rev = await revisionDe(r.body.lines.find(l => !l.quarantine).lot_id);
     assert.equal(await saldo(rev, PRINCIPAL), '1.0000');
     const hold = await uno("SELECT count(*)::int AS n FROM inventory_lot_holds WHERE laboratory_id=$1 AND lot_id=$2 AND kind='cuarentena' AND released_at IS NULL", [lab, rev]);
     assert.equal(hold.n, 1, 'el lote en revisión queda retenido');
-  } finally {await owner.query('UPDATE warehouses SET active=true WHERE laboratory_id=$1 AND id=$2', [lab, cuarentena]);}
+  }
   assert.equal((await uno('SELECT count(*)::int AS n FROM inventory_receipt_differences WHERE laboratory_id=$1 AND purchase_order_id=$2 AND kind=$3', [lab, oc.id, 'danado_aceptado'])).n, 1);
 });
 
@@ -196,7 +194,7 @@ test('ya no se elige almacén de cuarentena: el detalle no lo ofrece y el campo 
   const oc = await ocNueva(sku, '20');
   const det = (await http.get(S.almacen, `/api/v1/inventario/compras/ordenes/${oc.id}`)).body;
   assert.equal(det.quarantine_warehouses, undefined);
-  const r = await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc.id}/recepcion`, {expected_revision: oc.revision, quarantine_warehouse_id: cuarentena,
+  const r = await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc.id}/recepcion`, {expected_revision: oc.revision, quarantine_warehouse_id: PRINCIPAL,
     lines: [{line: 1, new_lot: {code: `D21-${sufijo}-M`, expires_at: await hoyMas(400)}, quantity: '5', damaged_accepted: dif('2', 'Dañado')}]});
   assert.deepEqual(rechazo(r), [400, 'DATOS_INVALIDOS'], JSON.stringify(r.body));
   assert.equal((await uno('SELECT count(*)::int AS n FROM inventory_purchase_receipts WHERE laboratory_id=$1 AND purchase_order_id=$2', [lab, oc.id])).n, 0, 'nada se registra');

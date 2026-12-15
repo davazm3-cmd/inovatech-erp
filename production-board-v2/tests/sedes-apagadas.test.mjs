@@ -17,7 +17,6 @@ const PROTEGIDOS = [
   'apps/api/src/dominio/inteligencia-hechos.js',
   'apps/api/src/dominio/inteligencia.js',
   'apps/api/src/modulos/inteligencia.js',
-  'apps/web/src/components/configuracion/Almacenes.jsx',
   'apps/web/src/components/configuracion/Estaciones.jsx',
   'apps/web/src/components/configuracion/Laboratorio.jsx',
   'apps/web/src/components/configuracion/estructura.js',

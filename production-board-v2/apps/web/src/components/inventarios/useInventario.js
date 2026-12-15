@@ -89,7 +89,6 @@ export function usePermisos() {
     comprar: ok('inventario.comprar'),
     aprobarCompras: ok('inventario.aprobar_compras'),
     configurar: ok('inventario.configurar'),
-    configurarAlmacenes: ok('inventario.configurar', 'configuracion.gestionar'),
     consumir: ok('inventario.surtir', 'produccion.operar'),
     recall: ok('inventario.ajustar', 'calidad.gestionar'),
     liberarMaterial: ok('calidad.liberar_material'),

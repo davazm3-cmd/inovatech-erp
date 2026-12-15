@@ -126,9 +126,8 @@ test('A1 · participación desde el avance: sin destajo.registrar, 403 sin efect
 });
 
 test('A2 · unidad abierta: con remanente solo cierra quien ajusta inventario (control oculto y 403 sin efectos); sin remanente el técnico cierra sin merma', async () => {
-  // Preparación con comandos reales de Almacén: dos unidades abiertas de disco de zirconio (Principal → Producción).
+  // Preparación con comandos reales de Almacén: dos unidades abiertas de disco de zirconio (se abren en la Bodega).
   const [principal] = await q("SELECT id FROM warehouses WHERE id=(SELECT 'a1a1a1a1-0000-4000-8000-000000000001'::uuid)");
-  const [produccion] = await q("SELECT id FROM warehouses WHERE code='PRODUCCION'");
   const [lote] = await q(`SELECT b.lot_id FROM stock_balances b JOIN stock_lots l ON l.id=b.lot_id JOIN skus s ON s.id=l.sku_id
     WHERE s.code='SKU-ZIR-DISCO' AND b.warehouse_id=$1 AND b.on_hand>=2 AND l.expires_at>current_date ORDER BY b.on_hand DESC LIMIT 1`, [principal.id]);
   assert.ok(lote, 'hay discos de zirconio en el almacén principal');

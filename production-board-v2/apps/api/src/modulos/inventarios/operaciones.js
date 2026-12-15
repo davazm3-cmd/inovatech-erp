@@ -7,7 +7,7 @@ import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, iso
   quantity, positiveQuantity, labScope} from '../../comun.js';
 import {MODULO, LEER, verCostos, verPacientes, folio, fechaLaboratorio, metodoCosteo, bloquearClaves, disponibilidad, loteEnAlmacen, almacenActivo,
   compara, calcula, insertarMovimiento, existeActivo, codigoCatalogo, unidadProduccion, avisarReorden, avisarMaterialPorFaltar, heldSql, enCuarentenaSql, estadoSql,
-  ESTADOS_PERDIDA, proyeccionMaterialValida, exigirPiezaEntera} from '../../dominio/inventarios.js';
+  ESTADOS_PERDIDA, proyeccionMaterialValida, exigirPiezaEntera, loteEnRevision} from '../../dominio/inventarios.js';
 import {anotar, moverCustodia, reponerNecesidad, diferenciaPorExcedente, consumoDeCustodia, exigirSinRestricciones, NECESIDAD_SQL} from '../../dominio/custodia.js';
 import {excesoDeConsumo, motivoDeExceso, constanciaDeCobertura} from '../../dominio/diferencias.js';
 import {degradarReservas} from '../../dominio/reservas.js';
@@ -453,7 +453,7 @@ export function registrarOperaciones({read, command, config, app}) {
   command('/api/v1/inventario/devoluciones', {
     name: 'devolverMaterial', permissions: ['inventario.surtir'],
     schema: z.strictObject({unit_id: uuid, lot_id: uuid, warehouse_id: uuid, quantity: positiveQuantity, note: optionalText(1000),
-      motivo: z.enum(['excedente', 'sustitucion']).optional().default('excedente')}),
+      motivo: z.enum(['excedente', 'sustitucion']).optional().default('excedente'), revision: z.boolean().optional().default(false)}),
     receipt: receiptFrom({operation_id: z.string(), quantity: z.string(), unit: z.string(), motivo: z.string(),
       returns: z.array(z.object({folio: z.string(), delivery_movement_id: z.string(), movement_id: z.string(), quantity: z.string()})),
       additional_reservation: z.object({sku_code: z.string(), quantity: z.string(), additional: z.string()}).nullable(),
@@ -461,6 +461,9 @@ export function registrarOperaciones({read, command, config, app}) {
     execute: async ({client: c, auth, key, body}) => {
       const up = await unidadProduccion(c, config, body.unit_id);
       const w = await almacenActivo(c, config, body.warehouse_id);
+      // Bodega única (David, 2026-12-15): lo que debe evaluar Calidad vuelve a la Bodega en el lote «en revisión» de su lote
+      // (`revision`), no a un almacén de cuarentena.
+      if (w.kind === 'cuarentena') fail(422, 'DATOS_INVALIDOS', 'la cuarentena es por lote: devuelve a la Bodega e indica que Calidad debe evaluarlo');
       const lot = (await c.query('SELECT l.id,l.sku_id,l.code,s.unit FROM stock_lots l JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) WHERE l.laboratory_id=$1 AND l.id=$2',
         [config.labId, body.lot_id])).rows[0];
       if (!lot) fail(422, 'DATOS_INVALIDOS', 'lote inexistente');
@@ -474,6 +477,7 @@ export function registrarOperaciones({read, command, config, app}) {
         fail(409, 'DEVOLUCION_EXCEDE', `${up.code} tiene ${asignado} ${lot.unit} del lote ${lot.code} entregados sin consumir: solo eso puede volver al almacén`);
       }
       await bloquearClaves(c, config, [{sku_id: lot.sku_id, warehouse_id: w.id}]);
+      const loteEntra = body.revision ? (await loteEnRevision(c, config, lot.id)).id : lot.id;
       const devueltas = [];
       let primera = null;
       let resta = await calcula(c, '$1::numeric(14,4)', [body.quantity]);
@@ -481,12 +485,12 @@ export function registrarOperaciones({read, command, config, app}) {
         if (!(await compara(c, resta, '>', '0'))) break;
         const x = await calcula(c, 'least($1::numeric,$2::numeric)::numeric(14,4)', [k.assigned, resta]);
         if (!(await compara(c, x, '>', '0'))) continue;
-        const mov = await insertarMovimiento(c, config, {type: 'devolucion', sku_id: lot.sku_id, lot_id: lot.id, warehouse_id: w.id, quantity: x, unit: lot.unit,
-          order_id: up.order_id, work_id: up.work_id, actor: auth.user_id, operation: key, reason: `devolución ${up.code}`});
+        const mov = await insertarMovimiento(c, config, {type: 'devolucion', sku_id: lot.sku_id, lot_id: loteEntra, warehouse_id: w.id, quantity: x, unit: lot.unit,
+          order_id: up.order_id, work_id: up.work_id, actor: auth.user_id, operation: key, reason: `devolución ${up.code}${body.revision ? ' (en revisión)' : ''}`});
         const entrada = randomUUID();
         primera ??= entrada;
         const f = await anotar(c, config, {delivery: k.delivery_movement_id, kind: 'devuelto_up', quantity: x, movementId: mov.id, id: entrada,
-          note: `${body.motivo === 'sustitucion' ? 'Para sustituir' : 'Sobrante'}: devuelto por ${up.code} a ${w.code}${body.note ? ` · ${body.note}` : ''}`.slice(0, 1000), auth, key});
+          note: `${body.motivo === 'sustitucion' ? 'Para sustituir' : 'Sobrante'}: devuelto por ${up.code} a ${w.code}${body.revision ? ' (en revisión de Calidad)' : ''}${body.note ? ` · ${body.note}` : ''}`.slice(0, 1000), auth, key});
         await moverCustodia(c, config, k.delivery_movement_id, {assigned: `-${x}`, returned: x});
         devueltas.push({folio: f, delivery_movement_id: k.delivery_movement_id, movement_id: mov.id, quantity: x});
         resta = await calcula(c, '($1::numeric-$2::numeric)::numeric(14,4)', [resta, x]);

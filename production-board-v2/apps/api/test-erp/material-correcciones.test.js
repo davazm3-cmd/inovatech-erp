@@ -31,7 +31,6 @@ const item = async name => (await owner.query(`SELECT i.id,i.category,i.current_
   JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND v.display_name=$2`,
 [lab, name])).rows[0];
 const skuDe = async code => (await owner.query('SELECT id,unit FROM skus WHERE laboratory_id=$1 AND code=$2', [lab, code])).rows[0];
-const almacen = async code => (await owner.query('SELECT id FROM warehouses WHERE laboratory_id=$1 AND code=$2', [lab, code])).rows[0].id;
 const codigoAlmacen = async id => (await owner.query('SELECT code FROM warehouses WHERE laboratory_id=$1 AND id=$2', [lab, id])).rows[0].code;
 const detalle = async id => (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${id}`)).body;
 const hoyMas = async dias => (await owner.query("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+$1::int)::text AS d", [dias])).rows[0].d;
@@ -285,6 +284,9 @@ test('evaluar no apto y dar de baja una sola vez: en cuarentena es una salida; l
   r = await recibir(S.almacen, r.body.returns[0].return_id, {measurement: medicion('1')});
   const revision = await revisionDe(lote), principal = ALMACEN_PRINCIPAL;
   const it = await itemDe(r.body.movement_id);
+  // La lista de Calidad juzga al lote en revisión por su lote original: su retención propia no impide declararlo apto (270).
+  const enLista = (await http.get(S.calidad, '/api/v1/inventario/material-entregado')).body.quarantine.find(q => q.id === it.id);
+  assert.deepEqual([enLista.en_revision, enLista.review_of_lot_id, enLista.restrictions], [true, lote, []], JSON.stringify(enLista));
   r = await evaluarCuarentena(S.calidad, it.id, it.revision, 'no_apto', medicion('1'), {justification: 'Disco astillado: no apto (prueba)'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const evQ = r.body.evaluation_id;
@@ -326,10 +328,10 @@ test('evaluar no apto y dar de baja una sola vez: en cuarentena es una salida; l
 
 test('bodega única: ya no se traslada a cuarentena; lo dudoso se retiene en su lote y sale del disponible hasta liberarse', async () => {
   await criterios([]);
-  const principal = ALMACEN_PRINCIPAL, cuarentena = await almacen('CUARENTENA');
+  const principal = ALMACEN_PRINCIPAL;
   const lote = await recibirLote('SKU-COLORANTE', '30');
   const utilAntes = await utilizable(principal, 'SKU-COLORANTE');
-  const tr = await http.post(S.almacen, '/api/v1/inventario/transferencias', {lot_id: lote, from_warehouse_id: principal, to_warehouse_id: cuarentena, quantity: '10',
+  const tr = await http.post(S.almacen, '/api/v1/inventario/transferencias', {lot_id: lote, from_warehouse_id: principal, to_warehouse_id: randomUUID(), quantity: '10',
     reason: 'Frasco con sello dudoso (prueba)'});
   assert.equal(tr.status, 404, 'sin traspaso');
   const h = await http.post(S.almacen, '/api/v1/inventario/retenciones', {lot_id: lote, warehouse_id: null, kind: 'cuarentena', reason: 'Frasco con sello dudoso (prueba)'});
@@ -355,7 +357,8 @@ test('recepción sin cuantificar cuando el método no está soportado; después 
   assert.deepEqual([r.body.status, r.body.movement_id], ['sin_cuantificar', null]);
   k = await custodia(entrega);
   assert.deepEqual([k.in_return, k.returned], ['2.0000', '0.0000'], 'sigue identificado como devolución en curso, sin existencia');
-  assert.equal(await saldo(lote, await almacen('CUARENTENA')), '0.0000');
+  const rv = await revisionDe(lote);
+  assert.equal(rv ? await saldo(rv, ALMACEN_PRINCIPAL) : '0.0000', '0.0000', 'nada entró en revisión');
   assert.equal((await listado(S.almacen, 'abiertos')).returns.find(x => x.id === dev).status, 'sin_cuantificar');
   // Con un criterio que permite contar, Almacén la cuantifica: entra a cuarentena.
   await criterios([CERAMICA]);
@@ -524,31 +527,6 @@ test('Administración de accesos puede asignar calidad.liberar_material a otro r
   r = await evaluarEntrega(await sesion('tecnico'), entrega, k.revision, 'no_apto', medicion('1'));
   assert.equal(r.status, 403);
   assert.equal(await ops(r.key), 0);
-});
-
-test('recibir directamente en cuarentena: entra en evaluación ligado a su recepción y fuera del disponible; liberar exige elegir el almacén', async () => {
-  await criterios([]);
-  const cuarentena = await almacen('CUARENTENA');
-  const lote = await recibirLote('SKU-COLORANTE', '12', cuarentena);
-  const mov = (await owner.query("SELECT id FROM stock_movements WHERE laboratory_id=$1 AND lot_id=$2 AND movement_type='recepcion'", [lab, lote])).rows[0].id;
-  const it = await itemDe(mov);
-  assert.deepEqual([it.origin, it.quantity, it.pending], ['recepcion', '12.0000', '12.0000']);
-  assert.equal(await utilizable(cuarentena, 'SKU-COLORANTE'), '0');
-  const sku = await skuDe('SKU-COLORANTE');
-  const eleg = (await http.get(S.almacen, `/api/v1/inventario/lotes-elegibles?sku_id=${sku.id}&warehouse_id=${cuarentena}`)).body;
-  assert.ok(eleg.lots.length > 0 && eleg.lots.every(l => !l.eligible), 'ningún consumo ni surtido lo toma');
-  const fila = (await listado(S.calidad, 'abiertos')).quarantine.find(x => x.id === it.id);
-  assert.deepEqual([fila.origin, fila.entered_by.includes('Almac'), fila.return_folio, fila.transfer_folio], ['recepcion', true, null, null]);
-  // Sin almacén de destino (no hay origen al que volver) no se libera: la evaluación no se registra.
-  let r = await evaluarCuarentena(S.calidad, it.id, it.revision, 'apto', medicion('12', 'ml', 'volumen'));
-  assert.deepEqual([r.status, r.body.code], [422, 'DATOS_INVALIDOS']);
-  assert.equal((await owner.query('SELECT count(*)::int AS n FROM inventory_material_evaluations WHERE laboratory_id=$1 AND item_id=$2', [lab, it.id])).rows[0].n, 0);
-  r = await evaluarCuarentena(S.calidad, it.id, it.revision, 'apto', medicion('12', 'ml', 'volumen'), {warehouse_id: ALMACEN_PRINCIPAL,
-    justification: 'Inspección de recepción conforme (prueba)'});
-  assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.deepEqual([r.body.pending, r.body.warehouse_code], ['0.0000', await codigoAlmacen(ALMACEN_PRINCIPAL)]);
-  assert.equal(await saldo(lote, cuarentena), '0.0000');
-  assert.equal(await saldo(lote, ALMACEN_PRINCIPAL), '12.0000');
 });
 
 test('tras corregir e incorporar, la devolución por UP solo toma lo conservado y la custodia lo registra; nunca lo no apto ni lo dado de baja', async () => {

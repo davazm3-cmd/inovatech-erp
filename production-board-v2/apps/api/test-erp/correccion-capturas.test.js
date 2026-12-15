@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, config, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, config, pagosYCostos, ALMACEN_PRINCIPAL, almacenHeredado} from './helpers.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 import {operacion} from '../src/semillas/_util.js';
 
@@ -24,7 +24,6 @@ before(async () => {
 after(async () => {await app.close(); await owner.end();});
 
 const skuDe = async code => (await owner.query('SELECT id FROM skus WHERE laboratory_id=$1 AND code=$2', [lab, code])).rows[0].id;
-const almacen = async code => (await owner.query('SELECT id FROM warehouses WHERE laboratory_id=$1 AND code=$2', [lab, code])).rows[0].id;
 const fecha = async dias => (await owner.query("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+$1::int)::text AS d", [dias])).rows[0].d;
 const saldo = async (lot, wh = PRINCIPAL) => (await owner.query('SELECT coalesce(sum(on_hand),0)::text AS q FROM stock_balances WHERE laboratory_id=$1 AND lot_id=$2 AND warehouse_id=$3',
   [lab, lot, wh])).rows[0].q;
@@ -118,7 +117,7 @@ test('D15: la merma del remanente de una unidad abierta no se corrige aquí (dev
 
 test('bodega única: un traspaso anterior queda solo para consulta (no se corrige desde ninguno de sus movimientos)', async () => {
   const rec = await recibir('SKU-COLORANTE', '10');
-  const prod = await almacen('PRODUCCION');
+  const prod = await almacenHeredado();
   // Un traspaso registrado antes de la bodega única (David, 2026-12-15): se arma directo en la base, como lo dejó el comando retirado.
   const c = await owner.connect();
   let t;
@@ -150,7 +149,7 @@ test('D15: una carga inicial se corrige; desde aquí el consumo y el conteo se r
   assert.equal((await http.post(S.almacen, '/api/v1/inventario/articulos', {code, name: `Artículo D15 ${code} · SINTÉTICO`, unit: 'g', category_code: 'consumibles'})).status, 201);
   // Dos líneas a costos distintos: 8 g a 10 y 2 g a 20 → promedio 12. Deshacer la segunda devuelve exactamente el promedio 10.
   const csv = `articulo,almacen,lote,caducidad,cantidad,costo_unitario,documento\r\n${code},ALMACEN-PRINCIPAL,${codigo('L')},${await fecha(200)},8,10,`
-    + `\r\n${code},PRODUCCION,${codigo('L')},${await fecha(200)},2,20,`;
+    + `\r\n${code},ALMACEN-PRINCIPAL,${codigo('L')},${await fecha(200)},2,20,`;
   // AUD-22: el costo de cada lote lo captura quien tiene el permiso de costos. Almacén recibe «Pagos y costos» para esta carga
   // (comando real asignarRol) y se le retira enseguida; sin él, una carga con costos es 403.
   await pagosYCostos(http, S.admin, ['almacen']);

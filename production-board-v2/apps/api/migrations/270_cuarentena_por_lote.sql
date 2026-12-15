@@ -152,6 +152,20 @@ BEGIN
  RETURN NEW;
 END $$;
 
+-- 3c. Lo que un trabajo devuelve para que Calidad lo evalúe entra al lote «en revisión» de su lote. Cuerpo de la 040 con esa excepción.
+CREATE OR REPLACE FUNCTION public.inventory_guard_custody_return() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
+DECLARE k record; m record;
+BEGIN
+ SELECT order_id,work_id,sku_id,lot_id INTO k FROM public.inventory_delivery_custody WHERE laboratory_id=NEW.laboratory_id AND delivery_movement_id=NEW.delivery_movement_id;
+ SELECT movement_type,order_id,work_id,sku_id,lot_id,quantity INTO m FROM public.stock_movements WHERE laboratory_id=NEW.laboratory_id AND id=NEW.movement_id;
+ IF m.movement_type IS DISTINCT FROM 'devolucion' OR ROW(m.order_id,m.work_id,m.sku_id) IS DISTINCT FROM ROW(k.order_id,k.work_id,k.sku_id)
+  OR (m.lot_id IS DISTINCT FROM k.lot_id AND NOT EXISTS(SELECT 1 FROM public.stock_lots rl
+    WHERE rl.laboratory_id=NEW.laboratory_id AND rl.id=m.lot_id AND rl.review_of_lot_id=k.lot_id))
+  OR m.quantity IS DISTINCT FROM NEW.quantity
+ THEN RAISE EXCEPTION 'a return by unit mirrors its return movement'; END IF;
+ RETURN NEW;
+END $$;
+
 -- 4. Costo: un lote en revisión no tiene compra ni carga propias; su costo por lote es el de su lote original. Cuerpos de la 067
 -- con el lote base (coalesce(review_of_lot_id,id)).
 CREATE OR REPLACE FUNCTION public.inventory_freeze_movement_cost() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
@@ -217,7 +231,8 @@ END $$;
 
 CREATE OR REPLACE FUNCTION public.inventory_lot_costs(lab uuid,method text)
 RETURNS TABLE(lot_id uuid,sku_id uuid,unit_cost numeric,cost_source text)
-LANGUAGE sql STABLE SET search_path=pg_catalog,public,pg_temp AS $$
+-- Sin SET, como en la 054/067: el planificador la expande en la consulta (H-10); el cuerpo va calificado (EN_LINEA en rls-security-definer).
+LANGUAGE sql STABLE AS $$
  SELECT l.id,l.sku_id,
    CASE method WHEN 'estandar' THEN nullif(p.reference_cost,0)::numeric
     WHEN 'identificado_por_lote' THEN coalesce(x.cost,nullif(p.reference_cost,0)::numeric)
@@ -236,6 +251,19 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,public,pg_temp AS $$
       WHERE il.laboratory_id=l.laboratory_id AND il.lot_id IN (SELECT x.id FROM public.stock_lots x WHERE x.laboratory_id=l.laboratory_id AND (x.id=coalesce(l.review_of_lot_id,l.id) OR x.review_of_lot_id=coalesce(l.review_of_lot_id,l.id))) AND il.unit_cost IS NOT NULL AND il.quantity>0) y) x ON method='identificado_por_lote'
  WHERE l.laboratory_id=lab AND public.inventory_cost_method_valid(method)
 $$;
+
+-- 4b. Bodega única (David, 2026-12-15): no se crean almacenes de tipo cuarentena (la cuarentena es por lote). Los perfiles que ya
+-- lo eran se conservan para consulta.
+CREATE FUNCTION public.inventory_guard_no_quarantine_profile() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
+BEGIN
+ IF NEW.kind='cuarentena' AND (TG_OP='INSERT' OR OLD.kind IS DISTINCT FROM 'cuarentena') THEN
+  RAISE EXCEPTION 'quarantine is by lot: no new quarantine warehouses';
+ END IF;
+ RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.inventory_guard_no_quarantine_profile() FROM PUBLIC;
+CREATE TRIGGER inventory_guard_no_quarantine_profile BEFORE INSERT OR UPDATE OF kind ON public.inventory_warehouse_profiles
+ FOR EACH ROW EXECUTE FUNCTION public.inventory_guard_no_quarantine_profile();
 
 -- 5. Esta migración altera tablas fuente de Historial (100) y Unidades (101) (stock_lots, stock_movements): se recertifican como en
 -- la 257.

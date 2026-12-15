@@ -294,7 +294,8 @@ test('visibilidad: cada perfil ve solo las categorías y secciones que puede lee
   assert.ok(!CATEGORIAS.some((c) => c.sections.some((x) => x.kind === 'pendiente')), 'sin secciones «pendientes» en ninguna categoría');
 
   const alm = vistaDe('almacen');
-  assert.ok(alm.secciones('inventarios').includes('almacenes') && alm.secciones('inventarios').includes('inventario.compras'));
+  // Bodega única (David, 2026-12-15): sin pantalla de Almacenes.
+  assert.ok(!alm.secciones('inventarios').includes('almacenes') && alm.secciones('inventarios').includes('inventario.compras'));
   assert.ok(!alm.ids.includes('nomina-destajo') && !alm.ids.includes('finanzas'));
 
   const dir = vistaDe('direccion');

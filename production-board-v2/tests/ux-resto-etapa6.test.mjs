@@ -237,7 +237,7 @@ test('H-51 · «Para continuar falta …» en Nota de crédito y Nuevo doctor', 
 });
 
 test('H-111 · Configuración ya no pide «Cierra y vuelve a abrir» tras un 409; adopta la versión vigente', async () => {
-  for (const archivo of ['components/configuracion/Almacenes.jsx', 'components/configuracion/Precios.jsx', 'components/configuracion/Estaciones.jsx']) {
+  for (const archivo of ['components/configuracion/Precios.jsx', 'components/configuracion/Estaciones.jsx']) {
     const src = await fuente(archivo);
     assert.doesNotMatch(src, /Cierra y vuelve a abrir/, archivo);
     assert.match(src, /AvisoVersionVigente cambiados=/, `${archivo}: avisa qué cambió`);
