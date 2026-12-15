@@ -6,6 +6,7 @@ import {
 } from '@/components/ui/sheet';
 import { CampoSelect, CampoTexto, CampoNota, NoDisponible } from './ui';
 import { Faltan } from '@/components/ui/campo';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useInvCommand, useInvQuery, usePermisos } from './useInventario';
 import { PHOTO_KEYS } from './shared';
 import { QUANTITY_RE } from './meta';
@@ -29,7 +30,7 @@ export default function ArticuloForm({ open, onOpenChange, articulo = null, onSa
       code: articulo?.code ?? '', name: articulo?.name ?? '', unit: articulo?.unit ?? '', category_code: articulo?.category_code ?? '',
       presentation: articulo?.presentation ?? '', storage: articulo?.storage ?? '', purchase_unit: articulo?.purchase_unit ?? '',
       purchase_factor: limpio(articulo?.purchase_factor), reference_cost: limpio(articulo?.reference_cost), default_supplier_id: articulo?.default_supplier_id ?? '',
-      yield_per_unit: limpio(articulo?.yield_per_unit), yield_label: articulo?.yield_label ?? '', photo_key: articulo?.photo_key ?? '', notes: articulo?.notes ?? '',
+      yield_per_unit: limpio(articulo?.yield_per_unit), yield_label: articulo?.yield_label ?? '', photo_key: articulo?.photo_key ?? '', notes: articulo?.notes ?? '', whole_units: articulo?.whole_units === true,
     });
   }, [open, articulo]);
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
@@ -47,7 +48,7 @@ export default function ArticuloForm({ open, onOpenChange, articulo = null, onSa
     const perfil = {
       category_code: f.category_code || null, presentation: opcional(f.presentation), storage: opcional(f.storage),
       purchase_unit: opcional(f.purchase_unit), purchase_factor: opcional(f.purchase_factor), default_supplier_id: f.default_supplier_id || null,
-      yield_per_unit: opcional(f.yield_per_unit), yield_label: opcional(f.yield_label), photo_key: f.photo_key || null, notes: opcional(f.notes),
+      yield_per_unit: opcional(f.yield_per_unit), yield_label: opcional(f.yield_label), photo_key: f.photo_key || null, notes: opcional(f.notes), whole_units: f.whole_units === true,
       ...(permisos.costos ? { reference_cost: opcional(f.reference_cost) } : {}),
     };
     const r = nuevo
@@ -98,6 +99,13 @@ export default function ArticuloForm({ open, onOpenChange, articulo = null, onSa
           )}
           <CampoSelect label="Proveedor habitual" value={f.default_supplier_id} onChange={set('default_supplier_id')} ninguno="Sin proveedor habitual"
             options={(cat?.proveedores ?? []).filter((p) => p.active || p.id === f.default_supplier_id).map((p) => ({ value: p.id, label: p.name }))} />
+          <label className="flex items-start gap-2 text-sm">
+            <Checkbox checked={f.whole_units === true} onCheckedChange={(on) => setF((x) => ({ ...x, whole_units: on === true }))} data-testid="inv-art-pieza-entera" className="mt-0.5" />
+            <span>
+              <span className="font-medium">Pieza entera</span>
+              <span className="block text-xs text-muted-foreground">No se mueven fracciones; para usar parte de una pieza, ábrela en Unidades abiertas.</span>
+            </span>
+          </label>
           <CampoSelect label="Ícono" value={f.photo_key} onChange={set('photo_key')} ninguno="Genérico" options={PHOTO_KEYS.map((k) => ({ value: k, label: k }))} />
           <CampoNota label="Notas" value={f.notes} onChange={set('notes')} />
         </div>

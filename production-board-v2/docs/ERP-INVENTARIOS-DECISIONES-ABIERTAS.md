@@ -3,7 +3,7 @@
 > **Estado al 2026-12-03:** ninguna decisión de esta ficha queda abierta. El nombre del archivo se conserva porque otros
 > documentos lo enlazan. David decidió el resto el 2026-10-30 (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3)
 > y D16 el 2026-11-10 (§4 de ese archivo). D4, D19 y D23 se quedan como hoy; D6 está construida (CX-02). D5, D10,
-> D12–D14, D16, D21, D22 y D25 están decididas y por construir. Lo que sigue esperando al laboratorio está en
+> D12–D14, D21, D22 y D25 están decididas y por construir (D16 está construida). Lo que sigue esperando al laboratorio está en
 > `docs/PREGUNTAS-LABORATORIO.md` §4 (INV-49, INV-51, REC-18, REC-20 y SUP-23; INV-54 la contestó el laboratorio el 2026-12-04: sí quieren mínimos, se queda D22).
 
 Revisión de cada pendiente de `ERP-AUDITORIA-INVENTARIOS.md` §6 y de `ERP-DECISIONES-PENDIENTES.md` §4.6 frente a las
@@ -224,6 +224,9 @@ Van agrupadas por dependencia, primero cantidades, disponibilidad, reservas, dis
   - los comandos rechazarían las fracciones fuera de una unidad abierta.
 - **Bloquea:** no bloquea.
 **Decidida por David el 2026-10-30:** opción B — marca «pieza entera»; fracción solo con unidad abierta. Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
+**Construida el 2026-12-10 (migración 266):** casilla «Pieza entera» en el perfil del artículo, sin valor de fábrica; sin unidad abierta se rechaza toda fracción con 409 `PIEZA_ENTERA` (consumo, traspaso, merma, devolución, surtido, recepción, OC, solicitud, carga inicial, correcciones de recepción, conteos, devolución de material en custodia y liberación apta de cuarentena).
+
+**Regla de David (2026-12-13):** «En un artículo de pieza entera se acepta una fracción en un lote solo hasta lo que queda de su unidad abierta en ese almacén: el conteo puede registrar 0,75, el recall y la merma pueden dar de baja ese resto. Sin unidad abierta, nada fraccionario.» El resto vale solo en el conteo (captura, conteo móvil y ajuste), la merma, la baja de lo no apto y el cierre de recall (David, 2026-12-14); el traspaso, el consumo directo, la custodia (devolución y evaluación de cuarentena, apta o no apta), las correcciones y los demás comandos siguen sin aceptar ninguna fracción fuera de una unidad abierta. Una baja tampoco pasa de la parte fraccionaria de la existencia del lote en su almacén: el mismo resto no se da de baja dos veces (David, 2026-12-14). Dar de baja todo el saldo ya no exime. Cerrar una unidad abierta acota el remanente al saldo vigente del lote en su almacén.
 
 ### D6 · Roles todavía sin decidir (resto de DEC-INV-12)
 La parte de compras ya está decidida y construida. Quedan tres preguntas:
@@ -542,6 +545,8 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
 **Choque resuelto por David el 2026-11-10:** opción A, «sí existen; el proveedor descuenta sobre la factura y el sistema lo registra» (manda el laboratorio del 2026-11-09 §5). Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §4. Por construir: nota de crédito o devolución al proveedor, ligada a la OC y a CxP.
 **Forma decidida por David el 2026-12-10:** devolución de material. Almacén registra lote y cantidad que regresan de una OC; salen del inventario y el sistema genera la nota de crédito (cantidad × precio de la OC) que baja el saldo por pagar de la factura de esa OC (`docs/DECISIONES-DISCREPANCIAS-SPEC.md`, 2026-12-10).
 
+**Construida el 2026-12-10 (migración 268):** tablas inmutables `inventory_supplier_returns`, `inventory_supplier_return_voids`, `supplier_credit_notes`, `supplier_credit_note_applications` y `supplier_credit_note_refunds`; comando `devolverMaterialProveedor` (`POST /api/v1/inventario/compras/ordenes/:id/devoluciones`, permiso `inventario.recibir`). Sale del inventario lo devuelto (de un almacén o de cuarentena pendiente, que pasa a «devuelta») y se genera la nota (cantidad × precio de la OC) que se aplica a la factura vigente de la OC; lo que no alcance o sin factura queda «por aplicar» y se aplica al registrar la factura. El saldo de la factura resta las notas en CxP (lista, detalle, pagable, excedente, antigüedad). Ver INV-FR-150. Decisiones de David del 2026-12-11 (A y B) y del 2026-12-12 (persona distinta en el reembolso, saldo liberado y «solo con algo pagado»): (A) una persona con `finanzas.cxp`, distinta de quien registró la devolución, puede anularla completa con motivo obligatorio; el material regresa al lote y almacén de origen, la nota se cancela quitando sus aplicaciones y se avisa a Almacén; si la devolución salió de cuarentena, el regreso reabre una partida nueva «en evaluación» (la original queda «devuelta» como historia). (B) Con la factura ya pagada la nota queda como saldo a favor con el proveedor, visible en CxP, y se aplica sola a la siguiente factura de esa OC; `finanzas.cxp`, una persona distinta de quien registró la devolución, puede marcarla «reembolsada» (fecha, referencia, nota), solo por el total pendiente en ese momento. El estado de la nota se deriva de importes (aplicado y reembolsado), no es un candado: lo que se libera después de un reembolso (al anular la factura donde estaba aplicada) vuelve a ser saldo a favor normal, que se aplica sola a la siguiente factura de esa OC o se reembolsa otra vez (otro registro de reembolso; David, 2026-12-12). Solo se reembolsa lo que a ese proveedor ya se le pagó por esa OC (David, 2026-12-12): sin factura, o con factura sin pagos, la nota espera a la factura y se descuenta de ella (409 `NOTA_SIN_PAGO`; el disparador lo repite: lo reembolsado de las notas de la OC no excede lo pagado a facturas vigentes). El reverso de un pago no «libera» notas: sube el saldo de la factura y las notas pendientes se le aplican. Con cualquier reembolso la devolución ya no se puede anular (`NOTA_REEMBOLSADA`): el dinero ya regresó. El material de una devolución anulada que volvió a cuarentena se puede devolver otra vez al proveedor.
+
 ### D21 · Diferencias en la recepción (C3.05)
 - **Hoy:**
   - la recepción contra OC registra lo que llega; una OC se cierra con faltante y motivo, y la sobre-recepción respeta la
@@ -565,6 +570,8 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
   enviaría lo dañado aceptado a CUARENTENA.
 - **Bloquea:** no bloquea. Mientras tanto, la evidencia se adjunta a la recepción o a la OC.
 **Decidida por David el 2026-10-30:** opción B — diferencias con efectos (dañado aceptado a cuarentena; rechazado queda pendiente). Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
+
+**Construida el 2026-12-10 (migración 267):** tabla inmutable `inventory_receipt_differences`; `recibirOrdenCompra` acepta por línea `damaged_accepted` (entra a cuarentena con su evaluación de Calidad y cuenta como recibido), `rejected` y `missing` (no entran, siguen pendientes), cada uno con motivo obligatorio. Sin almacén de cuarentena activo: 409 `ALMACEN_CUARENTENA_PENDIENTE`. El detalle de la OC muestra «Diferencias al recibir». Ver INV-FR-149. La reposición o la nota de crédito del rechazado esperan D16.
 
 ### D19 · ¿El sobrante devuelto desde producción pasa por los criterios de reutilización?
 - **Hoy:** hay dos vías para devolver lo entregado a un trabajo.

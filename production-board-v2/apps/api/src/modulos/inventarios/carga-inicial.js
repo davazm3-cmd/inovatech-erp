@@ -85,7 +85,7 @@ export async function validarCarga(c, config, {csv}) {
     extra_cells: f.length > cabecera.length && f.slice(cabecera.length).some(x => x.trim() !== '')}));
   const fecha = await fechaLaboratorio(c, config);
   // AUD-22: el costo de referencia vigente de cada artículo (el que tomará la línea sin costo capturado).
-  const skus = new Map((await c.query(`SELECT s.id,s.code,s.unit,s.active,p.reference_cost::text AS reference_cost FROM skus s
+  const skus = new Map((await c.query(`SELECT s.id,s.code,s.unit,s.active,p.reference_cost::text AS reference_cost, coalesce(p.whole_units,false) AS whole_units FROM skus s
     LEFT JOIN inventory_sku_profiles p ON (p.laboratory_id,p.sku_id)=(s.laboratory_id,s.id) WHERE s.laboratory_id=$1 AND s.code=ANY($2::text[])`,
     [config.labId, [...new Set(lineas.map(l => l.articulo))]])).rows.map(r => [r.code, r]));
   const almacenes = new Map((await c.query('SELECT id,code,active FROM warehouses WHERE laboratory_id=$1 AND code=ANY($2::text[])',
@@ -114,6 +114,8 @@ export async function validarCarga(c, config, {csv}) {
       if (vencidoEn(l.caducidad, fecha)) l.warnings.push(`El lote venció el ${fechaDiaTexto(l.caducidad)}: quedará como caducado (no elegible) hasta su baja.`);
     }
     if (!QUANTITY.test(l.cantidad) || !/[1-9]/.test(l.cantidad)) l.errors.push(`Cantidad inválida «${l.cantidad}»: un número mayor que cero, con punto decimal y hasta 4 decimales.`);
+    // D5: un artículo de pieza entera se carga en piezas completas; la fracción de una pieza abierta se registra desde Unidades abiertas.
+    else if (s?.whole_units && /\.\d*[1-9]/.test(l.cantidad)) l.errors.push(`El artículo ${l.articulo} se maneja por pieza entera: la cantidad debe ser un número entero.`);
     // El costo cabe en la línea (numeric(14,4): hasta 10 enteros y 4 decimales, como QUANTITY); uno mayor es un error de la
     // línea, no un fallo al insertar (revisión de aud/compras).
     const costoInvalido = l.costo_unitario && (!QUANTITY.test(l.costo_unitario) || !/[1-9]/.test(l.costo_unitario));

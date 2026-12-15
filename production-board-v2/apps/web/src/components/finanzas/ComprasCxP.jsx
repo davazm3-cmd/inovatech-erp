@@ -79,6 +79,7 @@ const SUBTABS = [
   { id: 'compras', label: 'Órdenes de compra', icon: ShoppingCart },
   { id: 'facturas', label: 'Facturas de proveedor', icon: FileText },
   { id: 'pagos', label: 'Pagos a proveedores', icon: Wallet },
+  { id: 'notas', label: 'Notas de crédito', icon: Undo2 },
   { id: 'antiguedad', label: 'Antigüedad', icon: Hourglass },
 ];
 const masDias = (fecha, dias) => {
@@ -667,6 +668,7 @@ function DocumentosFacturaSheet({ factura, puede, onClose }) {
             <div><dt className="text-xs uppercase text-muted-foreground">Orden de compra</dt><dd>{factura?.purchase_order_folio}</dd></div>
             <div><dt className="text-xs uppercase text-muted-foreground">Fecha · vence</dt><dd>{fechaLab(factura?.invoice_date)} · {fechaLab(factura?.due_date)}</dd></div>
             <div><dt className="text-xs uppercase text-muted-foreground">Importe</dt><dd className="font-mono">{money(factura?.amount)}</dd></div>
+            {Number(factura?.credited) > 0 && <div><dt className="text-xs uppercase text-muted-foreground">Notas de crédito</dt><dd className="font-mono">{money(factura.credited)}</dd></div>}
             <div><dt className="text-xs uppercase text-muted-foreground">Saldo</dt><dd className="font-mono">{money(factura?.balance)}</dd></div>
             <div><dt className="text-xs uppercase text-muted-foreground">Recibido amparado</dt><dd className="font-mono">{factura?.conciliacion === null ? 'Restringido' : money(factura?.received_value)}</dd></div>
             <div><dt className="text-xs uppercase text-muted-foreground">Capturó</dt><dd>{factura?.created_by}</dd></div>
@@ -880,7 +882,7 @@ function Facturas({ puede, onPagar }) {
                       )}
                     </TableCell>
                     <TableCell className="text-right font-mono text-[12px] tabular-nums">{money(f.amount)}</TableCell>
-                    <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', Number(f.balance) > 0 ? 'text-foreground' : 'text-muted-foreground')}>{money(f.balance)}</TableCell>
+                    <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', Number(f.balance) > 0 ? 'text-foreground' : 'text-muted-foreground')}>{money(f.balance)}{Number(f.credited) > 0 && <span className="block text-xs font-normal text-muted-foreground" data-testid="cxp-factura-nota-credito">con nota de crédito {money(f.credited)}</span>}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
                         <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => setDocs(f)} aria-label={`Ver ${f.folio}`}>
@@ -1083,6 +1085,146 @@ function Antiguedad({ onConfigurar }) {
   );
 }
 
+// D16 (David, 2026-12-11): la nota de crédito la genera Almacén al devolver material; aquí Finanzas la ve por proveedor y por OC con su
+// estado, anula la devolución (otra persona distinta de quien la registró) y marca como reembolsada la nota que quedó como saldo a favor.
+const ESTADO_NOTA = {
+  por_aplicar: { label: 'Por aplicar', tone: 'amber' },
+  parcial: { label: 'Aplicada en parte', tone: 'sky' },
+  aplicada: { label: 'Aplicada', tone: 'emerald' },
+  reembolsada: { label: 'Reembolsada', tone: 'violet' },
+  anulada: { label: 'Anulada', tone: 'slate' },
+};
+function NotasCredito({ puede }) {
+  const { search, setSearch, q } = useBusqueda();
+  const [estado, setEstado] = useState('todas');
+  const [anular, setAnular] = useState(null);
+  const [reembolsar, setReembolsar] = useState(null);
+  const [fechaR, setFechaR] = useState('');
+  const [refR, setRefR] = useState('');
+  const [notaR, setNotaR] = useState('');
+  const { run, busy } = useComando();
+  const notas = useApiQuery('/finanzas/cxp/notas-credito');
+  useAlCambiarFinanzas(notas.reload);
+  const confirmarAnulacion = async (motivo) => {
+    const rev = await revisionProveedor(anular.supplier_id).catch(() => null);
+    if (rev === null) { toast.error('No se pudo consultar la cuenta del proveedor.'); return; }
+    const res = await run(`/finanzas/cxp/devoluciones/${anular.return_id}/anular`, { reason: motivo, expected_supplier_revision: rev },
+      { exito: (r) => `Devolución ${r.folio} anulada; el material regresó al almacén` });
+    if (res.ok) setAnular(null);
+  };
+  const abrirReembolso = (n) => { setReembolsar(n); setFechaR(''); setRefR(''); setNotaR(''); };
+  const confirmarReembolso = async () => {
+    const rev = await revisionProveedor(reembolsar.supplier_id).catch(() => null);
+    if (rev === null) { toast.error('No se pudo consultar la cuenta del proveedor.'); return; }
+    const res = await run(`/finanzas/cxp/notas-credito/${reembolsar.id}/reembolso`,
+      { refunded_on: fechaR, reference: refR.trim(), ...(notaR.trim() ? { note: notaR.trim() } : {}), expected_supplier_revision: rev },
+      { exito: (r) => `Nota ${r.folio} marcada como reembolsada` });
+    if (res.ok) setReembolsar(null);
+  };
+  const visibles = (notas.data?.notes ?? []).filter((n) => (estado === 'todas' || n.state === estado)
+    && (!q || `${n.folio} ${n.supplier_name} ${n.order_folio} ${n.return_folio}`.toLowerCase().includes(q.toLowerCase())));
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="cxp-notas-credito">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
+        <Buscador value={search} onChange={setSearch} placeholder="Buscar nota, proveedor u orden de compra…" label="Buscar notas de crédito" />
+        <span className="text-xs text-muted-foreground">Estado:</span>
+        <Select value={estado} onValueChange={setEstado}>
+          <SelectTrigger className="h-8 w-[190px] text-xs" aria-label="Estado de la nota de crédito"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todas">Todas</SelectItem>
+            {Object.entries(ESTADO_NOTA).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        {notas.data?.saldo_favor != null && (
+          <span className="ms-auto rounded-md border bg-muted/30 px-2.5 py-1 text-xs" data-testid="cxp-saldo-favor">
+            Saldo a favor con proveedores <span className="font-mono font-semibold">{money(notas.data.saldo_favor)}</span>
+          </span>
+        )}
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto">
+        <ApiEstado query={notas} loadingLabel="Cargando notas de crédito…">
+          {(d) => (visibles.length === 0 ? <EmptyState icon={Undo2} title="Sin notas de crédito en este filtro" description="Las notas nacen cuando Almacén devuelve material de una orden de compra." /> : (
+            <>
+              {d.prices_visible === false && <PreciosOcultos className="mx-4 mt-3 sm:mx-5" />}
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Nota</TableHead><TableHead>Proveedor</TableHead><TableHead>Orden de compra</TableHead>
+                    <TableHead className="text-right">Importe</TableHead><TableHead className="text-right">Aplicado</TableHead><TableHead className="text-right">Por aplicar</TableHead>
+                    <TableHead>Estado</TableHead><TableHead />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {visibles.map((n) => (
+                    <TableRow key={n.id} data-testid={`cxp-nota-${n.folio}`}>
+                      <TableCell><span className="font-mono text-xs font-medium">{n.folio}</span><span className="block text-xs text-muted-foreground">{n.return_folio} · {fechaHora(n.created_at)}</span></TableCell>
+                      <TableCell className="text-xs">{n.supplier_name}</TableCell>
+                      <TableCell className="font-mono text-xs">{n.order_folio}</TableCell>
+                      <TableCell className="text-right font-mono text-xs tabular-nums">{n.amount == null ? '—' : money(n.amount)}</TableCell>
+                      <TableCell className="text-right font-mono text-xs tabular-nums">{n.applied == null ? '—' : money(n.applied)}</TableCell>
+                      <TableCell className="text-right font-mono text-xs tabular-nums">{n.pending == null ? '—' : money(n.pending)}</TableCell>
+                      <TableCell>
+                        <span data-testid={`cxp-nota-estado-${n.folio}`}><Meta meta={ESTADO_NOTA[n.state]} /></span>
+                        {n.refunded_on && <span className="mt-0.5 block text-xs text-muted-foreground">Reembolso {fechaLab(n.refunded_on)} · {n.refund_reference}</span>}
+                        {n.state === 'anulada' && <span className="mt-0.5 block max-w-[220px] text-xs text-muted-foreground">{n.voided_by}: {n.void_reason}</span>}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {puede.cxp && n.state !== 'anulada' && (
+                          <div className="flex justify-end gap-1.5">
+                            {n.pending != null && Number(n.pending) > 0 ? (
+                              n.can_refund === false ? (
+                                <span className="max-w-[200px] text-xs text-muted-foreground" data-testid={`cxp-nota-sin-pago-${n.folio}`}>Sin pago a este proveedor por la orden: espera a la factura</span>
+                              ) : (
+                                <Button variant="outline" size="sm" className="h-7 bg-card px-2 text-xs" onClick={() => abrirReembolso(n)} data-testid={`cxp-nota-reembolsar-${n.folio}`}>Marcar reembolsada</Button>
+                              )
+                            ) : null}
+                            {!(Number(n.refunded) > 0) && (
+                              <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-xs text-red-700" onClick={() => setAnular(n)} data-testid={`cxp-nota-anular-${n.folio}`}>
+                                <Ban className="h-3 w-3" /> Anular devolución
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </>
+          ))}
+        </ApiEstado>
+      </div>
+      <div className="flex shrink-0 items-center gap-2 border-t bg-muted/20 px-4 py-2 sm:px-5">
+        <Lock className="h-3.5 w-3.5 text-muted-foreground" />
+        <p className="text-xs text-muted-foreground">Registro interno de cuentas por pagar; no es un comprobante fiscal.</p>
+      </div>
+      <MotivoDialog abierto={Boolean(anular)} onClose={() => setAnular(null)} busy={busy} onConfirmar={confirmarAnulacion} etiqueta="Anular devolución"
+        titulo={`Anular la devolución ${anular?.return_folio || ''}`} placeholder="Ej.: el proveedor rechazó la devolución"
+        descripcion="El material regresa al lote y almacén de origen y la nota de crédito se cancela. Lo anula una persona distinta de quien registró la devolución." />
+      <Dialog open={Boolean(reembolsar)} onOpenChange={(v) => { if (!v) setReembolsar(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Marcar reembolsada {reembolsar?.folio || ''}</DialogTitle>
+            <DialogDescription className="text-xs">El proveedor devolvió {reembolsar?.pending ? money(reembolsar.pending) : 'el importe pendiente'}. Se reembolsa el total pendiente de hoy; si después se libera saldo, vuelve a quedar a favor. Lo registra una persona distinta de quien hizo la devolución.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <div className="grid gap-1.5"><Label className="text-xs" htmlFor="nr-fecha">Fecha del reembolso</Label>
+              <Input id="nr-fecha" type="date" value={fechaR} onChange={(e) => setFechaR(e.target.value)} className="h-8 text-xs" data-testid="cxp-nota-reembolso-fecha" /></div>
+            <div className="grid gap-1.5"><Label className="text-xs" htmlFor="nr-ref">Referencia</Label>
+              <Input id="nr-ref" value={refR} maxLength={120} onChange={(e) => setRefR(e.target.value)} className="h-8 text-xs" data-testid="cxp-nota-reembolso-referencia" /></div>
+            <div className="grid gap-1.5"><Label className="text-xs" htmlFor="nr-nota">Nota (opcional)</Label>
+              <Textarea id="nr-nota" value={notaR} maxLength={500} onChange={(e) => setNotaR(e.target.value)} className="min-h-[56px] text-xs" /></div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReembolsar(null)}>Cancelar</Button>
+            <Button onClick={confirmarReembolso} disabled={!fechaR || !refR.trim() || busy} data-testid="cxp-nota-reembolso-confirmar">Marcar reembolsada</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
 // ── Vista ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 const ComprasCxP = ({ puede = {}, hoy, onConfigurar, onNavigateModule, canNavigate, subInicial }) => {
   const [sub, setSub] = useState(SUBTABS.some((t) => t.id === subInicial) ? subInicial : 'facturas');
@@ -1110,6 +1252,7 @@ const ComprasCxP = ({ puede = {}, hoy, onConfigurar, onNavigateModule, canNaviga
       {sub === 'compras' && <Compras puede={puede} onFacturar={(o) => { setFacturar(o); setRegistrarFactura(true); }} onNavigateModule={onNavigateModule} canNavigate={canNavigate} />}
       {sub === 'facturas' && <Facturas puede={puede} onPagar={(f) => { setPagar(f); setRegistrarPago(true); }} />}
       {sub === 'pagos' && <PagosProveedor puede={puede} onRegistrar={() => { setPagar(null); setRegistrarPago(true); }} />}
+      {sub === 'notas' && <NotasCredito puede={puede} />}
       {sub === 'antiguedad' && <Antiguedad onConfigurar={onConfigurar} />}
       <RegistrarFacturaSheet open={registrarFactura} ocInicial={facturar} hoy={hoy} onClose={() => { setRegistrarFactura(false); setFacturar(null); }} />
       <RegistrarPagoProveedorSheet open={registrarPago} inicial={pagar} hoy={hoy} onClose={() => { setRegistrarPago(false); setPagar(null); }} />

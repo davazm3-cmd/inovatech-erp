@@ -29,14 +29,15 @@ modulo: 15-inventarios
 - [x] Mínimos y máximos frente a «no hay máximos ni mínimos» y al 33 % (Dif. 4 y 5): INV-54 contestada A (sí quieren mínimos) e INV-52 contestada por David (2026-12-10: urgente al 10 % del mínimo).
 - [ ] Devolución al proveedor (Dif. 6, D16).
 - [ ] Compras que no son de producción (Dif. 7, N7).
-- [ ] Marca de pieza entera, cierre mensual, merma de disco repartida (Dif. 8, D5, D12, D13); D14 y D25 verificados: sin construir.
+- [x] Marca de pieza entera (Dif. 8, D5; construida el 2026-12-10, migración 266).
+- [ ] Cierre mensual, merma de disco repartida (Dif. 8, D12, D13); D14 y D25 verificados: sin construir.
 - [ ] Segmento y tipo de compra del proveedor (Dif. 9, COM-01 a COM-03).
 - [x] Motivos de merma: INV-19 resuelta («los 7 se quedan»), queda cargarlos (Dif. 10).
 
 ## Huecos de construcción y pruebas
 
 - [ ] Ratificar o revocar la cobertura duplicada (D25, revisión obligatoria): sin tabla ni comando; la web aún dice «D25 sin decidir» (INV-FR-117).
-- [ ] D14 (flete e importación), D5, D12 y D13 sin código (INV-FR-148).
+- [ ] D14 (flete e importación), D12 y D13 sin código (INV-FR-148); D5 construida.
 - [ ] Condición de pago del proveedor (COM-01) y compra en depósito sin proveedor (COM-02; decide David); permiso por tipo de compra (COM-03); importador de artículos (INV-03) (§9, filas 12 a 15;). **Decidido por David el 2026-11-30, DV-1130-09 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): se da de alta un proveedor genérico «Depósito» y en la nota de cada compra se escribe dónde se compró, sin construcción ni migración.**
 - [ ] Cargar en Configuración los motivos de merma (paso 16, INV-19) (INV-FR-145).
 - [ ] Pruebas ausentes: tolerancia de recepción, retención de lote directa, ajuste manual directo, reorden, conteo ciego, catálogo de motivos, ratificación de D25 (INV-FR-147).
@@ -56,14 +57,15 @@ Ver `spec.md` §10 (D-1 a D-16) y §11 (P-1 a P-8, propuestas sin escribir en `d
 - [ ] PEND-15-004: construir: El esquelético no se duplica en yeso: se escanea el modelo, se diseña y se imprime directo a metal; la ruta del concepto debe reflejarlo (REC-07.c; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-15-005: espera respuesta del laboratorio: La orden o el trabajo debe poder marcar que los componentes de implante los compra el laboratorio (no la clínica) (REC-13.b; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-15-006: construir: La orden debe anotar cuántos implantes lleva el trabajo (hoy no lo pide) (REC-13.c; requiere autorización de David; no se construye sin ella)
-- [ ] PEND-15-007: construir: Marca «pieza entera» por artículo: solo se consume entero y la fracción solo sale de una unidad abierta (D5; requiere autorización de David; no se construye sin ella)
+- [x] PEND-15-007 (construida el 2026-12-10): Marca «pieza entera» por artículo: solo se consume entero y la fracción solo sale de una unidad abierta (D5; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-15-008: construir: Corrección de costo hacia adelante, con permiso propio y respaldo de lo corregido; no reescribe el costo ya registrado (D10; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-15-009: espera respuesta del laboratorio: Cierre mensual de inventario que congela los reportes del mes (D12; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-15-010: construir: La merma del disco se reparte entre los trabajos que lo usaron (D13; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-15-011: espera respuesta del laboratorio: Fletes e importación se suman al costo del artículo si son relevantes y hay documento (D14; requiere autorización de David; no se construye sin ella)
-- [ ] PEND-15-012: construir: Devolución al proveedor: sí existen; el proveedor descuenta sobre la factura y el sistema lo registra (D16). Forma decidida por David el 2026-12-10: devolución de material de una OC (lote y cantidad) con nota de crédito calculada (cantidad × precio de la OC) contra la factura de esa OC. Autorizada a construir el 2026-12-10.
-- [ ] PEND-15-013: espera respuesta del laboratorio: Diferencias al recibir con efectos: lo dañado va a cuarentena y lo rechazado sigue pendiente de reposición o nota de crédito (D21; requiere autorización de David; no se construye sin ella)
-- [ ] PEND-15-014: espera respuesta del laboratorio: Mínimo calculado = consumo diario × tiempo de entrega + días de seguridad; Almacén lo acepta o lo ajusta (D22; requiere autorización de David; no se construye sin ella)
+- [x] PEND-15-012: construida (ver PEND-15-014, INV-FR-150): Devolución al proveedor: sí existen; el proveedor descuenta sobre la factura y el sistema lo registra (D16). Forma decidida por David el 2026-12-10: devolución de material de una OC (lote y cantidad) con nota de crédito calculada (cantidad × precio de la OC) contra la factura de esa OC. Autorizada a construir el 2026-12-10.
+- [x] PEND-15-013 (construida el 2026-12-10, migración 267, INV-FR-149): Diferencias al recibir con efectos: lo dañado aceptado va a cuarentena y lo rechazado o faltante sigue pendiente en la OC (D21); la reposición o nota de crédito espera D16
+- [x] PEND-15-014 (construida el 2026-12-10, migración 268, INV-FR-150): Devolución de material al proveedor y nota de crédito de CxP que baja el saldo de la factura de la OC (D16)
+- [ ] PEND-15-020: espera respuesta del laboratorio: Mínimo calculado = consumo diario × tiempo de entrega + días de seguridad; Almacén lo acepta o lo ajusta (D22; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-15-015: construir: Una aceptación de diferencia contradicha exige revisión obligatoria: ratificar o revocar con motivo (D25; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-15-016: espera respuesta del laboratorio: Alarma por retraso de la orden de compra (INV-9.3.c; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-15-017: espera respuesta del laboratorio: El precio del proveedor lleva fecha de inicio (INV-9.3.d; requiere autorización de David; no se construye sin ella)

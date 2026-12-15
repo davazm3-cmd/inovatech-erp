@@ -7,7 +7,7 @@ import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, opt
 import {registrarEntidadArchivo, entidadArchivo} from '../dominio/archivos.js';
 import {FACTURAS_CTE, PAGOS_PROVEEDOR_CTE, RECEPCIONES_CTE, ESTADO_FACTURA_SQL, ESTADO_PAGO_PROVEEDOR_SQL, DIAS_VENCIDA_SQL, OC_FACTURABLES,
   revisionProveedor, avanzarProveedor, bloquearProveedor, comprobarSaldosProveedor, proveedor, diasCredito, validarAplicacionesProveedor, insertarAplicacionesProveedor,
-  estadoPagoProveedor, resumenCxp} from '../dominio/finanzas-cxp.js';
+  estadoPagoProveedor, resumenCxp, aplicarNotasCredito, comprobarNotasCredito, NOTAS_CTE} from '../dominio/finanzas-cxp.js';
 import {patronBusqueda, tramosAging, TRAMO_SQL} from '../dominio/finanzas.js';
 import {folio} from '../dominio/inventarios.js';
 
@@ -63,7 +63,8 @@ async function exigirExcedenteAutorizado(c, config, aplicaciones) {
   if (!positivas.length) return;
   const rows = (await c.query(`SELECT i.id,i.folio,(i.excess-${CUBIERTO_SQL('i')})::numeric(14,2)::text AS sin_autorizar,
       (i.amount-(i.excess-${CUBIERTO_SQL('i')}))::numeric(14,2)::text AS pagable,
-      coalesce((SELECT sum(a.amount) FROM supplier_payment_applications a WHERE a.laboratory_id=i.laboratory_id AND a.invoice_id=i.id),0)::numeric(14,2)::text AS aplicado
+      (coalesce((SELECT sum(a.amount) FROM supplier_payment_applications a WHERE a.laboratory_id=i.laboratory_id AND a.invoice_id=i.id),0)
+      +coalesce((SELECT sum(a.amount) FROM supplier_credit_note_applications a WHERE a.laboratory_id=i.laboratory_id AND a.invoice_id=i.id),0))::numeric(14,2)::text AS aplicado
     FROM supplier_invoices i WHERE i.laboratory_id=$1 AND i.id=ANY($2::uuid[]) AND i.excess>${CUBIERTO_SQL('i')}`, [config.labId, positivas.map(a => a.invoice_id)])).rows;
   for (const f of rows) {
     const a = positivas.find(x => x.invoice_id === f.id);
@@ -123,8 +124,8 @@ export async function recalcularExcedentes(c, config, {purchaseOrderId, invoiceI
     if (!sube) continue;
     const regla = await reglaOtraPersona(c, config);
     // AUD-127: lo aplicado contra lo que se paga sin autorización (su importe menos lo que excede sin autorizar).
-    const pagada = actor && operation && (await c.query(`SELECT coalesce(sum(a.amount),0)>$2::numeric-($3::numeric-$4::numeric) AS x
-      FROM supplier_payment_applications a WHERE a.laboratory_id=$1 AND a.invoice_id=$5`, [config.labId, f.amount, excedente, f.cubierto, f.id])).rows[0].x;
+    const pagada = actor && operation && (await c.query(`SELECT (SELECT coalesce(sum(a.amount),0) FROM supplier_payment_applications a WHERE a.laboratory_id=$1 AND a.invoice_id=$5)
+      +(SELECT coalesce(sum(a.amount),0) FROM supplier_credit_note_applications a WHERE a.laboratory_id=$1 AND a.invoice_id=$5)>$2::numeric-($3::numeric-$4::numeric) AS x`, [config.labId, f.amount, excedente, f.cubierto, f.id])).rows[0].x;
     let marca = null;
     if (pagada) {
       // El excedente, lo cubierto, lo aplicado y la regla los fija la base (079); una marca por excedente.
@@ -140,8 +141,8 @@ export async function recalcularExcedentes(c, config, {purchaseOrderId, invoiceI
     }
     // AUD-130: con «lo autoriza otra persona» apagada, una factura ya pagada y sin saldo no tiene nada que autorizar (Facturas de
     // proveedor no la pide, requiere_autorizacion): no hay aviso; si quedó por encima de lo autorizado, la marca de AUD-127 queda.
-    if (!regla.activa && (await c.query(`SELECT $2::numeric-coalesce(sum(a.amount),0)<=0 AS s FROM supplier_payment_applications a
-      WHERE a.laboratory_id=$1 AND a.invoice_id=$3`, [config.labId, f.amount, f.id])).rows[0].s) continue;
+    if (!regla.activa && (await c.query(`SELECT $2::numeric-(SELECT coalesce(sum(a.amount),0) FROM supplier_payment_applications a WHERE a.laboratory_id=$1 AND a.invoice_id=$3)
+      -(SELECT coalesce(sum(a.amount),0) FROM supplier_credit_note_applications a WHERE a.laboratory_id=$1 AND a.invoice_id=$3)<=0 AS s`, [config.labId, f.amount, f.id])).rows[0].s) continue;
     const quien = regla.activa ? ' de una persona con cuentas por pagar distinta de quien la registró' : '';
     const pagadaTexto = !marca ? ''
       : ` Ya estaba pagada por encima de lo que ahora se paga sin autorización: no se revierte ningún pago y queda marcada «pagada por encima de lo autorizado»${marca.rule_active
@@ -227,7 +228,7 @@ export async function registrar({app, pool, config}) {
           FROM inventory_purchase_receipt_lines_net rl JOIN skus s ON (s.laboratory_id,s.id)=(rl.laboratory_id,rl.sku_id) WHERE rl.laboratory_id=$1 AND rl.receipt_id=x.id) AS lines
       FROM recepciones x JOIN inventory_purchase_receipts pr ON (pr.laboratory_id,pr.id)=($1,x.id) JOIN stock_receptions sr ON (sr.laboratory_id,sr.id)=(pr.laboratory_id,pr.reception_id)
       LEFT JOIN supplier_invoices i ON (i.laboratory_id,i.id)=($1,x.invoice_id) WHERE x.purchase_order_id=$2 ORDER BY x.created_at`, [config.labId, id])).rows;
-    o.invoices = (await c.query(`WITH ${FACTURAS_CTE} SELECT f.id,f.folio,f.supplier_folio,f.invoice_date::text AS invoice_date,f.amount::text AS amount,f.balance::text AS balance,
+    o.invoices = (await c.query(`WITH ${FACTURAS_CTE} SELECT f.id,f.folio,f.supplier_folio,f.invoice_date::text AS invoice_date,f.amount::text AS amount,f.credited::text AS credited,f.balance::text AS balance,
       ${ESTADO_FACTURA_SQL('f', '$3::date')} AS estado FROM facturas f WHERE f.purchase_order_id=$2 ORDER BY f.invoice_number`,
     [config.labId, id, await labToday(c, config)])).rows;
     o.precios_visibles = verPreciosCompra(auth);
@@ -249,7 +250,7 @@ export async function registrar({app, pool, config}) {
       amparo AS (SELECT s.invoice_id,count(*)::int AS receipts,sum(x.valor) AS valor FROM supplier_invoice_receipts s JOIN recepciones x ON x.id=s.receipt_id
         WHERE s.laboratory_id=$1 GROUP BY s.invoice_id)
       SELECT f.id,f.folio,f.supplier_id,sup.code AS supplier_code,sup.name AS supplier_name,f.supplier_folio,f.invoice_date::text AS invoice_date,
-        f.credit_days,f.due_date::text AS due_date,f.amount::text AS amount,f.applied::text AS applied,f.balance::text AS balance,
+        f.credit_days,f.due_date::text AS due_date,f.amount::text AS amount,f.applied::text AS applied,f.credited::text AS credited,f.balance::text AS balance,
         ${ESTADO_FACTURA_SQL('f', '$2::date')} AS estado,${DIAS_VENCIDA_SQL('f', '$2::date')} AS dias_vencida,
         f.purchase_order_id,${FOLIO_OC('o.number')} AS purchase_order_folio,coalesce(a.receipts,0) AS receipts,a.valor::text AS received_value,
         CASE WHEN a.valor IS NULL THEN NULL ELSE (f.amount-a.valor)::text END AS difference,
@@ -274,7 +275,7 @@ export async function registrar({app, pool, config}) {
           SELECT 1 FROM supplier_invoice_receipts s2 JOIN supplier_invoices i2 ON (i2.laboratory_id,i2.id)=(s2.laboratory_id,s2.invoice_id)
           WHERE s2.laboratory_id=$1 AND s2.receipt_id=r.id AND i2.cancelled_at IS NULL))::int AS recepciones_sin_factura,
         (CASE WHEN f.cancelled_at IS NOT NULL THEN 0 WHEN coalesce(f.excess,0)<=coalesce(z.authorized_excess,0) THEN f.balance
-          ELSE greatest(0,f.amount-(f.excess-coalesce(z.authorized_excess,0))-f.applied) END)::numeric(14,2)::text AS pagable,
+          ELSE greatest(0,f.amount-(f.excess-coalesce(z.authorized_excess,0))-f.applied-f.credited) END)::numeric(14,2)::text AS pagable,
         (SELECT count(*) FROM attachments t WHERE t.laboratory_id=f.laboratory_id AND t.entity='factura_proveedor' AND t.entity_id=f.id AND t.withdrawn_at IS NULL)::int AS documentos
       FROM facturas f JOIN inventory_suppliers sup ON (sup.laboratory_id,sup.id)=($1,f.supplier_id)
       JOIN inventory_purchase_orders o ON (o.laboratory_id,o.id)=($1,f.purchase_order_id) JOIN users u ON (u.laboratory_id,u.id)=($1,f.created_by)
@@ -299,22 +300,25 @@ export async function registrar({app, pool, config}) {
   });
 
   // Proveedores con su saldo por pagar, vencido, anticipos y días de crédito vigentes (finanzas.cxp).
-  read('/api/v1/finanzas/cxp/proveedores', LEER, async (c) => {
+  read('/api/v1/finanzas/cxp/proveedores', LEER, async (c, req, auth) => {
     const today = await labToday(c, config);
     const politica = (await currentSettings(c, config, 'finanzas.cxp'))?.payload ?? null;
-    const items = (await c.query(`WITH ${FACTURAS_CTE}, ${PAGOS_PROVEEDOR_CTE}
+    const items = (await c.query(`WITH ${FACTURAS_CTE}, ${PAGOS_PROVEEDOR_CTE}, ${NOTAS_CTE}
       SELECT s.id AS supplier_id,s.code,s.name,s.active,
         (SELECT coalesce(sum(balance),0.00) FROM facturas f WHERE f.supplier_id=s.id AND f.balance>0)::text AS saldo,
         (SELECT coalesce(sum(balance),0.00) FROM facturas f WHERE f.supplier_id=s.id AND f.balance>0 AND f.due_date<$2::date)::text AS vencido,
         (SELECT coalesce(sum(unapplied),0.00) FROM pagos_prov p WHERE p.supplier_id=s.id)::text AS anticipos,
         (SELECT count(*) FROM facturas f WHERE f.supplier_id=s.id AND f.balance>0)::int AS facturas_abiertas,
+        (SELECT coalesce(sum(pendiente),0.00) FROM notas_cr nc WHERE nc.supplier_id=s.id)::text AS saldo_favor,
         coalesce((SELECT a.revision FROM supplier_account_state a WHERE a.laboratory_id=s.laboratory_id AND a.supplier_id=s.id),0)::text AS revision
       FROM inventory_suppliers s WHERE s.laboratory_id=$1 ORDER BY s.code`, [config.labId, today])).rows;
-    return {hoy: today, politica, items: items.map(i => ({...i, dias_credito: politica ? diasCredito(politica, i.code) : null}))};
+    // El saldo a favor viene de los precios de compra de la devolución: solo con verPreciosCompra (AUD-40).
+    const precios = verPreciosCompra(auth);
+    return {hoy: today, politica, precios_visibles: precios, items: items.map(i => ({...i, saldo_favor: precios ? i.saldo_favor : null, dias_credito: politica ? diasCredito(politica, i.code) : null}))};
   });
 
   // Cuenta de un proveedor: facturas con saldo (vencimiento más antiguo primero) y pagos con remanente, con su revisión.
-  read('/api/v1/finanzas/cxp/proveedores/:id', LEER, async (c, req) => {
+  read('/api/v1/finanzas/cxp/proveedores/:id', LEER, async (c, req, auth) => {
     const {id} = parse(idParam, req.params);
     const today = await labToday(c, config);
     const s = (await c.query(`SELECT s.id AS supplier_id,s.code,s.name,s.active,
@@ -328,7 +332,9 @@ export async function registrar({app, pool, config}) {
       p.unapplied::text AS unapplied FROM pagos_prov p WHERE p.supplier_id=$2 AND p.unapplied>0 ORDER BY p.paid_on,p.payment_number`, [config.labId, id])).rows;
     const t = (await c.query(`SELECT coalesce(sum(x::numeric),0.00)::text AS saldo FROM unnest($1::text[]) x`, [facturas.map(f => f.balance)])).rows[0];
     const politica = (await currentSettings(c, config, 'finanzas.cxp'))?.payload ?? null;
-    return {hoy: today, ...s, saldo: t.saldo, dias_credito: politica ? diasCredito(politica, s.code) : null, facturas_abiertas: facturas, pagos_con_remanente: pagos};
+    // D16: el saldo a favor (notas de crédito sin aplicar ni reembolsar) va aparte del saldo de las facturas; solo con precios de compra (AUD-40).
+    const favor = verPreciosCompra(auth) ? (await c.query(`WITH ${NOTAS_CTE} SELECT coalesce(sum(pendiente),0.00)::text AS v FROM notas_cr WHERE supplier_id=$2`, [config.labId, id])).rows[0].v : null;
+    return {hoy: today, ...s, saldo: t.saldo, saldo_favor: favor, dias_credito: politica ? diasCredito(politica, s.code) : null, facturas_abiertas: facturas, pagos_con_remanente: pagos};
   });
 
   read('/api/v1/finanzas/cxp/pagos', LEER, async (c, req) => {
@@ -458,13 +464,17 @@ export async function registrar({app, pool, config}) {
         await guarded({P0001: [409, 'RECEPCION_YA_FACTURADA', 'la recepción ya está amparada por otra factura vigente']},
           () => c.query('SET CONSTRAINTS public.check_supplier_invoice_receipt IMMEDIATE'));
       }
+      // D16: las notas de crédito por aplicar de esta OC (devoluciones de material) se aplican solas a la factura nueva.
+      const notasAplicadas = await aplicarNotasCredito(c, config, {purchaseOrderId: o.id, actor: auth.user_id, operation: key});
+      if (notasAplicadas.aplicaciones.length) await comprobarNotasCredito(c);
       const rev = await avanzarProveedor(c, config, sup.id);
       // AUD-14 (b) con AUD-40 y AUD-03: el total de la OC, lo recibido, lo ya facturado y el excedente salen de los precios de compra.
       // La bitácora los mostraría a quien solo lee Finanzas (Dirección), que no los ve en CxP: quedan en la factura (lectura con
       // permiso) y aquí solo se anota si pide autorización y la tolerancia aplicada.
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'factura_proveedor', entityId: invoiceId, action: 'factura_proveedor_registrada',
         data: {folio: f.folio, supplier_id: sup.id, supplier_folio: body.supplier_folio, purchase_order: o.folio, amount: body.amount, receipts: String(body.receipt_ids.length),
-          tolerance_pct: tolerancia === null ? null : String(tolerancia), requires_authorization: /[1-9]/.test(excedente)}});
+          tolerance_pct: tolerancia === null ? null : String(tolerancia), requires_authorization: /[1-9]/.test(excedente),
+          ...(notasAplicadas.aplicaciones.length ? {credit_note_applications: String(notasAplicadas.aplicaciones.length)} : {})}});
       // AUD-40: lo recibido (y la diferencia, que lo deja ver), el total de la OC, lo ya facturado y el excedente salen de los precios
       // de compra; como «Amparar recepciones» y la lista, solo a quien los ve (verPreciosCompra). La rama sin precios hoy no se alcanza: el permiso de este comando
       // (finanzas.cxp) ya los incluye; la guarda queda escrita para que no dependa de eso.
@@ -595,9 +605,12 @@ export async function registrar({app, pool, config}) {
       await recalcularExcedentes(c, config, {purchaseOrderId: f.purchase_order_id, actor: auth.user_id, operation: key, motivo: `anulación de ${f.folio}`});
       // AUD-126: una factura anulada ya no pide autorización de su excedente.
       await marcarLeidoParaTodos(c, config, {kind: 'finanzas.excedente_subio', entity: 'factura_proveedor', entityId: params.id});
+      // D16: lo que las notas de crédito tenían aplicado a esta factura queda libre y pasa a otra factura vigente de la OC, si la hay.
+      const reaplicadas = await aplicarNotasCredito(c, config, {purchaseOrderId: f.purchase_order_id, actor: auth.user_id, operation: key});
+      if (reaplicadas.aplicaciones.length) await comprobarNotasCredito(c);
       const rev = await avanzarProveedor(c, config, base.supplier_id);
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'factura_proveedor', entityId: params.id, action: 'factura_proveedor_anulada',
-        data: {folio: f.folio, reason: body.reason}});
+        data: {folio: f.folio, reason: body.reason, credit_notes_reapplied: String(new Set(reaplicadas.aplicaciones.map(a => a.note_id)).size)}});
       return {status: 200, result: {operation_id: key, invoice_id: params.id, folio: f.folio, cancelled: true, supplier_revision: rev}};
     },
   });
@@ -680,6 +693,11 @@ export async function registrar({app, pool, config}) {
       await c.query(`UPDATE supplier_payments SET reversed_at=clock_timestamp(),reversed_by=$3,reversal_reason=$4,reversal_operation_id=$5 WHERE laboratory_id=$1 AND id=$2`,
         [config.labId, params.id, auth.user_id, body.reason, key]);
       await comprobarSaldosProveedor(c);
+      // D16: una nota que quedó como saldo a favor se aplica sola al saldo que el reverso devolvió a las facturas de su OC.
+      const ordenes = (await c.query(`SELECT DISTINCT i.purchase_order_id FROM supplier_invoices i WHERE i.laboratory_id=$1 AND i.id=ANY($2::uuid[])`,
+        [config.labId, netos.map(n => n.invoice_id)])).rows;
+      for (const o of ordenes) await aplicarNotasCredito(c, config, {purchaseOrderId: o.purchase_order_id, actor: auth.user_id, operation: key});
+      await comprobarNotasCredito(c);
       const rev = await avanzarProveedor(c, config, base.supplier_id);
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'pago_proveedor', entityId: params.id, action: 'pago_proveedor_reversado',
         data: {folio: p.folio, amount: p.amount, reason: body.reason, facturas_restituidas: String(netos.length)}});
