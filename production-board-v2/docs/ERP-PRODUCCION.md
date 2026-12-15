@@ -938,16 +938,18 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
   - **Cabeceras de la API:** en `/api` y `/auth` las pone la API (su propia CSP, `X-Frame-Options`, `Referrer-Policy`,
     `Cross-Origin-Resource-Policy`, `nosniff` y HSTS en producción). El proxy no debe sobrescribirlas: la página de
     invitación usa `Referrer-Policy: same-origin` para que su formulario conserve el origen.
-  - **Tamaño de cuerpo:** al menos 70 MiB para `POST /api/v1/archivos` (nginx de Railway: 76m); el resto, 256 KiB basta.
+  - **Tamaño de cuerpo:** al menos 70 MiB para `POST /api/v1/archivos` (nginx de Railway: 76m) y 8 MB para
+    `POST /api/v1/dentistas/{clientes,doctores}/importacion` y su `/validacion` (la API corta en 7,5 MB) y para
+    `POST /api/v1/captura/exocad/workparams` (la API corta en 3 MiB); el resto, 256 KiB basta.
   - **Límite de frecuencia por IP (H-32):**
     - `POST /api/v1/archivos`: subidas grandes;
     - `GET /auth/login` y `POST /auth/invitacion`: cada llamada anónima guarda un intento de inicio de sesión de 5 minutos.
 
     La API ya rechaza sin sesión o de otro origen antes de leer el cuerpo de una subida, pero no limita la frecuencia.
     En Railway lo hace el nginx del portal (`deploy/railway/web/default.conf.template`): subidas 2/min (ráfaga 3),
-    `/auth/login` 10/min (ráfaga 5) e invitación 5/min (ráfaga 3) por IP de `X-Real-IP`, con 429 al exceder. **Falta
-    una prueba que demuestre el 429**: ninguna suite levanta ese nginx. En Amazon, el equivalente va en el balanceador o
-    su WAF.
+    importación desde Excel y exocad 10/min (ráfaga 10), `/auth/login` 10/min (ráfaga 5) e invitación
+    5/min (ráfaga 3) por IP de `X-Real-IP`, con 429 al exceder. Lo comprueba `node dev/erp/probar-limites-nginx.mjs`, que
+    levanta ese nginx y se corre a mano. En Amazon, el equivalente va en el balanceador o su WAF.
 - Escribir el procedimiento de desastre (§4.8: roles, permisos de la base, marcador, `migrar` y auditoría de
   Inventarios) y hacer un simulacro de restauración con fecha y duración. Después, uno cada 3 meses (AUD-17).
 - Probar la instalación de punta a punta en ese entorno, con el alta de una persona por invitación. En local ya lo
