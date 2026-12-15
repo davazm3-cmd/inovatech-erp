@@ -137,7 +137,8 @@ test('filtros por almacén y por texto, y sin permiso de leer Inventarios no hay
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.ok(r.body.items.length > 0 && r.body.items.every(i => i.warehouse_id === PRINCIPAL && `${i.sku_code} ${i.sku_name}`.toLowerCase().includes('zir-disco')), JSON.stringify(r.body.items));
   r = await lista(S.almacen, `?warehouse_id=${otro}`);
-  assert.ok(r.body.items.every(i => i.warehouse_id === otro));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.items, [], 'el almacén heredado no tiene demanda: el filtro no trae lo de la Bodega');
   assert.equal(r.body.items.some(i => i.sku_code === DISCO), false, 'la demanda está en el almacén principal');
   assert.equal((await lista(S.almacen, '?warehouse_id=no-es-uuid')).status, 400);
   assert.equal((await lista(S.recepcion)).status, 403, 'Atención a clientes no lee Inventarios');
