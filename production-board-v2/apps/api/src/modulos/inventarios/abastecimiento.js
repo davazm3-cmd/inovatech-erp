@@ -10,6 +10,9 @@ import {reordenSql, materialPorFaltarSql} from './abastecimiento-sql.js';
 import {NO_CADUCA, skusSinCaducidad, caducidadNueva, vencidoEn} from '../../dominio/caducidad.js';
 import {fechaDiaTexto} from '../../../../../shared/fechas-texto.js';
 
+// D21: una diferencia al recibir (dañado aceptado, rechazado o faltante) lleva su cantidad y su motivo obligatorio.
+const diferenciaRecepcion = z.strictObject({quantity: positiveQuantity, reason: shortText(500), note: optionalText(1000)});
+
 // Abastecimiento: puntos de reorden, proveedores y compras (solicitud → cotizaciones → selección/aprobación → OC → envío →
 // recepción contra OC). La recepción contra OC usa la cabecera y los movimientos heredados de la recepción general
 // (stock_receptions + 'recepcion') con las mismas reglas de lote (016) y liga cada línea a la OC con su costo unitario.
@@ -492,11 +495,22 @@ export function registrarAbastecimiento({read, command, config}) {
     // D18: si la categoría del artículo no caduca, el lote nuevo puede recibirse sin fecha.
     const sinCaducidad = await skusSinCaducidad(c, config, o.lines_list.map(l => l.sku_id));
     for (const l of o.lines_list) l.no_expiry = sinCaducidad.has(l.sku_id);
+    // D21: quien recibe (también con solo `inventario.recibir`) elige a qué cuarentena va lo dañado si hay más de una.
+    o.quarantine_warehouses = (await c.query(`SELECT w.id,w.code,w.display_name AS name FROM warehouses w
+        JOIN inventory_warehouse_profiles wp ON (wp.laboratory_id,wp.warehouse_id)=(w.laboratory_id,w.id)
+      WHERE w.laboratory_id=$1 AND w.active AND wp.kind='cuarentena' ORDER BY w.code`, [config.labId])).rows;
     o.receipts = (await c.query(`SELECT pr.id,pr.reception_id,${isoText('pr.created_at')} AS created_at,u.display_name AS received_by,sr.reference,
         (SELECT json_agg(json_build_object('po_line',rl.po_line,'sku_code',s.code,'lot_id',rl.lot_id,'lot_code',l.code,'quantity',rl.captured_quantity::text,
             'corrected',rl.corrected_quantity::text,'net',rl.quantity::text,'movement_id',rl.movement_id) ORDER BY rl.line)
           FROM inventory_purchase_receipt_lines_net rl JOIN skus s ON (s.laboratory_id,s.id)=(rl.laboratory_id,rl.sku_id) JOIN stock_lots l ON (l.laboratory_id,l.id)=(rl.laboratory_id,rl.lot_id)
-          WHERE rl.laboratory_id=pr.laboratory_id AND rl.receipt_id=pr.id) AS lines
+          WHERE rl.laboratory_id=pr.laboratory_id AND rl.receipt_id=pr.id) AS lines,
+        (SELECT json_agg(json_build_object('id',d.id,'po_line',d.po_line,'kind',d.kind,'quantity',d.quantity::text,'reason',d.reason,'note',d.note,'movement_id',d.movement_id,
+            'sku_code',sk.code,'by',du.display_name,'created_at',${isoText('d.created_at')},'quarantine_folio',${folio('CU', 'qi.number')}) ORDER BY d.created_at,d.po_line,d.kind)
+          FROM inventory_receipt_differences d JOIN users du ON (du.laboratory_id,du.id)=(d.laboratory_id,d.created_by)
+          JOIN inventory_purchase_order_lines pol ON (pol.laboratory_id,pol.purchase_order_id,pol.line)=(d.laboratory_id,d.purchase_order_id,d.po_line)
+          JOIN skus sk ON (sk.laboratory_id,sk.id)=(pol.laboratory_id,pol.sku_id)
+          LEFT JOIN inventory_quarantine_items qi ON (qi.laboratory_id,qi.movement_id)=(d.laboratory_id,d.movement_id)
+          WHERE d.laboratory_id=pr.laboratory_id AND d.receipt_id=pr.id) AS differences
       FROM inventory_purchase_receipts pr JOIN users u ON (u.laboratory_id,u.id)=(pr.laboratory_id,pr.created_by) JOIN stock_receptions sr ON (sr.laboratory_id,sr.id)=(pr.laboratory_id,pr.reception_id)
       WHERE pr.laboratory_id=$1 AND pr.purchase_order_id=$2 ORDER BY pr.created_at`, [config.labId, id])).rows;
     o.requests = (await c.query(`SELECT r.id,${folio('SOL', 'r.number')} AS folio FROM inventory_purchase_requests r WHERE r.laboratory_id=$1 AND r.purchase_order_id=$2 ORDER BY r.number`,
@@ -791,6 +805,10 @@ export function registrarAbastecimiento({read, command, config}) {
       const o = await orden(c, config, params.id);
       revisa(o.revision, body.expected_revision, 'la orden de compra');
       if (!['borrador', 'enviada'].includes(o.status)) fail(409, 'TRANSICION_INVALIDA', `la OC está ${o.status}: con recepciones se cierra, no se cancela`);
+      // D21: una OC enviada con una recepción registrada (aunque solo trajera diferencias y nada entrara) también se cierra, no se cancela.
+      if (o.status === 'enviada' && (await c.query('SELECT 1 FROM inventory_purchase_receipts WHERE laboratory_id=$1 AND purchase_order_id=$2 LIMIT 1', [config.labId, o.id])).rows[0]) {
+        fail(409, 'TRANSICION_INVALIDA', `la ${o.folio} ya tiene recepciones registradas: con recepciones se cierra con motivo, no se cancela`);
+      }
       // AUD-14 (b) (David, 2026-10-06; H-102): una OC con factura de proveedor vigente no se cancela; primero Finanzas anula la
       // factura. La OC ya está bloqueada (FOR UPDATE): una factura en curso (que la lee FOR SHARE) se confirma antes y aquí se ve.
       // La base repite la regla (inventory_purchase_order_invoiced, 074).
@@ -813,7 +831,12 @@ export function registrarAbastecimiento({read, command, config}) {
     execute: async ({client: c, auth, key, params, body}) => {
       const o = await orden(c, config, params.id);
       revisa(o.revision, body.expected_revision, 'la orden de compra');
-      if (o.status !== 'parcial') fail(409, 'TRANSICION_INVALIDA', `solo se cierra con faltante una OC parcial (está ${o.status})`);
+      // D21 (David, 2026-12-10): una OC «enviada» que recibió solo diferencias (nada entró) también se cierra con motivo, con al
+      // menos una recepción registrada; sin recepción se cancela. La base repite la regla (267).
+      if (o.status === 'enviada') {
+        const hay = (await c.query('SELECT 1 FROM inventory_purchase_receipts WHERE laboratory_id=$1 AND purchase_order_id=$2 LIMIT 1', [config.labId, o.id])).rows[0];
+        if (!hay) fail(409, 'TRANSICION_INVALIDA', 'la OC enviada no tiene recepciones: sin recibir nada se cancela, no se cierra');
+      } else if (o.status !== 'parcial') fail(409, 'TRANSICION_INVALIDA', `solo se cierra con faltante una OC parcial, o enviada con alguna recepción registrada (está ${o.status})`);
       const rev = (await c.query(`UPDATE inventory_purchase_orders SET status='cerrada',closed_by=$3,closed_at=clock_timestamp(),close_reason=$4,revision=revision+1
         WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`, [config.labId, o.id, auth.user_id, body.reason])).rows[0].r;
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_cerrada', data: {folio: o.folio, reason: body.reason}});
@@ -821,19 +844,36 @@ export function registrarAbastecimiento({read, command, config}) {
     },
   });
 
-  // Recepción contra OC (parcial o total). Reglas de lote heredadas (016): vencimiento conocido y vigente; un código nuevo
+  // Recepción contra OC (parcial o total). D21 (David, 2026-10-30, opción B): cada línea admite además diferencias con efectos:
+  // `damaged_accepted` (llegó dañado y se acepta: entra con su lote al almacén de CUARENTENA, que abre su evaluación de Calidad, y
+  // cuenta como recibido), `rejected` (llegó y se rechaza: no entra) y `missing` (la remisión lo dice y no llegó: no entra); las dos
+  // últimas siguen pendientes en la OC hasta que se reciban o se cierre con motivo. Cada diferencia lleva su motivo. Una línea
+  // puede traer solo diferencias: la recepción registra la entrega aunque nada entre. Reglas de lote heredadas (016): vencimiento conocido y vigente; un código nuevo
   // reutiliza la identidad (SKU, código) y rechaza un vencimiento distinto. La sobre-recepción solo se admite dentro de la
   // tolerancia configurada (inventario.compras); sin configuración, no se acepta recibir más de lo pedido.
   command('/api/v1/inventario/compras/ordenes/:id/recepcion', {
     name: 'recibirOrdenCompra', params: idParam, permissions: ['inventario.recibir'],
     schema: z.strictObject({expected_revision: revision, reference: z.string().trim().min(1).max(200).optional(),
-      lines: z.array(z.union([
-        z.strictObject({line: z.number().int().min(1).max(1000), lot_id: uuid, quantity: positiveQuantity}),
+      // D21: almacén de cuarentena de lo dañado aceptado; obligatorio solo si hay varios activos (mismo criterio que la devolución).
+      quarantine_warehouse_id: uuid.optional(),
+      lines: z.array(z.strictObject({
+        line: z.number().int().min(1).max(1000),
+        lot_id: uuid.optional(),
         // D18: sin fecha solo si la categoría del artículo está configurada como «no caduca».
-        z.strictObject({line: z.number().int().min(1).max(1000), new_lot: z.strictObject({code: lotCode, expires_at: z.iso.date().nullable()}), quantity: positiveQuantity}),
-      ])).min(1).max(100)}),
+        new_lot: z.strictObject({code: lotCode, expires_at: z.iso.date().nullable()}).optional(),
+        // Lo que llegó en buen estado (entra al almacén de la OC). Opcional: una línea puede traer solo diferencias (D21).
+        quantity: positiveQuantity.optional(),
+        damaged_accepted: diferenciaRecepcion.optional(), rejected: diferenciaRecepcion.optional(), missing: diferenciaRecepcion.optional(),
+      }).superRefine((l, ctx) => {
+        const entra = l.quantity !== undefined || l.damaged_accepted !== undefined;
+        if (!entra && !l.rejected && !l.missing) ctx.addIssue({code: 'custom', message: 'la línea no trae cantidades'});
+        else if (entra && Number(Boolean(l.lot_id)) + Number(Boolean(l.new_lot)) !== 1) ctx.addIssue({code: 'custom', message: 'indica el lote (existente o nuevo) de lo que entra'});
+        else if (!entra && (l.lot_id || l.new_lot)) ctx.addIssue({code: 'custom', message: 'sin cantidad que entre, la línea no lleva lote'});
+      })).min(1).max(100)}),
     receipt: receiptFrom({operation_id: z.string(), purchase_order_id: z.string(), folio: z.string(), status: z.string(), revision: z.string(), reception_id: z.string(),
-      lines: z.array(z.object({line: z.number(), movement_id: z.string(), lot_id: z.string(), lot_code: z.string(), lot_created: z.boolean(), quantity: z.string()}))}),
+      lines: z.array(z.object({line: z.number(), movement_id: z.string(), lot_id: z.string(), lot_code: z.string(), lot_created: z.boolean(), quantity: z.string(),
+        quarantine: z.boolean().optional()})),
+      differences: z.array(z.object({id: z.string(), line: z.number(), kind: z.string(), quantity: z.string(), movement_id: z.string().nullable()}))}),
     execute: async ({client: c, auth, key, params, body}) => {
       const o = await orden(c, config, params.id);
       revisa(o.revision, body.expected_revision, 'la orden de compra');
@@ -842,6 +882,18 @@ export function registrarAbastecimiento({read, command, config}) {
       const poLines = new Map((await c.query(`SELECT line,sku_id,unit,quantity::text AS quantity,received_qty::text AS received,unit_cost::text AS unit_cost
         FROM inventory_purchase_order_lines WHERE laboratory_id=$1 AND purchase_order_id=$2 FOR UPDATE`, [config.labId, o.id])).rows.map(l => [l.line, l]));
       for (const l of body.lines) if (!poLines.has(l.line)) fail(422, 'DATOS_INVALIDOS', `la OC no tiene la línea ${l.line}`);
+      // D21: lo dañado aceptado entra a un almacén de cuarentena activo: el único que haya o el que se elija si hay varios (como la
+      // devolución, entrarDevolucion en custodia.js); sin ninguno no se acepta.
+      let cuarentena = null;
+      if (body.lines.some(l => l.damaged_accepted)) {
+        const cuarentenas = (await c.query(`SELECT w.id FROM warehouses w JOIN inventory_warehouse_profiles wp ON (wp.laboratory_id,wp.warehouse_id)=(w.laboratory_id,w.id)
+          WHERE w.laboratory_id=$1 AND w.active AND wp.kind='cuarentena' ORDER BY w.code`, [config.labId])).rows;
+        if (!cuarentenas.length) fail(409, 'ALMACEN_CUARENTENA_PENDIENTE', 'lo dañado que se acepta entra a cuarentena para que Calidad lo evalúe y no hay un almacén activo de tipo cuarentena');
+        const elegido = body.quarantine_warehouse_id ?? (cuarentenas.length === 1 ? cuarentenas[0].id : null);
+        if (!elegido) fail(422, 'DATOS_INVALIDOS', 'hay varios almacenes de cuarentena: elige uno');
+        cuarentena = await almacenActivo(c, config, elegido);
+        if (cuarentena.kind !== 'cuarentena') fail(422, 'DATOS_INVALIDOS', 'lo dañado que se acepta entra a un almacén de cuarentena');
+      } else if (body.quarantine_warehouse_id) fail(422, 'DATOS_INVALIDOS', 'el almacén de cuarentena solo se indica si algo llegó dañado y se acepta');
       // 1. Identidad de lotes (existentes del SKU de la línea; nuevos por (SKU, código) sin sobrescribir). Los nuevos se crean
       //    en el orden global de la recepción general (artículo, código), no en el del cuerpo: dos recepciones con los mismos
       //    lotes nuevos en distinto orden no se interbloquean (observación 2 de la auditoría).
@@ -865,6 +917,7 @@ export function registrarAbastecimiento({read, command, config}) {
       }
       const lotes = [];
       for (const l of body.lines) {
+        if (!l.lot_id && !l.new_lot) continue; // solo rechazado o faltante: nada entra
         const pl = poLines.get(l.line);
         let lot;
         if (l.lot_id) {
@@ -872,32 +925,42 @@ export function registrarAbastecimiento({read, command, config}) {
           if (!lot) fail(422, 'DATOS_INVALIDOS', 'lote inexistente');
         } else lot = nuevos.get(`${pl.sku_id}|${l.new_lot.code}`);
         if (lot.sku_id !== pl.sku_id) fail(422, 'DATOS_INVALIDOS', `el lote ${lot.code} no pertenece al artículo de la línea ${l.line}`);
-        lotes.push({...l, lot, pl});
+        // Un movimiento por destino: lo bueno al almacén de la OC; lo dañado aceptado, a cuarentena.
+        if (l.quantity) lotes.push({line: l.line, lot, pl, quantity: l.quantity, dest: w, damaged: null});
+        if (l.damaged_accepted) lotes.push({line: l.line, lot, pl, quantity: l.damaged_accepted.quantity, dest: cuarentena, damaged: l.damaged_accepted});
       }
       for (const x of lotes) await exigirPiezaEntera(c, config, {skuId: x.pl.sku_id, quantity: x.quantity}); // D5
+      for (const l of body.lines) for (const d of [l.rejected, l.missing]) if (d) await exigirPiezaEntera(c, config, {skuId: poLines.get(l.line).sku_id, quantity: d.quantity}); // D5
       const pos = new Set();
-      for (const x of lotes) {const k = `${x.line}|${x.lot.id}`; if (pos.has(k)) fail(422, 'DATOS_INVALIDOS', `lote repetido en la línea ${x.line}`); pos.add(k);}
+      for (const x of lotes) {const k = `${x.line}|${x.lot.id}|${x.dest.id}`; if (pos.has(k)) fail(422, 'DATOS_INVALIDOS', `lote repetido en la línea ${x.line}`); pos.add(k);}
       // 2. Inventario en orden global; 3. fecha del laboratorio tras los bloqueos.
-      await bloquearClaves(c, config, lotes.map(x => ({sku_id: x.pl.sku_id, warehouse_id: w.id})));
+      await bloquearClaves(c, config, lotes.map(x => ({sku_id: x.pl.sku_id, warehouse_id: x.dest.id})));
       const fecha = await fechaLaboratorio(c, config);
       for (const x of lotes) {
         if (!x.lot.expires_at || vencidoEn(x.lot.expires_at, fecha)) fail(409, 'LOTE_NO_ELEGIBLE', `lote ${x.lot.code} ${x.lot.expires_at ? `vencido el ${fechaDiaTexto(x.lot.expires_at)}` : 'sin fecha de vencimiento'} (fecha del laboratorio ${fechaDiaTexto(fecha)})`);
       }
       // 4. Cantidad contra lo pedido (tolerancia configurada) y capacidad del saldo.
+      //    D21: lo bueno + lo dañado aceptado + lo rechazado + lo faltante de una línea tampoco pasa de lo pendiente más la tolerancia, y
+      //    lo rechazado + lo faltante, que no entran, no pasan de lo pendiente (sin tolerancia). Todo antes de escribir.
       let ajustes = null;
       for (const [line, pl] of poLines) {
-        const recibir = lotes.filter(x => x.line === line).map(x => x.quantity);
-        if (!recibir.length) continue;
-        const total = await calcula(c, '($1::numeric+coalesce((SELECT sum(v::numeric) FROM unnest($2::text[]) v),0))::numeric(14,4)', [pl.received, recibir]);
+        const entra = lotes.filter(x => x.line === line).map(x => x.quantity);
+        const noEntra = body.lines.filter(l => l.line === line).flatMap(l => [l.rejected?.quantity, l.missing?.quantity]).filter(Boolean);
+        if (!entra.length && !noEntra.length) continue;
+        const suma = vs => calcula(c, 'coalesce((SELECT sum(v::numeric) FROM unnest($1::text[]) v),0)::numeric(14,4)', [vs]);
+        const pendiente = await calcula(c, 'greatest($1::numeric-$2::numeric,0)::numeric(14,4)', [pl.quantity, pl.received]);
+        const sinEntrar = await suma(noEntra);
+        if (await compara(c, sinEntrar, '>', pendiente)) fail(409, 'DIFERENCIA_EXCEDE_PENDIENTE', `línea ${line}: lo rechazado y lo que no llegó (${sinEntrar}) no pueden pasar de lo pendiente (${pendiente})`);
+        const total = await calcula(c, '($1::numeric+$2::numeric+$3::numeric)::numeric(14,4)', [pl.received, await suma(entra), sinEntrar]);
         if (await compara(c, total, '>', pl.quantity)) {
           ajustes ??= await ajustesRequeridos(c, config, 'inventario.compras');
           const limite = await calcula(c, '($1::numeric*(1+$2::numeric/100))::numeric(14,4)', [pl.quantity, String(ajustes.tolerancia_recepcion_pct)]);
-          if (await compara(c, total, '>', limite)) fail(409, 'RECEPCION_EXCEDE_OC', `línea ${line}: se recibirían ${total} de ${pl.quantity} pedidos (tolerancia ${ajustes.tolerancia_recepcion_pct} %)`);
+          if (await compara(c, total, '>', limite)) fail(409, 'RECEPCION_EXCEDE_OC', `línea ${line}: entre lo bueno, lo dañado, lo rechazado y lo que no llegó se registrarían ${total} de ${pl.quantity} pedidos (tolerancia ${ajustes.tolerancia_recepcion_pct} %)`);
         }
       }
       for (const x of lotes) {
         const r = (await c.query(`SELECT (coalesce((SELECT on_hand FROM stock_balances WHERE laboratory_id=$1 AND sku_id=$2 AND lot_id=$3 AND warehouse_id=$4),0)+$5::numeric)>$6::numeric AS over`,
-          [config.labId, x.pl.sku_id, x.lot.id, w.id, x.quantity, MAX_ON_HAND])).rows[0];
+          [config.labId, x.pl.sku_id, x.lot.id, x.dest.id, x.quantity, MAX_ON_HAND])).rows[0];
         if (r.over) fail(409, 'CAPACIDAD_EXCEDIDA', `el saldo del lote ${x.lot.code} excedería ${MAX_ON_HAND}`);
       }
       // 5. Cabecera heredada, movimientos 'recepcion' y vínculo con la OC (costo unitario de la línea).
@@ -907,23 +970,58 @@ export function registrarAbastecimiento({read, command, config}) {
       const receiptId = randomUUID();
       await c.query('INSERT INTO inventory_purchase_receipts(laboratory_id,id,purchase_order_id,reception_id,created_by,operation_id) VALUES($1,$2,$3,$4,$5,$6)',
         [config.labId, receiptId, o.id, receptionId, auth.user_id, key]);
-      const out = [];
+      const out = [], movimientoDanado = new Map(), avisosCuarentena = [];
       let n = 0;
       for (const x of lotes) {
-        const mov = await insertarMovimiento(c, config, {type: 'recepcion', sku_id: x.pl.sku_id, lot_id: x.lot.id, warehouse_id: w.id, quantity: x.quantity, unit: x.pl.unit,
-          actor: auth.user_id, operation: key, reason: `recepción ${o.folio} línea ${x.line}`});
+        const mov = await insertarMovimiento(c, config, {type: 'recepcion', sku_id: x.pl.sku_id, lot_id: x.lot.id, warehouse_id: x.dest.id, quantity: x.quantity, unit: x.pl.unit,
+          actor: auth.user_id, operation: key, reason: `recepción ${o.folio} línea ${x.line}${x.damaged ? ' (llegó dañado, se acepta a cuarentena)' : ''}`});
+        if (x.damaged) {
+          movimientoDanado.set(x.damaged, mov.id);
+          const item = (await c.query(`SELECT id,${folio('CU', 'number')} AS folio FROM inventory_quarantine_items WHERE laboratory_id=$1 AND movement_id=$2`, [config.labId, mov.id])).rows[0];
+          if (item) avisosCuarentena.push({item, x});
+        }
         await c.query(`INSERT INTO inventory_purchase_receipt_lines(laboratory_id,receipt_id,line,purchase_order_id,po_line,movement_id,sku_id,lot_id,quantity,unit_cost)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::numeric,$10::numeric)`, [config.labId, receiptId, n += 1, o.id, x.line, mov.id, x.pl.sku_id, x.lot.id, x.quantity, x.pl.unit_cost]);
         await c.query('UPDATE inventory_purchase_order_lines SET received_qty=received_qty+$4::numeric WHERE laboratory_id=$1 AND purchase_order_id=$2 AND line=$3',
           [config.labId, o.id, x.line, x.quantity]);
-        out.push({line: x.line, movement_id: mov.id, lot_id: x.lot.id, lot_code: x.lot.code, lot_created: creados.has(x.lot.id), quantity: mov.quantity});
+        out.push({line: x.line, movement_id: mov.id, lot_id: x.lot.id, lot_code: x.lot.code, lot_created: creados.has(x.lot.id), quantity: mov.quantity,
+          ...(x.damaged ? {quarantine: true} : {})});
+      }
+      // Diferencias (inmutables): lo dañado aceptado enlaza su movimiento a cuarentena; rechazado y faltante no mueven inventario.
+      const diffs = [];
+      for (const l of body.lines) {
+        for (const [kind, d] of [['danado_aceptado', l.damaged_accepted], ['rechazado', l.rejected], ['faltante', l.missing]]) {
+          if (!d) continue;
+          const id = randomUUID();
+          await c.query(`INSERT INTO inventory_receipt_differences(laboratory_id,id,receipt_id,purchase_order_id,po_line,kind,quantity,reason,note,movement_id,created_by,operation_id)
+            VALUES($1,$2,$3,$4,$5,$6,$7::numeric,$8,$9,$10,$11,$12)`,
+            [config.labId, id, receiptId, o.id, l.line, kind, d.quantity, d.reason, d.note ?? null, kind === 'danado_aceptado' ? movimientoDanado.get(l.damaged_accepted) : null, auth.user_id, key]);
+          diffs.push({id, line: l.line, kind, quantity: d.quantity, movement_id: kind === 'danado_aceptado' ? movimientoDanado.get(l.damaged_accepted) : null});
+        }
       }
       const completa = (await c.query('SELECT bool_and(received_qty>=quantity) AS ok FROM inventory_purchase_order_lines WHERE laboratory_id=$1 AND purchase_order_id=$2', [config.labId, o.id])).rows[0].ok;
-      const status = completa ? 'recibida' : 'parcial';
+      // Si nada entró (todo rechazado o faltante) la OC conserva su estado: solo se anota la recepción y sube la revisión.
+      const status = !lotes.length ? o.status : completa ? 'recibida' : 'parcial';
       const rev = (await c.query('UPDATE inventory_purchase_orders SET status=$3,revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r', [config.labId, o.id, status])).rows[0].r;
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_recibida',
-        data: {folio: o.folio, reception_id: receptionId, status, lines: out.map(l => ({line: String(l.line), lot: l.lot_code, quantity: l.quantity}))}});
-      return {status: 201, result: {operation_id: key, purchase_order_id: o.id, folio: o.folio, status, revision: rev, reception_id: receptionId, lines: out}};
+        data: {folio: o.folio, reception_id: receptionId, status, lines: out.map(l => ({line: String(l.line), lot: l.lot_code, quantity: l.quantity})),
+          ...(diffs.length ? {differences: diffs.map(d => ({line: String(d.line), kind: d.kind, quantity: d.quantity}))} : {})}});
+      // Avisos sin audiencias nuevas: Calidad evalúa lo dañado (como toda entrada a cuarentena); Compras ve cualquier diferencia.
+      for (const {item, x} of avisosCuarentena) {
+        await notify(c, config, {kind: 'inventario.en_evaluacion', module: 'inventarios', title: `${item.folio} en evaluación (recepción ${o.folio})`,
+          body: `${x.quantity} ${x.pl.unit} en ${cuarentena.code} · llegó dañado y se aceptó`.slice(0, 200), entity: 'cuarentena', entityId: item.id, audience: 'calidad.liberar_material'});
+      }
+      // A Compras solo le avisa lo que sigue pendiente (rechazado o sin llegar). Lo dañado aceptado ya entró y cuenta como recibido: lo
+      // atiende Calidad con su aviso de evaluación, y la OC lo muestra en «Diferencias al recibir».
+      const pendientes = diffs.filter(d => d.kind !== 'danado_aceptado');
+      if (pendientes.length) {
+        const suma = k => pendientes.filter(d => d.kind === k).length;
+        const partes = [suma('rechazado') && 'rechazado', suma('faltante') && 'sin llegar'].filter(Boolean).join(' y ');
+        await notify(c, config, {kind: 'inventario.recepcion_diferencia', module: 'inventarios', title: `${o.folio}: la recepción trae diferencias`,
+          body: `${pendientes.length} ${pendientes.length === 1 ? 'línea con' : 'líneas con'} material ${partes}: sigue pendiente en la OC hasta recibirlo o cerrarla con motivo`.slice(0, 200),
+          entity: 'orden_compra', entityId: o.id, audience: 'inventario.comprar'});
+      }
+      return {status: 201, result: {operation_id: key, purchase_order_id: o.id, folio: o.folio, status, revision: rev, reception_id: receptionId, lines: out, differences: diffs}};
     },
   });
 }

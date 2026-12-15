@@ -76,6 +76,7 @@ export const CATALOGO_AVISOS = Object.freeze({
   'inventario.devolucion_por_recibir': {audiencia: 'inventario.recibir'},
   'inventario.no_apto': {audiencia: 'inventario.ajustar'},
   'inventario.en_evaluacion': {audiencia: 'calidad.liberar_material'},
+  'inventario.recepcion_diferencia': {audiencia: 'inventario.comprar'},
   'inventario.diferencia_revision': {audiencia: 'calidad.revisar_diferencias'},
   'inventario.consumo_corregido': {audiencia: 'produccion.aceptar_diferencias'},
   // Equipos
