@@ -271,6 +271,21 @@ test('D5 (2026-12-13): sin unidad abierta, una merma fraccionaria se rechaza aun
   assert.equal(Number(await saldoEn(lote, produccion)), 0.75, 'nada se escribió');
 });
 
+test('D5 (2026-12-14): una baja no pasa del resto ni de la parte fraccionaria de la existencia; el mismo resto no se da de baja dos veces', async () => {
+  const {lote} = await unidadConResto(entera, 'Prueba D5 tope');
+  const tr = await http.post(S.almacen, '/api/v1/inventario/transferencias', {lot_id: lote, from_warehouse_id: PRINCIPAL, to_warehouse_id: produccion, quantity: '1'});
+  assert.equal(tr.status, 201, JSON.stringify(tr.body));
+  assert.equal(Number(await saldoEn(lote, produccion)), 1.75);
+  const merma = q => http.post(S.almacen, '/api/v1/inventario/mermas', {kind: 'merma', lot_id: lote, warehouse_id: produccion, quantity: q, reason_code: 'contaminacion'});
+  assert.deepEqual(rechazo(await merma('0.8')), [409, 'PIEZA_ENTERA'], 'mayor que el resto aunque la existencia alcance');
+  const ok = await merma('0.75');
+  assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  assert.equal(Number(await saldoEn(lote, produccion)), 1);
+  assert.deepEqual(rechazo(await merma('0.75')), [409, 'PIEZA_ENTERA'], 'el resto ya se dio de baja: la existencia es entera');
+  assert.equal(Number(await saldoEn(lote, produccion)), 1, 'nada se escribió');
+  assert.equal((await merma('1')).status, 201, 'la pieza entera sí');
+});
+
 test('D5 (2026-12-13): el conteo acepta la fracción que cabe en el resto de la unidad abierta; sin unidad abierta sigue rechazada', async () => {
   const {lote} = await unidadConResto(entera, 'Prueba D5 conteo');
   const merma = await http.post(S.almacen, '/api/v1/inventario/mermas', {kind: 'merma', lot_id: lote, warehouse_id: produccion, quantity: '0.5', reason_code: 'contaminacion'});

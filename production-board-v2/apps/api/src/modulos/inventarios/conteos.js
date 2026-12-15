@@ -38,7 +38,7 @@ async function aplicarAjustes(c, config, k, auth, key) {
     WHERE laboratory_id=$1 AND count_id=$2 AND counted_qty IS NOT NULL AND counted_qty<>book_qty_at_count AND adjustment_movement_id IS NULL ORDER BY line`, [config.labId, k.id])).rows;
   await bloquearClaves(c, config, lineas.map(l => ({sku_id: l.sku_id, warehouse_id: k.warehouse_id})));
   for (const l of lineas) {
-    await exigirPiezaEntera(c, config, {skuId: l.sku_id, lotId: l.lot_id, warehouseId: k.warehouse_id, quantity: l.diff}); // D5: defensa; la captura ya rechaza fracciones
+    await exigirPiezaEntera(c, config, {skuId: l.sku_id, lotId: l.lot_id, warehouseId: k.warehouse_id, quantity: l.diff}); // D5: defensa; la captura ya acota la fracción al resto de la unidad abierta
     let mov;
     try {
       mov = await insertarMovimiento(c, config, {type: 'ajuste', sku_id: l.sku_id, lot_id: l.lot_id, warehouse_id: k.warehouse_id, quantity: l.diff, unit: l.unit,

@@ -1215,8 +1215,8 @@ export async function registrarPerdida(c, config, {kind, lotId, warehouse, quant
   }
   if (!(await compara(c, quantity, '<=', saldo))) fail(409, 'EXISTENCIA_INSUFICIENTE', `lote ${lot.code} en ${warehouse.code}: solicitado ${quantity}, existencia ${saldo}`);
   // D5 (David, 2026-12-13): toda baja fuera de una unidad abierta respeta la pieza entera (merma manual, baja de lo no apto, cierre de recall).
-// Una fracción solo cabe hasta el resto de una unidad abierta de ese lote en ese almacén; dar de baja todo el saldo ya no exime.
-  if (!openUnitId) await exigirPiezaEntera(c, config, {skuId: lot.sku_id, lotId: lot.id, warehouseId: warehouse.id, quantity});
+  // Una fracción solo cabe hasta el resto de una unidad abierta de ese lote en ese almacén; dar de baja todo el saldo ya no exime.
+  if (!openUnitId) await exigirPiezaEntera(c, config, {skuId: lot.sku_id, lotId: lot.id, warehouseId: warehouse.id, quantity, baja: true});
   const mov = await insertarMovimiento(c, config, {type: 'merma', sku_id: lot.sku_id, lot_id: lot.id, warehouse_id: warehouse.id, quantity: `-${quantity}`, unit: lot.unit,
     actor: auth.user_id, operation: key, reason: `${kind} (${reasonCode})${note ? `: ${note.slice(0, 200)}` : ''}`});
   const id = randomUUID();
