@@ -231,7 +231,7 @@ con `log_lock_waits` en `pgcarga`.
 - Autores p95: Órdenes 1 957 → 1 623 ms, Consumo 1 961 → 1 548 ms. La API usó en promedio 0,21 vCPU, con un máximo por
   minuto de 0,85, de 32 disponibles (`railway metrics` del servicio `carga` durante la medición).
 
-## Sprint 7: decidir cómo sacar el cálculo del tablero del hilo de la API (plan; David 2026-12-11)
+## Sprint 7: decidir cómo sacar el cálculo del tablero del hilo de la API (hecho; medido en local; B y C descartadas; David 2026-12-12, opción A)
 
 - **Problema.** El autor del tablero paga `calcular_tablero` (p95 1 162 ms en rep15) y `guardar_consulta` (340 ms).
   Las dos cosas corren en el único hilo de la API. Lo que caiga en ese momento (el precálculo y el guardado de versiones,
@@ -269,6 +269,102 @@ con `log_lock_waits` en `pgcarga`.
   (autor del tablero p95 < 1 600 ms y `guardar_consulta` p95 < 50 ms en Railway) y su puerta de abandono.
 - **Puerta de abandono del diagnóstico.** Si las cuatro hipótesis no se pueden medir en una corrida local de 60 minutos
   más las pruebas sueltas, se informa lo que se tenga y no se agrega más medición.
+
+## Resultado del sprint 7 (local, 2026-12-12, INFORME-S7-HIPOTESIS)
+
+Copia de 26 000 órdenes (vol26k, 10 913 UP), dev 119f19bd, medianas de 5 corridas. La evidencia está en
+`lecturas-30s/local-20261212-s7sonda/`.
+
+| Paso (ms) | Hilo principal | Hilo de trabajo |
+|---|---:|---:|
+| preparar | 5,1 | 4,3 |
+| congelar | 25,6 | 23,0 |
+| construir | 131,8 | 113,6 |
+| versión | 1,5 | 1,4 |
+| serializar | 129,9 | 138,4 |
+
+- **H1 (el autor espera trabajo ajeno): en local, no basta.** En el 10 % más lento de los cortes del tablero
+  (s6consumo60d), el trabajo ajeno explica entre el 23 y el 28 % del p95 del autor, menos del tercio. En Railway no se
+  pudo cerrar: el tiempo de CPU disponible cuenta todos los hilos del proceso. Lo que sí se sabe es que el
+  `guardar_consulta` de Railway (340 ms) es espera del hilo: su SQL tarda unos 8 ms.
+- **H2 (copiar cuesta poco): B descartada.** Ida y vuelta por corte: 146 ms, más que construir (132 ms). La vuelta
+  además se deserializa en el hilo principal, y el modelo completo no se puede copiar porque lleva funciones. Copiar
+  la fuente (19,9 MB) cuesta 57 ms.
+- **H3 (un hilo calcula igual de rápido): se cumple.** Construir tarda un 14 % menos y serializar un 7 % más.
+- **H4 (la base aguanta varios procesos): C descartada.** El 78 % del tiempo de la base en rep15 lo producen cachés en
+  memoria del proceso. Estimado: 1,8× con 2 procesos y 3,3× con 4, más que el doble que permite la regla.
+- **Hallazgo aparte.** Diferencias (la consulta de demanda y las validaciones de su certificado) se lleva más del 60 %
+  del tiempo de la base en rep15.
+
+## Sprint 8: el hilo del tablero (hecho; pasa la puerta en local; David 2026-12-12, «si hazlo», opción A)
+
+- **Qué cambia frente a la A del sprint 7.** El hilo no abre conexiones: la caché del tablero, sus comprobaciones,
+  el refrescador y todo el SQL se quedan en el hilo principal. Así cada corte sigue calculado con la instantánea de su
+  propia transacción. El corte es un comando dentro de un SAVEPOINT, y PostgreSQL no exporta la instantánea desde una
+  subtransacción, así que un hilo con conexión propia no podría leer lo mismo que el autor. El costo es copiar la
+  fuente al hilo una vez por generación (57 ms medidos en H2). Es una vez por escritura, no por corte como en B.
+- **Qué se muda al hilo** (`dominio/tablero-hilo.js`, con el mismo núcleo `crearNucleoTablero` que el hilo principal):
+  - armar y congelar la preparación;
+  - el modelo del segundo;
+  - filtrar y ordenar el corte;
+  - el resumen;
+  - la versión compacta, su serialización y las páginas.
+
+  El hilo principal manda filtros y reloj, y recibe posiciones, resumen y el descriptor de la versión. El guardado de
+  la versión sigue después del COMMIT: el hilo la retiene y entrega el payload ya serializado, y el hilo principal solo
+  hace el INSERT.
+- **Fallos.** Si el hilo cae o ya no tiene la preparación, el corte y el resumen se calculan en el hilo principal,
+  exactos. Si el hilo cayó con error, no se vuelve a arrancar durante 60 s; después, el siguiente pedido arranca uno
+  nuevo. Si falla `preparar`, la generación entera se calcula en el hilo principal. Si el hilo no tiene una página, se
+  lee de la tabla, como después de un reinicio. Costo aceptado (D-8 de la revisión): durante esa pausa, cada corte o
+  resumen de una entrada que ya tenía hilo vuelve a leer sus fuentes en el hilo principal. El resultado sigue exacto;
+  solo es más lento.
+- **Versiones sin guardar (D-2).** Si el hilo se cae antes de entregar el payload de una versión, esa versión se pierde.
+  La siguiente petición que la nombre recibe `CONSULTA_VENCIDA` y el navegador pide un corte nuevo. Es la misma
+  garantía que cuando muere el proceso entre el COMMIT y el INSERT de la versión.
+- **Interruptor.** `ERP_TABLERO_HILO=0` vuelve al cálculo en el hilo principal sin desplegar otra versión. Por omisión
+  está encendido, también en el arnés de pruebas.
+- **Meta (Railway, como en el sprint 7).** Autor del tablero p95 < 1 600 ms y `guardar_consulta` p95 < 50 ms.
+- **Puerta de abandono.** Se revierte si pasa cualquiera de estas dos cosas:
+  - en local (s6consumo60d, misma copia), el p95 del autor del tablero no baja al menos un 15 % frente a dev;
+  - aparece cualquier diferencia entre lo que muestra el hilo y lo que muestra el hilo principal (prueba de paridad
+    `tablero-hilo.test.js`, por vector de visibilidad, filtro y página).
+
+  La confirmación en Railway es una corrida pagada y espera el OK de David.
+
+## Resultado del sprint 8 (local, 2026-12-12 y 2026-12-15, INFORME-S8-HILO)
+
+Medido en local como A/B: misma corrida que s6consumo60d (vol26k_base reanclada, 60 usuarios, mixto, 900 s,
+`--autor-lee`) y mismo código. Solo cambia `ERP_TABLERO_HILO`. La evidencia está en
+`lecturas-30s/local-20261212-s8hilo0|1` y en `local-20261215-s8rep-hilo0|1`.
+
+| Autor, POST tablero/consultas (n=67, ms) | p50 | p90 | p95 | máx |
+|---|---:|---:|---:|---:|
+| 12-12, hilo=0 | 692 | 855 | 955 | 1 328 |
+| 12-12, hilo=1 | 617 | 731 | 829 | 1 329 |
+| 15-12, hilo=0 | 585 | 815 | 1 131 | 2 107 |
+| 15-12, hilo=1 | 515 | 641 | 658 | 787 |
+
+| Otras del 15-12 (p95, ms) | hilo=0 | hilo=1 |
+|---|---:|---:|
+| fase `guardar_consulta` | 160 | 28 |
+| fase `calcular_tablero` | 534 | 567 |
+| navegación del tablero | 298 | 235 |
+| GET tablero (páginas) | 37 | 138 |
+| tablero/ordenes/consultas | 568 | 287 |
+| tablero/ordenes/resumen | 158 | 75 |
+
+- **Puerta: se cumple en la repetición.** El p95 del autor baja 42 % (1 131 → 658 ms). La primera corrida, del
+  12-12, se quedó en −13,2 %: la Mac tenía contenedores ajenos y una carga de 3,3 a 6,6. Para repetir se reinició la
+  Mac y se detuvieron esos contenedores, y la carga bajó a 2,1–4,4. El p95 del hilo=0 del 15-12 lo inflan tres colas.
+  Lo que se repite en las dos corridas es esto: p50 −11 y −12 %, p90 −15 y −21 %, y una cola máxima más corta.
+- **Paridad: 0 diferencias.** `tablero-hilo.test.js` comparó 873 filas, y las pruebas de paridad también pasaron.
+- **Lectura.** El hilo libera el event loop, y por eso bajan `guardar_consulta` (−84 %) y las demás rutas. El cálculo
+  del corte cuesta lo mismo y ahora se encola en un solo hilo. Las páginas suben unos 100 ms porque cada una cruza al
+  hilo, pero siguen por debajo de 150 ms.
+- **Comparabilidad.** La ruta ya no marca las fases `filtrar_ordenar` ni `posiciones`: su costo cae dentro de
+  `calcular_tablero`. Por eso esa fase no se compara con la del sprint 7.
+- **Falta** la confirmación en Railway (David, 2026-12-15, OK): autor p95 < 1 600 ms y `guardar_consulta` p95 < 50 ms.
 
 ## Otros candidatos (después del tablero)
 Candidatos:

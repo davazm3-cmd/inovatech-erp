@@ -446,7 +446,7 @@ export function registrarLecturas({read, config}) {
       LEFT JOIN inventory_warehouse_profiles wp ON (wp.laboratory_id,wp.warehouse_id)=(w.laboratory_id,w.id) WHERE w.laboratory_id=$1 ORDER BY w.active DESC,w.code`, [config.labId])).rows;
     const ubicaciones = (await c.query('SELECT id,warehouse_id,code,label FROM inventory_locations WHERE laboratory_id=$1 AND active ORDER BY warehouse_id,code', [config.labId])).rows;
     const articulos = (await c.query(`SELECT s.id,s.code,s.display_name AS name,s.unit,s.active,sp.yield_per_unit::text AS yield_per_unit,sp.yield_label,sp.purchase_unit,
-      sp.purchase_factor::text AS purchase_factor FROM skus s LEFT JOIN inventory_sku_profiles sp ON (sp.laboratory_id,sp.sku_id)=(s.laboratory_id,s.id)
+      sp.purchase_factor::text AS purchase_factor,coalesce(sp.whole_units,false) AS whole_units FROM skus s LEFT JOIN inventory_sku_profiles sp ON (sp.laboratory_id,sp.sku_id)=(s.laboratory_id,s.id)
       WHERE s.laboratory_id=$1 ORDER BY s.active DESC,s.code`, [config.labId])).rows;
     const catalogo = async key => (await c.query('SELECT code,label,description,active FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key=$2 ORDER BY ordinal,code',
       [config.labId, key])).rows;
@@ -502,8 +502,9 @@ export async function usosDeLote(c, config, auth, lotId) {
     WHERE m.laboratory_id=$1 AND m.lot_id=$2 AND m.movement_type IN ('surtido','consumo','devolucion')
     GROUP BY m.order_id,oa.folio,m.work_id,pu.id,pu.code,h.patient_reference,d.display_name,cu.id,cu.display_name,cu.kind ORDER BY max(m.created_at) DESC`,
   [config.labId, lotId])).rows;
+  // El número de pacientes sale de la referencia del paciente: como el detalle, solo para quien lee órdenes (`verPacientes`).
   const resumen = (await c.query(`SELECT count(DISTINCT m.order_id)::int AS ordenes,count(DISTINCT o.customer_id)::int AS clientes,
-      count(DISTINCT (h.patient_reference,o.customer_id))::int AS pacientes,coalesce(-sum(m.quantity),0)::text AS neto
+      ${pacientes ? 'count(DISTINCT (h.patient_reference,o.customer_id))::int' : 'NULL::int'} AS pacientes,coalesce(-sum(m.quantity),0)::text AS neto
     FROM stock_movements m JOIN orders o ON (o.laboratory_id,o.id)=(m.laboratory_id,m.order_id)
     JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
     WHERE m.laboratory_id=$1 AND m.lot_id=$2 AND m.movement_type IN ('surtido','consumo','devolucion')`, [config.labId, lotId])).rows[0];
@@ -514,7 +515,7 @@ export async function articuloBase(c, config, auth, id) {
   const costos = verCostos(auth);
   const r = (await c.query(`SELECT s.id,s.code,s.display_name AS name,s.unit,s.active,sp.category_code,ct.label AS category_label,sp.presentation,sp.storage,
       sp.purchase_unit,sp.purchase_factor::text AS purchase_factor,${costos ? 'sp.reference_cost::text' : 'NULL::text'} AS reference_cost,
-      sp.default_supplier_id,sup.name AS default_supplier,sp.yield_per_unit::text AS yield_per_unit,sp.yield_label,sp.photo_key,sp.notes,
+      sp.default_supplier_id,sup.name AS default_supplier,sp.yield_per_unit::text AS yield_per_unit,sp.yield_label,coalesce(sp.whole_units,false) AS whole_units,sp.photo_key,sp.notes,
       coalesce(sp.revision,0)::text AS profile_revision,
       EXISTS(SELECT 1 FROM recipes rc JOIN recipe_lines l ON (l.laboratory_id,l.catalog_item_id,l.catalog_item_version,l.recipe_version)
         =(rc.laboratory_id,rc.catalog_item_id,rc.catalog_item_version,rc.current_recipe_version) WHERE rc.laboratory_id=s.laboratory_id AND l.sku_id=s.id) AS in_recipe

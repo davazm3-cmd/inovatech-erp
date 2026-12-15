@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {uuid, parse} from '../../contracts.js';
 import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, isoText, positiveQuantity} from '../../comun.js';
-import {MODULO, LEER, folio, metodoCosteo, verCostos, bloquearClaves, compara, calcula, insertarMovimiento, almacenActivo, codigoCatalogo, fechaLaboratorio}
+import {MODULO, LEER, folio, metodoCosteo, verCostos, bloquearClaves, compara, calcula, insertarMovimiento, almacenActivo, codigoCatalogo, fechaLaboratorio, exigirPiezaEntera}
   from '../../dominio/inventarios.js';
 import {criterioAplicable, moverCustodia, anotar, reservarAdicional, reponerNecesidad, diferenciaPorExcedente, consumoDeCustodia, exigirSinRestricciones, restriccionesDeLotes, medir, responsable, METODOS_MEDICION, UNIDADES_SQL, COLUMNAS_CUSTODIA}
   from '../../dominio/custodia.js';
@@ -95,7 +95,7 @@ export function registrarCustodia({read, command, config}) {
     // Cuarentena: todo lo que entró a un almacén de tipo cuarentena, con su origen (devolución, traspaso, recepción o ajuste).
     const cuarentena = (await c.query(`SELECT qi.id,${folio('CU', 'qi.number')} AS folio,qi.revision::text AS revision,qi.origin,qi.sku_id,s.code AS sku_code,s.display_name AS sku_name,
         qi.lot_id,l.code AS lot_code,l.expires_at::text AS expires_at,qi.unit,qi.warehouse_id,wh.code AS warehouse_code,qi.quantity::text AS quantity,
-        qi.pending::text AS pending,qi.released::text AS released,qi.rejected::text AS rejected,qi.written_off::text AS written_off,${isoText('qi.created_at')} AS entered_at,
+        qi.pending::text AS pending,qi.released::text AS released,qi.rejected::text AS rejected,qi.written_off::text AS written_off,qi.returned::text AS returned,${isoText('qi.created_at')} AS entered_at,
         m.reason AS movement_reason,mu.display_name AS entered_by,${folio('TR', 't.number')} AS transfer_folio,t.from_warehouse_id,fw.code AS from_warehouse_code,
         coalesce(${folio('DEV', 'dr.number')},${folio('MC', 'ce.number')}) AS return_folio,dk.warehouse_id AS return_origin_warehouse_id,oa.folio AS order_folio,
         dw.position AS work_position,${metodo ? 'mc.unit_cost::numeric(14,4)::text' : 'NULL::text'} AS unit_cost
@@ -236,6 +236,7 @@ export function registrarCustodia({read, command, config}) {
           note: nota(l.note), source, auth, key}));
       }
       if (!cero(q.devolucion)) {
+        await exigirPiezaEntera(c, config, {skuId: k.sku_id, quantity: q.devolucion}); // D5
         const l = body.lines.find(x => x.kind === 'devolucion');
         const id = randomUUID();
         const motivoNota = body.motivo ? `Motivo: ${body.motivo === 'sustitucion' ? 'sustitución' : 'excedente'}${nota(l.note) ? ` · ${nota(l.note)}` : ''}` : nota(l.note);
@@ -359,6 +360,7 @@ export function registrarCustodia({read, command, config}) {
     if (!(await compara(c, m.quantity, '<=', r.quantity))) {
       fail(409, 'CANTIDAD_EXCEDE_REGISTRADA', `la devolución ${r.folio} registra ${r.quantity} ${r.unit}; lo medido (${m.quantity}) no puede ser mayor`);
     }
+    await exigirPiezaEntera(c, config, {skuId: r.sku_id, quantity: m.quantity}); // D5
     await bloquearClaves(c, config, [{sku_id: r.sku_id, warehouse_id: destino.id}]);
     const mov = await insertarMovimiento(c, config, {type: 'devolucion', sku_id: r.sku_id, lot_id: r.lot_id, warehouse_id: destino.id, quantity: m.quantity,
       unit: r.unit, order_id: r.order_id, work_id: r.work_id, actor: auth.user_id, operation: key, reason: `devolución ${r.folio} de la entrega ${r.delivery_movement_id}`});
@@ -482,6 +484,8 @@ export function registrarCustodia({read, command, config}) {
       const m = await medir(c, config, it.sku_id, body.measurement, criterio);
       const quien = await responsable(c, config, body.measured_by, auth);
       if (!(await compara(c, m.quantity, '<=', it.pending))) fail(409, 'CANTIDAD_EXCEDE_PENDIENTE', `en evaluación ${it.pending} ${it.unit}; se midió ${m.quantity}`);
+      // D5: lo medido es captura del usuario, puede ser parcial y fraccionario; vale para lo apto y para lo no apto.
+      await exigirPiezaEntera(c, config, {skuId: it.sku_id, quantity: m.quantity});
       let destino = null, transfer = null;
       if (body.result === 'apto') {
         const destinoId = body.warehouse_id ?? it.return_origin_warehouse_id ?? it.from_warehouse_id;

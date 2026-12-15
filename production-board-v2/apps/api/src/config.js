@@ -131,6 +131,14 @@ function altaClasicaPruebas() {
   return true;
 }
 
+// Hilo del tablero de Producción (LIS-30, sprint 8): el cálculo del tablero corre fuera del hilo de la API. Encendido por
+// omisión; ERP_TABLERO_HILO=0 lo apaga sin desplegar otra versión (vuelta atrás y comparación), como PRODUCCION_CORTE_BLOQUES.
+function tablero() {
+  const raw = env('ERP_TABLERO_HILO');
+  if (raw !== undefined && raw !== '0' && raw !== '1') throw new Error('ERP_TABLERO_HILO inválido: 0 o 1');
+  return Object.freeze({hilo: raw !== '0'});
+}
+
 export function cargarConfig() {
   if (Number(process.versions.node.split('.')[0]) !== 22) throw new Error('Usar Node 22 (.nvmrc).');
   const entorno = env('APP_ENV');
@@ -138,7 +146,7 @@ export function cargarConfig() {
   for (const retirada of ['APP_MODE', 'APP_PROFILE', 'APP_H021_DATABASE']) {
     if (env(retirada)) throw new Error(`${retirada} ya no se usa: la configuración sale de APP_ENV y sus variables.`);
   }
-  return Object.freeze({... (entorno === 'produccion' ? produccion() : desarrollo()),almacenamientoArchivos:configAlmacenamientoArchivos(process.env,{produccion:entorno==='produccion'}),frescura:frescura(entorno),altaClasicaPruebas:altaClasicaPruebas()});
+  return Object.freeze({... (entorno === 'produccion' ? produccion() : desarrollo()),almacenamientoArchivos:configAlmacenamientoArchivos(process.env,{produccion:entorno==='produccion'}),frescura:frescura(entorno),tablero:tablero(),altaClasicaPruebas:altaClasicaPruebas()});
 }
 
 export function ownerDb(config) {

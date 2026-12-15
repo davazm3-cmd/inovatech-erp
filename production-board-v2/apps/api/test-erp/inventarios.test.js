@@ -703,10 +703,15 @@ test('recall de lote: bloquea en todos los almacenes, lista afectados y se cierr
   // Trazabilidad: el paciente solo se proyecta a quien lee órdenes.
   const t1 = (await http.get(S.almacen, `/api/v1/inventario/recalls/lote/${lot}`)).body;
   assert.equal(t1.summary.ordenes, 1);
+  assert.equal(t1.summary.pacientes, 1);
+  assert.equal(t1.patients_visible, true);
   assert.equal(t1.uses[0].consumo, '0.2000');
   assert.ok(t1.uses[0].patient);
   const t2 = (await http.get(S.configurador, `/api/v1/inventario/recalls/lote/${lot}`)).body;
   assert.equal(t2.uses[0].patient, null);
+  // Tampoco el número de pacientes afectados: se deduce de la referencia del paciente.
+  assert.deepEqual([t2.summary.pacientes, t2.summary.ordenes, t2.patients_visible], [null, 1, false]);
+  assert.equal((await http.get(S.configurador, `/api/v1/inventario/lotes/${lot}`)).body.uses_summary.pacientes, null);
   const cierre = await http.post(S.almacen, `/api/v1/inventario/recalls/${r.body.recall_id}/cierre`, {expected_revision: '1', resolution: 'baja', reason_code: 'contaminacion', note: 'Lote descartado (prueba)'});
   assert.equal(cierre.status, 200, JSON.stringify(cierre.body));
   assert.equal(cierre.body.losses.length, 2);
@@ -836,11 +841,12 @@ test('kardex del lote e invariante del libro mayor: el saldo es la suma de sus m
     WHERE (m.laboratory_id,m.sku_id,m.lot_id,m.warehouse_id)=(b.laboratory_id,b.sku_id,b.lot_id,b.warehouse_id))`, [lab])).rows[0].n;
   assert.equal(desc, 0);
   // Cada movimiento creado por el módulo queda ligado a su hecho (ningún 'ajuste' huérfano de este módulo): traspaso, conteo o
-  // corrección de una captura (D15, migración 046).
+  // corrección de una captura (D15, migración 046) o devolución al proveedor (D16, migración 268).
   const huerfanos = (await owner.query(`SELECT count(*)::int AS n FROM stock_movements m WHERE m.laboratory_id=$1 AND m.movement_type='ajuste' AND m.actor_id=$2
     AND NOT EXISTS(SELECT 1 FROM inventory_transfers t WHERE t.laboratory_id=m.laboratory_id AND m.id IN (t.out_movement_id,t.in_movement_id))
     AND NOT EXISTS(SELECT 1 FROM inventory_count_lines l WHERE l.laboratory_id=m.laboratory_id AND l.adjustment_movement_id=m.id)
-    AND NOT EXISTS(SELECT 1 FROM inventory_capture_corrections cc WHERE cc.laboratory_id=m.laboratory_id AND m.id IN (cc.out_movement_id,cc.in_movement_id))`,
+    AND NOT EXISTS(SELECT 1 FROM inventory_capture_corrections cc WHERE cc.laboratory_id=m.laboratory_id AND m.id IN (cc.out_movement_id,cc.in_movement_id))
+    AND NOT EXISTS(SELECT 1 FROM inventory_supplier_returns sr WHERE sr.laboratory_id=m.laboratory_id AND sr.movement_id=m.id)`,
   [lab, S.almacen.user])).rows[0].n;
   assert.equal(huerfanos, 0);
 });

@@ -20,6 +20,7 @@ import { QueryState, Vacio, CampoSelect, CampoTexto, CampoCaducidad, CampoNota, 
 import { useDebounced, useInvCommand, useInvQuery, usePermisos } from './useInventario';
 import Evidencias from './Evidencias';
 import CorregirCaptura from './CorregirCaptura';
+import DevolucionesOC from './DevolucionesOC';
 
 const lineaVacia = () => ({ key: Math.random().toString(36).slice(2), sku_id: '', quantity: '', unit_cost: '' });
 const LOTE_RE = /^[A-Za-z0-9][A-Za-z0-9._\-/]*$/;
@@ -183,26 +184,49 @@ function CapturarPrecios({ orden, onOpenChange }) {
   );
 }
 
+// D21: diferencias al recibir. Lo dañado que se acepta va a cuarentena; lo rechazado y lo que no llegó siguen pendientes en la OC.
+const DIFERENCIAS = [
+  { campo: 'damaged_accepted', q: 'dq', r: 'dr', label: 'Llegó dañado (se acepta a cuarentena)', testid: 'danado', ayuda: 'Qué daño trae' },
+  { campo: 'rejected', q: 'rq', r: 'rr', label: 'Rechazado', testid: 'rechazado', ayuda: 'Por qué se rechaza' },
+  { campo: 'missing', q: 'mq', r: 'mr', label: 'No llegó', testid: 'faltante', ayuda: 'Qué dice la remisión' },
+];
+const DIF_KIND = { danado_aceptado: 'Dañado, aceptado a cuarentena', rechazado: 'Rechazado', faltante: 'No llegó' };
+
 // Recepción contra OC: por línea pendiente, lote existente del artículo o lote nuevo (código + vencimiento) y cantidad.
 function RecibirOC({ orden, onOpenChange }) {
   const open = !!orden;
   const [referencia, setReferencia] = useState('');
   const [capturas, setCapturas] = useState({});
+  const [cuarentena, setCuarentena] = useState('');
   const { run, busy } = useInvCommand();
-  useEffect(() => { if (open) { setReferencia(''); setCapturas({}); } }, [open, orden?.id]);
+  // D21: si el laboratorio tiene varios almacenes de cuarentena activos, quien recibe elige a cuál va lo dañado
+  // (vienen en el detalle de la OC, que también lee quien solo recibe).
+  const cuarentenas = orden?.quarantine_warehouses ?? [];
+  useEffect(() => { if (open) { setReferencia(''); setCapturas({}); setCuarentena(''); } }, [open, orden?.id]);
   const set = (line, patch) => setCapturas((c) => ({ ...c, [line]: { modo: 'nuevo', ...c[line], ...patch } }));
   const pendientes = (orden?.lines_list ?? []).filter((l) => Number(l.pending) > 0);
-  const lineas = Object.entries(capturas).filter(([, v]) => v.quantity);
+  const hay = (v, k) => Boolean(v[k]?.trim?.());
+  // D21: cada línea puede traer lo bueno, lo dañado que se acepta (a cuarentena), lo rechazado y lo que no llegó; cada diferencia con su motivo.
+  const lineas = Object.entries(capturas).filter(([, v]) => v.quantity || DIFERENCIAS.some((d) => hay(v, d.q)));
+  const entra = (v) => Boolean(v.quantity) || hay(v, 'dq');
+  const difValida = (v) => DIFERENCIAS.every((d) => !hay(v, d.q) || (isQty(v[d.q]) && hay(v, d.r)));
   const sinCaducidad = new Set(pendientes.filter((l) => l.no_expiry).map((l) => String(l.line)));
   const caducidadValida = (line, v) => (v.no_caduca && sinCaducidad.has(line)) || FECHA_RE.test(v.expires_at ?? '');
-  const validas = lineas.length > 0 && lineas.every(([line, v]) => isQty(v.quantity) && (v.modo === 'existente' ? v.lot_id : (LOTE_RE.test(v.code ?? '') && caducidadValida(line, v))));
+  const loteValido = (line, v) => !entra(v) || (v.modo === 'existente' ? v.lot_id : (LOTE_RE.test(v.code ?? '') && caducidadValida(line, v)));
+  const pideCuarentena = lineas.some(([, v]) => hay(v, 'dq')) && cuarentenas.length > 1;
+  const validas = lineas.length > 0 && (!pideCuarentena || Boolean(cuarentena)) && lineas.every(([line, v]) => (!v.quantity || isQty(v.quantity)) && difValida(v) && loteValido(line, v));
   const enviar = async () => {
     const r = await run(`/inventario/compras/ordenes/${orden.id}/recepcion`, {
       expected_revision: orden.revision, reference: referencia.trim() || undefined,
-      lines: lineas.map(([line, v]) => (v.modo === 'existente'
-        ? { line: Number(line), lot_id: v.lot_id, quantity: v.quantity.trim() }
-        : { line: Number(line), new_lot: { code: v.code.trim(), expires_at: v.no_caduca && sinCaducidad.has(line) ? null : v.expires_at }, quantity: v.quantity.trim() })),
-    }, { success: (x) => `${x.folio}: recepción registrada (${x.status === 'recibida' ? 'completa' : 'parcial'}) · ${x.lines.map((l) => `${l.lot_code}${l.lot_created ? ' (nuevo)' : ''}`).join(', ')}` });
+      ...(pideCuarentena ? { quarantine_warehouse_id: cuarentena } : {}),
+      lines: lineas.map(([line, v]) => ({
+        line: Number(line),
+        ...(!entra(v) ? {} : v.modo === 'existente' ? { lot_id: v.lot_id }
+          : { new_lot: { code: v.code.trim(), expires_at: v.no_caduca && sinCaducidad.has(line) ? null : v.expires_at } }),
+        ...(v.quantity ? { quantity: v.quantity.trim() } : {}),
+        ...Object.fromEntries(DIFERENCIAS.filter((d) => hay(v, d.q)).map((d) => [d.campo, { quantity: v[d.q].trim(), reason: v[d.r].trim() }])),
+      })),
+    }, { success: (x) => `${x.folio}: recepción registrada${x.lines.length ? ` (${x.status === 'recibida' ? 'completa' : 'parcial'}) · ${x.lines.map((l) => `${l.lot_code}${l.lot_created ? ' (nuevo)' : ''}`).join(', ')}` : ' (sin entrada de material)'}${x.differences?.length ? ' · con diferencias' : ''}` });
     if (r) onOpenChange(false);
   };
   return (
@@ -216,6 +240,10 @@ function RecibirOC({ orden, onOpenChange }) {
         </SheetHeader>
         <div className="grid gap-3 px-4 py-4">
           <CampoTexto label="Referencia (remisión / factura del proveedor)" value={referencia} onChange={setReferencia} placeholder={orden?.folio} />
+          {pideCuarentena && (
+            <CampoSelect label="Almacén de cuarentena para lo dañado" value={cuarentena} onChange={setCuarentena}
+              options={cuarentenas.map((w) => ({ value: w.id, label: w.name }))} testId="inv-oc-cuarentena" />
+          )}
           {pendientes.length === 0 && <p className="text-xs text-muted-foreground">No hay líneas pendientes.</p>}
           {pendientes.map((l) => {
             const c = capturas[l.line] ?? { modo: 'nuevo' };
@@ -238,7 +266,13 @@ function RecibirOC({ orden, onOpenChange }) {
                       onNoCaduca={(on) => set(l.line, { no_caduca: on })} permitido={l.no_expiry} testId="inv-oc-vence" />
                   </div>
                 )}
-                <CampoTexto label={`Cantidad recibida (${l.unit})`} value={c.quantity ?? ''} onChange={(v) => set(l.line, { quantity: v })} placeholder={l.pending.replace(/\.?0+$/, '')} data-testid="inv-oc-cantidad" />
+                <CampoTexto label={`Cantidad recibida en buen estado (${l.unit})`} value={c.quantity ?? ''} onChange={(v) => set(l.line, { quantity: v })} placeholder={l.pending.replace(/\.?0+$/, '')} data-testid="inv-oc-cantidad" />
+                {DIFERENCIAS.map((d) => (
+                  <div key={d.campo} className="grid grid-cols-2 gap-2">
+                    <CampoTexto label={`${d.label} (${l.unit})`} value={c[d.q] ?? ''} onChange={(v) => set(l.line, { [d.q]: v })} data-testid={`inv-oc-${d.testid}`} />
+                    <CampoTexto label="Motivo" value={c[d.r] ?? ''} onChange={(v) => set(l.line, { [d.r]: v })} placeholder={d.ayuda} data-testid={`inv-oc-${d.testid}-motivo`} />
+                  </div>
+                ))}
               </div>
             );
           })}
@@ -363,6 +397,21 @@ function OCDetalle({ id }) {
                 </ul>
               </div>
             )}
+            {o.receipts.some((r) => r.differences?.length) && (
+              <div className="mt-4" data-testid="inv-oc-diferencias">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Diferencias al recibir</h3>
+                <ul className="mt-2 space-y-1.5">
+                  {o.receipts.flatMap((r) => r.differences ?? []).map((d) => (
+                    <li key={d.id} className="rounded-md border bg-amber-50/40 px-2.5 py-1.5 text-xs" data-testid="inv-oc-diferencia">
+                      <span className="font-medium">{DIF_KIND[d.kind] ?? d.kind}</span> · L{d.po_line} {d.sku_code} · <span className="font-mono">{fmtQty(d.quantity)}</span>
+                      {d.quarantine_folio && <span className="font-mono"> · {d.quarantine_folio}</span>}
+                      <div className="text-muted-foreground">{d.reason}{d.note ? ` · ${d.note}` : ''} · {d.by}, {fmtDateTime(d.created_at)}</div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {o.receipts.length > 0 && (permisos.recibir || permisos.comprar || permisos.costos || permisos.aprobarCompras) && <DevolucionesOC orden={o} puedeDevolver={permisos.recibir} />}
             <div className="mt-4"><Evidencias entidad="orden_compra" id={o.id} puedeSubir={permisos.comprar || permisos.recibir} /></div>
             {corregir && <CorregirCaptura movementId={corregir} onClose={() => setCorregir(null)} />}
             {o.status === 'borrador' && <div className="mt-3"><NoDisponible>Enviar la OC al proveedor por correo no está disponible en este entorno: «Enviar» la registra como enviada.</NoDisponible></div>}
@@ -385,11 +434,11 @@ function OCDetalle({ id }) {
               {['enviada', 'parcial'].includes(o.status) && permisos.recibir && (
                 <Button size="sm" className="gap-1.5" onClick={() => setRecibir(true)} data-testid="inv-oc-recibir"><PackageCheck className="h-3.5 w-3.5" /> Recibir</Button>
               )}
-              {['borrador', 'enviada'].includes(o.status) && permisos.comprar && (
-                <Button variant="ghost" size="sm" className="gap-1.5 text-red-700" onClick={() => setDialogo('cancelar')}><XCircle className="h-3.5 w-3.5" /> Cancelar OC</Button>
+              {(o.status === 'borrador' || (o.status === 'enviada' && o.receipts.length === 0)) && permisos.comprar && (
+                <Button variant="ghost" size="sm" className="gap-1.5 text-red-700" onClick={() => setDialogo('cancelar')} data-testid="inv-oc-cancelar"><XCircle className="h-3.5 w-3.5" /> Cancelar OC</Button>
               )}
-              {o.status === 'parcial' && permisos.comprar && (
-                <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setDialogo('cerrar')}><Lock className="h-3.5 w-3.5" /> Cerrar con faltante</Button>
+              {(o.status === 'parcial' || (o.status === 'enviada' && o.receipts.length > 0)) && permisos.comprar && (
+                <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setDialogo('cerrar')} data-testid="inv-oc-cerrar"><Lock className="h-3.5 w-3.5" /> {o.status === 'parcial' ? 'Cerrar con faltante' : 'Cerrar con motivo'}</Button>
               )}
               <span className="ml-auto text-xs text-muted-foreground" data-testid="inv-oc-precios-visibilidad">
                 {!o.prices_visible ? 'Precios ocultos: requieren el permiso de costos o el de aprobar compras'
@@ -418,8 +467,8 @@ function OCDetalle({ id }) {
             </div>
           </MotivoDialog>
           <MotivoDialog open={['cancelar', 'cerrar'].includes(dialogo)} onOpenChange={(v) => !v && setDialogo(null)} busy={busy} destructive={dialogo === 'cancelar'}
-            title={dialogo === 'cancelar' ? `Cancelar ${o.folio}` : `Cerrar ${o.folio} con faltante`} confirmLabel={dialogo === 'cancelar' ? 'Cancelar OC' : 'Cerrar OC'}
-            description={dialogo === 'cancelar' ? 'Una OC sin recepciones se cancela; con recepciones solo se cierra.' : 'Lo pendiente deja de esperarse (sale de «en pedido» del reorden).'}
+            title={dialogo === 'cancelar' ? `Cancelar ${o.folio}` : `Cerrar ${o.folio} con motivo`} confirmLabel={dialogo === 'cancelar' ? 'Cancelar OC' : 'Cerrar OC'}
+            description={dialogo === 'cancelar' ? 'Una OC sin recepciones se cancela; con recepciones solo se cierra.' : 'Lo pendiente o rechazado deja de esperarse (sale de «en pedido» del reorden).'}
             onConfirm={async (motivo) => {
               const r = await run(`/inventario/compras/ordenes/${o.id}/${dialogo === 'cancelar' ? 'cancelacion' : 'cierre'}`, { expected_revision: o.revision, reason: motivo },
                 { success: (x) => `${x.folio}: ${PO_STATUS[x.status]?.label}` });
