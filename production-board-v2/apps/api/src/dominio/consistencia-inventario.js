@@ -138,11 +138,13 @@ const CHECKS = [
     SELECT ${posicion('min(q.sku_id::text)::uuid', 'q.lot_id', 'q.warehouse_id')}||': retenido '||sum(q.pending+q.rejected)::text AS ref,q.lot_id,q.warehouse_id
     FROM inventory_quarantine_items q WHERE q.laboratory_id=$1 GROUP BY q.lot_id,q.warehouse_id
     HAVING sum(q.pending+q.rejected)>coalesce((SELECT b.on_hand FROM stock_balances b WHERE b.laboratory_id=$1 AND b.lot_id=q.lot_id AND b.warehouse_id=q.warehouse_id),0)`],
-  ['UNIDAD_ABIERTA', 'Lo atribuido y la merma de una unidad abierta no exceden la unidad; cerrada, la completan', `
+  // D5 (David, 2026-12-13): el resto de una unidad puede salir por merma, baja o conteo del lote antes del cierre, y el cierre acota su
+  // remanente al saldo; por eso una unidad cerrada puede sumar menos de 1. Lo que no puede es pasar de la unidad.
+  ['UNIDAD_ABIERTA', 'Lo atribuido y la merma de una unidad abierta no exceden la unidad', `
     SELECT ${folio('UA', 'ou.number')}||' ('||ou.status||'): usado '||x.u::text AS ref,ou.id AS open_unit_id FROM inventory_open_units ou CROSS JOIN LATERAL (SELECT
         coalesce((SELECT sum(quantity) FROM inventory_consumptions_net WHERE laboratory_id=ou.laboratory_id AND open_unit_id=ou.id),0)
         +coalesce((SELECT sum(quantity) FROM inventory_losses WHERE laboratory_id=ou.laboratory_id AND open_unit_id=ou.id),0) AS u) x
-    WHERE ou.laboratory_id=$1 AND (x.u>1 OR (ou.status='cerrada' AND x.u<>1))`],
+    WHERE ou.laboratory_id=$1 AND x.u>1`],
   // D15 (051): lo recibido de cada línea de OC es lo que siguen diciendo sus recepciones (recibido − corregido), y el estado de
   // la OC lo refleja (una cerrada conserva su cierre).
   ['OC_RECIBIDO', 'Lo recibido de cada línea de OC es la suma neta de sus recepciones y el estado de la OC lo refleja', `
