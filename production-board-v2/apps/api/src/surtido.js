@@ -6,6 +6,7 @@ import {commandRunner} from './commands.js';
 import {lockStockKeys} from './inventory.js';
 import {validateQuantity,DemandError} from './effective-demand.js';
 import {evaluationInstant,keyAvailability,lotEligibilitySql} from './stock-availability.js';
+import {exigirPiezaEntera} from './dominio/inventarios.js';
 import {fechaDiaTexto} from '../../../shared/fechas-texto.js';
 
 // Fase 3.1 · comando surtirMaterial: el almacenista entrega material reservado para una orden.
@@ -119,6 +120,7 @@ export function registerSurtido(app,pool,config,{afterMovement,clock}={}) {
      if(!lot) fail('SURTIDO_INCONSISTENTE',`lote ${l.lot_id} inexistente en el laboratorio`);
      if(lot.sku_id!==r.sku_id) fail('SURTIDO_INCONSISTENTE',`lote ${l.lot_id} no pertenece al SKU ${r.sku_id} de la reserva ${r.id}`);
      if(!lot.eligible) fail('LOTE_NO_ELEGIBLE',`lote ${l.lot_id} ${lot.reason} (fecha del laboratorio ${fechaDiaTexto(lab_date)})`);
+     await exigirPiezaEntera(c,config,{skuId:r.sku_id,quantity:l.quantity}); // D5
     }
     // 6. Límites agregados, sumados y comparados en numeric dentro de PostgreSQL.
     const requested=JSON.stringify(body.lines.map(l=>({reservation_id:l.reservation_id,lot_id:l.lot_id,quantity:l.quantity,sku_id:byId.get(l.reservation_id).sku_id,status:byId.get(l.reservation_id).status})));

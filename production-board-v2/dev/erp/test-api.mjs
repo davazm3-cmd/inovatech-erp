@@ -166,6 +166,9 @@ const aislados = [
   // Frescura de listas: compara la foto del tablero con la lectura exacta entre dos instantes; en la base compartida, otra prueba
   // de la partición puede crear una unidad (UP-97) entre las dos lecturas y la foto difiere por filas ajenas (CI 47052216946).
   ['api_frescura_listas', 'frescura-listas.test.js'],
+  // D5: publica versiones temporales de la receta de «Corona de zirconio · EJEMPLO» para probar el surtido de una pieza entera;
+  // recetas-discos.test.js exige esa receta en su versión 1 de la semilla: base propia.
+  ['api_pieza_entera', 'inventario-pieza-entera.test.js'],
   // INV-12 (d): instala versiones de laboratorio.calendario (global y sin vuelta atrás); las pruebas de Captura cuentan con su
   // ausencia: base propia.
   ['api_reservas_dias_habiles', 'reservas-dias-habiles.test.js'],

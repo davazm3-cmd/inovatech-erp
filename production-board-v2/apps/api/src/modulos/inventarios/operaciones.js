@@ -7,7 +7,7 @@ import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, iso
   quantity, positiveQuantity, labScope} from '../../comun.js';
 import {MODULO, LEER, verCostos, verPacientes, folio, fechaLaboratorio, metodoCosteo, bloquearClaves, disponibilidad, loteEnAlmacen, almacenActivo,
   compara, calcula, insertarMovimiento, existeActivo, codigoCatalogo, unidadProduccion, avisarReorden, avisarMaterialPorFaltar, heldSql, enCuarentenaSql, estadoSql,
-  ESTADOS_PERDIDA, proyeccionMaterialValida} from '../../dominio/inventarios.js';
+  ESTADOS_PERDIDA, proyeccionMaterialValida, exigirPiezaEntera} from '../../dominio/inventarios.js';
 import {anotar, moverCustodia, reponerNecesidad, diferenciaPorExcedente, consumoDeCustodia, exigirSinRestricciones, NECESIDAD_SQL} from '../../dominio/custodia.js';
 import {excesoDeConsumo, motivoDeExceso, constanciaDeCobertura} from '../../dominio/diferencias.js';
 import {degradarReservas} from '../../dominio/reservas.js';
@@ -58,6 +58,8 @@ async function aplicarConsumo(c, config, {up, warehouse, lineas, auth, key, extr
   const lotes = new Map((await c.query('SELECT l.id,l.sku_id,s.unit,s.code FROM stock_lots l JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) WHERE l.laboratory_id=$1 AND l.id=ANY($2::uuid[])',
     [config.labId, loteIds])).rows.map(r => [r.id, r]));
   for (const id of loteIds) if (!lotes.has(id)) fail(422, 'DATOS_INVALIDOS', `lote ${id} inexistente`);
+  // D5: sin unidad abierta, una pieza entera no se consume en fracciones.
+  if (!extra.open_unit_id) for (const l of lineas) await exigirPiezaEntera(c, config, {skuId: lotes.get(l.lot_id).sku_id, quantity: l.quantity});
   const skuIds = [...new Set([...lotes.values()].map(l => l.sku_id))];
   const pre = (await c.query(`SELECT id,sku_id,warehouse_id FROM stock_reservations WHERE laboratory_id=$1 AND work_id=$2 AND sku_id=ANY($3::uuid[])
     AND status IN ('reservada','faltante')`, [config.labId, up.work_id, skuIds])).rows;
@@ -486,6 +488,7 @@ export function registrarOperaciones({read, command, config, app}) {
       const lot = (await c.query('SELECT l.id,l.sku_id,l.code,s.unit FROM stock_lots l JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) WHERE l.laboratory_id=$1 AND l.id=$2',
         [config.labId, body.lot_id])).rows[0];
       if (!lot) fail(422, 'DATOS_INVALIDOS', 'lote inexistente');
+      await exigirPiezaEntera(c, config, {skuId: lot.sku_id, quantity: body.quantity});
       // Orden común: trabajo → custodias → claves de inventario. El trabajo serializa sus devoluciones (DEF-INV-01).
       await c.query('SELECT 1 FROM works WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, up.work_id]);
       const custodias = (await c.query(`SELECT delivery_movement_id,assigned::text AS assigned FROM inventory_delivery_custody
@@ -1080,7 +1083,11 @@ export function registrarOperaciones({read, command, config, app}) {
       }
       const usado = (await c.query(`SELECT (coalesce((SELECT sum(quantity) FROM inventory_consumptions_net WHERE laboratory_id=$1 AND open_unit_id=$2),0)
         +coalesce((SELECT sum(quantity) FROM inventory_losses WHERE laboratory_id=$1 AND open_unit_id=$2),0))::text AS u`, [config.labId, ou.id])).rows[0].u;
-      const restante = await calcula(c, '(1-$1::numeric)::numeric(14,4)', [usado]);
+      // D5 (David, 2026-12-13): el resto fraccionario pudo darse de baja o ajustarse por conteo antes del cierre; el remanente contable
+      // se acota al saldo vigente del lote en el almacén de la unidad (y no es negativo), para que cerrar no falle por EXISTENCIA_INSUFICIENTE.
+      const saldoU = (await c.query('SELECT coalesce((SELECT on_hand FROM stock_balances WHERE laboratory_id=$1 AND sku_id=$2 AND lot_id=$3 AND warehouse_id=$4),0)::text AS q',
+        [config.labId, ou.sku_id, ou.lot_id, ou.warehouse_id])).rows[0].q;
+      const restante = await calcula(c, 'greatest(least(1-$1::numeric,$2::numeric),0)::numeric(14,4)', [usado, saldoU]);
       if (cantidad === null) cantidad = restante;
       if (!(await compara(c, cantidad, '>', '0'))) fail(409, 'FRACCION_EXCEDE', `la unidad ${ou.folio} ya no tiene fracción por atribuir`);
       if (!(await compara(c, cantidad, '<=', restante))) fail(409, 'FRACCION_EXCEDE', `la unidad ${ou.folio} tiene ${restante} disponible; se pidió ${cantidad}`);
@@ -1137,7 +1144,11 @@ export function registrarOperaciones({read, command, config, app}) {
       if (ou.status !== 'abierta') fail(409, 'UNIDAD_CERRADA', `la unidad ${ou.folio} ya está cerrada`);
       const usado = (await c.query(`SELECT (coalesce((SELECT sum(quantity) FROM inventory_consumptions_net WHERE laboratory_id=$1 AND open_unit_id=$2),0)
         +coalesce((SELECT sum(quantity) FROM inventory_losses WHERE laboratory_id=$1 AND open_unit_id=$2),0))::text AS u`, [config.labId, ou.id])).rows[0].u;
-      const restante = await calcula(c, '(1-$1::numeric)::numeric(14,4)', [usado]);
+      // D5 (David, 2026-12-13): el resto fraccionario pudo darse de baja o ajustarse por conteo antes del cierre; el remanente contable
+      // se acota al saldo vigente del lote en el almacén de la unidad (y no es negativo), para que cerrar no falle por EXISTENCIA_INSUFICIENTE.
+      const saldoU = (await c.query('SELECT coalesce((SELECT on_hand FROM stock_balances WHERE laboratory_id=$1 AND sku_id=$2 AND lot_id=$3 AND warehouse_id=$4),0)::text AS q',
+        [config.labId, ou.sku_id, ou.lot_id, ou.warehouse_id])).rows[0].q;
+      const restante = await calcula(c, 'greatest(least(1-$1::numeric,$2::numeric),0)::numeric(14,4)', [usado, saldoU]);
       let loss = null;
       if (await compara(c, restante, '>', '0')) {
         if (!labScope(auth, 'inventario.ajustar')) fail(403, 'NO_AUTORIZADO', 'cerrar con remanente registra una merma y exige inventario.ajustar');
@@ -1160,6 +1171,7 @@ export async function transferir(c, config, {lotId, origen, destino, quantity, r
   const lot = (await c.query('SELECT l.id,l.sku_id,l.code,s.unit FROM stock_lots l JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) WHERE l.laboratory_id=$1 AND l.id=$2',
     [config.labId, lotId])).rows[0];
   if (!lot) fail(422, 'DATOS_INVALIDOS', 'lote inexistente');
+  await exigirPiezaEntera(c, config, {skuId: lot.sku_id, quantity});
   await bloquearClaves(c, config, [{sku_id: lot.sku_id, warehouse_id: origen.id}, {sku_id: lot.sku_id, warehouse_id: destino.id}]);
   const fecha = await fechaLaboratorio(c, config);
   const r = await loteEnAlmacen(c, config, lot.id, origen.id, fecha);
@@ -1202,6 +1214,9 @@ export async function registrarPerdida(c, config, {kind, lotId, warehouse, quant
     }
   }
   if (!(await compara(c, quantity, '<=', saldo))) fail(409, 'EXISTENCIA_INSUFICIENTE', `lote ${lot.code} en ${warehouse.code}: solicitado ${quantity}, existencia ${saldo}`);
+  // D5 (David, 2026-12-13): toda baja fuera de una unidad abierta respeta la pieza entera (merma manual, baja de lo no apto, cierre de recall).
+  // Una fracción solo cabe hasta el resto de una unidad abierta de ese lote en ese almacén; dar de baja todo el saldo ya no exime.
+  if (!openUnitId) await exigirPiezaEntera(c, config, {skuId: lot.sku_id, lotId: lot.id, warehouseId: warehouse.id, quantity, baja: true});
   const mov = await insertarMovimiento(c, config, {type: 'merma', sku_id: lot.sku_id, lot_id: lot.id, warehouse_id: warehouse.id, quantity: `-${quantity}`, unit: lot.unit,
     actor: auth.user_id, operation: key, reason: `${kind} (${reasonCode})${note ? `: ${note.slice(0, 200)}` : ''}`});
   const id = randomUUID();
