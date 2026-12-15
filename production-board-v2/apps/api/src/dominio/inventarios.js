@@ -241,6 +241,18 @@ export async function loteEnRevision(c, config, lotId) {
   return (await c.query(sql + 'review_of_lot_id=$2', [config.labId, o.id])).rows[0];
 }
 
+// Pasa una cantidad entre un lote y su lote en revisión dentro de un almacén, con un par de ajustes (sale de uno y entra al otro, al
+// mismo instante de la transacción). `aRevision`: del original al lote en revisión (lo que pide evaluación; la base abre el registro
+// en evaluación y la retención); si no, de la revisión al original (apto, 270). Quien llama ya bloqueó la clave (sku, almacén).
+export async function moverEntreLotes(c, config, {lotId, warehouseId, quantity, unit, actor, operation, reason, aRevision = true}) {
+  const revision = await loteEnRevision(c, config, lotId);
+  const [de, a] = aRevision ? [revision.review_of_lot_id, revision.id] : [revision.id, revision.review_of_lot_id];
+  const base = {type: 'ajuste', sku_id: revision.sku_id, warehouse_id: warehouseId, unit, actor, operation, reason};
+  const salida = await insertarMovimiento(c, config, {...base, lot_id: de, quantity: `-${quantity}`});
+  const entrada = await insertarMovimiento(c, config, {...base, lot_id: a, quantity});
+  return {revision, salida, entrada};
+}
+
 // ── Movimientos ─────────────────────────────────────────────────────────────────────────────────────────────────
 // Inserta un movimiento del libro mayor con instante propio (clock_timestamp: orden estricto dentro de la transacción).
 // Las restricciones conocidas se convierten en rechazos de negocio terminales.

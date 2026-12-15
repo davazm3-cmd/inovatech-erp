@@ -105,7 +105,139 @@ BEGIN
  RETURN NEW;
 END $$;
 
--- 4. Esta migración altera tablas fuente de Historial (100) y Unidades (101) (stock_lots, stock_movements): se recertifican como en
+-- 3b. Una devolución que pide evaluación entra directo al lote «en revisión» de su lote: su movimiento puede ir a ese lote. Cuerpo
+-- de la 040 con esa excepción.
+CREATE OR REPLACE FUNCTION public.inventory_guard_delivery_return() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
+DECLARE m record; p record;
+BEGIN
+ IF TG_OP='DELETE' THEN RAISE EXCEPTION 'delivery returns are not deleted'; END IF;
+ IF TG_OP='INSERT' THEN
+  IF NEW.parent_return_id IS NULL THEN
+   IF NEW.status<>'registrada' OR NEW.revision<>1 THEN RAISE EXCEPTION 'a return starts registered'; END IF;
+  ELSE
+   -- Resto de una cuantificación parcial: ya se recibió físicamente con su madre y sigue sin cuantificar.
+   SELECT * INTO p FROM public.inventory_delivery_returns x WHERE x.laboratory_id=NEW.laboratory_id AND x.id=NEW.parent_return_id;
+   IF p.status IS DISTINCT FROM 'sin_cuantificar' OR NEW.status<>'sin_cuantificar' OR NEW.revision<>1 OR NEW.quantity>=p.quantity
+    OR ROW(NEW.delivery_movement_id,NEW.order_id,NEW.work_id,NEW.sku_id,NEW.lot_id,NEW.unit)
+     IS DISTINCT FROM ROW(p.delivery_movement_id,p.order_id,p.work_id,p.sku_id,p.lot_id,p.unit)
+    OR ROW(NEW.received_by,NEW.reception_operation_id,NEW.received_at,NEW.reception_note)
+     IS DISTINCT FROM ROW(p.received_by,p.reception_operation_id,p.received_at,p.reception_note)
+   THEN RAISE EXCEPTION 'a partial quantification remainder mirrors its return'; END IF;
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.inventory_delivery_custody c WHERE c.laboratory_id=NEW.laboratory_id AND c.delivery_movement_id=NEW.delivery_movement_id
+    AND (c.order_id,c.work_id,c.sku_id,c.lot_id,c.unit)=(NEW.order_id,NEW.work_id,NEW.sku_id,NEW.lot_id,NEW.unit))
+  THEN RAISE EXCEPTION 'a return mirrors its delivery'; END IF;
+  RETURN NEW;
+ END IF;
+ IF ROW(NEW.laboratory_id,NEW.id,NEW.number,NEW.delivery_movement_id,NEW.order_id,NEW.work_id,NEW.sku_id,NEW.lot_id,NEW.unit,NEW.quantity,NEW.note,
+   NEW.registered_by,NEW.operation_id,NEW.registered_at,NEW.parent_return_id)
+   IS DISTINCT FROM ROW(OLD.laboratory_id,OLD.id,OLD.number,OLD.delivery_movement_id,OLD.order_id,OLD.work_id,OLD.sku_id,OLD.lot_id,OLD.unit,OLD.quantity,OLD.note,
+   OLD.registered_by,OLD.operation_id,OLD.registered_at,OLD.parent_return_id)
+  OR NEW.revision IS DISTINCT FROM OLD.revision+1 OR OLD.status='recibida'
+  OR NOT ((OLD.status='registrada' AND NEW.status IN ('recibida','sin_cuantificar')) OR (OLD.status='sin_cuantificar' AND NEW.status='recibida'))
+ THEN RAISE EXCEPTION 'return transition not allowed'; END IF;
+ IF OLD.status='sin_cuantificar' AND (ROW(NEW.received_by,NEW.reception_operation_id,NEW.received_at,NEW.reception_note)
+   IS DISTINCT FROM ROW(OLD.received_by,OLD.reception_operation_id,OLD.received_at,OLD.reception_note) OR NEW.quantified_by IS NULL)
+ THEN RAISE EXCEPTION 'quantifying keeps the physical reception'; END IF;
+ IF NEW.status='recibida' THEN
+  SELECT x.movement_type,x.quantity,x.sku_id,x.lot_id,x.warehouse_id,x.work_id,x.order_id INTO m
+   FROM public.stock_movements x WHERE x.laboratory_id=NEW.laboratory_id AND x.id=NEW.movement_id;
+  IF m.movement_type IS DISTINCT FROM 'devolucion' OR m.quantity IS DISTINCT FROM NEW.received_quantity OR m.sku_id IS DISTINCT FROM NEW.sku_id
+   OR (m.lot_id IS DISTINCT FROM NEW.lot_id AND NOT EXISTS(SELECT 1 FROM public.stock_lots rl
+     WHERE rl.laboratory_id=NEW.laboratory_id AND rl.id=m.lot_id AND rl.review_of_lot_id=NEW.lot_id))
+   OR m.warehouse_id IS DISTINCT FROM NEW.warehouse_id OR m.work_id IS DISTINCT FROM NEW.work_id
+   OR m.order_id IS DISTINCT FROM NEW.order_id
+  THEN RAISE EXCEPTION 'a reception mirrors its movement'; END IF;
+ END IF;
+ RETURN NEW;
+END $$;
+
+-- 4. Costo: un lote en revisión no tiene compra ni carga propias; su costo por lote es el de su lote original. Cuerpos de la 067
+-- con el lote base (coalesce(review_of_lot_id,id)).
+CREATE OR REPLACE FUNCTION public.inventory_freeze_movement_cost() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
+DECLARE st record; ref numeric; compra numeric; carga numeric; heredado numeric; de_entrega boolean:=false; corregido numeric; de_correccion boolean:=false;
+ lote numeric; lote_fuente text; c_prom numeric; src_prom text; nuevo numeric; lote_base uuid;
+BEGIN
+ IF EXISTS(SELECT 1 FROM public.inventory_movement_cost_snapshots s WHERE s.laboratory_id=NEW.laboratory_id AND s.movement_id=NEW.id) THEN RETURN NULL; END IF;
+ -- 270: un lote en revisión se costea con las compras y la carga de su lote original.
+ SELECT coalesce(l.review_of_lot_id,l.id) INTO lote_base FROM public.stock_lots l WHERE l.laboratory_id=NEW.laboratory_id AND l.id=NEW.lot_id;
+ INSERT INTO public.inventory_cost_running(laboratory_id,sku_id) VALUES(NEW.laboratory_id,NEW.sku_id) ON CONFLICT DO NOTHING;
+ SELECT r.qty,r.avg INTO st FROM public.inventory_cost_running r WHERE r.laboratory_id=NEW.laboratory_id AND r.sku_id=NEW.sku_id FOR UPDATE;
+ -- AUD-36 (067): una referencia cero es «sin referencia».
+ SELECT nullif(p.reference_cost,0) INTO ref FROM public.inventory_sku_profiles p WHERE p.laboratory_id=NEW.laboratory_id AND p.sku_id=NEW.sku_id;
+ SELECT rl.unit_cost INTO compra FROM public.inventory_purchase_receipt_lines rl WHERE rl.laboratory_id=NEW.laboratory_id AND rl.movement_id=NEW.id;
+ SELECT il.unit_cost INTO carga FROM public.inventory_initial_load_lines il WHERE il.laboratory_id=NEW.laboratory_id AND il.movement_id=NEW.id;
+ -- D15: el contramovimiento toma el costo del movimiento que deshace.
+ SELECT s.cost_promedio,true INTO corregido,de_correccion FROM public.inventory_capture_corrections cc
+  JOIN public.inventory_movement_cost_snapshots s ON (s.laboratory_id,s.movement_id)=(cc.laboratory_id,
+   CASE WHEN cc.out_movement_id=NEW.id THEN cc.reversed_entry_movement_id ELSE cc.reversed_exit_movement_id END)
+  WHERE cc.laboratory_id=NEW.laboratory_id AND (cc.out_movement_id=NEW.id OR cc.in_movement_id=NEW.id);
+ IF NEW.movement_type='devolucion' THEN
+  SELECT s.cost_promedio,true INTO heredado,de_entrega FROM (
+    SELECT r.delivery_movement_id AS entrega FROM public.inventory_delivery_returns r WHERE r.laboratory_id=NEW.laboratory_id AND r.movement_id=NEW.id
+    UNION ALL
+    SELECT e.delivery_movement_id FROM public.inventory_custody_entries e WHERE e.laboratory_id=NEW.laboratory_id AND e.movement_id=NEW.id) x
+   JOIN public.inventory_movement_cost_snapshots s ON (s.laboratory_id,s.movement_id)=(NEW.laboratory_id,x.entrega);
+ END IF;
+ SELECT round(sum(x.q*x.c)/nullif(sum(x.q),0),4),CASE WHEN bool_or(x.de_compra) THEN 'compra' ELSE 'carga_inicial' END INTO lote,lote_fuente FROM (
+   SELECT rl.quantity AS q,rl.unit_cost AS c,true AS de_compra FROM public.inventory_purchase_receipt_lines_net rl
+    WHERE rl.laboratory_id=NEW.laboratory_id AND rl.lot_id=lote_base AND rl.quantity>0
+   UNION ALL
+   SELECT il.quantity,il.unit_cost,false FROM public.inventory_initial_load_lines_net il
+    WHERE il.laboratory_id=NEW.laboratory_id AND il.lot_id=lote_base AND il.unit_cost IS NOT NULL AND il.quantity>0) x;
+ IF de_correccion THEN
+  -- El promedio se recalcula quitando (o devolviendo) la cantidad al costo con que entró (o salió).
+  c_prom:=corregido;
+  src_prom:=CASE WHEN corregido IS NOT NULL THEN 'correccion' ELSE 'sin_costo' END;
+  nuevo:=CASE WHEN c_prom IS NULL THEN st.avg WHEN NEW.quantity>0 AND (st.avg IS NULL OR st.qty<=0) THEN c_prom
+   WHEN st.avg IS NULL OR st.qty<=0 OR st.qty+NEW.quantity<=0 THEN st.avg
+   ELSE round((st.qty*st.avg+NEW.quantity*c_prom)/(st.qty+NEW.quantity),6) END;
+ ELSIF NEW.quantity>0 THEN
+  IF de_entrega THEN
+   c_prom:=heredado;
+   src_prom:=CASE WHEN heredado IS NOT NULL THEN 'entrega' ELSE 'sin_costo' END;
+  ELSE
+   c_prom:=coalesce(compra,carga,st.avg,ref);
+   src_prom:=CASE WHEN compra IS NOT NULL THEN 'compra' WHEN carga IS NOT NULL THEN 'carga_inicial' WHEN st.avg IS NOT NULL THEN 'promedio'
+    WHEN ref IS NOT NULL THEN 'referencia' ELSE 'sin_costo' END;
+  END IF;
+  nuevo:=CASE WHEN c_prom IS NULL THEN st.avg WHEN st.avg IS NULL OR st.qty<=0 THEN c_prom ELSE round((st.qty*st.avg+NEW.quantity*c_prom)/(st.qty+NEW.quantity),6) END;
+ ELSE
+  c_prom:=coalesce(st.avg,ref);
+  src_prom:=CASE WHEN st.avg IS NOT NULL THEN 'promedio' WHEN ref IS NOT NULL THEN 'referencia' ELSE 'sin_costo' END;
+  nuevo:=st.avg;
+ END IF;
+ UPDATE public.inventory_cost_running SET qty=qty+NEW.quantity,avg=nuevo,updated_at=clock_timestamp() WHERE laboratory_id=NEW.laboratory_id AND sku_id=NEW.sku_id;
+ INSERT INTO public.inventory_movement_cost_snapshots(laboratory_id,movement_id,sku_id,cost_estandar,source_estandar,cost_promedio,source_promedio,average_after,
+  cost_lote,source_lote)
+ VALUES(NEW.laboratory_id,NEW.id,NEW.sku_id,ref,CASE WHEN ref IS NULL THEN 'sin_costo' ELSE 'estandar' END,round(c_prom,4),src_prom,round(nuevo,4),
+  coalesce(lote,ref),CASE WHEN lote IS NOT NULL THEN lote_fuente WHEN ref IS NOT NULL THEN 'referencia' ELSE 'sin_costo' END);
+ RETURN NULL;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.inventory_lot_costs(lab uuid,method text)
+RETURNS TABLE(lot_id uuid,sku_id uuid,unit_cost numeric,cost_source text)
+LANGUAGE sql STABLE AS $$
+ SELECT l.id,l.sku_id,
+   CASE method WHEN 'estandar' THEN nullif(p.reference_cost,0)::numeric
+    WHEN 'identificado_por_lote' THEN coalesce(x.cost,nullif(p.reference_cost,0)::numeric)
+    ELSE coalesce(round(r.avg,4),nullif(p.reference_cost,0)::numeric) END,
+   CASE method WHEN 'estandar' THEN CASE WHEN nullif(p.reference_cost,0) IS NULL THEN 'sin_costo' ELSE 'estandar' END
+    WHEN 'identificado_por_lote' THEN CASE WHEN x.cost IS NOT NULL THEN x.fuente WHEN nullif(p.reference_cost,0) IS NOT NULL THEN 'referencia' ELSE 'sin_costo' END
+    ELSE CASE WHEN r.avg IS NOT NULL THEN 'promedio' WHEN nullif(p.reference_cost,0) IS NOT NULL THEN 'referencia' ELSE 'sin_costo' END END
+ FROM public.stock_lots l
+ LEFT JOIN public.inventory_sku_profiles p ON (p.laboratory_id,p.sku_id)=(l.laboratory_id,l.sku_id)
+ LEFT JOIN public.inventory_cost_running r ON (r.laboratory_id,r.sku_id)=(l.laboratory_id,l.sku_id) AND method='promedio_ponderado'
+ LEFT JOIN LATERAL (SELECT round(sum(y.q*y.c)/nullif(sum(y.q),0),4) AS cost,CASE WHEN bool_or(y.de_compra) THEN 'compra' ELSE 'carga_inicial' END AS fuente FROM (
+     SELECT rl.quantity AS q,rl.unit_cost AS c,true AS de_compra FROM public.inventory_purchase_receipt_lines_net rl
+      WHERE rl.laboratory_id=l.laboratory_id AND rl.lot_id=coalesce(l.review_of_lot_id,l.id) AND rl.quantity>0
+     UNION ALL
+     SELECT il.quantity,il.unit_cost,false FROM public.inventory_initial_load_lines_net il
+      WHERE il.laboratory_id=l.laboratory_id AND il.lot_id=coalesce(l.review_of_lot_id,l.id) AND il.unit_cost IS NOT NULL AND il.quantity>0) y) x ON method='identificado_por_lote'
+ WHERE l.laboratory_id=lab AND public.inventory_cost_method_valid(method)
+$$;
+
+-- 5. Esta migración altera tablas fuente de Historial (100) y Unidades (101) (stock_lots, stock_movements): se recertifican como en
 -- la 257.
 SELECT public.history_change_rebuild();
 DO $$
