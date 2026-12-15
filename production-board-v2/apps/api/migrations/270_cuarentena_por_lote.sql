@@ -292,9 +292,9 @@ CREATE TRIGGER inventory_guard_review_hold_release BEFORE UPDATE OF released_at 
 
 -- 4c. Bodega única (David, 2026-12-15, «Desecharlo»; 2026-12-15: «no te detengas por si alguno tiene existencia porque son datos
 -- desechables»): los almacenes que no son la Bodega (producción, salida, cuarentena de antes) se desactivan aunque conserven
--- existencia, reservas o compras abiertas: eso se desecha con ellos, sin conversión ni traspaso a la Bodega. Lo que quede ahí ya
--- no se puede surtir, reservar, recibir ni mover (almacén inactivo) y su código queda en el registro de la migración. Solo el
--- dueño de la base la llama.
+-- existencia, reservas o compras abiertas: eso se desecha con ellos, sin conversión ni traspaso a la Bodega. El almacén queda
+-- inactivo (no se reactiva, no recibe ni se cuenta); su existencia y sus reservas quedan como están y, si hiciera falta, se dan
+-- de baja o se cancelan por la vía normal. Su código queda en el registro de la migración. Solo el dueño de la base la llama.
 CREATE FUNCTION public.inventory_retire_legacy_warehouses(lab uuid) RETURNS integer LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE pendientes text; desechados text; n integer;
 BEGIN
