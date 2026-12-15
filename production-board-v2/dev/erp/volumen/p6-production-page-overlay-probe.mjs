@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
 import pg from 'pg';
 import {cargarConfig,ownerDb,LAB_ID} from '../../../apps/api/src/config.js';
-import {crearLecturaTablero,coincideUnidad,ordenarUnidades} from '../../../apps/api/src/dominio/tablero-produccion.js';
+import {crearLecturaTablero,coincideUnidad,ordenarUnidades,sinHiloTablero} from '../../../apps/api/src/dominio/tablero-produccion.js';
 import {nuevaApp,cliente,sesion,capturarOrden,aprobarOrden,owner} from '../../../apps/api/test-erp/helpers.js';
 
 const cfg=cargarConfig(),config={...cfg,labId:LAB_ID};
@@ -118,7 +118,7 @@ try{
     row_id bigint NOT NULL REFERENCES p6_cut_probe.rows(row_id),clock_ms numeric NOT NULL,
     PRIMARY KEY(laboratory_id,cut_id,pos))`);
   await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
-  const before=await crearLecturaTablero(config)(c,auth,{detalleEntregadas:false});
+  const before=await crearLecturaTablero(sinHiloTablero(config))(c,auth,{detalleEntregadas:false});
   const pendingByStation=new Map();
   for(const u of before.model.units.filter(u=>u.pendiente))pendingByStation.set(u.station,(pendingByStation.get(u.station)??0)+1);
   assert.ok([...pendingByStation.values()].some(n=>n>=2),'fixture requiere dos pendientes en misma estación');
@@ -149,7 +149,7 @@ try{
   const movedRev=(await owner.query('SELECT revision::text FROM production_units WHERE laboratory_id=$1 AND id=$2',[LAB_ID,unitId])).rows[0].revision;
   assert.equal((await http.post(tech,`/api/v1/produccion/unidades/${unitId}/avance`,{expected_revision:movedRev})).status,200);
   await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-  const after=await crearLecturaTablero(config)(c,auth,{detalleEntregadas:false});
+  const after=await crearLecturaTablero(sinHiloTablero(config))(c,auth,{detalleEntregadas:false});
   const canonicalAfter=norm(ordenarUnidades(after.model.units.filter(u=>coincideUnidad(u,f,after.hoy,after.motor,cfg.laboratoryTimezone)),
     after.motor,after.model.stations,f.vista));
   await c.query('COMMIT');
