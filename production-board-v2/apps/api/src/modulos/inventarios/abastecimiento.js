@@ -5,7 +5,7 @@ import {parse, uuid} from '../../contracts.js';
 import {almacenPredeterminado} from '../../almacen.js';
 import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, marcarLeidoParaTodos, isoText, quantity, positiveQuantity, labScope} from '../../comun.js';
 import {MODULO, LEER, COSTOS, verCostos, folio, fechaLaboratorio, bloquearClaves, almacenActivo, compara, calcula, insertarMovimiento, ajustesRequeridos,
-  ajustesOpcionales, existeActivo, codigoCatalogo, ocultosPorConteo, exigirPiezaEntera} from '../../dominio/inventarios.js';
+  ajustesOpcionales, existeActivo, codigoCatalogo, ocultosPorConteo, exigirPiezaEntera, loteEnRevision} from '../../dominio/inventarios.js';
 import {reordenSql, materialPorFaltarSql} from './abastecimiento-sql.js';
 import {NO_CADUCA, skusSinCaducidad, caducidadNueva, vencidoEn} from '../../dominio/caducidad.js';
 import {fechaDiaTexto} from '../../../../../shared/fechas-texto.js';
@@ -495,10 +495,6 @@ export function registrarAbastecimiento({read, command, config}) {
     // D18: si la categoría del artículo no caduca, el lote nuevo puede recibirse sin fecha.
     const sinCaducidad = await skusSinCaducidad(c, config, o.lines_list.map(l => l.sku_id));
     for (const l of o.lines_list) l.no_expiry = sinCaducidad.has(l.sku_id);
-    // D21: quien recibe (también con solo `inventario.recibir`) elige a qué cuarentena va lo dañado si hay más de una.
-    o.quarantine_warehouses = (await c.query(`SELECT w.id,w.code,w.display_name AS name FROM warehouses w
-        JOIN inventory_warehouse_profiles wp ON (wp.laboratory_id,wp.warehouse_id)=(w.laboratory_id,w.id)
-      WHERE w.laboratory_id=$1 AND w.active AND wp.kind='cuarentena' ORDER BY w.code`, [config.labId])).rows;
     o.receipts = (await c.query(`SELECT pr.id,pr.reception_id,${isoText('pr.created_at')} AS created_at,u.display_name AS received_by,sr.reference,
         (SELECT json_agg(json_build_object('po_line',rl.po_line,'sku_code',s.code,'lot_id',rl.lot_id,'lot_code',l.code,'quantity',rl.captured_quantity::text,
             'corrected',rl.corrected_quantity::text,'net',rl.quantity::text,'movement_id',rl.movement_id) ORDER BY rl.line)
@@ -854,8 +850,6 @@ export function registrarAbastecimiento({read, command, config}) {
   command('/api/v1/inventario/compras/ordenes/:id/recepcion', {
     name: 'recibirOrdenCompra', params: idParam, permissions: ['inventario.recibir'],
     schema: z.strictObject({expected_revision: revision, reference: z.string().trim().min(1).max(200).optional(),
-      // D21: almacén de cuarentena de lo dañado aceptado; obligatorio solo si hay varios activos (mismo criterio que la devolución).
-      quarantine_warehouse_id: uuid.optional(),
       lines: z.array(z.strictObject({
         line: z.number().int().min(1).max(1000),
         lot_id: uuid.optional(),
@@ -882,18 +876,8 @@ export function registrarAbastecimiento({read, command, config}) {
       const poLines = new Map((await c.query(`SELECT line,sku_id,unit,quantity::text AS quantity,received_qty::text AS received,unit_cost::text AS unit_cost
         FROM inventory_purchase_order_lines WHERE laboratory_id=$1 AND purchase_order_id=$2 FOR UPDATE`, [config.labId, o.id])).rows.map(l => [l.line, l]));
       for (const l of body.lines) if (!poLines.has(l.line)) fail(422, 'DATOS_INVALIDOS', `la OC no tiene la línea ${l.line}`);
-      // D21: lo dañado aceptado entra a un almacén de cuarentena activo: el único que haya o el que se elija si hay varios (como la
-      // devolución, entrarDevolucion en custodia.js); sin ninguno no se acepta.
-      let cuarentena = null;
-      if (body.lines.some(l => l.damaged_accepted)) {
-        const cuarentenas = (await c.query(`SELECT w.id FROM warehouses w JOIN inventory_warehouse_profiles wp ON (wp.laboratory_id,wp.warehouse_id)=(w.laboratory_id,w.id)
-          WHERE w.laboratory_id=$1 AND w.active AND wp.kind='cuarentena' ORDER BY w.code`, [config.labId])).rows;
-        if (!cuarentenas.length) fail(409, 'ALMACEN_CUARENTENA_PENDIENTE', 'lo dañado que se acepta entra a cuarentena para que Calidad lo evalúe y no hay un almacén activo de tipo cuarentena');
-        const elegido = body.quarantine_warehouse_id ?? (cuarentenas.length === 1 ? cuarentenas[0].id : null);
-        if (!elegido) fail(422, 'DATOS_INVALIDOS', 'hay varios almacenes de cuarentena: elige uno');
-        cuarentena = await almacenActivo(c, config, elegido);
-        if (cuarentena.kind !== 'cuarentena') fail(422, 'DATOS_INVALIDOS', 'lo dañado que se acepta entra a un almacén de cuarentena');
-      } else if (body.quarantine_warehouse_id) fail(422, 'DATOS_INVALIDOS', 'el almacén de cuarentena solo se indica si algo llegó dañado y se acepta');
+      // D21 con bodega única (David, 2026-12-15): lo dañado aceptado entra a la Bodega de la OC en el lote «en revisión» de su lote
+      // (270: retenido y en evaluación de Calidad); lo bueno del mismo lote se usa de inmediato.
       // 1. Identidad de lotes (existentes del SKU de la línea; nuevos por (SKU, código) sin sobrescribir). Los nuevos se crean
       //    en el orden global de la recepción general (artículo, código), no en el del cuerpo: dos recepciones con los mismos
       //    lotes nuevos en distinto orden no se interbloquean (observación 2 de la auditoría).
@@ -925,9 +909,12 @@ export function registrarAbastecimiento({read, command, config}) {
           if (!lot) fail(422, 'DATOS_INVALIDOS', 'lote inexistente');
         } else lot = nuevos.get(`${pl.sku_id}|${l.new_lot.code}`);
         if (lot.sku_id !== pl.sku_id) fail(422, 'DATOS_INVALIDOS', `el lote ${lot.code} no pertenece al artículo de la línea ${l.line}`);
-        // Un movimiento por destino: lo bueno al almacén de la OC; lo dañado aceptado, a cuarentena.
+        // Un movimiento por lote: lo bueno a su lote; lo dañado aceptado, a su lote «en revisión», ambos en la Bodega de la OC.
         if (l.quantity) lotes.push({line: l.line, lot, pl, quantity: l.quantity, dest: w, damaged: null});
-        if (l.damaged_accepted) lotes.push({line: l.line, lot, pl, quantity: l.damaged_accepted.quantity, dest: cuarentena, damaged: l.damaged_accepted});
+        if (l.damaged_accepted) {
+          const revision = await loteEnRevision(c, config, lot.id);
+          lotes.push({line: l.line, lot: {...revision, expires_at: lot.expires_at, code: revision.code}, pl, quantity: l.damaged_accepted.quantity, dest: w, damaged: l.damaged_accepted});
+        }
       }
       for (const x of lotes) await exigirPiezaEntera(c, config, {skuId: x.pl.sku_id, quantity: x.quantity}); // D5
       for (const l of body.lines) for (const d of [l.rejected, l.missing]) if (d) await exigirPiezaEntera(c, config, {skuId: poLines.get(l.line).sku_id, quantity: d.quantity}); // D5
@@ -974,7 +961,7 @@ export function registrarAbastecimiento({read, command, config}) {
       let n = 0;
       for (const x of lotes) {
         const mov = await insertarMovimiento(c, config, {type: 'recepcion', sku_id: x.pl.sku_id, lot_id: x.lot.id, warehouse_id: x.dest.id, quantity: x.quantity, unit: x.pl.unit,
-          actor: auth.user_id, operation: key, reason: `recepción ${o.folio} línea ${x.line}${x.damaged ? ' (llegó dañado, se acepta a cuarentena)' : ''}`});
+          actor: auth.user_id, operation: key, reason: `recepción ${o.folio} línea ${x.line}${x.damaged ? ' (llegó dañado, se acepta en revisión)' : ''}`});
         if (x.damaged) {
           movimientoDanado.set(x.damaged, mov.id);
           const item = (await c.query(`SELECT id,${folio('CU', 'number')} AS folio FROM inventory_quarantine_items WHERE laboratory_id=$1 AND movement_id=$2`, [config.labId, mov.id])).rows[0];
@@ -1009,7 +996,7 @@ export function registrarAbastecimiento({read, command, config}) {
       // Avisos sin audiencias nuevas: Calidad evalúa lo dañado (como toda entrada a cuarentena); Compras ve cualquier diferencia.
       for (const {item, x} of avisosCuarentena) {
         await notify(c, config, {kind: 'inventario.en_evaluacion', module: 'inventarios', title: `${item.folio} en evaluación (recepción ${o.folio})`,
-          body: `${x.quantity} ${x.pl.unit} en ${cuarentena.code} · llegó dañado y se aceptó`.slice(0, 200), entity: 'cuarentena', entityId: item.id, audience: 'calidad.liberar_material'});
+          body: `${x.quantity} ${x.pl.unit} del lote ${x.lot.code} · llegó dañado y se aceptó`.slice(0, 200), entity: 'cuarentena', entityId: item.id, audience: 'calidad.liberar_material'});
       }
       // A Compras solo le avisa lo que sigue pendiente (rechazado o sin llegar). Lo dañado aceptado ya entró y cuenta como recibido: lo
       // atiende Calidad con su aviso de evaluación, y la OC lo muestra en «Diferencias al recibir».

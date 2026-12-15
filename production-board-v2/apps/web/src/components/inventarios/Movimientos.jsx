@@ -43,7 +43,7 @@ const Movimientos = ({ onSelectLot, registerSignal = 0, onNavigate }) => {
   const exportar = new URLSearchParams(params);
   exportar.delete('limit');
   const catalogos = useInvQuery('/inventario/catalogos');
-  const puedeRegistrar = permisos.transferir || permisos.ajustar || permisos.consumir || permisos.recibir;
+  const puedeRegistrar = permisos.ajustar || permisos.consumir || permisos.recibir;
 
   // Abrir el registro al recibir la señal desde Existencias.
   useEffect(() => {

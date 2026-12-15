@@ -706,8 +706,7 @@ test('límites de D20: una línea atendida por una unidad abierta queda fuera (D
   const ZIR = 'SKU-ZIR-DISCO', COLORANTE = 'SKU-COLORANTE';
   const o = await enProduccion('Corona de zirconio · EJEMPLO');
   const lot = await recibir(ZIR, '2');
-  const produccion = (await owner.query("SELECT id FROM warehouses WHERE laboratory_id=$1 AND code='PRODUCCION'", [lab])).rows[0].id;
-  const u = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lot, from_warehouse_id: PRINCIPAL, to_warehouse_id: produccion,
+  const u = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lot,
     machine: 'Fresadora (prueba D20)'});
   assert.equal(u.status, 201, JSON.stringify(u.body));
   const a = await http.post(S.tecnico, `/api/v1/inventario/unidades-abiertas/${u.body.open_unit_id}/atribucion`, {unit_id: o.unitId, pieces: '1'});

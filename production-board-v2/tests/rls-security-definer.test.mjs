@@ -229,6 +229,7 @@ export const EN_LINEA = new Map([
   ['inventory_estimated_quantity(uuid,uuid,uuid)', 'SQL de una fila que H-10 y los planes de lectura de demanda necesitan en línea'],
   ['inventory_material_line(uuid,uuid,uuid)', 'línea de material D20 unida por LATERAL a cada reserva: H-10 exige que se expanda (sin Function Scan)'],
   ['unit_change_relevant(uuid,text,uuid)', 'SQL de un booleano que usa el productor de cambios de Unidades dentro de consultas; se expande en línea'],
+  ['inventory_lot_costs(uuid,text)', 'valuación por lote que H-10 exige expandida en las lecturas de costo (054/067); la 270 la redefine con la familia del lote en revisión'],
   ['laboratorio_sesion()', 'la usan las 295 políticas rls_laboratorio; en línea se evalúa como filtro barato (242, cuerpo nuevo en la 253)'],
 ]);
 // Funciones y palabras de SQL o de `pg_catalog` que un cuerpo en línea puede llamar sin calificar: PostgreSQL busca `pg_catalog` siempre primero, así

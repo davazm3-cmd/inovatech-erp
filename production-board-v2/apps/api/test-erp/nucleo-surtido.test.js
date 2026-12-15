@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config, ALMACEN_PRINCIPAL, esperarBloqueadas, afirmarEsperaEn} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config, ALMACEN_PRINCIPAL, esperarBloqueadas, afirmarEsperaEn, almacenHeredado} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {reintentosTransitorios} from '../src/commands.js';
 import {inventoryReservationConsumer, RESERVATION_CONSUMER} from '../src/inventory.js';
@@ -54,7 +54,7 @@ before(async () => {
     v.actual = null;
     v.tocada = false;
   }
-  PRODUCCION = (await http.get(S.almacen, '/api/v1/inventario/catalogos')).body.almacenes.find(w => w.code === 'PRODUCCION').id;
+  PRODUCCION = await almacenHeredado();
   M = await material('20');
   N = await material('8');
 });

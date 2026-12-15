@@ -412,5 +412,5 @@ Candidatos:
 - Diferencias: la consulta de demanda original y las dos validaciones de su certificado;
 - preparación del tablero en el proceso (`build_flow_model` y `construir_preparado`, ≈330 ms p95 cada una);
 - el corte de Órdenes (`proyectarComprimir`) y Salud, los mayores consumidores de CPU en el perfil local;
-- retención de `history_change_days` (2,6 M filas en la copia anual, sobre todo del reanclaje);
+- ~~retención de `history_change_days`~~: hecha en la 269 (2026-12-12, David: «termina el sprint»): `history_change_purge` borra una vez al día, por tandas y con al menos 50 000 sobrantes, las marcas de Historial de otra instancia o anteriores al xmin; cada tanda deja su marca (`retencion-historial.js`);
 - la fuente del corte de Órdenes (`ordenes-corte`), con el mismo patrón.

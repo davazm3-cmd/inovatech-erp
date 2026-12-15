@@ -1,6 +1,6 @@
 // D21 (David, 2026-10-30, opción B; migración 267): recepción contra OC con diferencias, desde la interfaz con inicio de sesión
 // real en Keycloak. Almacén recibe una línea con bueno + dañado + rechazado + faltante: lo bueno entra al almacén de la OC, lo dañado
-// a cuarentena, lo rechazado y lo que no llegó solo se anotan; el detalle muestra «Diferencias al recibir». Una OC enviada que solo
+// a su lote «en revisión» dentro de la Bodega (bodega única, 270), lo rechazado y lo que no llegó solo se anotan; el detalle muestra «Diferencias al recibir». Una OC enviada que solo
 // recibió diferencias (nada entró) se cierra con motivo desde la interfaz (no se cancela porque ya tiene una recepción).
 // MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
 //   node dev/erp/entorno-prueba.mjs --caso d21_e2e --web 3027 --api 3127 -- node --test --test-concurrency=1 tests/erp-recepcion-diferencias.e2e.mjs
@@ -82,7 +82,7 @@ async function ocEnviada(alm, adm, cantidad) {
 }
 const fechaVence = async () => (await q("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+400)::text AS d"))[0].d;
 
-test('recibir con bueno + dañado + rechazado + faltante: lo bueno al almacén, lo dañado a cuarentena, y el detalle muestra «Diferencias al recibir»', async () => {
+test('recibir con bueno + dañado + rechazado + faltante: lo bueno a su lote, lo dañado a su lote en revisión, y el detalle muestra «Diferencias al recibir»', async () => {
   const alm = await login('almacen'), adm = await login('admin-lab');
   const {id, folio} = await ocEnviada(alm, adm, '100');
   await abrirOC(alm.page, folio);
@@ -99,21 +99,24 @@ test('recibir con bueno + dañado + rechazado + faltante: lo bueno al almacén, 
   await hoja.getByTestId('inv-oc-rechazado-motivo').fill('Lote equivocado');
   await hoja.getByTestId('inv-oc-faltante').fill('8');
   await hoja.getByTestId('inv-oc-faltante-motivo').fill('La remisión lo trae y no llegó');
-  // Con un solo almacén de cuarentena activo no se pide elegir (con varios sale el selector).
+  // Bodega única: no hay almacén de cuarentena que elegir.
   assert.equal(await hoja.getByTestId('inv-oc-cuarentena').count(), 0);
   await hoja.getByTestId('inv-oc-recibir-confirmar').click();
   await alm.page.getByText(`${folio}: recepción registrada (parcial)`).first().waitFor();
   await alm.page.getByTestId('inv-oc-diferencias').waitFor();
   assert.equal(await alm.page.getByTestId('inv-oc-diferencia').count(), 3);
   const tabla = await alm.page.getByTestId('inv-oc-diferencias').innerText();
-  for (const t of ['Dañado, aceptado a cuarentena', 'Rechazado', 'No llegó', 'Caja golpeada', 'Lote equivocado', 'La remisión lo trae y no llegó']) assert.ok(tabla.includes(t), `falta «${t}» en Diferencias al recibir`);
+  for (const t of ['Dañado, aceptado en revisión', 'Rechazado', 'No llegó', 'Caja golpeada', 'Lote equivocado', 'La remisión lo trae y no llegó']) assert.ok(tabla.includes(t), `falta «${t}» en Diferencias al recibir`);
   const [oc] = await q('SELECT status FROM inventory_purchase_orders WHERE id=$1', [id]);
   assert.equal(oc.status, 'parcial');
   const [l] = await q('SELECT received_qty::text AS r FROM inventory_purchase_order_lines WHERE purchase_order_id=$1 AND line=1', [id]);
   assert.equal(l.r, '70.0000', 'recibido = bueno + dañado');
-  const saldos = await q(`SELECT wp.kind, sum(b.on_hand)::numeric(14,4)::text AS q FROM stock_balances b JOIN stock_lots lo ON (lo.laboratory_id,lo.id)=(b.laboratory_id,b.lot_id)
-    JOIN inventory_warehouse_profiles wp ON (wp.laboratory_id,wp.warehouse_id)=(b.laboratory_id,b.warehouse_id) WHERE lo.code=$1 GROUP BY wp.kind`, [lote]);
-  assert.deepEqual(Object.fromEntries(saldos.map(s => [s.kind, s.q])).cuarentena, '10.0000', 'lo dañado a cuarentena');
+  // Lo bueno queda en el lote; lo dañado, en su lote en revisión, los dos en la Bodega (almacén predeterminado).
+  const saldos = await q(`SELECT (lo.review_of_lot_id IS NOT NULL) AS en_revision, bool_and(w.is_default) AS en_bodega, sum(b.on_hand)::numeric(14,4)::text AS q
+    FROM stock_balances b JOIN stock_lots lo ON (lo.laboratory_id,lo.id)=(b.laboratory_id,b.lot_id) JOIN warehouses w ON (w.laboratory_id,w.id)=(b.laboratory_id,b.warehouse_id)
+    LEFT JOIN stock_lots o ON (o.laboratory_id,o.id)=(lo.laboratory_id,lo.review_of_lot_id)
+    WHERE coalesce(o.code,lo.code)=$1 GROUP BY 1 ORDER BY 1`, [lote]);
+  assert.deepEqual(saldos.map(s => [s.en_revision, s.en_bodega, s.q]), [[false, true, '60.0000'], [true, true, '10.0000']], JSON.stringify(saldos));
   const dif = await q('SELECT kind FROM inventory_receipt_differences WHERE purchase_order_id=$1 ORDER BY kind', [id]);
   assert.deepEqual(dif.map(d => d.kind), ['danado_aceptado', 'faltante', 'rechazado']);
   assert.deepEqual(alm.errores, []);

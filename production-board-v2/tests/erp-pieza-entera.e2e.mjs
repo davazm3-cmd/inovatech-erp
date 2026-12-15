@@ -1,6 +1,6 @@
 // D5 «pieza entera» (David, 2026-10-30, opción B), recorrido de interfaz con inicio de sesión real en Keycloak:
 //  · Almacén (inventario.configurar) abre un artículo del catálogo, lo edita y marca «Pieza entera»; el detalle dice «Sí».
-//  · Un movimiento fraccionario de ese artículo (merma y traspaso de 0.5) se rechaza con el mensaje PIEZA_ENTERA y no escribe
+//  · Un movimiento fraccionario de ese artículo (merma y baja de 0.5) se rechaza con el mensaje PIEZA_ENTERA y no escribe
 //    nada; uno entero (1) sí pasa. Los movimientos se capturan desde Movimientos → «Registrar movimiento».
 //  · Al desmarcar, el detalle dice «No» y la fracción vuelve a pasar.
 // Cada paso se comprueba en la base. Datos sintéticos de la semilla (SKU-TORNILLO).
@@ -59,26 +59,15 @@ async function abrirDetalle(page) {
 }
 const campo = (page) => page.locator('dl > div').filter({has: page.locator('dt', {hasText: /^Pieza entera$/})});
 
-async function merma(page, cantidad) {
+// Merma o baja desde la hoja de movimientos (la Bodega es el único almacén: ya no hay traspaso, 2026-12-15).
+async function merma(page, cantidad, tipo = 'Merma') {
   await abrirVistaInventarios(page, 'merma');
   await page.getByTestId('inv-merma-nueva').click();
   const hoja = page.getByRole('dialog').filter({hasText: 'Registrar movimiento'});
-  await elegir(page, hoja.getByTestId('inv-mov-tipo'), 'Merma');
+  await elegir(page, hoja.getByTestId('inv-mov-tipo'), tipo);
   await elegir(page, hoja.getByTestId('inv-mov-sku'), new RegExp(CODE));
   await elegir(page, hoja.getByTestId('inv-mov-posicion'), /./);
   await elegir(page, hoja.getByTestId('inv-mov-motivo'), /./);
-  await hoja.getByTestId('inv-mov-cantidad').fill(cantidad);
-  await hoja.getByTestId('inv-mov-registrar').click();
-  return hoja;
-}
-async function traspaso(page, cantidad) {
-  await abrirVistaInventarios(page, 'movimientos');
-  await page.getByTestId('inv-mov-nuevo').click();
-  const hoja = page.getByRole('dialog').filter({hasText: 'Registrar movimiento'});
-  await elegir(page, hoja.getByTestId('inv-mov-tipo'), /Traspaso|Transferencia/i);
-  await elegir(page, hoja.getByTestId('inv-mov-sku'), new RegExp(CODE));
-  await elegir(page, hoja.getByTestId('inv-mov-posicion'), /./);
-  await elegir(page, hoja.getByTestId('inv-mov-destino'), /Producci[oó]n/i);
   await hoja.getByTestId('inv-mov-cantidad').fill(cantidad);
   await hoja.getByTestId('inv-mov-registrar').click();
   return hoja;
@@ -108,13 +97,13 @@ test('D5 en pantalla: Almacén marca «Pieza entera», la fracción se rechaza y
   await campo(page).getByText('Sí', {exact: true}).waitFor();
   assert.equal(await piezaEntera(), true);
 
-  // 2. Fracción rechazada (merma y traspaso de 0.5): mensaje PIEZA_ENTERA, el panel sigue abierto y no se escribe nada.
+  // 2. Fracción rechazada (merma y baja de 0.5, con existencia entera): mensaje PIEZA_ENTERA, el panel sigue abierto y no se escribe nada.
   const antes = await movimientos();
   let hoja = await merma(page, '0.5');
   await page.getByText(/se maneja por pieza entera/).first().waitFor({timeout: 15000});
   assert.equal(await hoja.isVisible(), true, 'el panel de merma sigue abierto tras el rechazo');
   await cerrar(page, hoja);
-  hoja = await traspaso(page, '0.5');
+  hoja = await merma(page, '0.5', 'Baja');
   await page.getByText(/se maneja por pieza entera/).first().waitFor({timeout: 15000});
   await cerrar(page, hoja);
   assert.equal(await movimientos(), antes, 'la fracción rechazada no escribió movimientos');

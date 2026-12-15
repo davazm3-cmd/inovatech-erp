@@ -26,7 +26,7 @@ export const TONE_TEXT = {
 };
 
 // Estados de una posición (lote × almacén) derivados por el servidor. «Reservado» es la porción comprometida por reservas
-// de órdenes (asignación FEFO informativa); «en tránsito» no existe: las transferencias son inmediatas.
+// de órdenes (asignación FEFO informativa); «en tránsito» no existe: hay una sola Bodega, sin traspasos.
 export const STOCK_STATES = {
   disponible: { label: 'Disponible', tone: 'emerald' },
   reservado: { label: 'Reservado', tone: 'blue' },

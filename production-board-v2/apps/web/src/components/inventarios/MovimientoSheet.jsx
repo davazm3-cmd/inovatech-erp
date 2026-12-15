@@ -15,7 +15,6 @@ import { HOLD_KINDS, isQty, fmtQty, enRevisionTecnica } from './meta';
 // Tipos del prototipo y el comando real que los registra. Recepción, surtido de reservas y ajuste tienen su propio
 // flujo (pestañas Recepción, Surtido y consumo, Conteos): aquí se ofrece ir a ellos en lugar de duplicarlos.
 const TIPOS = [
-  { id: 'transferencia', label: 'Transferencia entre almacenes', ver: (p) => p.transferir, ayuda: 'Mueve existencia de un lote a otro almacén (par de movimientos ligados).' },
   { id: 'merma', label: 'Merma', ver: (p) => p.ajustar, ayuda: 'Resta existencia por pérdida, con motivo del catálogo.' },
   { id: 'baja', label: 'Baja (caducado / dañado)', ver: (p) => p.ajustar, ayuda: 'Resta existencia no apta (vencida, dañada o en retiro de lote).' },
   { id: 'consumo', label: 'Consumo por trabajo', ver: (p) => p.consumir, ayuda: 'Abre el registro de consumo de un trabajo.' },
@@ -41,13 +40,13 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
   const [posInfo, setPosInfo] = useState(null);
   const [cantidad, setCantidad] = useState('');
   const [destino, setDestino] = useState('');
-  const [ubicacion, setUbicacion] = useState('');
   const [motivo, setMotivo] = useState('');
   const [station, setStation] = useState('');
   const [staff, setStaff] = useState('');
   const [unitId, setUnitId] = useState('');
   const [lote, setLote] = useState('');
   const [motivoDev, setMotivoDev] = useState('excedente');
+  const [enRevision, setEnRevision] = useState(false);
   const [alcance, setAlcance] = useState('todos');
   const [hold, setHold] = useState('');
   const [nota, setNota] = useState('');
@@ -78,20 +77,17 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
 
   const cerrar = () => {
     onOpenChange(false);
-    setSku(''); setCantidad(''); setMotivo(''); setNota(''); setUnitId(''); setHold(''); setUbicacion(''); setMotivoDev('excedente');
+    setSku(''); setCantidad(''); setMotivo(''); setNota(''); setUnitId(''); setHold(''); setMotivoDev('excedente'); setEnRevision(false);
   };
   const [lotId, whId] = pos ? pos.split('|') : [null, null];
 
   const enviar = async () => {
     let r = null;
-    if (tipo === 'transferencia') {
-      r = await run('/inventario/transferencias', { lot_id: lotId, from_warehouse_id: whId, to_warehouse_id: destino, quantity: cantidad.trim(), reason: nota.trim() || null, location_id: ubicacion || null },
-        { success: (x) => `${x.folio} registrada: ${fmtQty(x.quantity, x.unit)}` });
-    } else if (tipo === 'merma' || tipo === 'baja') {
+    if (tipo === 'merma' || tipo === 'baja') {
       r = await run('/inventario/mermas', { kind: tipo, lot_id: lotId, warehouse_id: whId, quantity: cantidad.trim(), reason_code: motivo, station_id: station || null,
         staff_id: staff || null, unit_id: unitId || null, note: nota.trim() || null }, { success: (x) => `${x.folio} registrada: ${fmtQty(x.quantity, x.unit)}` });
     } else if (tipo === 'devolucion') {
-      r = await run('/inventario/devoluciones', { unit_id: unitId, lot_id: lote, warehouse_id: destino, quantity: cantidad.trim(), motivo: motivoDev, note: nota.trim() || null },
+      r = await run('/inventario/devoluciones', { unit_id: unitId, lot_id: lote, warehouse_id: destino, quantity: cantidad.trim(), motivo: motivoDev, revision: enRevision, note: nota.trim() || null },
         { success: (x) => `${x.returns.map((d) => d.folio).join(', ')}: devolución de ${fmtQty(x.quantity, x.unit)}${x.additional_reservation ? ` · se reservan ${fmtQty(x.additional_reservation.additional)} para sustituirlo` : ''}${enRevisionTecnica(x.difference)}` });
     } else if (['cuarentena', 'bloqueo', 'danado'].includes(tipo)) {
       r = await run('/inventario/retenciones', { lot_id: lote, warehouse_id: alcance === 'todos' ? null : alcance, kind: tipo, reason: nota.trim() },
@@ -102,10 +98,10 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
     if (r) cerrar();
   };
 
-  const almacenesActivos = (cat?.almacenes ?? []).filter((w) => w.active);
+  // Bodega única (270): no hay almacén de cuarentena al que devolver; lo dudoso vuelve «en revisión».
+  const almacenesActivos = (cat?.almacenes ?? []).filter((w) => w.active && w.kind !== 'cuarentena');
   const articulos = (cat?.articulos ?? []).filter((a) => a.active);
   const valido = (() => {
-    if (tipo === 'transferencia') return lotId && destino && destino !== whId && isQty(cantidad);
     if (tipo === 'merma' || tipo === 'baja') return lotId && motivo && isQty(cantidad);
     if (tipo === 'devolucion') return unitId && lote && destino && isQty(cantidad);
     if (['cuarentena', 'bloqueo', 'danado'].includes(tipo)) return lote && nota.trim();
@@ -117,7 +113,6 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
   const falta = (() => {
     const q = !cantidad?.trim() ? 'la cantidad' : motivoCantidad && 'una cantidad válida';
     const art = !meta?.ir && tipo !== 'consumo' && tipo !== 'liberacion' && !sku && 'el artículo';
-    if (tipo === 'transferencia') return [art, sku && !lotId && 'el lote y almacén de origen', q, !destino && 'el almacén destino', destino && destino === whId && 'un almacén destino distinto del de origen'];
     if (tipo === 'merma' || tipo === 'baja') return [art, sku && !lotId && 'el lote y almacén', q, !motivo && 'el motivo'];
     if (tipo === 'devolucion') return [art, !unitId && 'el trabajo', sku && unitId && !lote && 'el lote entregado sin consumir', q, !destino && 'el almacén que recibe'];
     if (['cuarentena', 'bloqueo', 'danado'].includes(tipo)) return [art, sku && !lote && 'el lote', !nota.trim() && 'el motivo'];
@@ -152,8 +147,8 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
             <CampoSelect label="Artículo" required value={sku} onChange={setSku} options={articulos.map((a) => ({ value: a.id, label: `${a.code} · ${a.name}` }))} testId="inv-mov-sku" />
           )}
 
-          {['transferencia', 'merma', 'baja'].includes(tipo) && (
-            <PosicionSelect skuId={sku} value={pos} fefo={tipo === 'transferencia'} onChange={(v, info) => { setPos(v); setPosInfo(info); }} label={tipo === 'transferencia' ? 'Lote y almacén de origen' : 'Lote y almacén'} testId="inv-mov-posicion" required />
+          {['merma', 'baja'].includes(tipo) && (
+            <PosicionSelect skuId={sku} value={pos} onChange={(v, info) => { setPos(v); setPosInfo(info); }} label="Lote" testId="inv-mov-posicion" required />
           )}
           {['cuarentena', 'bloqueo', 'danado'].includes(tipo) && (
             <CampoSelect label="Lote" required value={lote} onChange={setLote} disabled={!sku} testId="inv-mov-lote"
@@ -172,24 +167,9 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
             </>
           )}
 
-          {['transferencia', 'merma', 'baja', 'devolucion'].includes(tipo) && (
+          {['merma', 'baja', 'devolucion'].includes(tipo) && (
             <CampoTexto label={`Cantidad${posInfo ? ` (${posInfo.sku.unit}) · existencia ${fmtQty(posInfo.on_hand)}` : ''}${tipo === 'devolucion' && loteDevuelto ? ` (${loteDevuelto.unit}) · hasta ${fmtQty(loteDevuelto.assigned)}` : ''}`}
               value={cantidad} onChange={setCantidad} placeholder="0" data-testid="inv-mov-cantidad" required error={motivoCantidad} errorTestId="inv-mov-cantidad-error" />
-          )}
-
-          {tipo === 'transferencia' && (
-            <>
-              <CampoSelect label="Almacén destino" required value={destino} onChange={(v) => { setDestino(v); setUbicacion(''); }} testId="inv-mov-destino"
-                options={almacenesActivos.filter((w) => w.id !== whId).map((w) => ({ value: w.id, label: w.name }))} />
-              <CampoSelect label="Ubicación en destino (opcional)" value={ubicacion} onChange={setUbicacion} ninguno="Sin ubicación"
-                options={(cat?.ubicaciones ?? []).filter((u) => u.warehouse_id === destino).map((u) => ({ value: u.id, label: `${u.code} · ${u.label}` }))} />
-              {almacenesActivos.find((w) => w.id === destino)?.kind === 'cuarentena' && (
-                <p className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs text-red-800" data-testid="inv-mov-aviso-cuarentena">
-                  Almacén de cuarentena: lo trasladado queda en evaluación, con su origen, y fuera del disponible. Solo Calidad lo libera o lo declara no apto
-                  {' '}(Inventarios → Material entregado → Cuarentena).
-                </p>
-              )}
-            </>
           )}
 
           {(tipo === 'merma' || tipo === 'baja') && (
@@ -211,6 +191,10 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
               <CampoSelect label="Almacén que recibe" required value={destino} onChange={setDestino} testId="inv-mov-recibe" options={almacenesActivos.map((w) => ({ value: w.id, label: w.name }))} />
               <CampoSelect label="Motivo de la devolución" value={motivoDev} onChange={setMotivoDev} testId="inv-mov-devolucion-motivo"
                 options={[{ value: 'excedente', label: 'Excedente: el trabajo ya no lo necesita' }, { value: 'sustitucion', label: 'Sustitución: el trabajo lo sigue necesitando' }]} />
+              <label className="flex items-start gap-2 text-xs">
+                <input type="checkbox" checked={enRevision} onChange={(e) => setEnRevision(e.target.checked)} className="mt-0.5" data-testid="inv-mov-en-revision" />
+                <span>Calidad debe evaluarlo: vuelve como lote «en revisión», fuera del disponible, hasta su dictamen.</span>
+              </label>
             </>
           )}
 

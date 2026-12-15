@@ -78,7 +78,6 @@ const LEER_COMERCIAL = ['configuracion.leer', 'finanzas.leer', 'dentistas.leer',
 const LEER_PRODUCCION = ['produccion.leer', 'configuracion.leer'];
 const LEER_CALIDAD = ['calidad.leer', 'produccion.leer'];
 const LEER_AUDITORIA = ['auditoria.leer'];
-const LEER_INVENTARIO = ['inventario.leer', 'configuracion.leer'];
 
 // Inteligencia: periodos del tablero (PERIODOS de dominio/inteligencia-kpis.js) e indicadores que admiten meta (KPI_META,
 // en el mismo orden). La prueba de formularios comprueba que ambas listas coinciden con las del servidor.
@@ -561,10 +560,11 @@ const CATEGORIAS_COMPLETAS = [
   },
   {
     id: 'inventarios', label: 'Inventarios y almacenes', icon: 'Warehouse',
-    description: 'Almacenes y ubicaciones, catálogos y políticas de costeo, caducidad, reorden, conteos y compras.',
+    description: 'Ubicaciones de la Bodega, catálogos y políticas de costeo, caducidad, reorden, conteos y compras.',
     sections: [
-      { id: 'almacenes', kind: 'vista', view: 'almacenes', leer: LEER_INVENTARIO, title: 'Almacenes y ubicaciones', description: `Dónde se guardan los materiales: cada almacén con su tipo${SEDES_ACTIVAS ? ' y sede' : ''}, y sus ubicaciones internas.`,
-        datosLaboratorio: { texto: 'El almacén de cuarentena (el área física donde queda el material en evaluación) y sus ubicaciones los define el laboratorio.', mientras: 'lo devuelto que requiere evaluación no tiene un almacén de cuarentena donde quedar retenido.' },
+      { id: 'ubicaciones', kind: 'vista', view: 'ubicaciones', leer: ['inventario.leer', 'configuracion.leer'], title: 'Ubicaciones de la Bodega',
+        description: 'Lugares dentro de la Bodega (estante, refrigerador…) donde se ubica cada lote; ubicarlo no mueve existencia.',
+        datosLaboratorio: { texto: 'Las ubicaciones de la Bodega las define el laboratorio.', mientras: 'los lotes no se pueden ubicar dentro de la Bodega.' },
       },
       {
         id: 'costeo', kind: 'ambito', scope: 'inventario.costeo', title: 'Método de costeo',
