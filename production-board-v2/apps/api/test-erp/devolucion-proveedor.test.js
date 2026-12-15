@@ -18,7 +18,10 @@ const uno = async (sql, params = []) => (await owner.query(sql, params)).rows[0]
 const hoyMas = async d => (await uno("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+$1::int)::text AS d", [d])).d;
 const saldo = async (lot, wh) => (await uno('SELECT coalesce(sum(on_hand),0)::numeric(14,4)::text AS q FROM stock_balances WHERE laboratory_id=$1 AND lot_id=$2 AND warehouse_id=$3', [lab, lot, wh])).q;
 const C = {};
-let seq = 0, cuarentena;
+let seq = 0;
+// Bodega única (270): lo dañado aceptado está en la Bodega, en el lote «en revisión» de su lote.
+const bodega = ALMACEN_PRINCIPAL;
+const revisionDe = async lot => (await uno('SELECT id FROM stock_lots WHERE laboratory_id=$1 AND review_of_lot_id=$2', [lab, lot])).id;
 
 before(async () => {
   app = await nuevaApp();
@@ -27,8 +30,6 @@ before(async () => {
   for (const u of ['admin', 'almacen', 'recepcion', 'finanzas', 'lectura', 'calidad']) S[u] = await sesion(u);
   await pagosYCostos(http, S.admin, ['recepcion']);
   C.proveedor = ok(await http.post(S.almacen, '/api/v1/inventario/proveedores', {code: `PRVD16-${sufijo}`, name: `Proveedor D16 ${sufijo} · EJEMPLO`}), 201).supplier_id;
-  cuarentena = (await uno(`SELECT w.id FROM warehouses w JOIN inventory_warehouse_profiles wp ON (wp.laboratory_id,wp.warehouse_id)=(w.laboratory_id,w.id)
-    WHERE w.laboratory_id=$1 AND wp.kind='cuarentena' ORDER BY w.code LIMIT 1`, [lab])).id;
 });
 after(async () => {await pagosYCostos(http, S.admin, ['recepcion'], false); await app.close(); await runtime.end(); await owner.end();});
 
@@ -141,18 +142,19 @@ test('topes: más de lo recibido, más de lo devuelto antes, más del saldo del 
   assert.deepEqual(rechazo(await devolver(sinFraccion, {quantity: '1.5'})), [409, 'PIEZA_ENTERA']);
 });
 
-test('desde cuarentena resuelve la partida abierta de lo dañado aceptado', async () => {
+test('del lote en revisión resuelve la partida abierta de lo dañado aceptado', async () => {
   const oc = await comprar({precio: '10', quantity: '20', recibir: '10', diferencias: {damaged_accepted: {quantity: '4', reason: 'Caja golpeada'}}});
-  assert.equal(await saldo(oc.lot, cuarentena), '4.0000');
+  const rev = await revisionDe(oc.lot);
+  assert.equal(await saldo(rev, bodega), '4.0000');
   const r = ok(await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc.id}/devoluciones`,
-    {po_line: 1, lot_id: oc.lot, warehouse_id: cuarentena, quantity: '3', reason: 'Dañado, se regresa al proveedor (prueba D16)'}), 201);
-  assert.equal(await saldo(oc.lot, cuarentena), '1.0000');
+    {po_line: 1, lot_id: rev, warehouse_id: bodega, quantity: '3', reason: 'Dañado, se regresa al proveedor (prueba D16)'}), 201);
+  assert.equal(await saldo(rev, bodega), '1.0000');
   const cu = await uno(`SELECT q.pending::text AS pending,q.returned::text AS returned FROM inventory_quarantine_items q JOIN inventory_receipt_differences d
     ON (d.laboratory_id,d.movement_id)=(q.laboratory_id,q.movement_id) WHERE d.laboratory_id=$1 AND d.purchase_order_id=$2`, [lab, oc.id]);
   assert.deepEqual([cu.pending, cu.returned], ['1.0000', '3.0000']);
   assert.equal((await nota(r.return_id)).amount, '30.00');
   assert.deepEqual(rechazo(await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc.id}/devoluciones`,
-    {po_line: 1, lot_id: oc.lot, warehouse_id: cuarentena, quantity: '2', reason: 'Más de lo que sigue en evaluación (prueba D16)'})), [409, 'DEVOLUCION_EXCEDE']);
+    {po_line: 1, lot_id: rev, warehouse_id: bodega, quantity: '2', reason: 'Más de lo que sigue en evaluación (prueba D16)'})), [409, 'DEVOLUCION_EXCEDE']);
 });
 
 test('sin permiso de recibir no se devuelve (403) y la nota y la devolución no se editan ni se borran con el rol de la API', async () => {
@@ -533,22 +535,23 @@ test('reverso de un pago reaplica a la factura las notas que estaban por aplicar
   assert.equal((await estado(oc, n.id)).state, 'aplicada');
 });
 
-test('anular una devolución que salió de cuarentena deja una partida nueva en evaluación y ese material se puede volver a devolver', async () => {
+test('anular una devolución que salió del lote en revisión deja una partida nueva en evaluación y ese material se puede volver a devolver', async () => {
   const oc = await comprar({precio: '10', quantity: '20', recibir: '10', diferencias: {damaged_accepted: {quantity: '4', reason: 'Caja golpeada'}}});
-  assert.equal(await saldo(oc.lot, cuarentena), '4.0000');
+  const rev = await revisionDe(oc.lot);
+  assert.equal(await saldo(rev, bodega), '4.0000');
   const r = ok(await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc.id}/devoluciones`,
-    {po_line: 1, lot_id: oc.lot, warehouse_id: cuarentena, quantity: '3', reason: 'Dañado (prueba D16)'}), 201);
-  assert.equal(await saldo(oc.lot, cuarentena), '1.0000');
+    {po_line: 1, lot_id: rev, warehouse_id: bodega, quantity: '3', reason: 'Dañado (prueba D16)'}), 201);
+  assert.equal(await saldo(rev, bodega), '1.0000');
   ok(await anularDev(r.return_id));
-  assert.equal(await saldo(oc.lot, cuarentena), '4.0000');
-  const ev = await uno(`SELECT count(*)::int AS n,coalesce(sum(pending),0)::text AS pend FROM inventory_quarantine_items WHERE laboratory_id=$1 AND lot_id=$2 AND warehouse_id=$3 AND pending>0`, [lab, oc.lot, cuarentena]);
+  assert.equal(await saldo(rev, bodega), '4.0000');
+  const ev = await uno(`SELECT count(*)::int AS n,coalesce(sum(pending),0)::text AS pend FROM inventory_quarantine_items WHERE laboratory_id=$1 AND lot_id=$2 AND warehouse_id=$3 AND pending>0`, [lab, rev, bodega]);
   assert.deepEqual([ev.n, Number(ev.pend)], [2, 4], 'quedó la partida de 1 y una nueva de 3 en evaluación');
   const dev = ok(await http.get(S.finanzas, `/api/v1/inventario/compras/ordenes/${oc.id}/devoluciones`));
-  assert.equal(dev.lots.find(l => l.warehouse_id === cuarentena).max, '4.0000');
+  assert.equal(dev.lots.find(l => l.lot_id === rev).max, '4.0000');
   // Se puede devolver otra vez todo lo que sigue en evaluación (las dos partidas).
   const otra = ok(await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc.id}/devoluciones`,
-    {po_line: 1, lot_id: oc.lot, warehouse_id: cuarentena, quantity: '4', reason: 'Se regresa todo lo dañado (prueba D16)'}), 201);
-  assert.equal(await saldo(oc.lot, cuarentena), '0.0000');
+    {po_line: 1, lot_id: rev, warehouse_id: bodega, quantity: '4', reason: 'Se regresa todo lo dañado (prueba D16)'}), 201);
+  assert.equal(await saldo(rev, bodega), '0.0000');
   assert.equal((await nota(otra.return_id)).amount, '40.00');
 });
 

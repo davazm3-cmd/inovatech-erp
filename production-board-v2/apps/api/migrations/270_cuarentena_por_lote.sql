@@ -181,10 +181,10 @@ BEGIN
  END IF;
  SELECT round(sum(x.q*x.c)/nullif(sum(x.q),0),4),CASE WHEN bool_or(x.de_compra) THEN 'compra' ELSE 'carga_inicial' END INTO lote,lote_fuente FROM (
    SELECT rl.quantity AS q,rl.unit_cost AS c,true AS de_compra FROM public.inventory_purchase_receipt_lines_net rl
-    WHERE rl.laboratory_id=NEW.laboratory_id AND rl.lot_id=lote_base AND rl.quantity>0
+    WHERE rl.laboratory_id=NEW.laboratory_id AND rl.lot_id IN (SELECT x.id FROM public.stock_lots x WHERE x.laboratory_id=NEW.laboratory_id AND (x.id=lote_base OR x.review_of_lot_id=lote_base)) AND rl.quantity>0
    UNION ALL
    SELECT il.quantity,il.unit_cost,false FROM public.inventory_initial_load_lines_net il
-    WHERE il.laboratory_id=NEW.laboratory_id AND il.lot_id=lote_base AND il.unit_cost IS NOT NULL AND il.quantity>0) x;
+    WHERE il.laboratory_id=NEW.laboratory_id AND il.lot_id IN (SELECT x.id FROM public.stock_lots x WHERE x.laboratory_id=NEW.laboratory_id AND (x.id=lote_base OR x.review_of_lot_id=lote_base)) AND il.unit_cost IS NOT NULL AND il.quantity>0) x;
  IF de_correccion THEN
   -- El promedio se recalcula quitando (o devolviendo) la cantidad al costo con que entró (o salió).
   c_prom:=corregido;
@@ -230,10 +230,10 @@ LANGUAGE sql STABLE AS $$
  LEFT JOIN public.inventory_cost_running r ON (r.laboratory_id,r.sku_id)=(l.laboratory_id,l.sku_id) AND method='promedio_ponderado'
  LEFT JOIN LATERAL (SELECT round(sum(y.q*y.c)/nullif(sum(y.q),0),4) AS cost,CASE WHEN bool_or(y.de_compra) THEN 'compra' ELSE 'carga_inicial' END AS fuente FROM (
      SELECT rl.quantity AS q,rl.unit_cost AS c,true AS de_compra FROM public.inventory_purchase_receipt_lines_net rl
-      WHERE rl.laboratory_id=l.laboratory_id AND rl.lot_id=coalesce(l.review_of_lot_id,l.id) AND rl.quantity>0
+      WHERE rl.laboratory_id=l.laboratory_id AND rl.lot_id IN (SELECT x.id FROM public.stock_lots x WHERE x.laboratory_id=l.laboratory_id AND (x.id=coalesce(l.review_of_lot_id,l.id) OR x.review_of_lot_id=coalesce(l.review_of_lot_id,l.id))) AND rl.quantity>0
      UNION ALL
      SELECT il.quantity,il.unit_cost,false FROM public.inventory_initial_load_lines_net il
-      WHERE il.laboratory_id=l.laboratory_id AND il.lot_id=coalesce(l.review_of_lot_id,l.id) AND il.unit_cost IS NOT NULL AND il.quantity>0) y) x ON method='identificado_por_lote'
+      WHERE il.laboratory_id=l.laboratory_id AND il.lot_id IN (SELECT x.id FROM public.stock_lots x WHERE x.laboratory_id=l.laboratory_id AND (x.id=coalesce(l.review_of_lot_id,l.id) OR x.review_of_lot_id=coalesce(l.review_of_lot_id,l.id))) AND il.unit_cost IS NOT NULL AND il.quantity>0) y) x ON method='identificado_por_lote'
  WHERE l.laboratory_id=lab AND public.inventory_cost_method_valid(method)
 $$;
 

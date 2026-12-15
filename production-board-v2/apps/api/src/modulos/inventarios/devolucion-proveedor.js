@@ -12,7 +12,7 @@ import {bloquearProveedor, avanzarProveedor, aplicarNotasCredito, comprobarNotas
 //  · Quien recibe contra OC (inventario.recibir) devuelve: es la misma persona de Almacén y no hay permiso nuevo.
 //  · Solo se devuelve lo recibido de ESA OC (línea y lote), neto de correcciones y de devoluciones anteriores, y no más de lo que
 //    hay del lote en el almacén de origen. Sale con un movimiento 'ajuste' negativo; la recepción de la OC no cambia.
-//  · Desde un almacén de cuarentena solo se devuelve lo dañado aceptado de esa OC que sigue en evaluación (D21): la partida baja
+//  · Del lote «en revisión» (bodega única, 270) solo se devuelve lo dañado aceptado de esa OC que sigue en evaluación (D21): la partida baja
 //    su «en evaluación» y sube «devuelto». Lo no apto lo da de baja Calidad.
 //  · La nota es un registro interno de cuentas por pagar (no un CFDI): cantidad × costo unitario de la línea de la OC. Se aplica sola
 //    a la factura vigente de la OC con saldo; lo que no alcance, o sin factura, queda «por aplicar» hasta que haya factura.
@@ -46,8 +46,8 @@ async function devolvibles(c, config, purchaseOrderId) {
     SELECT r.po_line,s.code AS sku_code,s.display_name AS sku_name,l.unit,r.lot_id,lo.code AS lot_code,
       r.q::numeric(14,4)::text AS received,coalesce(d.q,0)::numeric(14,4)::text AS returned,
       greatest(r.q-coalesce(d.q,0),0)::numeric(14,4)::text AS returnable,
-      si.warehouse_id,w.code AS warehouse_code,w.display_name AS warehouse_name,wp.kind AS warehouse_kind,si.on_hand::numeric(14,4)::text AS on_hand,
-      (CASE WHEN wp.kind='cuarentena' THEN least(greatest(r.q-coalesce(d.q,0),0),coalesce(ev.q,0)) ELSE least(greatest(r.q-coalesce(d.q,0),0),si.on_hand) END)::numeric(14,4)::text AS max,
+      si.warehouse_id,w.code AS warehouse_code,w.display_name AS warehouse_name,wp.kind AS warehouse_kind,(lo.review_of_lot_id IS NOT NULL OR wp.kind='cuarentena') AS en_revision,si.on_hand::numeric(14,4)::text AS on_hand,
+      (CASE WHEN lo.review_of_lot_id IS NOT NULL OR wp.kind='cuarentena' THEN least(greatest(r.q-coalesce(d.q,0),0),coalesce(ev.q,0)) ELSE least(greatest(r.q-coalesce(d.q,0),0),si.on_hand) END)::numeric(14,4)::text AS max,
       l.unit_cost::text AS unit_cost
     FROM recibido r JOIN inventory_purchase_order_lines l ON (l.laboratory_id,l.purchase_order_id,l.line)=($1,$2,r.po_line)
       JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) JOIN stock_lots lo ON (lo.laboratory_id,lo.id)=($1,r.lot_id)
@@ -117,16 +117,16 @@ export function registrarDevolucionProveedor({config, read, command}) {
         fail(409, 'DEVOLUCION_EXCEDE', `de la línea ${body.po_line} se pueden devolver ${sitio.returnable} ${linea.unit}: se recibieron ${sitio.received} y ya se devolvieron ${sitio.returned}`);
       }
       if (!(await compara(c, body.quantity, '<=', sitio.max))) {
-        fail(409, 'DEVOLUCION_EXCEDE', sitio.warehouse_kind === 'cuarentena'
-          ? `de ${w.code} solo se pueden devolver ${sitio.max} ${linea.unit}: lo dañado aceptado de ${o.folio} que sigue en evaluación; lo no apto lo da de baja Calidad`
+        fail(409, 'DEVOLUCION_EXCEDE', sitio.en_revision
+          ? `del lote ${sitio.lot_code} solo se pueden devolver ${sitio.max} ${linea.unit}: lo dañado aceptado de ${o.folio} que sigue en evaluación; lo no apto lo da de baja Calidad`
           : `en ${w.code} hay ${sitio.on_hand} ${linea.unit} de ese lote: no se puede devolver más`);
       }
       // D5: no sale media pieza.
       await exigirPiezaEntera(c, config, {skuId: linea.sku_id, quantity: body.quantity});
-      // D21: desde cuarentena se resuelve la partida abierta (más antigua primero) antes de la salida: la guarda del almacén no deja
+      // D21: del lote «en revisión» (o de un almacén de cuarentena anterior a la bodega única) se resuelve la partida abierta (más antigua primero) antes de la salida: la guarda del almacén no deja
       // salir lo que sigue en evaluación.
       const partidas = [];
-      if (sitio.warehouse_kind === 'cuarentena') {
+      if (sitio.en_revision) {
         let falta = body.quantity;
         const abiertas = (await c.query(`SELECT qi.id,${folio('CU', 'qi.number')} AS folio,qi.pending::text AS pending FROM inventory_quarantine_items qi
           WHERE qi.laboratory_id=$1 AND qi.lot_id=$2 AND qi.warehouse_id=$3 AND qi.pending>0 AND (EXISTS (SELECT 1 FROM inventory_receipt_differences d

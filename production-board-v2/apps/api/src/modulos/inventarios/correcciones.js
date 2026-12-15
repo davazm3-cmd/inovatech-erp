@@ -27,7 +27,7 @@ const idParam = z.strictObject({id: uuid});
 // Captura a la que pertenece un movimiento y si se puede corregir (con el motivo si no).
 async function captura(c, config, movementId) {
   const m = (await c.query(`SELECT m.id,m.movement_type,m.sku_id,m.lot_id,m.warehouse_id,m.quantity::text AS quantity,m.unit,s.code AS sku_code,
-      l.code AS lot_code,w.code AS warehouse_code,wp.kind AS warehouse_kind,${isoText('m.created_at')} AS at,
+      l.code AS lot_code,(l.review_of_lot_id IS NOT NULL) AS en_revision,w.code AS warehouse_code,wp.kind AS warehouse_kind,${isoText('m.created_at')} AS at,
       EXISTS(SELECT 1 FROM stock_receptions sr WHERE m.movement_type='recepcion' AND (sr.laboratory_id,sr.actor_id,sr.operation_id)=(m.laboratory_id,m.actor_id,m.operation_id)) AS recepcion,
       (SELECT json_build_object('purchase_order_id',po.id,'folio',${folio('OC', 'po.number')},'status',po.status,'po_line',rl.po_line,'ordered',pl.quantity::text,
           'received',pl.received_qty::text,'supplier',sup.name,
@@ -72,6 +72,8 @@ async function captura(c, config, movementId) {
       warehouse_code: `${t.from_code} → ${t.to_code}`};
   }
   if (m.warehouse_kind === 'cuarentena') return no('Lo que está en cuarentena lo resuelve la evaluación de Calidad.');
+  // Bodega única (270): lo del lote «en revisión» también lo resuelve Calidad.
+  if (m.en_revision) return no('Lo que está en revisión lo resuelve la evaluación de Calidad.');
   if (m.perdida === 'baja') return no('La baja es el dictamen de una evaluación, no un error de captura.', 'baja');
   // La merma de una unidad abierta (remanente al cerrar o merma de la unidad) no salió como existencia normal: corregirla aquí
   // devolvería al almacén una fracción de unidad.
