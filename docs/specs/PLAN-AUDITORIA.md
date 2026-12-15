@@ -1,6 +1,6 @@
 # Plan por sprints · Equipo de auditoría
 
-**Fecha:** 2026-12-15 · **Estado:** **aprobado por David el 2026-12-15** («adelante»), S1 en curso · **SPEC:** `docs/specs/SPEC-AUDITORIA.md`
+**Fecha:** 2026-12-15 · **Estado:** **aprobado por David el 2026-12-15** («adelante»). **S1 cerrado** el 2026-12-15; sigue S2 · **SPEC:** `docs/specs/SPEC-AUDITORIA.md`
 1.0. Este plan ordena la construcción; no cambia las reglas de la SPEC.
 
 Un sprint a la vez. La fase 1 va con detalle; las fases 2 y 3 se detallan al llegar, con lo aprendido.
@@ -32,6 +32,15 @@ hoy nadie se entera de una caída.
 
 **Terminado cuando:** corre dos veces seguidas con el mismo resultado, la prueba cubre una herramienta ausente y
 `git status` sigue limpio.
+
+**Cierre (2026-12-15).** Dos corridas completas seguidas dieron el mismo resultado y no cambiaron nada en Git; cada una tarda
+unos 2 minutos. Pruebas propias 8/8; lint, build y `npm test` (1260/1260) en verde. Sin revisión de `revisor-spec` todavía:
+va antes del PR.
+- Con el tiempo de fábrica, Semgrep dejaba 10 revisiones a medias. Con 120 s por regla termina todas y da los mismos 33
+  hallazgos. La lista de lo ya revisado está en `dev/erp/auditoria/semgrep-revisado.json`.
+- El commit anterior se lee de `_privado/auditoria/base.json`, que escribe S3 al completar cada informe. Sin ese archivo,
+  la corrida es la línea base.
+- Las migraciones y las pruebas cambiadas van en su propio grupo; los agentes las asignan a su módulo al leerlas.
 
 ### S2 · `auditor-avance` y `cazador-bugs`
 **Archivos:** `.claude/agents/auditor-avance.md` y `.claude/agents/cazador-bugs.md`. Solo `Read`, `Grep` y `Glob`, con
