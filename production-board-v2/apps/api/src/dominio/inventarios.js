@@ -204,18 +204,24 @@ export async function calcula(c, expr, params) {
 // D5 (David, 2026-10-30, opción B; 2026-12-13): un artículo marcado «pieza entera» solo mueve cantidades enteras. Una fracción se
 // acepta en un lote solo hasta lo que queda de su unidad abierta en ese almacén (inventory_open_units, status 'abierta'): el conteo puede
 // registrar 0,75, el recall y la merma pueden dar de baja ese resto. Sin unidad abierta (o sin lote y almacén), nada fraccionario.
+// El resto vale solo en conteo, merma, baja de lo no apto y recall (David, 2026-12-14); los demás comandos no pasan lote ni almacén.
 // Los comandos que escriben el libro mayor la llaman antes de escribir.
-export async function exigirPiezaEntera(c, config, {skuId = null, lotId = null, quantity, warehouseId = null}) {
+export async function exigirPiezaEntera(c, config, {skuId = null, lotId = null, quantity, warehouseId = null, baja = false}) {
   const r = (await c.query(`SELECT s.code,
       CASE WHEN $3::uuid IS NULL OR $5::uuid IS NULL THEN 0::numeric ELSE coalesce((
         SELECT sum(greatest(1-(coalesce((SELECT sum(n.quantity) FROM inventory_consumptions_net n WHERE n.laboratory_id=ou.laboratory_id AND n.open_unit_id=ou.id),0)
           +coalesce((SELECT sum(x.quantity) FROM inventory_losses x WHERE x.laboratory_id=ou.laboratory_id AND x.open_unit_id=ou.id),0)),0))
-        FROM inventory_open_units ou WHERE ou.laboratory_id=$1 AND ou.lot_id=$3 AND ou.warehouse_id=$5 AND ou.status='abierta'),0) END AS resto,
-      (abs($4::numeric)-trunc(abs($4::numeric))) AS fraccion
+        FROM inventory_open_units ou WHERE ou.laboratory_id=$1 AND ou.lot_id=$3 AND ou.warehouse_id=$5 AND ou.status='abierta'),0) END AS resto_unidad,
+      (abs($4::numeric)-trunc(abs($4::numeric))) AS fraccion,
+      (SELECT coalesce(sum(b.on_hand),0)-trunc(coalesce(sum(b.on_hand),0)) FROM stock_balances b
+        WHERE b.laboratory_id=$1 AND b.lot_id=$3 AND b.warehouse_id=$5) AS fraccion_existencia
     FROM skus s JOIN inventory_sku_profiles sp ON (sp.laboratory_id,sp.sku_id)=(s.laboratory_id,s.id)
     WHERE s.laboratory_id=$1 AND sp.whole_units AND $4::numeric<>trunc($4::numeric)
       AND s.id=coalesce($2::uuid,(SELECT l.sku_id FROM stock_lots l WHERE l.laboratory_id=$1 AND l.id=$3))`, [config.labId, skuId, lotId, quantity, warehouseId])).rows[0];
-  if (r && !(await compara(c, r.fraccion, '<=', r.resto))) {
+  // Una baja (merma, no apto, recall) tampoco pasa de la parte fraccionaria de la existencia del lote en el almacén: el mismo resto no
+  // se da de baja dos veces (David, 2026-12-14).
+  const resto = r && baja && r.fraccion_existencia !== null && (await compara(c, r.fraccion_existencia, '<', r.resto_unidad)) ? r.fraccion_existencia : r?.resto_unidad;
+  if (r && !(await compara(c, r.fraccion, '<=', resto))) {
     throw new ApiError(409, 'PIEZA_ENTERA', `PIEZA_ENTERA: ${r.code} se maneja por pieza entera: una fracción solo se consume desde una unidad abierta (Unidades abiertas) y solo cabe hasta lo que queda de una unidad abierta en ese almacén`);
   }
 }
