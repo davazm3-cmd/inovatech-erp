@@ -17,7 +17,6 @@ const QUE_HACE = {
   recepcion_oc: 'Sale del lote la cantidad recibida de más y vuelve a quedar pendiente en su línea de la OC; después reciba lo correcto contra la misma OC.',
   carga_inicial: 'Sale del lote la cantidad cargada de más.',
   merma: 'Regresa al lote la cantidad registrada como merma de más.',
-  traspaso: 'Regresa del destino al origen la cantidad traspasada de más.',
 };
 
 export const KINDS_CORREGIBLES = new Set(['recepcion', 'carga_inicial', 'merma', 'transferencia']);

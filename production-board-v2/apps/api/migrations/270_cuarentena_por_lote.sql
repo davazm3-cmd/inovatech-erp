@@ -217,7 +217,7 @@ END $$;
 
 CREATE OR REPLACE FUNCTION public.inventory_lot_costs(lab uuid,method text)
 RETURNS TABLE(lot_id uuid,sku_id uuid,unit_cost numeric,cost_source text)
-LANGUAGE sql STABLE AS $$
+LANGUAGE sql STABLE SET search_path=pg_catalog,public,pg_temp AS $$
  SELECT l.id,l.sku_id,
    CASE method WHEN 'estandar' THEN nullif(p.reference_cost,0)::numeric
     WHEN 'identificado_por_lote' THEN coalesce(x.cost,nullif(p.reference_cost,0)::numeric)

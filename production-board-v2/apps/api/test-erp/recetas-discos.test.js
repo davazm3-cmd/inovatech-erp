@@ -93,8 +93,7 @@ test('D8: el remanente reutilizable se registra como estimación en la unidad ab
   const lote = (await owner.query(`SELECT b.lot_id FROM stock_balances b JOIN stock_lots l ON l.id=b.lot_id JOIN skus s ON s.id=b.sku_id
     WHERE b.laboratory_id=$1 AND s.code='SKU-ZIR-DISCO' AND b.warehouse_id=$2 AND b.on_hand>=1 AND l.expires_at>current_date
       AND NOT EXISTS(SELECT 1 FROM inventory_lot_holds h WHERE h.lot_id=b.lot_id AND h.released_at IS NULL) ORDER BY l.expires_at LIMIT 1`, [lab, PRINCIPAL])).rows[0].lot_id;
-  const prod = (await owner.query("SELECT id FROM warehouses WHERE laboratory_id=$1 AND code='PRODUCCION'", [lab])).rows[0].id;
-  let r = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lote, from_warehouse_id: PRINCIPAL, to_warehouse_id: prod, machine: null, note: 'Prueba D8'});
+  let r = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lote, machine: null, note: 'Prueba D8'});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const ua = r.body.open_unit_id;
   const unidad = async () => (await http.get(S.almacen, '/api/v1/inventario/unidades-abiertas?estado=todas')).body.items.find(x => x.id === ua);

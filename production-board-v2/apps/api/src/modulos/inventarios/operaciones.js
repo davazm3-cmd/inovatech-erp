@@ -27,7 +27,6 @@ const idParam = z.strictObject({id: uuid});
 const dia = z.iso.date();
 // CX-02 (David, 2026-10-30; D6 opción B): el traspaso entre almacenes lo hace solo Almacén (inventario.ajustar); Coordinación, que
 // surte y devuelve (inventario.surtir), no traspasa; el técnico consume libre (produccion.operar).
-const TRASPASAR = ['inventario.ajustar'];
 const CONSUMIR = ['inventario.surtir', 'produccion.operar'];
 const AJUSTAR = ['inventario.ajustar'];
 
@@ -260,31 +259,8 @@ export function registrarOperaciones({read, command, config, app}) {
   const remanenteGeneraMerma = async (c, id) => (await c.query(`SELECT (1-(coalesce((SELECT sum(quantity) FROM inventory_consumptions_net
       WHERE laboratory_id=$1 AND open_unit_id=$2),0)+coalesce((SELECT sum(quantity) FROM inventory_losses WHERE laboratory_id=$1 AND open_unit_id=$2),0)))>0 AS merma
     FROM inventory_open_units WHERE laboratory_id=$1 AND id=$2 AND status='abierta'`, [config.labId, id])).rows[0]?.merma === true;
-  // ── Transferencias ──────────────────────────────────────────────────────────────────────────────────────────────
-  command('/api/v1/inventario/transferencias', {
-    name: 'transferirMaterial', permissions: TRASPASAR,
-    schema: z.strictObject({lot_id: uuid, from_warehouse_id: uuid, to_warehouse_id: uuid, quantity: positiveQuantity, reason: optionalText(500),
-      location_id: uuid.nullable().optional().default(null)}),
-    receipt: receiptFrom({operation_id: z.string(), transfer_id: z.string(), folio: z.string(), quantity: z.string(), unit: z.string(), out_movement_id: z.string(), in_movement_id: z.string()}),
-    execute: async ({client: c, auth, key, body}) => {
-      if (body.from_warehouse_id === body.to_warehouse_id) fail(422, 'DATOS_INVALIDOS', 'el almacén destino debe ser distinto del origen');
-      const origen = await almacenActivo(c, config, body.from_warehouse_id), destino = await almacenActivo(c, config, body.to_warehouse_id);
-      const t = await transferir(c, config, {lotId: body.lot_id, origen, destino, quantity: body.quantity, reason: body.reason, purpose: 'traspaso', auth, key});
-      if (body.location_id) {
-        const l = (await c.query('SELECT 1 FROM inventory_locations WHERE laboratory_id=$1 AND id=$2 AND warehouse_id=$3 AND active', [config.labId, body.location_id, destino.id])).rowCount;
-        if (!l) fail(422, 'DATOS_INVALIDOS', 'la ubicación no pertenece al almacén destino o está inactiva');
-        await c.query(`INSERT INTO inventory_lot_locations(laboratory_id,lot_id,warehouse_id,location_id,updated_by) VALUES($1,$2,$3,$4,$5)
-          ON CONFLICT (laboratory_id,lot_id,warehouse_id) DO UPDATE SET location_id=EXCLUDED.location_id,revision=inventory_lot_locations.revision+1,updated_by=EXCLUDED.updated_by,updated_at=clock_timestamp()`,
-        [config.labId, body.lot_id, destino.id, body.location_id, auth.user_id]);
-      }
-      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'transferencia', entityId: t.id, action: 'transferencia_registrada',
-        data: {folio: t.folio, lot_id: body.lot_id, from: origen.code, to: destino.code, quantity: t.quantity}});
-      await avisarReorden(c, config, [{sku_id: t.sku_id, warehouse_id: origen.id}], t.fecha);
-      await avisarMaterialPorFaltar(c, config, [{sku_id: t.sku_id, warehouse_id: origen.id}], t.fecha);
-      return {status: 201, result: {operation_id: key, transfer_id: t.id, folio: t.folio, quantity: t.quantity, unit: t.unit, out_movement_id: t.out, in_movement_id: t.in}};
-    },
-  });
-
+  // ── Traspasos ── Bodega única (David, 2026-12-15): ya no se traspasa entre almacenes; los traspasos anteriores quedan
+  // solo para consulta.
   read('/api/v1/inventario/transferencias', LEER, async (c, req) => {
     const q = parse(z.strictObject({lot_id: uuid.optional(), limit: limitParam(200, 50)}), req.query ?? {});
     const items = (await c.query(`SELECT t.id,${folio('TR', 't.number')} AS folio,${isoText('t.created_at')} AS at,t.purpose,t.reason,t.quantity::text AS quantity,t.unit,
@@ -1025,34 +1001,30 @@ export function registrarOperaciones({read, command, config, app}) {
 
   command('/api/v1/inventario/unidades-abiertas', {
     name: 'abrirUnidad', permissions: CONSUMIR,
-    schema: z.strictObject({lot_id: uuid, from_warehouse_id: uuid, to_warehouse_id: uuid, machine: optionalText(120), note: optionalText(1000)}),
-    receipt: receiptFrom({operation_id: z.string(), open_unit_id: z.string(), folio: z.string(), transfer_folio: z.string().nullable(), capacity: z.string()}),
+    schema: z.strictObject({lot_id: uuid, machine: optionalText(120), note: optionalText(1000)}),
+    receipt: receiptFrom({operation_id: z.string(), open_unit_id: z.string(), folio: z.string(), capacity: z.string()}),
     execute: async ({client: c, auth, key, body}) => {
       const lot = (await c.query(`SELECT l.id,l.sku_id,l.code,s.unit,s.code AS sku_code,sp.yield_per_unit::text AS capacity,sp.yield_label FROM stock_lots l
         JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) LEFT JOIN inventory_sku_profiles sp ON (sp.laboratory_id,sp.sku_id)=(l.laboratory_id,l.sku_id)
         WHERE l.laboratory_id=$1 AND l.id=$2`, [config.labId, body.lot_id])).rows[0];
       if (!lot) fail(422, 'DATOS_INVALIDOS', 'lote inexistente');
       if (!lot.capacity) fail(409, 'SIN_RENDIMIENTO', `el artículo ${lot.sku_code} no tiene rendimiento por unidad configurado en el catálogo`);
-      const origen = await almacenActivo(c, config, body.from_warehouse_id), destino = await almacenActivo(c, config, body.to_warehouse_id);
-      let transfer = null;
-      if (origen.id !== destino.id) {
-        transfer = await transferir(c, config, {lotId: lot.id, origen, destino, quantity: '1', reason: 'apertura de unidad física', purpose: 'apertura_unidad', auth, key});
-      } else {
-        await bloquearClaves(c, config, [{sku_id: lot.sku_id, warehouse_id: origen.id}]);
-        const fecha = await fechaLaboratorio(c, config);
-        const r = await loteEnAlmacen(c, config, lot.id, origen.id, fecha);
-        if (r.en_cuarentena) fail(409, 'MATERIAL_EN_EVALUACION', `el lote ${lot.code} está en un almacén de cuarentena`);
-        if (r.retenido) fail(409, 'LOTE_RETENIDO', `el lote ${lot.code} tiene una retención activa`);
-        if (!r.vigente) fail(409, 'LOTE_NO_ELEGIBLE', `el lote ${lot.code} no está vigente`);
-        if (!(await compara(c, '1', '<=', r.on_hand))) fail(409, 'EXISTENCIA_INSUFICIENTE', `el lote ${lot.code} no tiene una unidad completa en ${origen.code}`);
-      }
+      // Bodega única (David, 2026-12-15): la unidad se abre en la Bodega, sin traspaso; lo que se consume sale de ella.
+      const bodega = await almacenActivo(c, config, await almacenPredeterminado(c, config));
+      await bloquearClaves(c, config, [{sku_id: lot.sku_id, warehouse_id: bodega.id}]);
+      const fecha = await fechaLaboratorio(c, config);
+      const r = await loteEnAlmacen(c, config, lot.id, bodega.id, fecha);
+      if (r.en_cuarentena) fail(409, 'MATERIAL_EN_EVALUACION', `el lote ${lot.code} está en evaluación de Calidad`);
+      if (r.retenido) fail(409, 'LOTE_RETENIDO', `el lote ${lot.code} tiene una retención activa`);
+      if (!r.vigente) fail(409, 'LOTE_NO_ELEGIBLE', `el lote ${lot.code} no está vigente`);
+      if (!(await compara(c, '1', '<=', r.on_hand))) fail(409, 'EXISTENCIA_INSUFICIENTE', `el lote ${lot.code} no tiene una unidad completa en ${bodega.code}`);
       const id = randomUUID();
       const f = (await c.query(`INSERT INTO inventory_open_units(laboratory_id,id,sku_id,lot_id,unit,warehouse_id,transfer_id,capacity,yield_label,machine,note,opened_by,operation_id)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9,$10,$11,$12,$13) RETURNING ${folio('UA', 'number')} AS folio`,
-      [config.labId, id, lot.sku_id, lot.id, lot.unit, destino.id, transfer?.id ?? null, lot.capacity, lot.yield_label, body.machine, body.note, auth.user_id, key])).rows[0].folio;
+      [config.labId, id, lot.sku_id, lot.id, lot.unit, bodega.id, null, lot.capacity, lot.yield_label, body.machine, body.note, auth.user_id, key])).rows[0].folio;
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'unidad_abierta', entityId: id, action: 'unidad_abierta',
-        data: {folio: f, lot: lot.code, from: origen.code, to: destino.code, capacity: lot.capacity, transfer: transfer?.folio ?? null}});
-      return {status: 201, result: {operation_id: key, open_unit_id: id, folio: f, transfer_folio: transfer?.folio ?? null, capacity: lot.capacity}};
+        data: {folio: f, lot: lot.code, warehouse: bodega.code, capacity: lot.capacity}});
+      return {status: 201, result: {operation_id: key, open_unit_id: id, folio: f, capacity: lot.capacity}};
     },
   });
 
@@ -1163,31 +1135,6 @@ export function registrarOperaciones({read, command, config, app}) {
       return {status: 200, result: {operation_id: key, open_unit_id: ou.id, folio: ou.folio, waste: restante, loss_folio: loss?.folio ?? null}};
     },
   });
-}
-
-// Transferencia (par de movimientos 'ajuste' ligados). Un lote retenido no se transfiere; si el lote es elegible en el
-// origen, la salida no puede tomar existencia protegida por reservas (cantidad ≤ L del origen).
-export async function transferir(c, config, {lotId, origen, destino, quantity, reason, purpose, auth, key}) {
-  const lot = (await c.query('SELECT l.id,l.sku_id,l.code,s.unit FROM stock_lots l JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) WHERE l.laboratory_id=$1 AND l.id=$2',
-    [config.labId, lotId])).rows[0];
-  if (!lot) fail(422, 'DATOS_INVALIDOS', 'lote inexistente');
-  await exigirPiezaEntera(c, config, {skuId: lot.sku_id, quantity});
-  await bloquearClaves(c, config, [{sku_id: lot.sku_id, warehouse_id: origen.id}, {sku_id: lot.sku_id, warehouse_id: destino.id}]);
-  const fecha = await fechaLaboratorio(c, config);
-  const r = await loteEnAlmacen(c, config, lot.id, origen.id, fecha);
-  if (r.en_cuarentena) fail(409, 'MATERIAL_EN_EVALUACION', `el lote ${lot.code} está en ${origen.code} (cuarentena): solo sale por la evaluación de Calidad o la baja de lo no apto`);
-  if (r.retenido) fail(409, 'LOTE_RETENIDO', `el lote ${lot.code} tiene una retención activa (${r.retenciones}); libérelo o regístralo como merma`);
-  if (!(await compara(c, quantity, '<=', r.on_hand))) fail(409, 'EXISTENCIA_INSUFICIENTE', `lote ${lot.code} en ${origen.code}: solicitado ${quantity}, existencia ${r.on_hand}`);
-  if (r.vigente) await verificarCobertura(c, config, origen.id, fecha, [{sku_id: lot.sku_id, code: r.sku_code, r: '0', f: quantity}]);
-  const salida = await insertarMovimiento(c, config, {type: 'ajuste', sku_id: lot.sku_id, lot_id: lot.id, warehouse_id: origen.id, quantity: `-${quantity}`, unit: lot.unit,
-    actor: auth.user_id, operation: key, reason: `transferencia a ${destino.code}${reason ? `: ${reason}` : ''}`});
-  const entrada = await insertarMovimiento(c, config, {type: 'ajuste', sku_id: lot.sku_id, lot_id: lot.id, warehouse_id: destino.id, quantity, unit: lot.unit,
-    actor: auth.user_id, operation: key, reason: `transferencia desde ${origen.code}${reason ? `: ${reason}` : ''}`});
-  const id = randomUUID();
-  const f = (await c.query(`INSERT INTO inventory_transfers(laboratory_id,id,sku_id,lot_id,unit,from_warehouse_id,to_warehouse_id,quantity,out_movement_id,in_movement_id,purpose,reason,created_by,operation_id)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9,$10,$11,$12,$13,$14) RETURNING ${folio('TR', 'number')} AS folio`,
-  [config.labId, id, lot.sku_id, lot.id, lot.unit, origen.id, destino.id, quantity, salida.id, entrada.id, purpose, reason ?? null, auth.user_id, key])).rows[0].folio;
-  return {id, folio: f, quantity: entrada.quantity, unit: lot.unit, out: salida.id, in: entrada.id, sku_id: lot.sku_id, fecha};
 }
 
 // Merma o baja: movimiento 'merma' (negativo) ligado a su registro con motivo del catálogo motivos_merma. Una merma puede

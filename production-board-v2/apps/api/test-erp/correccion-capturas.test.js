@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {owner, sesion, nuevaApp, cliente, config, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
+import {operacion} from '../src/semillas/_util.js';
 
 // D15 (David, 2026-10-04; migración 046): los errores de captura se corrigen después de capturados, por alguien con privilegio
 // (inventario.ajustar). Nada se borra: un contramovimiento ligado deshace la parte equivocada, solo sobre lo que queda, al
@@ -101,7 +102,7 @@ test('D15: una merma se corrige devolviendo la cantidad al lote y al almacén, a
 
 test('D15: la merma del remanente de una unidad abierta no se corrige aquí (devolvería una fracción como existencia normal)', async () => {
   const {lot_id: lot} = await recibir('SKU-ZIR-DISCO', '1');
-  const r = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lot, from_warehouse_id: PRINCIPAL, to_warehouse_id: await almacen('PRODUCCION'),
+  const r = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lot,
     machine: 'Fresadora (prueba D15)'});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const c = await http.post(S.almacen, `/api/v1/inventario/unidades-abiertas/${r.body.open_unit_id}/cierre`, {expected_revision: '1', reason_code: 'remanente', note: null});
@@ -115,17 +116,32 @@ test('D15: la merma del remanente de una unidad abierta no se corrige aquí (dev
   assert.deepEqual(await auditoria(), []);
 });
 
-test('D15: un traspaso se corrige regresando la cantidad del destino al origen (dos contramovimientos), desde cualquiera de sus movimientos', async () => {
+test('bodega única: un traspaso anterior queda solo para consulta (no se corrige desde ninguno de sus movimientos)', async () => {
   const rec = await recibir('SKU-COLORANTE', '10');
   const prod = await almacen('PRODUCCION');
-  const t = await http.post(S.almacen, '/api/v1/inventario/transferencias', {lot_id: rec.lot_id, from_warehouse_id: PRINCIPAL, to_warehouse_id: prod, quantity: '6'});
-  assert.equal(t.status, 201, JSON.stringify(t.body));
-  const v = (await vista(t.body.in_movement_id)).body;
-  assert.deepEqual([v.kind, v.max, v.document], ['traspaso', '6.0000', t.body.folio], 'desde la entrada también se identifica el traspaso');
-  const r = await corregir(t.body.in_movement_id, '4');
-  assert.equal(r.status, 201, JSON.stringify(r.body));
-  assert.deepEqual([await saldo(rec.lot_id), await saldo(rec.lot_id, prod)], ['8.0000', '2.0000']);
-  assert.equal((await corregir(t.body.out_movement_id, '3')).body.code, 'CORRECCION_EXCEDE', 'en el destino quedan 2');
+  // Un traspaso registrado antes de la bodega única (David, 2026-12-15): se arma directo en la base, como lo dejó el comando retirado.
+  const c = await owner.connect();
+  let t;
+  try {
+    await c.query('BEGIN');
+    const sku = (await c.query('SELECT sku_id,unit FROM stock_lots l JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) WHERE l.laboratory_id=$1 AND l.id=$2', [lab, rec.lot_id])).rows[0];
+    const mov = async (wh, q) => (await c.query(`INSERT INTO stock_movements(laboratory_id,id,sku_id,lot_id,warehouse_id,movement_type,quantity,unit,actor_id,reason)
+      VALUES($1,gen_random_uuid(),$2,$3,$4,'ajuste',$5,$6,$7,'traspaso anterior (prueba)') RETURNING id`, [lab, sku.sku_id, rec.lot_id, wh, q, sku.unit, S.almacen.user])).rows[0].id;
+    const out = await mov(PRINCIPAL, -6), inn = await mov(prod, 6);
+    const op = await operacion(c, config, {actor: S.almacen.user, command: 'transferirMaterial'});
+    t = (await c.query(`INSERT INTO inventory_transfers(laboratory_id,id,sku_id,lot_id,unit,from_warehouse_id,to_warehouse_id,quantity,out_movement_id,in_movement_id,purpose,created_by,operation_id)
+      VALUES($1,gen_random_uuid(),$2,$3,$4,$5,$6,6,$7,$8,'traspaso',$9,$10) RETURNING id,out_movement_id,in_movement_id`,
+    [lab, sku.sku_id, rec.lot_id, sku.unit, PRINCIPAL, prod, out, inn, S.almacen.user, op])).rows[0];
+    await c.query('COMMIT');
+  } catch (e) {await c.query('ROLLBACK'); throw e;} finally {c.release();}
+  for (const m of [t.in_movement_id, t.out_movement_id]) {
+    const v = (await vista(m)).body;
+    assert.deepEqual([v.kind, v.correctable], ['traspaso', false], JSON.stringify(v));
+    assert.match(v.reason, /solo para consulta/);
+    const r = await corregir(m, '1');
+    assert.deepEqual([r.status, r.body.code], [409, 'CAPTURA_NO_CORREGIBLE'], JSON.stringify(r.body));
+  }
+  assert.deepEqual([await saldo(rec.lot_id), await saldo(rec.lot_id, prod)], ['4.0000', '6.0000']);
   assert.deepEqual(await auditoria(), []);
 });
 

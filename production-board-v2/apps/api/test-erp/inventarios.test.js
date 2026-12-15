@@ -127,10 +127,9 @@ test('permisos: sesión obligatoria, lectura por rol y costos solo con inventari
   assert.ok(dir.body.costs.method);
   assert.ok(dir.body.items.some(i => i.value !== null));
   assert.equal((await http.get(S.lectura, '/api/v1/inventario/valor')).status, 200);
-  assert.equal((await http.post(S.lectura, '/api/v1/inventario/transferencias', {lot_id: randomUUID(), from_warehouse_id: W.principal, to_warehouse_id: W.produccion, quantity: '1'})).status, 403);
-  // CX-02 (D6 opción B): el traspaso entre almacenes es solo de Almacén; Coordinación (que surte y devuelve) y el técnico no traspasan.
-  for (const u of ['coordinador', 'tecnico']) {
-    assert.equal((await http.post(S[u], '/api/v1/inventario/transferencias', {lot_id: randomUUID(), from_warehouse_id: W.principal, to_warehouse_id: W.produccion, quantity: '1'})).status, 403, `${u} no traspasa`);
+  // Bodega única (David, 2026-12-15): ya no hay traspaso entre almacenes, para nadie.
+  for (const u of ['almacen', 'coordinador', 'tecnico']) {
+    assert.equal((await http.post(S[u], '/api/v1/inventario/transferencias', {lot_id: randomUUID(), from_warehouse_id: W.principal, to_warehouse_id: W.produccion, quantity: '1'})).status, 404, `${u}: sin traspaso`);
   }
   assert.equal((await http.post(S.coordinador, '/api/v1/inventario/almacenes', {code: 'X', name: 'X', kind: 'otro'})).status, 403);
   // Compras: solo comprar o costos.
@@ -222,48 +221,22 @@ test('catálogo: alta y edición de artículo con unidad, presentación, rendimi
   assert.equal(r.status, 200);
 });
 
-test('transferencia: par de movimientos ligados, sin saldo negativo, cobertura de reservas y retenciones', async () => {
+test('sin traspaso (bodega única): el comando ya no existe y un lote retenido queda en cuarentena hasta liberarse una sola vez', async () => {
   const lot = await recibir('SKU-COCR', '50');
-  const r = await http.post(S.almacen, '/api/v1/inventario/transferencias', {lot_id: lot, from_warehouse_id: W.principal, to_warehouse_id: W.produccion, quantity: '20', reason: 'Surtido a colado (prueba)'});
-  assert.equal(r.status, 201, JSON.stringify(r.body));
-  assert.match(r.body.folio, /^TR-\d{5}$/);
-  assert.equal(await saldo(lot, W.principal), '30.0000');
-  assert.equal(await saldo(lot, W.produccion), '20.0000');
-  const movs = (await owner.query(`SELECT m.movement_type,m.quantity::text AS q,m.warehouse_id FROM inventory_transfers t JOIN stock_movements m ON m.laboratory_id=t.laboratory_id
-    AND m.id IN (t.out_movement_id,t.in_movement_id) WHERE t.laboratory_id=$1 AND t.id=$2 ORDER BY m.quantity`, [lab, r.body.transfer_id])).rows;
-  assert.deepEqual(movs.map(m => [m.movement_type, m.q]), [['ajuste', '-20.0000'], ['ajuste', '20.0000']]);
-  const k = (await http.get(S.tecnico, `/api/v1/inventario/kardex?lot_id=${lot}`)).body.items;
-  assert.deepEqual(k.map(x => x.kind).sort(), ['recepcion', 'transferencia', 'transferencia']);
-  assert.equal(k.find(x => x.quantity === '-20.0000').origin.transfer.counterpart_code, 'PRODUCCION');
-  let e = await http.post(S.almacen, '/api/v1/inventario/transferencias', {lot_id: lot, from_warehouse_id: W.principal, to_warehouse_id: W.produccion, quantity: '100'});
-  assert.equal(e.body.code, 'EXISTENCIA_INSUFICIENTE');
-  e = await http.post(S.almacen, '/api/v1/inventario/transferencias', {lot_id: lot, from_warehouse_id: W.principal, to_warehouse_id: W.principal, quantity: '1'});
-  assert.equal(e.status, 422);
-  // Retención: el lote retenido no se transfiere; aparece como cuarentena en existencias; se libera una sola vez.
+  const r = await http.post(S.almacen, '/api/v1/inventario/transferencias', {lot_id: lot, from_warehouse_id: W.principal, to_warehouse_id: W.produccion, quantity: '20'});
+  assert.equal(r.status, 404, 'David, 2026-12-15: un único almacén, sin traspasos');
+  assert.equal(await saldo(lot, W.principal), '50.0000');
+  // Los traspasos anteriores se siguen consultando.
+  assert.equal((await http.get(S.tecnico, '/api/v1/inventario/transferencias')).status, 200);
+  // Retención: aparece como cuarentena en existencias; se libera una sola vez.
   const h = await http.post(S.almacen, '/api/v1/inventario/retenciones', {lot_id: lot, warehouse_id: null, kind: 'cuarentena', reason: 'Inspección (prueba)'});
   assert.equal(h.status, 201, JSON.stringify(h.body));
   assert.equal((await http.post(S.almacen, '/api/v1/inventario/retenciones', {lot_id: lot, warehouse_id: null, kind: 'cuarentena', reason: 'otra'})).body.code, 'RETENCION_EXISTENTE');
-  e = await http.post(S.almacen, '/api/v1/inventario/transferencias', {lot_id: lot, from_warehouse_id: W.principal, to_warehouse_id: W.produccion, quantity: '1'});
-  assert.equal(e.body.code, 'LOTE_RETENIDO');
   const ex = (await http.get(S.tecnico, `/api/v1/inventario/existencias?lot_id=${lot}`)).body.items;
-  assert.ok(ex.length === 2 && ex.every(i => i.state === 'cuarentena' && i.eligible === false));
+  assert.ok(ex.length === 1 && ex.every(i => i.state === 'cuarentena' && i.eligible === false), JSON.stringify(ex));
   assert.equal((await http.post(S.tecnico, `/api/v1/inventario/retenciones/${h.body.hold_id}/liberacion`, {reason: 'x'})).status, 403);
   assert.equal((await http.post(S.almacen, `/api/v1/inventario/retenciones/${h.body.hold_id}/liberacion`, {reason: 'Inspección conforme (prueba)'})).status, 200);
   assert.equal((await http.post(S.almacen, `/api/v1/inventario/retenciones/${h.body.hold_id}/liberacion`, {reason: 'de nuevo'})).body.code, 'RETENCION_LIBERADA');
-  // Cobertura: la salida de un lote elegible no puede tomar existencia protegida por una reserva del mismo almacén.
-  const a = await nuevoArticulo();
-  const loteA = await recibir(a.code, '5');
-  const o = await ordenConUP('Rebase de prótesis · EJEMPLO');
-  // El evento de la orden se procesa antes de agregar la reserva de prueba: así su postcondición (reservas = demanda del
-  // evento) no ve filas ajenas si otro proceso publica el evento después.
-  await reservar(o.eventId);
-  await owner.query(`INSERT INTO stock_reservations(laboratory_id,id,order_id,work_id,sku_id,warehouse_id,quantity,unit,status,source_event_id)
-    VALUES($1,$2,$3,$4,$5,$6,4,'unidad','reservada',$7)`, [lab, randomUUID(), o.orderId, o.workId, a.sku_id, W.principal, o.eventId]);
-  e = await http.post(S.almacen, '/api/v1/inventario/transferencias', {lot_id: loteA, from_warehouse_id: W.principal, to_warehouse_id: W.produccion, quantity: '2'});
-  assert.equal(e.status, 409);
-  assert.equal(e.body.code, 'COBERTURA_INSUFICIENTE');
-  e = await http.post(S.almacen, '/api/v1/inventario/transferencias', {lot_id: loteA, from_warehouse_id: W.principal, to_warehouse_id: W.produccion, quantity: '1'});
-  assert.equal(e.status, 201, JSON.stringify(e.body));
 });
 
 test('merma y baja: motivo del catálogo, referencias estructuradas y nunca saldo negativo', async () => {
@@ -376,15 +349,15 @@ test('retención: el surtido heredado rechaza el lote retenido (409) y un INSERT
   assert.equal(await saldo(lot, W.principal), '1.0000');
 });
 
-test('unidad abierta: apertura con traspaso, atribución por piezas, remanente como merma al cerrar', async () => {
+test('unidad abierta: apertura en la Bodega sin traspaso, atribución por piezas, remanente como merma al cerrar', async () => {
   const o = await ordenConUP('Corona de zirconio · EJEMPLO');
   const lot = await recibir('SKU-ZIR-DISCO', '2');
-  const r = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lot, from_warehouse_id: W.principal, to_warehouse_id: W.produccion, machine: 'Fresadora (prueba)'});
+  const r = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lot, machine: 'Fresadora (prueba)'});
   assert.equal(r.status, 201, JSON.stringify(r.body));
-  assert.match(r.body.transfer_folio, /^TR-/);
+  assert.equal(r.body.transfer_folio, undefined, 'abrir no traspasa');
   assert.equal(r.body.capacity, '8.0000');
-  assert.equal(await saldo(lot, W.principal), '1.0000');
-  assert.equal(await saldo(lot, W.produccion), '1.0000');
+  assert.equal(await saldo(lot, W.principal), '2.0000', 'la unidad abierta sigue en la Bodega');
+  assert.equal(Number(await saldo(lot, W.produccion)), 0);
   const a = await http.post(S.tecnico, `/api/v1/inventario/unidades-abiertas/${r.body.open_unit_id}/atribucion`, {unit_id: o.unitId, pieces: '2'});
   assert.equal(a.status, 201, JSON.stringify(a.body));
   assert.equal(a.body.lines[0].quantity, '0.2500');
@@ -397,11 +370,11 @@ test('unidad abierta: apertura con traspaso, atribución por piezas, remanente c
   assert.equal(c.status, 200, JSON.stringify(c.body));
   assert.equal(c.body.waste, '0.7500');
   assert.match(c.body.loss_folio, /^MER-/);
-  assert.equal(await saldo(lot, W.produccion), '0.0000');
+  assert.equal(await saldo(lot, W.principal), '1.0000', 'lo usado y el remanente salen de la Bodega');
   e = await http.post(S.tecnico, `/api/v1/inventario/unidades-abiertas/${r.body.open_unit_id}/atribucion`, {unit_id: o.unitId, pieces: '1'});
   assert.equal(e.body.code, 'UNIDAD_CERRADA');
   const cocr = await recibir('SKU-COCR', '5');
-  e = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: cocr, from_warehouse_id: W.principal, to_warehouse_id: W.produccion});
+  e = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: cocr});
   assert.equal(e.body.code, 'SIN_RENDIMIENTO');
   const lista = (await http.get(S.tecnico, '/api/v1/inventario/unidades-abiertas?estado=todas')).body.items.find(u => u.id === r.body.open_unit_id);
   assert.deepEqual([lista.status, lista.used, lista.waste, lista.remaining], ['cerrada', '0.2500', '0.7500', '0.0000']);
@@ -410,7 +383,7 @@ test('unidad abierta: apertura con traspaso, atribución por piezas, remanente c
 test('unidad abierta: cerrar con remanente registra merma y exige inventario.ajustar (403 sin efectos); sin remanente basta consumir', async () => {
   const o = await ordenConUP('Corona de zirconio · EJEMPLO');
   const lot = await recibir('SKU-ZIR-DISCO', '2');
-  const r = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lot, from_warehouse_id: W.principal, to_warehouse_id: W.produccion, machine: 'Fresadora (prueba de permisos)'});
+  const r = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lot, machine: 'Fresadora (prueba de permisos)'});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const id = r.body.open_unit_id;
   const a = await http.post(S.tecnico, `/api/v1/inventario/unidades-abiertas/${id}/atribucion`, {unit_id: o.unitId, pieces: '2'});
@@ -422,13 +395,13 @@ test('unidad abierta: cerrar con remanente registra merma y exige inventario.aju
     FROM inventory_open_units ou WHERE ou.laboratory_id=$1 AND ou.id=$2`, [config.labId, id])).rows[0];
   const operaciones = async key => (await owner.query('SELECT count(*)::int AS n FROM operations WHERE laboratory_id=$1 AND operation_id=$2', [config.labId, key])).rows[0].n;
   const antes = await huella();
-  const existencia = await saldo(lot, W.produccion);
+  const existencia = await saldo(lot, W.principal);
   // El técnico consume, pero no ajusta inventario: con remanente, 403 y nada cambia (ni la unidad, ni merma, ni existencias).
   let c = await http.post(S.tecnico, `/api/v1/inventario/unidades-abiertas/${id}/cierre`, {expected_revision: antes.revision, reason_code: 'remanente', note: 'Sin permiso de ajuste (prueba)'});
   assert.equal(c.status, 403, JSON.stringify(c.body));
   assert.equal(c.body.code, 'NO_AUTORIZADO');
   assert.deepEqual(await huella(), antes, 'el rechazo no deja escrituras parciales');
-  assert.equal(await saldo(lot, W.produccion), existencia);
+  assert.equal(await saldo(lot, W.principal), existencia);
   assert.equal(await operaciones(c.key), 0, 'ni siquiera el registro de la operación');
   // Sin remanente: el técnico atribuye el resto y cierra sin merma con su permiso vigente de consumir.
   const resto = await http.post(S.tecnico, `/api/v1/inventario/unidades-abiertas/${id}/atribucion`, {unit_id: o.unitId, quantity: '0.75'});
@@ -602,16 +575,14 @@ test('reorden: punto configurable, clasificación crítica y sugerencia que crea
   assert.equal((await http.post(S.tecnico, '/api/v1/inventario/reorden/solicitudes', {sku_id: a.sku_id, warehouse_id: W.principal})).status, 403);
 });
 
-test('reorden: cobertura del artículo en todos los almacenes y tiempo de entrega del proveedor habitual (DEF-INV-10 d–e, solo informa)', async () => {
+test('reorden: cobertura del artículo y tiempo de entrega del proveedor habitual (DEF-INV-10 d–e, solo informa)', async () => {
   const prv = await http.post(S.almacen, '/api/v1/inventario/proveedores', {code: codigo('PRV'), name: `Proveedor con entrega larga ${sufijo} · EJEMPLO`, lead_time_days: 365});
   assert.equal(prv.status, 201, JSON.stringify(prv.body));
   const a = await nuevoArticulo({default_supplier_id: prv.body.supplier_id});
-  // 30 recibidos en PRINCIPAL, 10 trasladados a PRODUCCION y 6 consumidos allí: PRINCIPAL abastece, PRODUCCION consume.
+  // Bodega única: 30 recibidos y 6 consumidos en la Bodega.
   const lot = await recibir(a.code, '30');
-  let r = await http.post(S.almacen, '/api/v1/inventario/transferencias', {lot_id: lot, from_warehouse_id: W.principal, to_warehouse_id: W.produccion, quantity: '10'});
-  assert.equal(r.status, 201, JSON.stringify(r.body));
   const o = await ordenConUP();
-  r = await http.post(S.tecnico, '/api/v1/inventario/consumos', {unit_id: o.unitId, warehouse_id: W.produccion, lines: [{lot_id: lot, quantity: '6'}],
+  let r = await http.post(S.tecnico, '/api/v1/inventario/consumos', {unit_id: o.unitId, warehouse_id: W.principal, lines: [{lot_id: lot, quantity: '6'}],
     excess_reason_code: 'fuera_de_receta'});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   r = await http.post(S.almacen, '/api/v1/inventario/reorden', {sku_id: a.sku_id, warehouse_id: W.principal, min_qty: '5', max_qty: '50', expected_revision: '0'});
@@ -619,11 +590,11 @@ test('reorden: cobertura del artículo en todos los almacenes y tiempo de entreg
   const lista = (await http.get(S.tecnico, '/api/v1/inventario/reorden')).body;
   const n = lista.settings.dias_historial_consumo;
   const p = lista.items.find(i => i.sku_id === a.sku_id && i.warehouse_id === W.principal);
-  assert.equal(p.coverage_days, null, 'PRINCIPAL solo traspasa: su consumo propio es cero');
-  // Libre del artículo: 20 en PRINCIPAL + 4 en PRODUCCION; consumo: 6 en los últimos n días.
+  // Libre: 24; consumo: 6 en los últimos n días.
+  assert.equal(p.coverage_days, (24 / (6 / n)).toFixed(1));
   assert.equal(p.article_coverage_days, (24 / (6 / n)).toFixed(1));
   assert.deepEqual([p.lead_time_days, p.coverage_below_lead_time], [365, 24 / (6 / n) < 365]);
-  assert.deepEqual([p.status, p.suggestion], ['ok', '30.0000'], 'la regla de sugerencia no cambia (máximo − posición)');
+  assert.deepEqual([p.status, p.suggestion], ['ok', '26.0000'], 'la regla de sugerencia no cambia (máximo − posición)');
 });
 
 test('compras: cotizaciones, aprobación, OC y recepción parcial/total contra OC con costo de compra', async () => {
@@ -683,10 +654,9 @@ test('compras: cotizaciones, aprobación, OC y recepción parcial/total contra O
   } finally {await ajuste('inventario.costeo', previo);}
 });
 
-test('recall de lote: bloquea en todos los almacenes, lista afectados y se cierra con baja', async () => {
+test('recall de lote: bloquea el lote, lista afectados y se cierra con baja', async () => {
   const o = await ordenConUP('Corona de zirconio · EJEMPLO');
   const lot = await recibir('SKU-COLORANTE', '3');
-  await http.post(S.almacen, '/api/v1/inventario/transferencias', {lot_id: lot, from_warehouse_id: W.principal, to_warehouse_id: W.produccion, quantity: '1'});
   const c = await http.post(S.tecnico, '/api/v1/inventario/consumos', {unit_id: o.unitId, warehouse_id: W.principal, lines: [{lot_id: lot, quantity: '0.2'}]});
   assert.equal(c.status, 201, JSON.stringify(c.body));
   const r = await http.post(S.almacen, '/api/v1/inventario/recalls', {lot_id: lot, reason: 'Aviso del proveedor (prueba)', severity: 'alta'});
@@ -694,7 +664,7 @@ test('recall de lote: bloquea en todos los almacenes, lista afectados y se cierr
   assert.equal(r.body.affected_orders, 1);
   assert.equal((await http.post(S.almacen, '/api/v1/inventario/recalls', {lot_id: lot, reason: 'otra', severity: 'baja'})).body.code, 'RECALL_ABIERTO');
   const ex = (await http.get(S.tecnico, `/api/v1/inventario/existencias?lot_id=${lot}`)).body.items;
-  assert.ok(ex.length === 2 && ex.every(i => i.state === 'bloqueado'));
+  assert.ok(ex.length === 1 && ex.every(i => i.state === 'bloqueado'), JSON.stringify(ex));
   const hold = (await owner.query('SELECT id FROM inventory_lot_holds WHERE laboratory_id=$1 AND recall_id=$2', [lab, r.body.recall_id])).rows[0].id;
   assert.equal((await http.post(S.almacen, `/api/v1/inventario/retenciones/${hold}/liberacion`, {reason: 'x'})).body.code, 'RECALL_ABIERTO');
   assert.equal((await http.post(S.tecnico, '/api/v1/inventario/consumos', {unit_id: o.unitId, warehouse_id: W.principal, lines: [{lot_id: lot, quantity: '0.1'}]})).body.code, 'LOTE_RETENIDO');
@@ -714,10 +684,9 @@ test('recall de lote: bloquea en todos los almacenes, lista afectados y se cierr
   assert.equal((await http.get(S.configurador, `/api/v1/inventario/lotes/${lot}`)).body.uses_summary.pacientes, null);
   const cierre = await http.post(S.almacen, `/api/v1/inventario/recalls/${r.body.recall_id}/cierre`, {expected_revision: '1', resolution: 'baja', reason_code: 'contaminacion', note: 'Lote descartado (prueba)'});
   assert.equal(cierre.status, 200, JSON.stringify(cierre.body));
-  assert.equal(cierre.body.losses.length, 2);
+  assert.equal(cierre.body.losses.length, 1, 'bodega única: una sola baja');
   assert.equal(cierre.body.released_holds, 1);
   assert.equal(await saldo(lot, W.principal), '0.0000');
-  assert.equal(await saldo(lot, W.produccion), '0.0000');
   assert.equal((await http.post(S.almacen, `/api/v1/inventario/recalls/${r.body.recall_id}/cierre`, {expected_revision: '2', resolution: 'liberado', note: 'x'})).body.code, 'TRANSICION_INVALIDA');
 });
 
@@ -828,14 +797,14 @@ test('valor e informes: método de costeo configurable, totales exactos y econom
 
 test('kardex del lote e invariante del libro mayor: el saldo es la suma de sus movimientos', async () => {
   const lot = await recibir('SKU-PORC-OPACA', '40');
-  await http.post(S.almacen, '/api/v1/inventario/transferencias', {lot_id: lot, from_warehouse_id: W.principal, to_warehouse_id: W.produccion, quantity: '15'});
-  await http.post(S.almacen, '/api/v1/inventario/mermas', {kind: 'merma', lot_id: lot, warehouse_id: W.produccion, quantity: '2.5', reason_code: 'contaminacion'});
+  await http.post(S.almacen, '/api/v1/inventario/mermas', {kind: 'merma', lot_id: lot, warehouse_id: W.principal, quantity: '15', reason_code: 'contaminacion'});
+  await http.post(S.almacen, '/api/v1/inventario/mermas', {kind: 'merma', lot_id: lot, warehouse_id: W.principal, quantity: '2.5', reason_code: 'contaminacion'});
   const d = (await http.get(S.lectura, `/api/v1/inventario/lotes/${lot}`)).body;
-  assert.equal(d.total, '37.5000');
-  // El saldo de cada línea del kardex es el del lote EN ESE ALMACÉN (DEF-INV-12): la última es la merma en Producción (15 − 2.5).
-  assert.deepEqual([d.kardex[0].warehouse_code, d.kardex[0].saldo_anterior, d.kardex[0].saldo_posterior], ['PRODUCCION', '15.0000', '12.5000']);
+  assert.equal(d.total, '22.5000');
+  // El saldo de cada línea del kardex es el del lote EN ESE ALMACÉN (DEF-INV-12): la última es la segunda merma (25 − 2.5).
+  assert.deepEqual([d.kardex[0].warehouse_code, d.kardex[0].saldo_anterior, d.kardex[0].saldo_posterior], ['ALMACEN-PRINCIPAL', '25.0000', '22.5000']);
   assert.equal(d.kardex.at(-1).saldo_anterior, '0.0000');
-  assert.equal(d.kardex.length, 4);
+  assert.equal(d.kardex.length, 3);
   assert.ok(d.positions.length > 0 && d.positions.every(p => p.state === 'disponible'), JSON.stringify(d.positions));
   const desc = (await owner.query(`SELECT count(*)::int AS n FROM stock_balances b WHERE b.laboratory_id=$1 AND b.on_hand<>(SELECT coalesce(sum(m.quantity),0) FROM stock_movements m
     WHERE (m.laboratory_id,m.sku_id,m.lot_id,m.warehouse_id)=(b.laboratory_id,b.sku_id,b.lot_id,b.warehouse_id))`, [lab])).rows[0].n;
@@ -846,7 +815,8 @@ test('kardex del lote e invariante del libro mayor: el saldo es la suma de sus m
     AND NOT EXISTS(SELECT 1 FROM inventory_transfers t WHERE t.laboratory_id=m.laboratory_id AND m.id IN (t.out_movement_id,t.in_movement_id))
     AND NOT EXISTS(SELECT 1 FROM inventory_count_lines l WHERE l.laboratory_id=m.laboratory_id AND l.adjustment_movement_id=m.id)
     AND NOT EXISTS(SELECT 1 FROM inventory_capture_corrections cc WHERE cc.laboratory_id=m.laboratory_id AND m.id IN (cc.out_movement_id,cc.in_movement_id))
-    AND NOT EXISTS(SELECT 1 FROM inventory_supplier_returns sr WHERE sr.laboratory_id=m.laboratory_id AND sr.movement_id=m.id)`,
+    AND NOT EXISTS(SELECT 1 FROM inventory_supplier_returns sr WHERE sr.laboratory_id=m.laboratory_id AND sr.movement_id=m.id)
+    AND NOT EXISTS(SELECT 1 FROM inventory_material_evaluations ev WHERE ev.laboratory_id=m.laboratory_id AND m.id IN (ev.release_out_movement_id,ev.release_in_movement_id))`,
   [lab, S.almacen.user])).rows[0].n;
   assert.equal(huerfanos, 0);
 });
@@ -1027,7 +997,7 @@ test('DEF-INV-06: tres atribuciones de una pieza (rendimiento 3) suman la unidad
   const a = await nuevoArticulo({unit: 'disco', yield_per_unit: '3', yield_label: 'piezas'});
   const lot = await recibir(a.code, '2');
   const o = await ordenConUP();
-  let r = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lot, from_warehouse_id: W.principal, to_warehouse_id: W.produccion});
+  let r = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lot});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const ua = r.body.open_unit_id;
   const fracciones = [];
@@ -1151,7 +1121,7 @@ test('DEF-INV-08: la compuerta de Calidad reconoce la reserva atendida por una u
   r = await http.post(S.tecnico, '/api/v1/inventario/consumos', {unit_id: o.unitId, warehouse_id: null, lines: [{lot_id: colorante, quantity: rc.q}]});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   // Disco: unidad abierta y una pieza atribuida a la UP (rendimiento 8: aplica 0.125 a la reserva de 1 disco).
-  r = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: disco, from_warehouse_id: W.principal, to_warehouse_id: W.produccion});
+  r = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: disco});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   r = await http.post(S.tecnico, `/api/v1/inventario/unidades-abiertas/${r.body.open_unit_id}/atribucion`, {unit_id: o.unitId, pieces: '1'});
   assert.equal(r.status, 201, JSON.stringify(r.body));

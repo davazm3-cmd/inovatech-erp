@@ -324,31 +324,22 @@ test('evaluar no apto y dar de baja una sola vez: en cuarentena es una salida; l
   assert.equal((await baja(S.almacen, apto.body.evaluation_id, '1', codigo)).body.code, 'EVALUACION_APTA');
 });
 
-test('trasladar a cuarentena: queda en evaluación con su origen y fuera del disponible hasta evaluarse', async () => {
+test('bodega única: ya no se traslada a cuarentena; lo dudoso se retiene en su lote y sale del disponible hasta liberarse', async () => {
   await criterios([]);
   const principal = ALMACEN_PRINCIPAL, cuarentena = await almacen('CUARENTENA');
   const lote = await recibirLote('SKU-COLORANTE', '30');
   const utilAntes = await utilizable(principal, 'SKU-COLORANTE');
   const tr = await http.post(S.almacen, '/api/v1/inventario/transferencias', {lot_id: lote, from_warehouse_id: principal, to_warehouse_id: cuarentena, quantity: '10',
     reason: 'Frasco con sello dudoso (prueba)'});
-  assert.equal(tr.status, 201, JSON.stringify(tr.body));
-  const it = await itemDe(tr.body.in_movement_id);
-  assert.deepEqual([it.origin, it.pending], ['ajuste', '10.0000']);
-  assert.equal(await utilizable(cuarentena, 'SKU-COLORANTE'), '0');
-  const fila = (await listado(S.almacen, 'abiertos')).quarantine.find(x => x.id === it.id);
-  assert.deepEqual([fila.transfer_folio, fila.from_warehouse_code], [tr.body.folio, await codigoAlmacen(principal)]);
+  assert.equal(tr.status, 404, 'sin traspaso');
+  const h = await http.post(S.almacen, '/api/v1/inventario/retenciones', {lot_id: lote, warehouse_id: null, kind: 'cuarentena', reason: 'Frasco con sello dudoso (prueba)'});
+  assert.equal(h.status, 201, JSON.stringify(h.body));
+  assert.equal(await utilizable(principal, 'SKU-COLORANTE'), await sub(utilAntes, '30'), 'retenido: fuera del disponible');
   const sku = await skuDe('SKU-COLORANTE');
-  const eleg = (await http.get(S.almacen, `/api/v1/inventario/lotes-elegibles?sku_id=${sku.id}&warehouse_id=${cuarentena}`)).body;
-  assert.ok(Array.isArray(eleg.lots) && eleg.lots.length > 0 && eleg.lots.every(l => !l.eligible), JSON.stringify(eleg));
-  // Apto parcial (vuelve a su almacén de origen) y no apto del resto.
-  let r = await evaluarCuarentena(S.calidad, it.id, it.revision, 'apto', medicion('6', 'ml', 'volumen'), {justification: 'Sello íntegro (prueba)'});
-  assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(await utilizable(principal, 'SKU-COLORANTE'), await sub(utilAntes, '4'));
-  const sig = await itemPorId(it.id);
-  r = await evaluarCuarentena(S.calidad, it.id, sig.revision, 'no_apto', medicion('4', 'ml', 'volumen'), {justification: 'Sello roto (prueba)'});
-  assert.equal(r.status, 200, JSON.stringify(r.body));
-  const fin = await itemPorId(it.id);
-  assert.deepEqual([fin.pending, fin.released, fin.rejected], ['0.0000', '6.0000', '4.0000']);
+  const eleg = (await http.get(S.almacen, `/api/v1/inventario/lotes-elegibles?sku_id=${sku.id}&warehouse_id=${principal}`)).body;
+  assert.ok(eleg.lots.filter(l => l.id === lote || l.lot_id === lote).every(l => !l.eligible), JSON.stringify(eleg));
+  assert.equal((await http.post(S.almacen, `/api/v1/inventario/retenciones/${h.body.hold_id}/liberacion`, {reason: 'Sello íntegro (prueba)'})).status, 200);
+  assert.equal(await utilizable(principal, 'SKU-COLORANTE'), utilAntes);
 });
 
 test('recepción sin cuantificar cuando el método no está soportado; después se cuantifica', async () => {

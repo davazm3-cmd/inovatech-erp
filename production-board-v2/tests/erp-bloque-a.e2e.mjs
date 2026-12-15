@@ -134,7 +134,7 @@ test('A2 · unidad abierta: con remanente solo cierra quien ajusta inventario (c
   assert.ok(lote, 'hay discos de zirconio en el almacén principal');
   const [up] = await q("SELECT id FROM production_units WHERE status='en_flujo' ORDER BY unit_number LIMIT 1");
   const alm = await login('almacen');
-  const abrir = () => comando(alm.page, '/inventario/unidades-abiertas', {lot_id: lote.lot_id, from_warehouse_id: principal.id, to_warehouse_id: produccion.id, machine: 'Fresadora (e2e)'});
+  const abrir = () => comando(alm.page, '/inventario/unidades-abiertas', {lot_id: lote.lot_id, machine: 'Fresadora (e2e)'});
   const u1 = await abrir(), u2 = await abrir();
   assert.equal(u1.status, 201, JSON.stringify(u1.body));
   assert.equal(u2.status, 201, JSON.stringify(u2.body));

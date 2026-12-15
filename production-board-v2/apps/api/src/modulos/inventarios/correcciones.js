@@ -14,7 +14,7 @@ import {recalcularExcedentes} from '../finanzas-cxp.js';
 // parte equivocada, con motivo y responsable; si mueve existencia, lleva su contramovimiento 'ajuste' al costo del movimiento
 // que deshace. Solo sobre lo que queda: si una parte de lo recibido ya salió, se corrige el resto. El dato correcto se captura
 // después por la vía normal.
-//  · Desde Movimientos: recepción general, recepción contra OC, carga inicial, merma y traspaso (no los de apertura de unidad),
+//  · Desde Movimientos: recepción general, recepción contra OC, carga inicial y merma (los traspasos anteriores, solo consulta),
 //    fuera de almacenes de cuarentena (lo que está ahí lo resuelve la evaluación de Calidad). La recepción contra OC además baja
 //    lo recibido de su línea (la OC vuelve a parcial o enviada) y, si una factura vigente la ampara, avisa a Finanzas: la
 //    factura no cambia y su conciliación muestra la diferencia.
@@ -66,10 +66,8 @@ async function captura(c, config, movementId) {
   if (m.conteo) return no('Un ajuste por conteo se corrige con otro conteo.');
   if (t) {
     if (t.purpose === 'apertura_unidad') return no('La apertura de una unidad se resuelve en «Unidades y rendimiento».', 'traspaso');
-    if (t.from_kind === 'cuarentena' || t.to_kind === 'cuarentena') return no('Un traspaso de o hacia cuarentena lo resuelve la evaluación de Calidad.', 'traspaso');
-    return {...base, kind: 'traspaso', correctable: true, quantity: t.quantity, original_movement_id: t.out_movement_id, entry_movement_id: t.in_movement_id,
-      exit_movement_id: t.out_movement_id, entry_warehouse_id: t.to_warehouse_id, exit_warehouse_id: t.from_warehouse_id, document: t.folio,
-      warehouse_code: `${t.from_code} → ${t.to_code}`};
+    // Bodega única (David, 2026-12-15): los traspasos anteriores quedan solo para consulta; no se corrigen.
+    return no('Los traspasos entre almacenes ya no existen: este queda solo para consulta.', 'traspaso');
   }
   if (m.warehouse_kind === 'cuarentena') return no('Lo que está en cuarentena lo resuelve la evaluación de Calidad.');
   // Bodega única (270): lo del lote «en revisión» también lo resuelve Calidad.

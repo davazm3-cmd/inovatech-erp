@@ -432,7 +432,7 @@ test('AUD-21: una persona con solo «Pagos y costos» (rol real) entra a Compras
     assert.equal((await http.get(pyc, url)).status, 403, url);
   }
   // Ni ajusta, cuenta, carga, ni compra (pedir y armar la OC siguen siendo de Almacén): 403 sin registrar la operación.
-  for (const url of ['/api/v1/inventario/mermas', '/api/v1/inventario/conteos', '/api/v1/inventario/carga-inicial', '/api/v1/inventario/transferencias',
+  for (const url of ['/api/v1/inventario/mermas', '/api/v1/inventario/conteos', '/api/v1/inventario/carga-inicial',
     '/api/v1/inventario/compras/solicitudes', '/api/v1/inventario/compras/ordenes']) {
     r = await http.post(pyc, url, {});
     assert.equal(r.status, 403, `${url} ${JSON.stringify(r.body)}`);

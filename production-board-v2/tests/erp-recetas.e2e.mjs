@@ -91,7 +91,7 @@ test('Bloque 2 en pantalla: Producción publica una receta con el rendimiento de
     WHERE k.code='SKU-ZIR-DISCO' AND w.code='ALMACEN-PRINCIPAL' AND b.on_hand>=1 AND l.expires_at>current_date
       AND NOT EXISTS(SELECT 1 FROM inventory_lot_holds h WHERE h.lot_id=b.lot_id AND h.released_at IS NULL) ORDER BY l.expires_at LIMIT 1`);
   const [w] = await q("SELECT (SELECT id FROM warehouses WHERE code='ALMACEN-PRINCIPAL') AS p,(SELECT id FROM warehouses WHERE code='PRODUCCION') AS d");
-  const ua = await comando(s.page, '/inventario/unidades-abiertas', {lot_id: lote.lot_id, from_warehouse_id: w.p, to_warehouse_id: w.d, machine: null, note: 'Recorrido D8'});
+  const ua = await comando(s.page, '/inventario/unidades-abiertas', {lot_id: lote.lot_id, machine: null, note: 'Recorrido D8'});
   assert.equal(ua.status, 201, JSON.stringify(ua.body));
   await s.context.close();
   s = await login('tecnico');
