@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {poolRuntime} from '../src/conexiones.js';
+import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 
 // D5 (David, 2026-10-30, opción B; migración 266): el perfil del artículo marca «pieza entera»; una cantidad fraccionaria solo se
 // mueve mediante una unidad abierta. Sobre PostgreSQL real con los comandos reales y datos sintéticos.
@@ -259,6 +260,13 @@ test('D5 (2026-12-13): una merma fraccionaria cabe hasta el resto de la unidad a
   assert.equal(cierre.status, 200, JSON.stringify(cierre.body));
   assert.equal(cierre.body.waste, '0.2500', 'el remanente se acota al saldo vigente');
   assert.equal(Number(await saldoEn(lote, produccion)), 0);
+  // La auditoría acepta una unidad cerrada que suma menos de 1 cuando su resto salió por merma antes del cierre (D5); nunca más de 1.
+  const c = await owner.connect();
+  try {
+    const x = (await auditarInventario(c, config, {costos: false})).checks.find(k => k.code === 'UNIDAD_ABIERTA');
+    assert.equal(x.examples.some(e => e.open_unit_id === ua), false, JSON.stringify(x.examples));
+    assert.equal(x.failures, 0, 'ninguna unidad pasa de 1 (la muestra de ejemplos es de 5)');
+  } finally {c.release();}
 });
 
 test('D5 (2026-12-13): sin unidad abierta, una merma fraccionaria se rechaza aunque sea todo el saldo', async () => {
