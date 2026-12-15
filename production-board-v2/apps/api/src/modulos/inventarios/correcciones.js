@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {ApiError} from '../../security.js';
 import {parse, uuid} from '../../contracts.js';
 import {receiptFrom, fail, audit, notify, isoText, positiveQuantity, shortText} from '../../comun.js';
-import {MODULO, folio, bloquearClaves, insertarMovimiento, compara, calcula, fechaLaboratorio, avisarReorden, avisarMaterialPorFaltar} from '../../dominio/inventarios.js';
+import {MODULO, folio, bloquearClaves, insertarMovimiento, compara, calcula, fechaLaboratorio, avisarReorden, avisarMaterialPorFaltar, exigirPiezaEntera} from '../../dominio/inventarios.js';
 import {degradarReservas} from '../../dominio/reservas.js';
 import {anotar, moverCustodia, reponerNecesidad} from '../../dominio/custodia.js';
 import {avanzarProveedor} from '../../dominio/finanzas-cxp.js';
@@ -229,6 +229,8 @@ export function registrarCorrecciones({config, read, command}) {
       if (!(await compara(c, body.quantity, '<=', lim.max))) {
         fail(409, 'CORRECCION_EXCEDE', `se pueden corregir ${lim.max} ${k.unit}: ya se corrigieron ${lim.corrected}${lim.on_hand !== null ? ` y en la posición quedan ${lim.on_hand}` : ''}`);
       }
+      // D5: ninguna corrección de captura (recepción, carga inicial, traspaso o merma) puede dejar una fracción de pieza en un almacén.
+      await exigirPiezaEntera(c, config, {skuId: k.sku_id, quantity: body.quantity});
       const motivo = `Corrección de captura: ${body.reason.slice(0, 300)}`;
       const salida = k.entry_movement_id ? await insertarMovimiento(c, config, {type: 'ajuste', sku_id: k.sku_id, lot_id: k.lot_id, warehouse_id: k.entry_warehouse_id,
         quantity: `-${body.quantity}`, unit: k.unit, actor: auth.user_id, operation: key, reason: motivo}) : null;
@@ -297,6 +299,8 @@ export function registrarCorrecciones({config, read, command}) {
       if (k.substitution && await compara(c, body.quantity, '=', k.net)) {
         fail(409, 'CONSUMO_JUSTIFICA_SUSTITUCION', `${k.folio} es el consumo real de la sustitución ${k.substitution}: se puede corregir en parte, no completo`);
       }
+      // D5: devolver material al almacén no puede dejar media pieza; la atribución de una unidad abierta (open_unit_id) sí es fracción.
+      if (k.source === 'almacen' && !x.open_unit_id) await exigirPiezaEntera(c, config, {skuId: k.sku_id, quantity: body.quantity});
       const motivo = `Corrección de consumo ${k.folio}: ${body.reason.slice(0, 300)}`;
       let entrada = null, mov = null;
       if (k.source === 'almacen') {

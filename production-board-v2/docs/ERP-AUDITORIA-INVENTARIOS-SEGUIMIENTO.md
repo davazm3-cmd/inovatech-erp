@@ -71,7 +71,7 @@ marcan **Sin hallazgo**.
 | DEC-INV-4 (a) / (b) / (c, d) | (a), (b) y (d) **Corregido y verificado** (fase 17); (c) identificador por disco, recetas reales y rendimientos: **Pendiente de datos operativos** (mientras tanto, recetas de referencia investigadas) | D7 / D8 / D9 |
 | DEC-INV-5 (a) / (b) / (c) / (d) / (e) | (a) **Corregido y verificado** (D11, fase 17: el laboratorio elige el método, con nota previa); (b) **Corregido y verificado**; (c), (d) y (e) **Pendiente de decisión** | D11 / — / D12 / D13 / D14; y D10 (correcciones) |
 | DEC-INV-6 (a) / (b) / (c) / (d) / (e) | (a) **Corregido y verificado** en recepción general, carga inicial, merma y traspaso (fase 17), **Pendiente técnico** en recepción contra OC y consumos; (b), (c) y (e) **Corregido y verificado**; (d) **Pendiente de decisión** | D15 / 041 / 040 / D16 / 040–041 |
-| DEC-INV-7 | **Pendiente de decisión** | D5 |
+| DEC-INV-7 | Decidida (D5, opción B) y construida el 2026-12-10 | D5 |
 | DEC-INV-8 | Mecanismo **Corregido y verificado**; categorías: **Pendiente de datos operativos** | 041 |
 | DEC-INV-9 | **Corregido y verificado** (D17, fase 17: importación CSV validada) | D17 |
 | DEC-INV-10 / 11 | DEC-INV-10: **No aplica** (decisiones de David del 2026-10-04: ni material de clientes, ni consignación, ni fresado externo). DEC-INV-11: **Pendiente de decisión** | Grupo 6 |
@@ -95,7 +95,7 @@ marcan **Sin hallazgo**.
 | C1.02 | Categorías | Implementada y comprobada | Sin hallazgo | Comprobada en la auditoría; la regresión de esta fase pasa |
 | C1.03 | Variantes de un material (tono, espesor) | Ausente | **Pendiente de decisión** | DEC-INV-11 (extensiones) |
 | C1.04 | Unidad base | Implementada y comprobada | Sin hallazgo | Comprobada en la auditoría; la regresión de esta fase pasa |
-| C1.05 | Precisión por unidad | Parcial | **Pendiente de decisión** | DEC-INV-7 → D5 |
+| C1.05 | Precisión por unidad | Construida (2026-12-10) | Decidida (D5, opción B) | DEC-INV-7 → D5 |
 | C1.06 | Presentaciones de compra | Parcial | **Pendiente técnico** | Sin cambios en esta fase: la medición ya convierte la presentación de compra (041); la OC y la recepción capturan en unidad de existencia |
 | C1.07 | Conversiones de unidad | Parcial | **Pendiente técnico** | P3; conversiones fijas solo para medir (041) |
 | C1.08 | Lotes | Implementada y comprobada | Sin hallazgo | Comprobada en la auditoría; la regresión de esta fase pasa |

@@ -147,7 +147,7 @@ El resto de las [M] es prioridad 2.
 | 6 | Inventarios · «Números de serie y artículos sin caducidad» y «Envío de OC por correo y aviso externo de recall» (antes una sola fila) · matriz :360 | «Enviar» la OC es un registro interno (`apps/api/src/modulos/inventarios/abastecimiento.js:403`); el recall no avisa fuera; todo lote exige vencimiento y no hay series (`apps/api/migrations/016_material_reception.sql:2-5,36-43`). | TRV-02, INV-02, INV-04, INV-05 | — | Correo: servicio externo + código; series: código + migración (y reabrir la decisión 016) |
 
 Las filas 5 y 6 tenían en la matriz el estado mixto «fuera de alcance / pendiente de decisión»; desde la fase 3 la
-matriz separa la parte de decisión (CFG-01, INV-02) de la de alcance por confirmar (E-12, E-13), como aquí.
+matriz separa la parte de decisión (CFG-01, INV-02) de la de alcance por confirmar (E-13; E-12 quedó decidido el 2026-12-10: no se construye), como aquí.
 
 ### 2.2 Reconciliación con las decisiones enumeradas en el reporte final
 
@@ -5179,7 +5179,7 @@ En todos los casos, mientras no se confirme, la función sigue fuera de esta fas
 | E-09 | Escáner con cámara (códigos de barras o QR) | Matriz :355 («cámara: fuera de alcance»); reporte | Ninguna. No es un servicio de pago | **Alcance por confirmar** | ¿Necesita leer códigos con la cámara del celular en conteos o recepción? |
 | E-10 | Acceso externo al portal | Matriz :270 («sin acceso externo, por decisión»); reporte | Conversación: «Portal de clínica: solo vista interna del laboratorio (sin acceso externo)»; `ERP-DISENO.md` §2.1 | **Sustituida el 2026-10-04 (David).** Antes: acordada sin acceso externo. Ahora el alcance de Captura de orden incluye los pedidos desde el portal de la clínica, con acceso externo *(Captura de orden, 2026-10-05: Ya sustituida el 2026-10-04; agregar la referencia. Fichas: DEC-CAP-01.)* | Ninguna sobre el acceso. El 2026-10-04 David decidió además que el portal también es para dentistas independientes (DEN-05). Sigue abierto lo que definirá `docs/specs/SPEC-CAPTURA-ORDEN.md`: identidad y roles de los usuarios de la clínica y qué ve cada uno |
 | E-11 | Alta manual de la cuenta en Keycloak tras invitar | Matriz :207; reporte | Solo técnica: «Las identidades OIDC siguen fuera del runtime: una invitación registra la intención y queda pendiente de que la herramienta controlada del propietario cree y vincule la identidad» (`020_administracion_accesos.sql:10-11`) | **Alcance por confirmar** *(Captura de orden, 2026-10-05: Siguen abiertas; ahora hay usuarios externos. Mientras tanto, alta manual documentada en Keycloak y segundo factor para quien ve dinero (DEC-CAP-39, aprobada). Fichas: DEC-CAP-39; R-17.)* | ¿Acepta el alta manual documentada en esta fase? (TRV-04) |
-| E-12 | Importar precios desde Excel | Matriz :222 | Motivo técnico: «falta librería» (informe Configuración §4). La regla de no instalar dependencias era del encargo a los agentes (`ENCARGO-COMUN.md:74`), no del usuario | **Alcance por confirmar** | ¿Necesita importar precios desde archivo? ¿Le sirve CSV? (CFG-02) |
+| E-12 | Importar precios desde Excel | Matriz :222 | Motivo técnico: «falta librería» (informe Configuración §4). La regla de no instalar dependencias era del encargo a los agentes (`ENCARGO-COMUN.md:74`), no del usuario | **Decidido: no se construye** *(David, 2026-12-10: el laboratorio empieza desde cero y captura sus precios en Configuración › Precios; ver `docs/DECISIONES-DISCREPANCIAS-SPEC.md`)* | ¿Necesita importar precios desde archivo? ¿Le sirve CSV? (CFG-02) |
 | E-13 | Envío de OC por correo y aviso externo de recall | Matriz :360 | Ninguna; la interfaz dice «no disponible en este entorno» | **Alcance por confirmar** | ¿Confirma que en esta fase la OC y el recall se comunican fuera del sistema? (TRV-02, INV-04, INV-05) |
 | E-14 | Planificador automático de avisos (tareas programadas) | Informe Logística 2 §4 («fuera de alcance»); Equipos §6.4; Finanzas §6 | AGENTS.md: «No activar CI con escrituras, despliegues, cron, servicios pagados o recursos de infraestructura sin autorización explícita» | **Condicionada a autorización explícita** | ¿Autoriza un planificador interno? (TRV-03) |
 | E-15 | Descontar del inventario las refacciones usadas en mantenimiento | Informe Equipos §4 («el consumo de stock queda fuera de alcance»); no figura en la matriz | Ninguna: exclusión declarada solo por el módulo | **Alcance por confirmar** | ¿Las refacciones que se usan al cerrar una orden de mantenimiento deben descontarse del inventario? |
@@ -5222,9 +5222,9 @@ En todos los casos, mientras no se confirme, la función sigue fuera de esta fas
   (422) para cerrar ese rodeo. Si el laboratorio necesita registrar fechas pasadas (p. ej., regularizaciones), debe
   pedirse como decisión explícita.
 - **Estado mixto en la matriz:** las filas :222 y :360 decían «fuera de alcance / pendiente de decisión» y la matriz las
-  cuenta entre las 6 pendientes. Aquí se separaron la parte de decisión (sección 2.1) y la de exclusión (E-12, E-13).
+  cuenta entre las 6 pendientes. Aquí se separaron la parte de decisión (sección 2.1) y la de exclusión (E-12, E-13; E-12 quedó decidido el 2026-12-10: no se construye).
   *Fase 3:* la matriz usa ya esa misma separación y rotula «alcance por confirmar» las exclusiones sin acuerdo
-  documentado (E-01, E-03 a E-07, E-12, E-13).
+  documentado (E-01, E-03 a E-07, E-13; E-12 ya está decidido).
 - **Identificadores repetidos entre registros (H-57, 2026-10-09):** el mismo nombre se usa en registros distintos para
   temas distintos. Se cita siempre con su registro:
   - `D5`, `D6` y `D7` de Inventarios (`ERP-INVENTARIOS-DECISIONES-ABIERTAS.md`) no son las decisiones D5 a D7 del plan de

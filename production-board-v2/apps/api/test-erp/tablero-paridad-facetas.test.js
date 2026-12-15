@@ -31,8 +31,10 @@ const corte=(data,f)=>{
   return wire(compactarCorteProduccion(items,resumenTablero(data),{proyectarOrden:true}));
 };
 
+// Estas dos pruebas leen el modelo completo del actor (lectura(c,auth)), que solo existe en el hilo principal: corren con el
+// hilo del tablero apagado. tablero-hilo.test.js compara, vector por vector, el corte y las páginas del hilo con estos.
 test('paridad por vector: resumen, filas y cortes del productor único proyectado frente al canónico en la misma instantánea',async()=>{
-  const lectura=crearLecturaTablero({...config});
+  const lectura=crearLecturaTablero({...config,tablero:{hilo:false}});
   const cfg={...config};
   const c=await owner.connect();
   try{
@@ -93,7 +95,7 @@ test('el resumen memorizado se comparte por vector y segundo y distingue vectore
 test('paridad página a página: versión compacta derivada con el reloj del corte frente al canónico',async t=>{
   const {filasDePagina}=await import('../src/dominio/version-tablero.js');
   const {expandirCorteProduccion}=await import('../src/dominio/corte-produccion.js');
-  const lectura=crearLecturaTablero({...config});
+  const lectura=crearLecturaTablero({...config,tablero:{hilo:false}});
   const cfg={...config};
   const c=await owner.connect();
   try{

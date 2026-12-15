@@ -4,7 +4,7 @@ import pg from 'pg';
 import {performance} from 'node:perf_hooks';
 import {cargarConfig,ownerDb,LAB_ID} from '../../../apps/api/src/config.js';
 import {leerEstructura,leerUnidadesDeOrden} from '../../../apps/api/src/modulos/produccion.js';
-import {crearLecturaTablero,unidadesBajoDemanda} from '../../../apps/api/src/dominio/tablero-produccion.js';
+import {crearLecturaTablero,unidadesBajoDemanda,sinHiloTablero} from '../../../apps/api/src/dominio/tablero-produccion.js';
 import {nuevaApp,cliente,sesion,capturarOrden,aprobarOrden,owner} from '../../../apps/api/test-erp/helpers.js';
 
 const cfg=cargarConfig(),config={...cfg,labId:LAB_ID};
@@ -78,7 +78,7 @@ try{
   const contributionMs=performance.now()-contributionStart;
   const fullStart=performance.now();
   await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-  const fullAfter=await crearLecturaTablero(config)(c,auth,{detalleEntregadas:false});
+  const fullAfter=await crearLecturaTablero(sinHiloTablero(config))(c,auth,{detalleEntregadas:false});
   const fullUnit=fullAfter.model.units.find(u=>u.uuid===unitId);
   assert.ok(fullUnit,'el tablero completo debe contener la UP actualizada');
   assert.deepEqual(contribution(fullUnit),after,'la contribución puntual debe coincidir con el modelo completo');

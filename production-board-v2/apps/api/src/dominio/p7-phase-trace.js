@@ -4,9 +4,12 @@ const PHASES = {
   orders_cut:new Set(['preparar_contexto','resolver_corte','persistir_version','guardar_consulta']),
   consumption_cut:new Set(['resolver_corte','guardar_consulta']),
 };
+// Sentencias de guardarConsulta (LIS-30 sprint 6), comunes a los tres cortes.
+const GUARDAR=['gc_bloqueo','gc_vencidos','gc_propios','gc_insertar','gc_items'];
 const SPANS = {
-  orders_cut:new Set(['ordenes_sql','proyectar_comprimir']),
-  consumption_cut:new Set(['unidades_sql','materiales_sql','lotes_sql','materiales_trabajo_sql','kpi_trabajo_sql','preparar_bloques']),
+  production_cut:new Set(GUARDAR),
+  orders_cut:new Set(['ordenes_sql','proyectar_comprimir',...GUARDAR]),
+  consumption_cut:new Set(['unidades_sql','materiales_sql','lotes_sql','materiales_trabajo_sql','kpi_trabajo_sql','preparar_bloques',...GUARDAR]),
 };
 
 function memoria() {

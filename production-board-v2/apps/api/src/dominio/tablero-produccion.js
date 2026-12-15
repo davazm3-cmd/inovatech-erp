@@ -8,7 +8,8 @@ import {crearCacheLectura,frescuraDeLista,congelarLectura} from './salud-cache.j
 import {ambito} from '../ajustes/index.js';
 import {crearColaConsultas} from '../cola-consultas.js';
 import {crearTrazaDominioProduccion,medirAsync,medirSync} from './p7-production-trace.js';
-import {construirVersion,serializarVersion} from './version-tablero.js';
+import {construirVersion,serializarVersion,persistirTrasConfirmar,persistirRemotaTrasConfirmar,cargarVersion,filasDePagina,paginaRemota,versionEnMemoria} from './version-tablero.js';
+import {obtenerHiloTablero} from './tablero-hilo-cliente.js';
 
 const unidadesEntregadasPorPreparacion=new WeakMap();
 const contextosComerciales=new WeakMap();
@@ -223,20 +224,98 @@ async function leerDatosTablero(c,config,auth,{detalleEntregadas=false}={},trace
 // Una lectura del tablero por configuración: la caché de la preparación única (sin facetas en la clave) y la memo del
 // resumen por generación, facetas y segundo de reloj.
 const lecturasTablero=new WeakMap();
+const registrarHilo=(fase,e)=>console.error(JSON.stringify({level:'error',where:`tablero-hilo:${fase}`,code:e?.code??null,message:String(e?.message??e).slice(0,300)}));
 const RESUMENES_POR_PREPARACION=8;
 // Modelos completos compartidos por los cortes del mismo segundo (sprint 4a): pocos, porque cada uno pesa ≈10 MB.
 const MODELOS_POR_PREPARACION=2;
+// Núcleo del tablero (sprint 8): todo el trabajo de CPU sobre una preparación ya congelada, sin base de datos. Lo usa
+// la lectura en este hilo y el hilo del tablero (tablero-hilo.js) con las mismas funciones, para que las dos rutas den
+// exactamente lo mismo. `t` es el reloj de la transacción del lector ({ahora, instante}).
+export function crearNucleoTablero(config) {
+  // Modelos completos compartidos por los cortes del mismo segundo (sprint 4a): pocos, porque cada uno pesa ≈10 MB.
+  const modelos=new WeakMap();
+  // Modelo completo compartido por segundo y facetas (sprint 4a): los cortes y el Resumen del mismo segundo construyen
+  // un solo modelo (20 cortes simultáneos = 1–2 modelos). El modelo compartido no se modifica: el corte filtra y ordena
+  // copias del arreglo y el resumen crea objetos nuevos. Cambio de diseño declarado, como el del Resumen en el sprint 1:
+  // el reloj del modelo es el de quien lo construyó dentro de ese segundo; la hora del corte (`corte`) sigue siendo la
+  // de su transacción.
+  const modeloDelSegundo=(preparacion,t,facetas,trace,conVersion)=>{
+    const {stations,preparado}=preparacion;
+    const segundo=Math.floor(Number(t.instante)/1000),clave=`${claveFacetas(facetas)}:${segundo}`;
+    let porClave=modelos.get(preparado);
+    if(!porClave){porClave=new Map();modelos.set(preparado,porClave);}
+    let entrada=porClave.get(clave);
+    if(!entrada){
+      const proyectado=proyectarPreparado(preparado,facetas);
+      entrada={proyectado,data:medirSync(trace,'construir_preparado',()=>construirPreparado({stations,preparado:proyectado},config,false,t.ahora,trace))};
+      while(porClave.size>=MODELOS_POR_PREPARACION)porClave.delete(porClave.keys().next().value);
+      porClave.set(clave,entrada);
+    }else trace?.sync('modelo_compartido',()=>null);
+    if(conVersion&&!entrada.data.version)entrada.data.version=medirSync(trace,'version_tablero',()=>versionDePreparado(entrada.proyectado));
+    return entrada.data;
+  };
+  // El modelo del actor: propio (exacto a su reloj) o el compartido del segundo; con `version`, también la versión compacta.
+  const modelo=(preparacion,t,facetas,trace,{compartirSegundo=false,version=false}={})=>{
+    if(compartirSegundo)return modeloDelSegundo(preparacion,t,facetas,trace,Boolean(version));
+    const {stations,preparado}=preparacion;
+    // transaction_timestamp es constante durante esta lectura, incluso
+    // si el cálculo termina después de una frontera de su ventana.
+    const proyectado=proyectarPreparado(preparado,facetas);
+    const data=medirSync(trace,'construir_preparado',()=>construirPreparado({stations,preparado:proyectado},config,false,t.ahora,trace));
+    // Corte (sprint 2): la versión compacta de esta preparación y facetas de fila, construida tras el modelo.
+    if(version)data.version=medirSync(trace,'version_tablero',()=>versionDePreparado(proyectado));
+    return data;
+  };
+  // Lo que guarda el corte del actor: posiciones de sus filas en la versión compacta, o las filas (formato de bloques).
+  const corte=(preparacion,t,{facetas,filtros,version=false,compartirSegundo=false},trace)=>{
+    const data=modelo(preparacion,t,facetas,trace,{compartirSegundo,version});
+    const items=ordenarUnidades(data.model.units.filter(u=>coincideUnidad(u,filtros,data.hoy,data.motor,config.laboratoryTimezone)),
+      data.motor,data.model.stations,filtros.vista);
+    const v=data.version;
+    if(v&&v.total===data.model.units.length){
+      // Posición de cada fila del actor en la versión: model.units y la versión siguen el mismo orden del motor.
+      const indice=new Map(data.model.units.map((u,i)=>[u,i]));
+      const posiciones=items.map(u=>indice.get(u));
+      if(posiciones.every(Number.isSafeInteger))
+        return {summary:resumenTablero(data),version:v,posiciones,reloj:data.parametros.now,economia:facetas.economia};
+    }
+    return {summary:resumenTablero(data),items};
+  };
+  const resumen=(preparacion,t,facetas,trace)=>congelarLectura(resumenTablero(modeloDelSegundo(preparacion,t,facetas,trace,false)));
+  // Sprint 3: la versión de la clave de facetas completa, construida y serializada fuera de las peticiones.
+  const precalcular=async(preparacion,t)=>{
+    const {stations,preparado}=preparacion;
+    construirPreparado({stations,preparado},config,false,t.ahora);
+    const v=versionDePreparado(preparado);
+    if(v&&!v.payload)v.payload=serializarVersion(v).catch(()=>null);
+    if(v?.payload)await v.payload;
+    return Boolean(v);
+  };
+  return {modelo,corte,resumen,precalcular};
+}
+
+// La misma configuración con el hilo del tablero apagado, una por configuración (para que compartan caché): para quien
+// necesita el modelo completo del actor (lectura(c,auth)), que solo existe en el hilo principal. Pruebas y sondas.
+const sinHilo=new WeakMap();
+export function sinHiloTablero(config) {
+  let s=sinHilo.get(config);
+  if(!s){s=Object.freeze({...config,tablero:Object.freeze({...config.tablero,hilo:false})});sinHilo.set(config,s);}
+  return s;
+}
+
 export function crearLecturaTablero(config) {
   let compartido=lecturasTablero.get(config);
   if(!compartido){
     // LIS-30 (David, 2026-11-20): el corte de la lista acepta una foto de hasta 30 s (`foto`); el resumen, el refrescador y
     // los demás lectores de la preparación siguen exactos.
     compartido={cache:crearCacheLectura({nombre:'tablero',limite:4,vigencia:raw=>raw.vence_ms,vigenciaDesde:raw=>raw.desde_ms,
-      ...frescuraDeLista(config)}),resumenes:new WeakMap(),modelos:new WeakMap(),vigencias:new Set(),ultimoCorte:-Infinity,ultimaPrecalculada:-Infinity,
+      ...frescuraDeLista(config)}),resumenes:new WeakMap(),vigencias:new Set(),ultimoCorte:-Infinity,ultimaPrecalculada:-Infinity,
       auxiliar:null};
     lecturasTablero.set(config,compartido);
   }
   const {cache,resumenes}=compartido;
+  const nucleo=compartido.nucleo??=crearNucleoTablero(config);
+  const hilo=config.tablero?.hilo?obtenerHiloTablero(config):null;
   const reloj=async c=>(await c.query(`SELECT ${isoText('transaction_timestamp()')} AS ahora,
     (extract(epoch FROM transaction_timestamp())*1000)::text AS instante,
     (transaction_timestamp() AT TIME ZONE $1)::date::text AS hoy`,[config.laboratoryTimezone])).rows[0];
@@ -264,51 +343,56 @@ export function crearLecturaTablero(config) {
               AND delivered_at<=transaction_timestamp()-interval '30 days')))*1000)::text AS desde`,[config.labId,t.hoy,config.laboratoryTimezone])).rows[0]);
         const source=await medirAsync(trace,'leer_datos_tablero',()=>leerDatosTablero(client,config,autorizacionProductorTablero(),{detalleEntregadas:true},trace,
           opciones.paralelo===true?compartido.auxiliar:null));
-        const preparation=medirSync(trace,'preparar_tablero',()=>prepararTablero(source,config));
         const vigencia={vence_ms:Math.floor(Number(bounds.vence))-1,desde_ms:Math.ceil(Number(bounds.desde))+1};
+        // Sprint 8: con el hilo del tablero, la preparación se arma y se queda allá; la caché guarda solo su asa.
+        // Si el hilo no puede (no arranca, cae o la fuente no se copia), se prepara aquí: la entrada nace sin asa y
+        // todo lo de esa generación se calcula en este hilo, igual que con el hilo apagado.
+        if(hilo){
+          const asa=await medirAsync(trace,'preparar_tablero',()=>hilo.preparar(source)).catch(e=>{registrarHilo('preparar',e);return null;});
+          if(asa){
+            avisarVigencia(vigencia);
+            return congelarLectura({preparacion:asa,...vigencia});
+          }
+        }
+        const preparation=medirSync(trace,'preparar_tablero',()=>prepararTablero(source,config));
         avisarVigencia(vigencia);
         return medirSync(trace,'congelar_preparacion',()=>congelarLectura({preparacion:preparation,...vigencia}));
       },opciones));
     return {t,raw};
   };
-  // Modelo completo compartido por segundo y facetas (sprint 4a): los cortes y el Resumen del mismo segundo construyen
-  // un solo modelo (20 cortes simultáneos = 1–2 modelos). El modelo compartido no se modifica: el corte filtra y ordena
-  // copias del arreglo y el resumen crea objetos nuevos. Cambio de diseño declarado, como el del Resumen en el sprint 1:
-  // el reloj del modelo es el de quien lo construyó dentro de ese segundo; la hora del corte (`corte`) sigue siendo la
-  // de su transacción.
-  const modeloDelSegundo=(t,raw,facetas,trace,conVersion)=>{
-    const {stations,preparado}=raw.preparacion;
-    const segundo=Math.floor(Number(t.instante)/1000),clave=`${claveFacetas(facetas)}:${segundo}`;
-    let porClave=compartido.modelos.get(preparado);
-    if(!porClave){porClave=new Map();compartido.modelos.set(preparado,porClave);}
-    let entrada=porClave.get(clave);
-    if(!entrada){
-      const proyectado=proyectarPreparado(preparado,facetas);
-      entrada={proyectado,data:medirSync(trace,'construir_preparado',()=>construirPreparado({stations,preparado:proyectado},config,false,t.ahora,trace))};
-      while(porClave.size>=MODELOS_POR_PREPARACION)porClave.delete(porClave.keys().next().value);
-      porClave.set(clave,entrada);
-    }else trace?.sync('modelo_compartido',()=>null);
-    if(conVersion&&!entrada.data.version)entrada.data.version=medirSync(trace,'version_tablero',()=>versionDePreparado(entrada.proyectado));
-    return entrada.data;
-  };
+  // El trabajo de CPU sobre una preparación (modelo del segundo, corte, resumen, versión) vive en el núcleo: en este hilo
+  // (`nucleo`) o, con config.tablero.hilo (sprint 8), en el hilo del tablero (tablero-hilo.js), que guarda las
+  // preparaciones y responde con lo que el corte necesita (posiciones, resumen y descriptor de la versión).
+  const enHilo=raw=>hilo!==null&&raw.preparacion?.hilo===true;
+  // Una preparación que el hilo ya no tiene (lo reiniciaron tras una caída o la expulsó): el corte se calcula aquí, exacto,
+  // con la instantánea de su transacción y sin la caché. Camino de excepción: no debería pasar con el hilo sano.
+  const prepararAqui=async c=>congelarLectura(prepararTablero(await leerDatosTablero(c,config,autorizacionProductorTablero(),{detalleEntregadas:true}),config));
   // options.foto / options.meta: la foto de la lista y la hora de su instantánea (LIS-30); sin ellas, exacto.
   const calcular=async(c,auth,options={})=>{
     const trace=crearTrazaDominioProduccion();
     try {
       const {t,raw}=await leer(c,trace,{foto:options.foto===true,esperarReserva:options.esperarReserva!==false,meta:options.meta??null});
-      const {stations,preparado}=raw.preparacion;
-      // transaction_timestamp es constante durante esta lectura, incluso
-      // si el cálculo termina después de una frontera de su ventana.
-      const facetas=facetasDe(auth);
-      if(!options.compartirSegundo){
-        const proyectado=proyectarPreparado(preparado,facetas);
-        const data=medirSync(trace,'construir_preparado',()=>construirPreparado({stations,preparado:proyectado},config,false,t.ahora,trace));
-        // Corte (sprint 2): la versión compacta de esta preparación y facetas de fila, construida tras el modelo.
-        if(options.version)data.version=medirSync(trace,'version_tablero',()=>versionDePreparado(proyectado));
-        return data;
+      if(enHilo(raw))throw new Error('Con el hilo del tablero, el corte se pide con corte()');
+      if(options.compartirSegundo&&options.version)compartido.ultimoCorte=Date.now();
+      return nucleo.modelo(raw.preparacion,t,facetasDe(auth),trace,options);
+    } finally { trace?.finish(); }
+  };
+  // Corte del tablero de Producción (sprint 8): lo que guarda la consulta. {summary, version, posiciones, reloj, economia}
+  // sobre la versión compacta, o {summary, items} (formato de bloques) si no hay versión o se pidió así.
+  calcular.corte=async(c,auth,filtros,options={})=>{
+    const trace=crearTrazaDominioProduccion();
+    try {
+      const {t,raw}=await leer(c,trace,{foto:options.foto===true,esperarReserva:options.esperarReserva!==false,meta:options.meta??null});
+      const pedido={facetas:facetasDe(auth),filtros,version:options.version===true,compartirSegundo:options.compartirSegundo===true};
+      if(pedido.version&&pedido.compartirSegundo)compartido.ultimoCorte=Date.now();
+      if(enHilo(raw)){
+        try { return await hilo.corte(raw.preparacion,t,pedido); }
+        catch(e) { if(e?.code!=='PREPARACION_DESCONOCIDA')throw e;registrarHilo('corte',e); }
+        // Calculado con la instantánea de esta transacción: su hora es la de la transacción, no la de la foto.
+        if(options.meta)options.meta.calculado_en=new Date(Number(t.instante)).toISOString();
+        return nucleo.corte(await prepararAqui(c),t,{...pedido,compartirSegundo:false},trace);
       }
-      if(options.version)compartido.ultimoCorte=Date.now();
-      return modeloDelSegundo(t,raw,facetas,trace,Boolean(options.version));
+      return nucleo.corte(raw.preparacion,t,pedido,trace);
     } finally { trace?.finish(); }
   };
   // Resumen compartido por generación, facetas y segundo de reloj: dos lectores con la misma preparación y facetas en el
@@ -321,18 +405,24 @@ export function crearLecturaTablero(config) {
     const trace=crearTrazaDominioProduccion();
     try {
       const {t,raw}=await leer(c,trace);
-      const {preparado}=raw.preparacion;
+      const preparacion=raw.preparacion;
       const segundo=Math.floor(Number(t.instante)/1000),clave=`${claveFacetas(facetas)}:${segundo}`;
-      let porClave=resumenes.get(preparado);
-      if(!porClave){porClave=new Map();resumenes.set(preparado,porClave);}
+      let porClave=resumenes.get(preparacion);
+      if(!porClave){porClave=new Map();resumenes.set(preparacion,porClave);}
       // Se memoriza la construcción en vuelo (no solo su resultado): los lectores que llegan mientras el primero construye
-      // comparten ese trabajo en vez de construir cada uno (20 simultáneos = 1 construcción). Es sincrónica, así que la
-      // promesa ya está resuelta al compartirse; un fallo se elimina de la memo y se propaga.
+      // comparten ese trabajo en vez de construir cada uno (20 simultáneos = 1 construcción). Un fallo se elimina de la
+      // memo y se propaga.
       const entregar=resumen=>conVigencia?Promise.resolve(resumen).then(r=>({resumen:r,vence_ms:raw.vence_ms,desde_ms:raw.desde_ms})):resumen;
       let resumen=porClave.get(clave);
       if(resumen){trace?.sync('resumen_memo',()=>null);return entregar(resumen);}
       resumen=(async()=>{
-        return congelarLectura(resumenTablero(modeloDelSegundo(t,raw,facetas,trace,false)));
+        if(!enHilo(raw))return nucleo.resumen(preparacion,t,facetas,trace);
+        try { return congelarLectura(await hilo.resumen(preparacion,t,facetas)); }
+        catch(e) { if(e?.code!=='PREPARACION_DESCONOCIDA')throw e;registrarHilo('resumen',e); }
+        // El de excepción sale de otra instantánea (la de esta transacción): no se comparte con los demás lectores.
+        const propio=nucleo.resumen(await prepararAqui(c),t,facetas,trace);
+        queueMicrotask(()=>{if(porClave.get(clave)===resumen)porClave.delete(clave);});
+        return propio;
       })();
       resumen.catch(()=>{if(porClave.get(clave)===resumen)porClave.delete(clave);});
       if(porClave.size>=RESUMENES_POR_PREPARACION)porClave.delete(porClave.keys().next().value);
@@ -358,13 +448,21 @@ export function crearLecturaTablero(config) {
   calcular.precalcularVersion=async c=>{
     compartido.ultimaPrecalculada=Date.now();
     const {t,raw}=await leer(c,null,{esperarReserva:false});
-    const {stations,preparado}=raw.preparacion;
-    construirPreparado({stations,preparado},config,false,t.ahora);
-    const v=versionDePreparado(preparado);
-    if(v&&!v.payload)v.payload=serializarVersion(v).catch(()=>null);
-    if(v?.payload)await v.payload;
-    return Boolean(v);
+    if(enHilo(raw))return hilo.precalcular(raw.preparacion,t).catch(e=>{if(e?.code==='PREPARACION_DESCONOCIDA')return false;throw e;});
+    return nucleo.precalcular(raw.preparacion,t);
   };
+  // Versión del corte (sprint 8): guardarla tras el COMMIT y leer sus páginas, en este hilo o en el del tablero.
+  calcular.persistirVersion=(c,pool,version)=>version?.remota?persistirRemotaTrasConfirmar(c,pool,config,hilo,version):persistirTrasConfirmar(c,pool,config,version);
+  calcular.paginaVersion=async(c,descriptor,posiciones)=>{
+    const nowMs=new Date(descriptor.reloj).getTime();
+    // Con el hilo, una versión construida aquí (camino de excepción) también se sirve de la memoria de este hilo.
+    if(!hilo||versionEnMemoria(descriptor.id)){
+      const v=await cargarVersion(c,config,descriptor.id);
+      return v?filasDePagina(v,posiciones,nowMs,descriptor.economia):null;
+    }
+    return paginaRemota(c,config,hilo,descriptor.id,posiciones,nowMs,descriptor.economia);
+  };
+  calcular.hilo=hilo;
   // Conexión auxiliar (pool max=1) del módulo de Producción para el historial en paralelo; la cierra quien la creó.
   calcular.usarAuxiliar=pool=>{compartido.auxiliar=pool;return ()=>{if(compartido.auxiliar===pool)compartido.auxiliar=null;};};
   calcular.reservar=()=>cache.reservar();
@@ -391,7 +489,7 @@ function construirTablero(raw, config, detalle = false) {
   return construirPreparado(prepararTablero(raw,config),config,detalle);
 }
 
-function prepararTablero(raw,config) {
+export function prepararTablero(raw,config) {
   const {estructura}=raw;
   const stations = estructura.stations.filter(s => s.active && s.on_board)
     .sort((a,b) => a.ordinal-b.ordinal || a.code.localeCompare(b.code))

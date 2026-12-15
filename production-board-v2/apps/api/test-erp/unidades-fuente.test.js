@@ -286,7 +286,9 @@ test('SAVEPOINT registra xid principal y rollback elimina la marca; ventanas 30/
 
 test('padre de UP entregada hace400d cambia RAW3650 y conserva RAW30',async()=>{
  const app=await nuevaApp(),unit=randomUUID(),cfg={...config};
- const tablero=crearLecturaTablero(cfg),admin=await sesion('admin');let ncQueries=0;
+ // Mide las lecturas SQL del productor, que son las mismas con o sin el hilo del tablero; pide el modelo completo, que solo
+ // existe en el hilo principal (sprint 8).
+ const tablero=crearLecturaTablero({...cfg,tablero:{hilo:false}}),admin=await sesion('admin');let ncQueries=0;
  const leerTop=async()=>{const c=await runtime.connect();try{await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');const auth=await authFor(c,config,admin.token);const proxy={query:async(...args)=>{const text=typeof args[0]==='string'?args[0]:args[0].text;if(text.includes('FROM nonconformities x JOIN production_units'))ncQueries++;return c.query(...args);}};return await tablero(proxy,auth);}finally{await c.query('ROLLBACK');c.release();}};
  const leer=async dias=>{const c=await runtime.connect();let producers=0;try{await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');const proxy={query:async(...args)=>{if((typeof args[0]==='string'?args[0]:args[0].text)?.startsWith('WITH elegibles AS MATERIALIZED'))producers++;return c.query(...args);}};return {rows:(await listaUnidades(proxy,cfg,dias,{detalleEntregadas:false})).rows,producers};}finally{await c.query('ROLLBACK');c.release();}};
  try{

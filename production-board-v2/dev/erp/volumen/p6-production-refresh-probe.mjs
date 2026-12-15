@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
 import pg from 'pg';
 import {cargarConfig,ownerDb,LAB_ID} from '../../../apps/api/src/config.js';
-import {crearLecturaTablero,resumenTablero,coincideUnidad,ordenarUnidades} from '../../../apps/api/src/dominio/tablero-produccion.js';
+import {crearLecturaTablero,resumenTablero,coincideUnidad,ordenarUnidades,sinHiloTablero} from '../../../apps/api/src/dominio/tablero-produccion.js';
 import {nuevaApp,cliente,sesion,capturarOrden,owner} from '../../../apps/api/test-erp/helpers.js';
 
 const cfg=cargarConfig(),config={...cfg,labId:LAB_ID};
@@ -33,7 +33,7 @@ try{
   await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
   stage='lector canónico';
   const start=performance.now();
-  const data=await crearLecturaTablero(config)(c,auth,{detalleEntregadas:false});
+  const data=await crearLecturaTablero(sinHiloTablero(config))(c,auth,{detalleEntregadas:false});
   const summary=normalize(resumenTablero(data));
   const ordered=ordenarUnidades(data.model.units.filter(u=>coincideUnidad(u,f,data.hoy,data.motor,cfg.laboratoryTimezone)),
     data.motor,data.model.stations,f.vista);
@@ -125,7 +125,7 @@ try{
     stage=`reconstruir ${type}`;
     const started=performance.now();
     await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
-    const fresh=await crearLecturaTablero(config)(c,auth,{detalleEntregadas:false});
+    const fresh=await crearLecturaTablero(sinHiloTablero(config))(c,auth,{detalleEntregadas:false});
     const nextSummary=normalize(resumenTablero(fresh));
     const nextItems=normalize(ordenarUnidades(fresh.model.units.filter(u=>coincideUnidad(u,f,fresh.hoy,fresh.motor,cfg.laboratoryTimezone)),
       fresh.motor,fresh.model.stations,f.vista));

@@ -5,13 +5,13 @@ import {z} from 'zod';
 import {parse,uuid} from '../contracts.js';
 import {readRoute,commandRoute,receiptFrom,cursorParam,limitParam,fail} from '../comun.js';
 import {guardarConsulta,paginaConsulta} from '../consultas-lectura.js';
-import {crearLecturaTablero,resumenTablero,coincideUnidad,unidadesBajoDemanda,ordenarUnidades,facetasDe} from '../dominio/tablero-produccion.js';
+import {crearLecturaTablero,unidadesBajoDemanda,facetasDe} from '../dominio/tablero-produccion.js';
 import {opcionesLista} from '../dominio/marca-autor.js';
 import {compactarCorteProduccion,expandirCorteProduccion} from '../dominio/corte-produccion.js';
 import {compactarBloqueOrdenesAsync,expandirBloqueOrdenes} from '../dominio/corte-ordenes.js';
 import {crearTrazaFases} from '../dominio/p7-phase-trace.js';
 import {crearCacheLectura,congelarLectura} from '../dominio/salud-cache.js';
-import {persistirTrasConfirmar,esperarPersistencias,cargarVersion,filasDePagina,limpiarVersiones} from '../dominio/version-tablero.js';
+import {esperarPersistencias,limpiarVersiones} from '../dominio/version-tablero.js';
 
 // P7 sprint 2: el corte es un descriptor sobre la versión compacta de su generación. PRODUCCION_CORTE_BLOQUES=1 vuelve al
 // formato de bloques por actor (comparación y vuelta atrás sin desplegar otra versión).
@@ -30,6 +30,8 @@ const filtros = z.strictObject({q: z.string().trim().max(200).default(''),
 export async function registrar({app,pool,config}) {
   const read=readRoute(app,pool,config), command=commandRoute(app,pool,config);
   const calcularTablero=crearLecturaTablero(config);
+  // Diagnóstico y pruebas (sprint 8): la lectura del tablero de esta aplicación y su hilo (calcularTablero.hilo).
+  app.decorate('tableroProduccion',calcularTablero);
   // Etapa C de LIS-30: una conexión auxiliar para leer el historial del tablero en paralelo con las unidades, con la misma
   // instantánea (como Salud en inteligencia.js). Fuera del pool de las peticiones.
   const auxiliarTablero=vigilarConexiones(new pg.Pool({...dbConLaboratorio(config.db,config.labId),max:1,min:0,idleTimeoutMillis:60_000,keepAlive:true}));
@@ -38,7 +40,7 @@ export async function registrar({app,pool,config}) {
   // Sprint 5: conexión propia para guardar las versiones del tablero después de responder al corte (version-tablero.js).
   // Al cerrar, espera los guardados pendientes antes de soltarla; así un cierre ordenado no deja cortes sin versión.
   const poolVersiones=vigilarConexiones(new pg.Pool({...dbConLaboratorio(config.db,config.labId),max:1,min:0,idleTimeoutMillis:60_000,keepAlive:true}));
-  app.addHook('onClose',async()=>{await esperarPersistencias();await poolVersiones.end();});
+  app.addHook('onClose',async()=>{await esperarPersistencias();await poolVersiones.end();await calcularTablero.hilo?.cerrar();});
   // Resumen del panel (P7 frescura, decisión de David 2026-10-17): una foto compartida por facetas, con atraso de hasta
   // 1 minuto. Depende del reloj (SLA, hora, día), así que cada foto vale como mucho ese minuto aunque nada cambie, y nunca
   // más allá de la vigencia de la preparación del tablero de la que salió; el refrescador de lecturas la renueva antes.
@@ -69,41 +71,31 @@ export async function registrar({app,pool,config}) {
       try {
         // LIS-30: `calculado_en` es la hora de la instantánea de la preparación (hasta 30 s antes; exacta para su autor).
         const meta={};
-        let data=await calcularTablero(c,auth,{detalleEntregadas:body.entregadas,version:!CORTE_BLOQUES,compartirSegundo:!CORTE_BLOQUES,
+        const corte=await calcularTablero.corte(c,auth,body,{version:!CORTE_BLOQUES,compartirSegundo:!CORTE_BLOQUES,
           ...opcionesLista(config,auth.user_id),meta});
         const calculado_en=meta.calculado_en??new Date().toISOString();
         trace?.mark('calcular_tablero');
-        let items=ordenarUnidades(data.model.units.filter(u=>coincideUnidad(u,body,data.hoy,data.motor,config.laboratoryTimezone)),
-          data.motor,data.model.stations,body.vista);
-        trace?.mark('filtrar_ordenar');
-        const version=data.version;
-        if(version&&version.total===data.model.units.length){
-          // Posición de cada fila del actor en la versión: model.units y la versión siguen el mismo orden del motor.
-          const indice=new Map(data.model.units.map((u,i)=>[u,i]));
-          const posiciones=items.map(u=>indice.get(u));
-          if(posiciones.every(Number.isSafeInteger)){
-            const summary=resumenTablero(data),economia=facetasDe(auth).economia,reloj=data.parametros.now;
-            data=null;items=null;
-            trace?.mark('posiciones');
-            persistirTrasConfirmar(c,poolVersiones,config,version);
-            trace?.mark('persistir_version');
-            limpiarVersiones(c,pool,config,version.id);
-            const cut=await guardarConsulta(c,config,auth,'produccion',body,{summary,version:{id:version.id,posiciones,reloj,economia}});
-            trace?.mark('guardar_consulta');
-            return {status:201,result:{operation_id:key,...cut,calculado_en}};
-          }
+        if(corte.version){
+          const {summary,version,posiciones,reloj,economia}=corte;
+          calcularTablero.persistirVersion(c,poolVersiones,version);
+          trace?.mark('persistir_version');
+          limpiarVersiones(c,pool,config,version.id);
+          const cut=await guardarConsulta(c,config,auth,'produccion',body,{summary,version:{id:version.id,posiciones,reloj,economia},trace});
+          trace?.mark('guardar_consulta');
+          return {status:201,result:{operation_id:key,...cut,calculado_en}};
         }
-        let compact=compactarCorteProduccion(items,resumenTablero(data),{proyectarOrden:true});
+        let items=corte.items;
+        let compact=compactarCorteProduccion(items,corte.summary,{proyectarOrden:true});
         trace?.mark('compactar_corte');
         const stored={summary:compact.summary,totalItems:items.length,chunkSize:50,encodedChunks:[]};
-        data=null;items=null;
+        items=null;
         for(let i=0;i<compact.items.length;i+=50){
           stored.encodedChunks.push(await compactarBloqueOrdenesAsync(compact.items.slice(i,i+50)));
           compact.items.fill(null,i,Math.min(i+50,compact.items.length));
         }
         trace?.mark('comprimir_bloques');
         compact=null;
-        const cut=await guardarConsulta(c,config,auth,'produccion',body,stored);
+        const cut=await guardarConsulta(c,config,auth,'produccion',body,{...stored,trace});
         trace?.mark('guardar_consulta');
         return {status:201,result:{operation_id:key,...cut,calculado_en}};
       } finally { trace?.finish(); }
@@ -112,10 +104,7 @@ export async function registrar({app,pool,config}) {
   read('/api/v1/produccion/tablero',LEER,async(c,req,auth)=>{
     const q=parse(z.strictObject({consulta_id:uuid,cursor:cursorParam,limit:limitParam(50,50)}),req.query ?? {});
     return expandirCorteProduccion(await paginaConsulta(c,config,auth,'produccion',q,{decodeChunk:expandirBloqueOrdenes,
-      leerVersion:async(descriptor,posiciones)=>{
-        const v=await cargarVersion(c,config,descriptor.id);
-        return v ? filasDePagina(v,posiciones,new Date(descriptor.reloj).getTime(),descriptor.economia) : null;
-      }}));
+      leerVersion:(descriptor,posiciones)=>calcularTablero.paginaVersion(c,descriptor,posiciones)}));
   });
   read('/api/v1/produccion/tablero/unidades/:id',LEER,async(c,req,auth)=>{
     const {id}=parse(z.strictObject({id:uuid}),req.params);

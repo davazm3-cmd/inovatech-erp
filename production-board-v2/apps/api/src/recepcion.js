@@ -10,7 +10,7 @@ import {evaluationInstant} from './stock-availability.js';
 import {validateQuantity,DemandError} from './effective-demand.js';
 import {searchActiveSkus} from './sku-catalog.js';
 import {NO_CADUCA,skusSinCaducidad,caducidadNueva} from './dominio/caducidad.js';
-import {ocultosPorConteo} from './dominio/inventarios.js';
+import {ocultosPorConteo,exigirPiezaEntera} from './dominio/inventarios.js';
 import {fechaDiaTexto, fechaDiaTextoSql} from '../../../shared/fechas-texto.js';
 
 // Fase 3.3 · recepción de materiales. Entrada general al libro mayor: no se asigna a una orden y no
@@ -115,6 +115,8 @@ export function registerRecepcion(app,pool,config,{afterReceptionMovement,clock}
     const skuIds=[...new Set(body.lines.map(l=>l.sku_id))];
     const skus=new Map((await c.query('SELECT id,unit FROM skus WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) AND active',[config.labId,skuIds])).rows.map(s=>[s.id,s]));
     for(const id of skuIds) if(!skus.has(id)) fail('RECEPCION_INCONSISTENTE',`SKU ${id} inexistente o inactivo`);
+    // D5 (David, 2026-10-30): un artículo de pieza entera no entra en fracciones.
+    for(const l of body.lines) await exigirPiezaEntera(c,config,{skuId:l.sku_id,quantity:l.quantity});
     // Lotes existentes: del laboratorio y del SKU de la línea.
     const existingIds=body.lines.filter(l=>l.lot_id).map(l=>l.lot_id);
     const existing=new Map((await c.query('SELECT id,sku_id,code,expires_at::text AS expires_at FROM stock_lots WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',[config.labId,existingIds])).rows.map(l=>[l.id,l]));

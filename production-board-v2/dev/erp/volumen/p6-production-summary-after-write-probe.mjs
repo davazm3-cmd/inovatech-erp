@@ -4,7 +4,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {performance} from 'node:perf_hooks';
 import pg from 'pg';
 import {cargarConfig,ownerDb,LAB_ID} from '../../../apps/api/src/config.js';
-import {crearLecturaTablero,crearFinDeDiaEnZona,resumenTablero,unidadesBajoDemanda} from '../../../apps/api/src/dominio/tablero-produccion.js';
+import {crearLecturaTablero,crearFinDeDiaEnZona,resumenTablero,unidadesBajoDemanda,sinHiloTablero} from '../../../apps/api/src/dominio/tablero-produccion.js';
 import {leerEstructura,leerHistorial,leerUnidadesDeOrden} from '../../../apps/api/src/modulos/produccion.js';
 import {prepararOperacion} from '../../../shared/flujo/operacion.js';
 import {crearMotorFlujo} from '../../../shared/flujo/motor.js';
@@ -590,7 +590,7 @@ try{
     unit_key text NOT NULL,fact jsonb NOT NULL,PRIMARY KEY(laboratory_id,ordinal),UNIQUE(laboratory_id,unit_key))`);
   await c.query(`CREATE TABLE p6_summary_probe.state(laboratory_id uuid PRIMARY KEY,version bigint NOT NULL)`);
   await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
-  const before=await crearLecturaTablero(config)(c,auth,{detalleEntregadas:false});
+  const before=await crearLecturaTablero(sinHiloTablero(config))(c,auth,{detalleEntregadas:false});
   const baselineSummary=resumenTablero(before);
   const startRows=(await c.query(`SELECT id,floor(extract(epoch FROM started_at)*1000)::bigint AS started_ms
     FROM production_units WHERE laboratory_id=$1`,[LAB_ID])).rows;
@@ -679,7 +679,7 @@ try{
   const aggregateAfter=await sqlActiveAggregates(c,afterCtx);
   const projectedMs=performance.now()-projectedStart;
   const oracleStart=performance.now();
-  const after=await crearLecturaTablero(config)(c,auth,{detalleEntregadas:false});
+  const after=await crearLecturaTablero(sinHiloTablero(config))(c,auth,{detalleEntregadas:false});
   const oracleMs=performance.now()-oracleStart;
   const oracleSummary=resumenTablero(after);
   const aggregateAfterDiff=stationAggregateDiff(aggregateAfter,after.model);
@@ -796,7 +796,7 @@ try{
   const unorderedDaily=await sqlEfficiency(c,orderCtx);
   const orderedPublic=publicSummaryFromSql(orderAgg,efficiencyFromSql(orderedDaily,orderCtx),orderCtx,before);
   const unorderedPublic=publicSummaryFromSql(orderAgg,efficiencyFromSql(unorderedDaily,orderCtx),orderCtx,before);
-  const freshCanonical=resumenTablero(await crearLecturaTablero(config)(c,auth,{detalleEntregadas:false}));
+  const freshCanonical=resumenTablero(await crearLecturaTablero(sinHiloTablero(config))(c,auth,{detalleEntregadas:false}));
   const unorderedExact=isDeepStrictEqual(normalize(unorderedPublic),normalize(orderedPublic))
     &&isDeepStrictEqual(normalize(unorderedPublic),normalize(freshCanonical));
   assert.equal(unorderedExact,true,'paridad pública completa sin ORDER BY diario');
