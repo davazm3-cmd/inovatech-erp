@@ -1,7 +1,7 @@
 # Plan por sprints · Equipo de auditoría
 
 **Fecha:** 2026-12-15 · **Estado:** S1 a S9 aprobados por David el 2026-12-15 («adelante»). **S1 cerrado.** S2 se replanteó ese día en
-S2A a S2E, y David aprobó el rumbo y las metas. Siguen S2A y, en paralelo, S5 · **SPEC:** `docs/specs/SPEC-AUDITORIA.md` 2.0. Este plan ordena la construcción; no cambia las reglas de la SPEC.
+S2A a S2E, y David aprobó el rumbo y las metas. **S2A cerrado**, salvo las respuestas de la reserva. Siguen S2B y, en paralelo, S5 · **SPEC:** `docs/specs/SPEC-AUDITORIA.md` 2.0. Este plan ordena la construcción; no cambia las reglas de la SPEC.
 
 Un sprint a la vez. La fase 1 va con detalle; las fases 2 y 3 se detallan al llegar, con lo aprendido.
 
@@ -78,6 +78,10 @@ cita solo una spec migrada. Si no llega tras dos ajustes, se replantea con David
 
 **Terminado cuando:** el examinador reproduce los resultados ya conocidos de `cazador-bugs` en dos casos, y la huella de
 `reservados.txt` coincide con la de RAU-66.
+
+**Resultado (2026-12-15): cerrado, salvo el punto 4.** El catálogo tiene 39 clases y los 147 fallos. Las 20 causas comprobadas al azar
+coinciden con su diff. El examinador repitió dos exámenes: `5ac184e6` encontrado y `60fdf200` no, igual que antes; y se niega a
+abrir un caso reservado. Las respuestas de la reserva las está preparando un agente aparte, y se necesitan hasta S2E.
 
 ### S2B · Red 1: reglas
 **Archivos:** `production-board-v2/dev/erp/auditoria/reglas/`, una por clase, con su prueba de admisión.

@@ -71,7 +71,8 @@ Los reúne el skill **`/auditoria`**, que reparte el trabajo, junta los resultad
 ### 3.1 Qué fallos ha tenido este ERP
 
 Se estudiaron 117 de los 183 arreglos de producto que hay en `dev` (2026-10-11 a 2026-12-14). De ahí salieron **147 fallos, 89 de ellos
-importantes**. La clasificación la hicieron analistas de IA; en 14 arreglos se comparó la causa con el diff y coincidió.
+importantes**. La clasificación la hicieron analistas de IA; se comprobaron contra el diff los 14 arreglos
+de los exámenes y otros 20 fallos al azar, y la causa coincidió en todos.
 Que una regla se pueda escribir no prueba que funcione: eso lo decide RAU-62.
 
 | Lo más barato que lo habría detectado | Importantes |
