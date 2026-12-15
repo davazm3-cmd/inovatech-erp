@@ -98,6 +98,12 @@ try {
     const e = await rafaga(12, IMPORTACION[0], {method: 'POST', ip: '203.0.113.101', body: 'x'});
     assert.ok(e.slice(0, 11).every(s => s === 200), `primeros: ${e}`); assert.equal(e[11], 429, `estados: ${e}`);
   });
+  await caso('importación y exocad: un PUT, PATCH o DELETE de 1 MB se niega (403 o 405)', async () => {
+    for (const ruta of [...IMPORTACION, '/api/v1/captura/exocad/workparams']) for (const method of ['PUT', 'PATCH', 'DELETE']) {
+      const [e] = await rafaga(1, ruta, {method, ip: '203.0.113.104', body: 'x'.repeat(1024 * 1024)});
+      assert.ok([403, 405].includes(e), `${method} ${ruta}: ${e}`);
+    }
+  });
   await caso('las rutas vecinas de la importación siguen: la plantilla se descarga y otra ruta conserva 256 KB', async () => {
     assert.deepEqual(await rafaga(1, '/api/v1/dentistas/clientes/importacion/plantilla', {ip: '203.0.113.102'}), [200]);
     assert.deepEqual(await rafaga(1, '/api/v1/dentistas/clientes', {method: 'POST', ip: '203.0.113.103', body: 'x'.repeat(1024 * 1024)}), [413]);
