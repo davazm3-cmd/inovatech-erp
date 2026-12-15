@@ -290,28 +290,28 @@ REVOKE ALL ON FUNCTION public.inventory_guard_review_hold_release() FROM PUBLIC;
 CREATE TRIGGER inventory_guard_review_hold_release BEFORE UPDATE OF released_at ON public.inventory_lot_holds
  FOR EACH ROW EXECUTE FUNCTION public.inventory_guard_review_hold_release();
 
--- 4c. Bodega única (David, 2026-12-15, «Desecharlo»): los almacenes que no son la Bodega (producción, salida, cuarentena de antes)
--- se desactivan. Uno con existencia, reservas abiertas o compras abiertas detiene la migración con su código: su baja la decide y
--- la registra el laboratorio por la vía normal (merma o baja), nunca una migración a ciegas. Solo el dueño de la base la llama.
+-- 4c. Bodega única (David, 2026-12-15, «Desecharlo»; 2026-12-15: «no te detengas por si alguno tiene existencia porque son datos
+-- desechables»): los almacenes que no son la Bodega (producción, salida, cuarentena de antes) se desactivan aunque conserven
+-- existencia, reservas o compras abiertas: eso se desecha con ellos, sin conversión ni traspaso a la Bodega. Lo que quede ahí ya
+-- no se puede surtir, reservar, recibir ni mover (almacén inactivo) y su código queda en el registro de la migración. Solo el
+-- dueño de la base la llama.
 CREATE FUNCTION public.inventory_retire_legacy_warehouses(lab uuid) RETURNS integer LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
-DECLARE pendientes text; n integer;
+DECLARE pendientes text; desechados text; n integer;
 BEGIN
- SELECT string_agg(w.code,', ' ORDER BY w.code) INTO pendientes FROM public.warehouses w
-  WHERE w.laboratory_id=lab AND w.active AND NOT w.is_default AND (
-   EXISTS(SELECT 1 FROM public.stock_balances b WHERE b.laboratory_id=lab AND b.warehouse_id=w.id AND b.on_hand<>0)
-   OR EXISTS(SELECT 1 FROM public.stock_reservations r WHERE r.laboratory_id=lab AND r.warehouse_id=w.id AND r.status IN ('reservada','faltante'))
-   OR EXISTS(SELECT 1 FROM public.inventory_purchase_orders o WHERE o.laboratory_id=lab AND o.warehouse_id=w.id AND o.status IN ('borrador','enviada','parcial')));
- IF pendientes IS NOT NULL THEN
-  RAISE EXCEPTION 'BODEGA_UNICA: estos almacenes aún tienen existencia, reservas o compras abiertas: %. Dé de baja o reciba en la Bodega antes de migrar.',pendientes;
- END IF;
  IF NOT EXISTS(SELECT 1 FROM public.warehouses w WHERE w.laboratory_id=lab AND w.is_default AND w.active) THEN
   RAISE EXCEPTION 'BODEGA_UNICA: el laboratorio no tiene Bodega (almacén predeterminado activo); no se desactiva ningún almacén';
  END IF;
  -- La bitácora exige un usuario y una migración no lo tiene: los códigos quedan en el registro de la migración (NOTICE).
  SELECT string_agg(w.code,', ' ORDER BY w.code) INTO pendientes FROM public.warehouses w WHERE w.laboratory_id=lab AND w.active AND NOT w.is_default;
+ SELECT string_agg(w.code,', ' ORDER BY w.code) INTO desechados FROM public.warehouses w
+  WHERE w.laboratory_id=lab AND w.active AND NOT w.is_default AND (
+   EXISTS(SELECT 1 FROM public.stock_balances b WHERE b.laboratory_id=lab AND b.warehouse_id=w.id AND b.on_hand<>0)
+   OR EXISTS(SELECT 1 FROM public.stock_reservations r WHERE r.laboratory_id=lab AND r.warehouse_id=w.id AND r.status IN ('reservada','faltante'))
+   OR EXISTS(SELECT 1 FROM public.inventory_purchase_orders o WHERE o.laboratory_id=lab AND o.warehouse_id=w.id AND o.status IN ('borrador','enviada','parcial')));
  UPDATE public.warehouses w SET active=false WHERE w.laboratory_id=lab AND w.active AND NOT w.is_default;
  GET DIAGNOSTICS n=ROW_COUNT;
  IF n>0 THEN RAISE NOTICE 'bodega única: almacenes desactivados: %',pendientes; END IF;
+ IF desechados IS NOT NULL THEN RAISE NOTICE 'bodega única: se desechan con su existencia, reservas o compras abiertas: %',desechados; END IF;
  RETURN n;
 END $$;
 REVOKE ALL ON FUNCTION public.inventory_retire_legacy_warehouses(uuid) FROM PUBLIC;

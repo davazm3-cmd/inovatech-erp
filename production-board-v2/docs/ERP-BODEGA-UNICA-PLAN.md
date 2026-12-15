@@ -28,7 +28,7 @@ Esto corrige un fallo actual: con la instalación real, que no tiene almacén de
 - Hecho: el lote en revisión queda retenido siempre (retención de cuarentena en todos los almacenes, la abre la base con la primera entrada y no se libera); lo apto sale de él hacia el lote original.
 
 **Bases existentes**
-- Lo que haya en almacenes de tipo cuarentena se da de baja con motivo y los almacenes se desactivan, sin borrarlos.
+- Los almacenes que no son la Bodega se desactivan, sin borrarlos; lo que conserven (existencia, reservas, compras abiertas) se desecha con ellos y la migración no se detiene (David, 2026-12-15: son datos desechables). El registro de la migración los nombra.
 - No se pueden crear perfiles nuevos de tipo cuarentena.
 
 **Orden de entrada:** la 270 entra a `dev` después de la 269 (retención de historial, otra rama). Si la 269 no ha entrado, se renumera.

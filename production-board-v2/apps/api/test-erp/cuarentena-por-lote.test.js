@@ -57,7 +57,7 @@ test('la evaluación apta acepta el regreso al lote original en lugar del traspa
   assert.equal(vieja, 0, 'ya no exige el traspaso');
 });
 
-test('bodega única (270): los almacenes que no son la Bodega se desactivan; uno con existencia detiene el retiro con su código', async () => {
+test('bodega única (270): los almacenes que no son la Bodega se desactivan aunque tengan existencia (se desecha) y sin Bodega activa no se toca nada', async () => {
   const c = await owner.connect();
   try {
     await c.query('BEGIN');
@@ -72,16 +72,22 @@ test('bodega única (270): los almacenes que no son la Bodega se desactivan; uno
     const op = (await c.query("SELECT actor_id,operation_id FROM operations WHERE laboratory_id=$1 ORDER BY operation_id LIMIT 1", [lab])).rows[0];
     await c.query(`INSERT INTO stock_movements(laboratory_id,id,sku_id,lot_id,warehouse_id,movement_type,quantity,unit,actor_id,operation_id,reason,created_at)
       VALUES($1,gen_random_uuid(),$2,$3,$4,'ajuste',2,$5,$6,$7,'Existencia heredada (prueba)',clock_timestamp())`, [lab, sku.id, lote, conSaldo, sku.unit, op.actor_id, op.operation_id]);
-    await c.query('SAVEPOINT s');
-    await assert.rejects(c.query('SELECT public.inventory_retire_legacy_warehouses($1)', [lab]), (e) => /BODEGA_UNICA/.test(e.message) && e.message.includes('HS-') && !e.message.includes('HV-'));
-    await c.query('ROLLBACK TO SAVEPOINT s');
     const activos = async () => (await c.query('SELECT code FROM warehouses WHERE laboratory_id=$1 AND active AND NOT is_default ORDER BY code', [lab])).rows.map(r => r.code);
-    assert.equal((await activos()).length, 2, 'el rechazo no desactiva nada');
-    // Sin la existencia, los dos se desactivan y la Bodega sigue activa.
-    await c.query(`INSERT INTO stock_movements(laboratory_id,id,sku_id,lot_id,warehouse_id,movement_type,quantity,unit,actor_id,operation_id,reason,created_at)
-      VALUES($1,gen_random_uuid(),$2,$3,$4,'ajuste',-2,$5,$6,$7,'Baja de lo heredado (prueba)',clock_timestamp())`, [lab, sku.id, lote, conSaldo, sku.unit, op.actor_id, op.operation_id]);
+    // David (2026-12-15): no se detiene por la existencia; se desecha con el almacén y el aviso nombra solo al que la tenía.
+    const avisos = [];
+    c.on('notice', (n) => avisos.push(n.message));
     assert.equal((await c.query('SELECT public.inventory_retire_legacy_warehouses($1) AS n', [lab])).rows[0].n, 2);
+    c.removeAllListeners('notice');
     assert.deepEqual(await activos(), []);
+    const desecho = avisos.find(m => m.includes('se desechan'));
+    assert.ok(desecho && desecho.includes('HS-') && !desecho.includes('HV-'), JSON.stringify(avisos));
+    assert.ok(avisos.some(m => m.includes('desactivados') && m.includes('HS-') && m.includes('HV-')), JSON.stringify(avisos));
+    // Sin Bodega activa no desactiva nada.
+    await c.query('SAVEPOINT s');
+    await c.query('UPDATE warehouses SET active=true WHERE laboratory_id=$1 AND id=ANY($2::uuid[])', [lab, [vacio, conSaldo]]);
+    await c.query('UPDATE warehouses SET is_default=false WHERE laboratory_id=$1 AND is_default', [lab]); // una Bodega es siempre activa (CHECK): sin predeterminado
+    await assert.rejects(c.query('SELECT public.inventory_retire_legacy_warehouses($1)', [lab]), /BODEGA_UNICA: el laboratorio no tiene Bodega/);
+    await c.query('ROLLBACK TO SAVEPOINT s');
     assert.equal((await c.query('SELECT active FROM warehouses WHERE laboratory_id=$1 AND is_default', [lab])).rows[0].active, true);
   } finally {await c.query('ROLLBACK'); c.release();}
   // El runtime no la puede llamar.
