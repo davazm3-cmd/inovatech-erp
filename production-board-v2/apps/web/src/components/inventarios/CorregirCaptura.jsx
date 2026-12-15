@@ -19,7 +19,7 @@ const QUE_HACE = {
   merma: 'Regresa al lote la cantidad registrada como merma de más.',
 };
 
-export const KINDS_CORREGIBLES = new Set(['recepcion', 'carga_inicial', 'merma', 'transferencia']);
+export const KINDS_CORREGIBLES = new Set(['recepcion', 'carga_inicial', 'merma']);
 
 export default function CorregirCaptura({ movementId, onClose }) {
   const q = useInvQuery(`/inventario/movimientos/${movementId}/correccion`);

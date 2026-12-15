@@ -323,6 +323,12 @@ export function registrarOperaciones({read, command, config, app}) {
       if (!h) fail(404, 'NO_ENCONTRADO');
       if (h.released_at) fail(409, 'RETENCION_LIBERADA', 'la retención ya fue liberada');
       if (h.recall_id && h.recall_status === 'abierto') fail(409, 'RECALL_ABIERTO', 'la retención pertenece a un recall abierto: ciérralo para liberar el lote');
+      // Bodega única (270): la retención propia de un lote «en revisión» no se libera a mano; lo que contiene lo resuelve el dictamen
+      // de Calidad (apto vuelve a su lote original, no apto se da de baja). La base lo vuelve a exigir.
+      if (h.kind === 'cuarentena' && !h.recall_id
+        && (await c.query('SELECT 1 FROM stock_lots WHERE laboratory_id=$1 AND id=$2 AND review_of_lot_id IS NOT NULL', [config.labId, h.lot_id])).rowCount) {
+        fail(409, 'LOTE_EN_REVISION', 'el lote está en revisión: lo libera el dictamen de Calidad (Material entregado), no una liberación manual');
+      }
       await c.query('UPDATE inventory_lot_holds SET released_at=clock_timestamp(),released_by=$3,release_reason=$4,release_operation_id=$5 WHERE laboratory_id=$1 AND id=$2',
         [config.labId, h.id, auth.user_id, body.reason, key]);
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'lote', entityId: h.lot_id, action: 'lote_liberado',

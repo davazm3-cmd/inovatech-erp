@@ -125,6 +125,75 @@ test('lo dañado no depende de un almacén de cuarentena: la Bodega no tiene nin
 const avisosDe = async (entityId, kind) => (await owner.query('SELECT title,body,audience_permission FROM notifications WHERE laboratory_id=$1 AND entity_id=$2 AND kind=$3', [lab, entityId, kind])).rows;
 const cerrar = (oc, revision, reason = 'El proveedor no surtirá lo pendiente') => http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc.id}/cierre`, {expected_revision: revision, reason});
 
+test('el motivo es obligatorio en cada diferencia y la línea debe traer algo', async () => {
+  const sku = await articulo();
+  const oc = await ocNueva(sku, '10');
+  const lot = {code: `D21-${sufijo}-D`, expires_at: await hoyMas(400)};
+  for (const campo of ['damaged_accepted', 'rejected', 'missing']) {
+    for (const malo of [{quantity: '1'}, {quantity: '1', reason: '   '}]) {
+      const r = await recibir(oc, [{line: 1, new_lot: lot, quantity: '2', [campo]: malo}]);
+      assert.ok([400, 422].includes(r.status), `${campo} ${JSON.stringify(malo)} → ${r.status}`);
+    }
+  }
+  assert.ok([400, 422].includes((await recibir(oc, [{line: 1}])).status), 'línea vacía');
+  assert.ok([400, 422].includes((await recibir(oc, [{line: 1, rejected: dif('1', 'x'), new_lot: lot}])).status), 'sin entrada no lleva lote');
+  assert.ok([400, 422].includes((await recibir(oc, [{line: 1, damaged_accepted: dif('1', 'x')}])).status), 'lo que entra necesita lote');
+});
+
+test('403 para quien no tiene permiso de recibir', async () => {
+  const sku = await articulo();
+  const oc = await ocNueva(sku, '10');
+  const r = await recibir(oc, [{line: 1, rejected: dif('1', 'Rechazado')}], S.lectura);
+  assert.equal(r.status, 403, JSON.stringify(r.body));
+});
+
+test('recepción toda rechazada: nada entra, la OC conserva su estado y su pendiente, y la diferencia queda anotada', async () => {
+  const sku = await articulo();
+  const oc = await ocNueva(sku, '12');
+  const r = await recibir(oc, [{line: 1, rejected: dif('12', 'Todo con el sello roto')}]);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal(r.body.status, 'enviada');
+  assert.deepEqual(r.body.lines, []);
+  const d = await detalle(oc.id);
+  assert.deepEqual([d.status, d.lines_list[0].received_qty, d.lines_list[0].pending], ['enviada', '0.0000', '12.0000']);
+  assert.equal(d.receipts[0].differences[0].kind, 'rechazado');
+  assert.equal((await uno('SELECT count(*)::int AS n FROM stock_movements WHERE laboratory_id=$1 AND operation_id=$2', [lab, r.body.operation_id])).n, 0);
+  // Se recibe después lo que sí llegó y la OC avanza.
+  const bien = await recibir({id: oc.id}, [{line: 1, new_lot: {code: `D21-${sufijo}-E`, expires_at: await hoyMas(400)}, quantity: '12'}], S.almacen, d.revision);
+  assert.equal(bien.status, 201, JSON.stringify(bien.body));
+  assert.equal(bien.body.status, 'recibida');
+});
+
+test('cerrar la OC con motivo deja de mostrarla como pendiente de recibir', async () => {
+  const sku = await articulo();
+  const oc = await ocNueva(sku, '30');
+  const r = await recibir(oc, [{line: 1, new_lot: {code: `D21-${sufijo}-F`, expires_at: await hoyMas(400)}, quantity: '20', missing: dif('10', 'No llegó')}]);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const abierta = async () => (await uno(`SELECT count(*)::int AS n FROM inventory_purchase_orders o JOIN inventory_purchase_order_lines l ON (l.laboratory_id,l.purchase_order_id)=(o.laboratory_id,o.id)
+    WHERE o.laboratory_id=$1 AND o.id=$2 AND o.status IN ('borrador','enviada','parcial') AND l.received_qty<l.quantity`, [lab, oc.id])).n;
+  assert.equal(await abierta(), 1);
+  const c = await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc.id}/cierre`, {expected_revision: r.body.revision, reason: 'El proveedor no surtirá el faltante'});
+  assert.equal(c.status, 200, JSON.stringify(c.body));
+  assert.equal(await abierta(), 0);
+  assert.equal((await detalle(oc.id)).receipts[0].differences[0].kind, 'faltante', 'la diferencia sigue anotada');
+});
+
+test('D5: un dañado fraccionario de una pieza entera se rechaza con 409', async () => {
+  const sku = await articulo({whole_units: true});
+  const oc = await ocNueva(sku, '10');
+  const r = await recibir(oc, [{line: 1, new_lot: {code: `D21-${sufijo}-G`, expires_at: await hoyMas(400)}, quantity: '2', damaged_accepted: dif('1.5', 'Dañado')}]);
+  assert.equal(r.status, 409, JSON.stringify(r.body));
+  const r2 = await recibir(oc, [{line: 1, rejected: dif('0.5', 'Medio')}]);
+  assert.equal(r2.status, 409, JSON.stringify(r2.body));
+});
+
+test('la tolerancia de sobre-recepción cuenta bueno + dañado aceptado', async () => {
+  const sku = await articulo();
+  const oc = await ocNueva(sku, '10');
+  const r = await recibir(oc, [{line: 1, new_lot: {code: `D21-${sufijo}-H`, expires_at: await hoyMas(400)}, quantity: '10', damaged_accepted: dif('10', 'Dañado')}]);
+  assert.deepEqual(rechazo(r), [409, 'RECEPCION_EXCEDE_OC'], JSON.stringify(r.body));
+});
+
 test('corrección de una recepción con dañado: el movimiento de cuarentena no se corrige desde Almacén y lo bueno sí, sin tocar lo dañado recibido', async () => {
   const sku = await articulo();
   const oc = await ocNueva(sku, '50');

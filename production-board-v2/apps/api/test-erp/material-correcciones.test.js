@@ -288,6 +288,20 @@ test('evaluar no apto y dar de baja una sola vez: en cuarentena es una salida; l
   // La lista de Calidad juzga al lote en revisión por su lote original: su retención propia no impide declararlo apto (270).
   const enLista = (await http.get(S.calidad, '/api/v1/inventario/material-entregado')).body.quarantine.find(q => q.id === it.id);
   assert.deepEqual([enLista.en_revision, enLista.review_of_lot_id, enLista.restrictions], [true, lote, []], JSON.stringify(enLista));
+  // Su retención propia no la libera Almacén a mano (ni el dueño de la base): la resuelve el dictamen de Calidad.
+  const retencion = (await owner.query("SELECT id FROM inventory_lot_holds WHERE laboratory_id=$1 AND lot_id=$2 AND kind='cuarentena' AND released_at IS NULL",
+    [lab, revision])).rows[0].id;
+  const libera = await http.post(S.almacen, `/api/v1/inventario/retenciones/${retencion}/liberacion`, {reason: 'Intento de liberar lo que está en revisión (prueba)'});
+  assert.deepEqual([libera.status, libera.body.code], [409, 'LOTE_EN_REVISION'], JSON.stringify(libera.body));
+  await assert.rejects(owner.query('UPDATE inventory_lot_holds SET released_at=clock_timestamp() WHERE laboratory_id=$1 AND id=$2', [lab, retencion]),
+    /released only by the quality evaluation/);
+  // Un recall del lote original cuenta las órdenes de los dos lotes; si cierra en baja, lo que está en revisión ya no vuelve como apto.
+  const rc = await http.post(S.almacen, '/api/v1/inventario/recalls', {lot_id: lote, reason: 'Recall del lote original (prueba)', severity: 'media'});
+  assert.equal(rc.status, 201, JSON.stringify(rc.body));
+  const cierreRc = await http.post(S.almacen, `/api/v1/inventario/recalls/${rc.body.recall_id}/cierre`, {expected_revision: '1', resolution: 'baja', reason_code: codigo, note: 'Baja del original (prueba)'});
+  assert.equal(cierreRc.status, 200, JSON.stringify(cierreRc.body));
+  const aptoRetirado = await evaluarCuarentena(S.calidad, it.id, it.revision, 'apto', medicion('1'), {justification: 'Intento de regresarlo a un lote retirado (prueba)'});
+  assert.deepEqual([aptoRetirado.status, aptoRetirado.body.code], [409, 'LOTE_RETIRADO'], JSON.stringify(aptoRetirado.body));
   r = await evaluarCuarentena(S.calidad, it.id, it.revision, 'no_apto', medicion('1'), {justification: 'Disco astillado: no apto (prueba)'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const evQ = r.body.evaluation_id;

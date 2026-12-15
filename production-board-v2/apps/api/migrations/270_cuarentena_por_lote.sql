@@ -7,6 +7,17 @@
 --  · Apto vuelve al lote original con un par de ajustes (sale del lote en revisión y entra al original, misma cantidad y almacén);
 --    la evaluación guarda los dos movimientos. Las evaluaciones viejas conservan su traspaso.
 
+-- 0. Certificados de Salud: se anota cuáles eran válidos antes de alterar tablas vigiladas (patrón de la 264 y la 265).
+DO $$
+BEGIN
+ PERFORM set_config('innovatech.m270_production_valid',coalesce((SELECT bool_and(public.health_production_valid(id)) FROM public.laboratory_context),false)::text,true);
+ PERFORM set_config('innovatech.m270_custody_valid',coalesce((SELECT bool_and(public.health_custody_valid(id)) FROM public.laboratory_context),false)::text,true);
+ PERFORM set_config('innovatech.m270_material_valid',coalesce((SELECT bool_and(public.health_material_valid(id)) FROM public.laboratory_context),false)::text,true);
+ PERFORM set_config('innovatech.m270_demand_valid',coalesce((SELECT bool_and(public.inventory_demand_original_valid(id)) FROM public.laboratory_context),false)::text,true);
+ PERFORM set_config('innovatech.m270_history_valid',coalesce(public.history_change_valid(),false)::text,true);
+ PERFORM set_config('innovatech.m270_unit_valid',coalesce(public.unit_change_valid(),false)::text,true);
+END $$;
+
 -- 1. Lote en revisión -------------------------------------------------------------------------------------------------------
 ALTER TABLE public.stock_lots ADD COLUMN review_of_lot_id uuid;
 ALTER TABLE public.stock_lots ADD CONSTRAINT stock_lots_review_of_fkey
@@ -95,11 +106,12 @@ BEGIN
  END IF;
  IF NEW.release_in_movement_id IS NOT NULL THEN
   SELECT l.review_of_lot_id INTO original FROM public.stock_lots l WHERE l.laboratory_id=NEW.laboratory_id AND l.id=NEW.lot_id;
-  SELECT m.sku_id,m.lot_id,m.warehouse_id,m.quantity,m.movement_type INTO o FROM public.stock_movements m WHERE m.laboratory_id=NEW.laboratory_id AND m.id=NEW.release_out_movement_id;
-  SELECT m.sku_id,m.lot_id,m.warehouse_id,m.quantity,m.movement_type INTO i FROM public.stock_movements m WHERE m.laboratory_id=NEW.laboratory_id AND m.id=NEW.release_in_movement_id;
+  SELECT m.sku_id,m.lot_id,m.warehouse_id,m.quantity,m.movement_type,m.operation_id INTO o FROM public.stock_movements m WHERE m.laboratory_id=NEW.laboratory_id AND m.id=NEW.release_out_movement_id;
+  SELECT m.sku_id,m.lot_id,m.warehouse_id,m.quantity,m.movement_type,m.operation_id INTO i FROM public.stock_movements m WHERE m.laboratory_id=NEW.laboratory_id AND m.id=NEW.release_in_movement_id;
   IF original IS NULL
-   OR (o.sku_id,o.lot_id,o.warehouse_id,o.quantity,o.movement_type) IS DISTINCT FROM (NEW.sku_id,NEW.lot_id,s.warehouse_id,-NEW.quantity,'ajuste')
-   OR (i.sku_id,i.lot_id,i.warehouse_id,i.quantity,i.movement_type) IS DISTINCT FROM (NEW.sku_id,original,s.warehouse_id,NEW.quantity,'ajuste')
+   -- Los dos ajustes son de la misma operación que la evaluación (no se apunta a otro par de iguales características).
+   OR (o.sku_id,o.lot_id,o.warehouse_id,o.quantity,o.movement_type,o.operation_id) IS DISTINCT FROM (NEW.sku_id,NEW.lot_id,s.warehouse_id,-NEW.quantity,'ajuste',NEW.operation_id)
+   OR (i.sku_id,i.lot_id,i.warehouse_id,i.quantity,i.movement_type,i.operation_id) IS DISTINCT FROM (NEW.sku_id,original,s.warehouse_id,NEW.quantity,'ajuste',NEW.operation_id)
   THEN RAISE EXCEPTION 'an approved evaluation returns its quantity from the review lot to its original lot'; END IF;
  END IF;
  RETURN NEW;
@@ -265,6 +277,19 @@ REVOKE ALL ON FUNCTION public.inventory_guard_no_quarantine_profile() FROM PUBLI
 CREATE TRIGGER inventory_guard_no_quarantine_profile BEFORE INSERT OR UPDATE OF kind ON public.inventory_warehouse_profiles
  FOR EACH ROW EXECUTE FUNCTION public.inventory_guard_no_quarantine_profile();
 
+-- 4d. La retención «cuarentena» propia de un lote en revisión no se libera: lo que contiene lo resuelve la evaluación de Calidad.
+CREATE FUNCTION public.inventory_guard_review_hold_release() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
+BEGIN
+ IF OLD.released_at IS NULL AND NEW.released_at IS NOT NULL AND OLD.kind='cuarentena' AND OLD.recall_id IS NULL
+  AND EXISTS(SELECT 1 FROM public.stock_lots l WHERE l.laboratory_id=OLD.laboratory_id AND l.id=OLD.lot_id AND l.review_of_lot_id IS NOT NULL) THEN
+  RAISE EXCEPTION 'review lot hold is released only by the quality evaluation';
+ END IF;
+ RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.inventory_guard_review_hold_release() FROM PUBLIC;
+CREATE TRIGGER inventory_guard_review_hold_release BEFORE UPDATE OF released_at ON public.inventory_lot_holds
+ FOR EACH ROW EXECUTE FUNCTION public.inventory_guard_review_hold_release();
+
 -- 4c. Bodega única (David, 2026-12-15, «Desecharlo»): los almacenes que no son la Bodega (producción, salida, cuarentena de antes)
 -- se desactivan. Uno con existencia, reservas abiertas o compras abiertas detiene la migración con su código: su baja la decide y
 -- la registra el laboratorio por la vía normal (merma o baja), nunca una migración a ciegas. Solo el dueño de la base la llama.
@@ -279,22 +304,67 @@ BEGIN
  IF pendientes IS NOT NULL THEN
   RAISE EXCEPTION 'BODEGA_UNICA: estos almacenes aún tienen existencia, reservas o compras abiertas: %. Dé de baja o reciba en la Bodega antes de migrar.',pendientes;
  END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.warehouses w WHERE w.laboratory_id=lab AND w.is_default AND w.active) THEN
+  RAISE EXCEPTION 'BODEGA_UNICA: el laboratorio no tiene Bodega (almacén predeterminado activo); no se desactiva ningún almacén';
+ END IF;
+ -- La bitácora exige un usuario y una migración no lo tiene: los códigos quedan en el registro de la migración (NOTICE).
+ SELECT string_agg(w.code,', ' ORDER BY w.code) INTO pendientes FROM public.warehouses w WHERE w.laboratory_id=lab AND w.active AND NOT w.is_default;
  UPDATE public.warehouses w SET active=false WHERE w.laboratory_id=lab AND w.active AND NOT w.is_default;
  GET DIAGNOSTICS n=ROW_COUNT;
+ IF n>0 THEN RAISE NOTICE 'bodega única: almacenes desactivados: %',pendientes; END IF;
  RETURN n;
 END $$;
 REVOKE ALL ON FUNCTION public.inventory_retire_legacy_warehouses(uuid) FROM PUBLIC;
 SELECT public.inventory_retire_legacy_warehouses(x.laboratory_id) FROM (SELECT DISTINCT laboratory_id FROM public.warehouses) x;
 
--- 5. Esta migración altera tablas fuente de Historial (100) y Unidades (101) (stock_lots, stock_movements): se recertifican como en
--- la 257.
-SELECT public.history_change_rebuild();
+-- 5. Esta migración altera tablas vigiladas (stock_lots, stock_movements, inventory_material_evaluations, warehouses): solo se
+-- renuevan los certificados que eran válidos antes (sección 0), y ninguno válido puede quedar inválido.
 DO $$
 DECLARE signature text;
 BEGIN
- LOCK TABLE public.unit_changes,public.unit_change_state IN SHARE ROW EXCLUSIVE MODE;
- signature:=public.unit_change_fingerprint();
- IF signature IS NULL THEN RAISE EXCEPTION 'Productores de Unidades incompletos'; END IF;
- UPDATE public.unit_change_state SET fingerprint=signature WHERE id='unidades';
- IF NOT FOUND THEN RAISE EXCEPTION 'Certificado de Unidades ausente'; END IF;
+ IF current_setting('innovatech.m270_production_valid')='true'
+   AND NOT coalesce((SELECT bool_and(public.health_production_valid(id)) FROM public.laboratory_context),false) THEN
+  PERFORM public.health_production_rebuild();
+  RAISE NOTICE 'certificado de Producción renovado';
+ END IF;
+ IF current_setting('innovatech.m270_custody_valid')='true'
+   AND NOT coalesce((SELECT bool_and(public.health_custody_valid(id)) FROM public.laboratory_context),false) THEN
+  PERFORM public.health_custody_rebuild();
+  RAISE NOTICE 'certificado de Custodia renovado';
+ END IF;
+ IF current_setting('innovatech.m270_material_valid')='true'
+   AND NOT coalesce((SELECT bool_and(public.health_material_valid(id)) FROM public.laboratory_context),false) THEN
+  PERFORM public.health_material_rebuild();
+  RAISE NOTICE 'certificado de Material renovado';
+ END IF;
+ IF current_setting('innovatech.m270_demand_valid')='true'
+   AND NOT coalesce((SELECT bool_and(public.inventory_demand_original_valid(id)) FROM public.laboratory_context),false) THEN
+  PERFORM public.inventory_demand_original_rebuild();
+  RAISE NOTICE 'certificado de Demanda original renovado';
+ END IF;
+ IF current_setting('innovatech.m270_history_valid')='true' AND NOT coalesce(public.history_change_valid(),false) THEN
+  PERFORM public.history_change_rebuild();
+  RAISE NOTICE 'certificado de Historial renovado';
+ END IF;
+ IF current_setting('innovatech.m270_unit_valid')='true' AND NOT coalesce(public.unit_change_valid(),false) THEN
+  LOCK TABLE public.unit_changes,public.unit_change_state IN SHARE ROW EXCLUSIVE MODE;
+  signature:=public.unit_change_fingerprint();
+  IF signature IS NULL THEN RAISE EXCEPTION 'Productores de Unidades incompletos'; END IF;
+  UPDATE public.unit_change_state SET fingerprint=signature WHERE id='unidades';
+  IF NOT FOUND THEN RAISE EXCEPTION 'Certificado de Unidades ausente'; END IF;
+  RAISE NOTICE 'certificado de Unidades renovado';
+ END IF;
+ -- Nada que fuera válido puede quedar inválido.
+ IF (current_setting('innovatech.m270_production_valid')='true'
+     AND NOT coalesce((SELECT bool_and(public.health_production_valid(id)) FROM public.laboratory_context),false))
+  OR (current_setting('innovatech.m270_custody_valid')='true'
+     AND NOT coalesce((SELECT bool_and(public.health_custody_valid(id)) FROM public.laboratory_context),false))
+  OR (current_setting('innovatech.m270_material_valid')='true'
+     AND NOT coalesce((SELECT bool_and(public.health_material_valid(id)) FROM public.laboratory_context),false))
+  OR (current_setting('innovatech.m270_demand_valid')='true'
+     AND NOT coalesce((SELECT bool_and(public.inventory_demand_original_valid(id)) FROM public.laboratory_context),false))
+  OR (current_setting('innovatech.m270_history_valid')='true' AND NOT coalesce(public.history_change_valid(),false))
+  OR (current_setting('innovatech.m270_unit_valid')='true' AND NOT coalesce(public.unit_change_valid(),false)) THEN
+  RAISE EXCEPTION 'un certificado de Salud válido antes de la 270 quedó inválido tras renovarlo';
+ END IF;
 END $$;
