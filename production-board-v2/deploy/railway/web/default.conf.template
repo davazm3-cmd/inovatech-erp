@@ -20,6 +20,7 @@ map $request_method $invite_limit_key {
 limit_req_zone $upload_limit_key zone=upload_per_ip:10m rate=2r/m;
 limit_req_zone $login_limit_key zone=login_per_ip:10m rate=10r/m;
 limit_req_zone $invite_limit_key zone=invite_per_ip:10m rate=5r/m;
+limit_req_zone $upload_limit_key zone=import_per_ip:10m rate=10r/m;
 limit_req_status 429;
 
 server {
@@ -48,6 +49,18 @@ server {
         client_max_body_size 76m;
         limit_except POST { deny all; }
         limit_req zone=upload_per_ip burst=3 nodelay;
+        proxy_pass $api_upstream;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $http_x_real_ip;
+        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+        proxy_set_header X-Forwarded-Host $http_x_forwarded_host;
+    }
+
+    # Importación desde Excel y parámetros de exocad: la API admite hasta 7,5 MB en base64 (libro de 5 MB). Revisar, corregir y
+    # volver a revisar es lo normal, así que su límite por IP es más amplio que el de los archivos.
+    location ~ ^/api/v1/(dentistas/(clientes|doctores)/importacion(/validacion)?|captura/exocad/workparams)$ {
+        client_max_body_size 8m;
+        limit_req zone=import_per_ip burst=10 nodelay;
         proxy_pass $api_upstream;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $http_x_real_ip;

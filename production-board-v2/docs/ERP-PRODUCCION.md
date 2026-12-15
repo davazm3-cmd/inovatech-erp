@@ -938,7 +938,8 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
   - **Cabeceras de la API:** en `/api` y `/auth` las pone la API (su propia CSP, `X-Frame-Options`, `Referrer-Policy`,
     `Cross-Origin-Resource-Policy`, `nosniff` y HSTS en producción). El proxy no debe sobrescribirlas: la página de
     invitación usa `Referrer-Policy: same-origin` para que su formulario conserve el origen.
-  - **Tamaño de cuerpo:** al menos 70 MiB para `POST /api/v1/archivos` (nginx de Railway: 76m); el resto, 256 KiB basta.
+  - **Tamaño de cuerpo:** al menos 70 MiB para `POST /api/v1/archivos` (nginx de Railway: 76m) y 8 MB para la importación desde Excel (`/api/v1/dentistas/{clientes,doctores}/importacion` y su
+    `/validacion`) y `POST /api/v1/captura/exocad/workparams`; el resto, 256 KiB basta.
   - **Límite de frecuencia por IP (H-32):**
     - `POST /api/v1/archivos`: subidas grandes;
     - `GET /auth/login` y `POST /auth/invitacion`: cada llamada anónima guarda un intento de inicio de sesión de 5 minutos.

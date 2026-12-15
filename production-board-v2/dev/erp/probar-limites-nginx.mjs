@@ -86,6 +86,22 @@ try {
     const e = await rafaga(8, ruta, {method: 'POST', ip: '203.0.113.61', body: 'x'});
     assert.ok(e.every(s => s !== 429), `estados: ${e}`);
   });
+  // La pantalla admite libros de 5 MB, que en base64 son casi 7 MB (bodyLimit de la API: 7,5 MB); exocad, 3 MB.
+  const IMPORTACION = ['clientes', 'doctores'].flatMap(t => [`/api/v1/dentistas/${t}/importacion/validacion`, `/api/v1/dentistas/${t}/importacion`]);
+  await caso('importación desde Excel y parámetros de exocad: un cuerpo de 7 MB no recibe 413', async () => {
+    for (const [i, ruta] of [...IMPORTACION, '/api/v1/captura/exocad/workparams'].entries()) {
+      assert.deepEqual(await rafaga(1, ruta, {method: 'POST', ip: `203.0.113.${90 + i}`, body: 'x'.repeat(7 * 1024 * 1024)}), [200], ruta);
+    }
+  });
+  await caso('importación: 9 MB recibe 413, 11 seguidas pasan y la 12.ª recibe 429', async () => {
+    assert.deepEqual(await rafaga(1, IMPORTACION[0], {method: 'POST', ip: '203.0.113.100', body: 'x'.repeat(9 * 1024 * 1024)}), [413]);
+    const e = await rafaga(12, IMPORTACION[0], {method: 'POST', ip: '203.0.113.101', body: 'x'});
+    assert.ok(e.slice(0, 11).every(s => s === 200), `primeros: ${e}`); assert.equal(e[11], 429, `estados: ${e}`);
+  });
+  await caso('las rutas vecinas de la importación siguen: la plantilla se descarga y otra ruta conserva 256 KB', async () => {
+    assert.deepEqual(await rafaga(1, '/api/v1/dentistas/clientes/importacion/plantilla', {ip: '203.0.113.102'}), [200]);
+    assert.deepEqual(await rafaga(1, '/api/v1/dentistas/clientes', {method: 'POST', ip: '203.0.113.103', body: 'x'.repeat(1024 * 1024)}), [413]);
+  });
   await caso('invitación: 4 pasan y el 5.º recibe 429', async () => {
     const e = await rafaga(6, '/auth/invitacion', {method: 'POST', ip: '203.0.113.30', body: 'x'});
     assert.ok(e.slice(0, 4).every(s => s !== 429), `primeros: ${e}`); assert.equal(e[4], 429, `estados: ${e}`);
