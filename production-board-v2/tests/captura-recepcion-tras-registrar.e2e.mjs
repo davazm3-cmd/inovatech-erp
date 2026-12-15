@@ -61,6 +61,9 @@ test('Registrar un borrador y editar la orden sin recargar conserva la fecha de 
   const edicion=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.startsWith(`/api/v1/captura/ordenes/${order_id}`));
   await panel.getByRole('button',{name:'Guardar cambios',exact:true}).click();
   const edited=await edicion;assert.equal(edited.status(),200,await edited.text());
+  // El servidor también la protege; por eso se comprueba aparte lo que mandó la pantalla.
+  const enviada=edited.request().postDataJSON().edit.header.received_at;
+  assert.equal(enviada&&new Date(enviada).getTime(),registrada.received_at.getTime(),'la pantalla manda la recepción registrada');
   const despues=await cabecera(order_id);
   assert.equal(despues.patient_reference,'Paciente recepción corregido SINTÉTICO');
   assert.equal(despues.received_at?.toISOString()??null,registrada.received_at.toISOString(),'la edición conserva la recepción registrada');
