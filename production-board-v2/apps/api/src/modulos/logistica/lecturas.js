@@ -4,7 +4,7 @@ import {parse, uuid} from '../../contracts.js';
 import {isoDate, isoText, requireAny} from '../../comun.js';
 import {enviarCsv} from '../inventarios/exportaciones.js';
 import {LEER, MENSAJERO, CAJA_LEER, FINANZAS, OPERAR, CAJA, CONFIGURAR, SUPERVISAR, SALDO_ESPERADO, puede, idParam, ajusteOpcional, hoy, cargarEnvios, preparacion, etapaEnvio,
-  siguienteAccion, custodioDe, sinSalir, resguardoDe, EVIDENCIA_SIN_USAR_SQL} from './base.js';
+  siguienteAccion, custodioDe, sinSalir, resguardoDe, bultosPorLlevar, EVIDENCIA_SIN_USAR_SQL} from './base.js';
 import {leerCalendarioPlazos} from '../../dominio/captura-fechas.js';
 import {resguardoVencido, horasHabiles, avisoResguardoActivo, UMBRAL_RESGUARDO_HORAS} from './horas-habiles.js';
 import {fechaDiaTexto} from '../../../../../shared/fechas-texto.js';
@@ -371,24 +371,27 @@ export function registrarLecturas({read, config}) {
   });
 
   // Manifiesto del día por clínica: los envíos cuya salida cae en la fecha (zona del laboratorio). La salida es la carga al mensajero
-  // (loaded_at; el laboratorio solo entrega por ruta propia). JSON por defecto; formato=csv descarga el mismo contenido.
+  // (el laboratorio solo entrega por ruta propia). Se lee de las salidas: un envío devuelto salió ese día aunque ya no esté cargado.
+  // Una fila por envío, con su última salida de la fecha. JSON por defecto; formato=csv descarga el mismo contenido.
   read('/api/v1/logistica/manifiesto', LEER, async (c, req, auth, reply) => {
     const q = parse(z.strictObject({fecha: isoDate.optional(), cliente: uuid.optional(), formato: z.enum(['json', 'csv']).optional().default('json')}), req.query ?? {});
     const fecha = q.fecha ?? await hoy(c, config);
-    const salida = 's.loaded_at';
-    const params = [config.laboratoryTimezone, fecha];
-    if (q.cliente) params.push(q.cliente);
-    const envios = (await cargarEnvios(c, config, `s.status<>'cancelada' AND (${salida} AT TIME ZONE $2)::date=$3::date${q.cliente ? ' AND s.customer_id=$4' : ''}`, params))
+    const salidas = new Map((await c.query(`SELECT DISTINCT ON (d.shipment_id) d.shipment_id,d.status,d.packages_count,${isoText('d.loaded_at')} AS loaded_at,${isoText('d.delivered_at')} AS delivered_at,d.received_by
+      FROM logistics_dispatches d WHERE d.laboratory_id=$1 AND (d.loaded_at AT TIME ZONE $2)::date=$3::date ORDER BY d.shipment_id,d.dispatch_number DESC`,
+    [config.labId, config.laboratoryTimezone, fecha])).rows.map(d => [d.shipment_id, d]));
+    const envios = (await cargarEnvios(c, config, `s.id=ANY($2::uuid[])${q.cliente ? ' AND s.customer_id=$3' : ''}`, [[...salidas.keys()], ...(q.cliente ? [q.cliente] : [])]))
       .sort((a, b) => a.destination_name.localeCompare(b.destination_name, 'es') || a.code.localeCompare(b.code));
     const fmt = new Intl.DateTimeFormat('sv-SE', {timeZone: config.laboratoryTimezone, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric'});
     const local = ts => (ts ? fmt.format(new Date(ts)).slice(0, 16) : null);
     const METODO = {ruta: 'Ruta propia'};
     // Etiquetas del estado del envío en el CSV: las mismas palabras de la web (Consolidador/Despacho de Logística). El JSON conserva el código.
-    const ESTADO_TEXTO = {abierta: 'Por cargar', resguardo: 'En resguardo', en_ruta: 'En ruta', entregada: 'Entregado'};
-    const items = envios.map(s => ({customer_id: s.customer_id, clinica: s.destination_name, shipment_id: s.id, envio: s.code, destino: s.delivery_address,
-      metodo: s.delivery_method, metodo_texto: METODO[s.delivery_method], bultos: s.packages.length, ordenes: [...new Set(s.units.map(u => u.folio))], unidades: s.units.map(u => u.unit_code), estado: s.status,
-      salida: local(s.loaded_at),
-      entregada: local(s.delivered_at), recibe: s.dispatch?.received_by ?? null}));
+    const ESTADO_TEXTO = {en_ruta: 'En ruta', entregada: 'Entregado', devuelta: 'Devuelto', parcial: 'Entrega parcial'};
+    // Lo que pasó con ESA salida, no el estado actual del envío: uno devuelto hoy puede volver a salir mañana.
+    const estadoSalida = d => ({entregado: 'entregada', devuelto: 'devuelta', parcial: 'parcial'}[d.status] ?? 'en_ruta');
+    const items = envios.map(s => ({s, d: salidas.get(s.id)})).map(({s, d}) => ({customer_id: s.customer_id, clinica: s.destination_name, shipment_id: s.id, envio: s.code, destino: s.delivery_address,
+      metodo: s.delivery_method, metodo_texto: METODO[s.delivery_method], bultos: d.packages_count, ordenes: [...new Set(s.units.map(u => u.folio))], unidades: s.units.map(u => u.unit_code), estado: estadoSalida(d),
+      salida: local(d.loaded_at),
+      entregada: local(d.delivered_at), recibe: d.received_by}));
     if (q.formato === 'csv') {
       return enviarCsv(reply, `manifiesto-${fecha}.csv`,
         ['Clínica', 'Envío', 'Destino', 'Método', 'Bultos', 'Órdenes', 'UP', 'Estado', 'Salida', 'Entregada', 'Recibe'],
@@ -450,9 +453,9 @@ export function registrarLecturas({read, config}) {
     for (const r of rutas) {
       r.paradas = envios.filter(s => s.route_id === r.id).sort((a, b) => a.stop_sequence - b.stop_sequence)
         .map(s => ({shipment_id: s.id, code: s.code, destino: s.destination_name, zone_code: s.zone_code, stop_sequence: s.stop_sequence, status: s.status,
-          etapa: s.etapa, bultos: s.packages.length, ventana: s.window_start ? `${s.window_start}–${s.window_end}` : null, window_date: s.window_date,
+          etapa: s.etapa, bultos: s.packages.length, por_llevar: bultosPorLlevar(s), ventana: s.window_start ? `${s.window_start}–${s.window_end}` : null, window_date: s.window_date,
           collect_on_delivery: s.collect_on_delivery, revision: s.revision, folios: [...new Set(s.units.map(u => u.folio))]}));
-      r.carga_bultos = r.paradas.filter(p => p.status !== 'entregada').reduce((a, p) => a + p.bultos, 0);
+      r.carga_bultos = r.paradas.reduce((a, p) => a + p.por_llevar, 0);
     }
     const solicitudes = envios.filter(sinSalir).map(s => {
       const p = s.preparacion;
