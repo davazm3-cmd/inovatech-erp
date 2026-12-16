@@ -69,3 +69,20 @@ test('portal de la clínica: los conteos por estado salen del servidor y son de 
   assert.equal(p.conteos.correcciones, p.ordenes.filter(o => o.requiere_correccion).length);
   assert.ok(p.ordenes.every(o => !('recibida' in o)));
 });
+
+test('el nombre de un doctor no se repite al darlo de alta ni al cambiarlo, sin contar acentos ni mayúsculas', async () => {
+  const marca = sufijo(), cl = await clinica();
+  const alta = nombre => http.post(S.recepcion, '/api/v1/dentistas/doctores', {nombre, clinicas: [cl]});
+  const uno = await alta(`Dra. Inés Nuñez ${marca} · SINTÉTICA`), dos = await alta(`Dr. Otro ${marca} · SINTÉTICO`);
+  assert.deepEqual([uno.status, dos.status], [201, 201], JSON.stringify([uno.body, dos.body]));
+  const repetido = await alta(`DRA. INES NUNEZ ${marca} · sintetica`);
+  assert.deepEqual([repetido.status, repetido.body.code], [409, 'NOMBRE_DUPLICADO'], JSON.stringify(repetido.body));
+  const editar = (id, expected_revision, nombre) => http.post(S.recepcion, `/api/v1/dentistas/doctores/${id}`, {expected_revision, nombre});
+  const choca = await editar(dos.body.dentist_id, '1', `Dra. Ines Nuñez ${marca} · SINTÉTICA`);
+  assert.deepEqual([choca.status, choca.body.code], [409, 'NOMBRE_DUPLICADO'], JSON.stringify(choca.body));
+  const propio = await editar(uno.body.dentist_id, '1', `Dra. Inés Núñez ${marca} · SINTÉTICA`);
+  assert.equal(propio.status, 200, 'corregir el acento del propio nombre no choca consigo mismo');
+  // A la vez: solo una de las dos altas entra.
+  const par = await Promise.all([1, 2].map(() => alta(`Dr. Simultáneo ${marca} · SINTÉTICO`)));
+  assert.deepEqual(par.map(r => r.status).sort(), [201, 409]);
+});

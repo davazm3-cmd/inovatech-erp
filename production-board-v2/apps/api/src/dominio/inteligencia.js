@@ -468,6 +468,8 @@ function exigirLectura(res, modulo) {
 }
 // Una lista de detalle se entrega hasta TOPE_FILAS; `registros` dice cuántos hay en total, para no presentar un recorte como completo.
 const acotar = rows => ({items: rows.slice(0, TOPE_FILAS), registros: rows.length, truncado: rows.length > TOPE_FILAS});
+// Lo mismo cuando la consulta ya viene acotada (LIMIT) y trae el total de la lista en `registros`.
+const acotada = rows => ({items: rows.map(({registros: _r, ...x}) => x), registros: rows[0]?.registros ?? 0, truncado: (rows[0]?.registros ?? 0) > rows.length});
 // Detalle de una alerta (hoja lateral). Sin datos del paciente; los importes solo con permiso de economía.
 export async function detalleAlerta(c, ctx, tipo, rangoId) {
   const cfg = ctx.alertasCfg;
@@ -542,28 +544,28 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
   if (tipo === 'ordenes_por_vencer') {
     const regla = cfg?.reglas?.ordenes_por_vencer;
     if (!regla) fail(409, 'CONFIGURACION_PENDIENTE', 'la regla «Órdenes por vencer» no está configurada en inteligencia.alertas');
-    const rows = await filas(c, `SELECT oa.folio,cu.display_name AS cliente,oa.priority AS prioridad,oa.committed_due_date::text AS compromiso,(oa.committed_due_date-$2::date) AS dias_restantes,
+    const rows = await filas(c, `SELECT count(*) OVER ()::int AS registros,oa.folio,cu.display_name AS cliente,oa.priority AS prioridad,oa.committed_due_date::text AS compromiso,(oa.committed_due_date-$2::date) AS dias_restantes,
       (SELECT count(*) FROM production_units pu WHERE pu.laboratory_id=oa.laboratory_id AND pu.order_id=oa.order_id AND pu.status IN ('en_flujo','lista'))::int AS up_pendientes,
       (SELECT string_agg(DISTINCT s.label,', ') FROM production_units pu JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
         WHERE pu.laboratory_id=oa.laboratory_id AND pu.order_id=oa.order_id AND pu.status IN ('en_flujo','lista')) AS estaciones
       FROM order_admin oa JOIN orders o ON (o.laboratory_id,o.id)=(oa.laboratory_id,oa.order_id) LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
-      WHERE ${POR_VENCER_SQL} ORDER BY oa.committed_due_date,oa.folio`, [ctx.lab, ctx.hoy, regla.dias]);
-    return {tipo, ...acotar(rows), dias: regla.dias};
+      WHERE ${POR_VENCER_SQL} ORDER BY oa.committed_due_date,oa.folio LIMIT ${TOPE_FILAS}`, [ctx.lab, ctx.hoy, regla.dias]);
+    return {tipo, ...acotada(rows), dias: regla.dias};
   }
   if (tipo === 'ordenes_revision_vieja') {
     if (ctx.diasPorAceptar == null) fail(409, 'CONFIGURACION_PENDIENTE', 'Órdenes no tiene configurados los días en «Por aceptar» antes de avisar (ordenes.alertas)');
-    const rows = await filas(c, `SELECT oa.folio,cu.display_name AS cliente,oa.priority AS prioridad,${isoText('o.submitted_at')} AS enviada,
+    const rows = await filas(c, `SELECT count(*) OVER ()::int AS registros,oa.folio,cu.display_name AS cliente,oa.priority AS prioridad,${isoText('o.submitted_at')} AS enviada,
       ($2::date-(o.submitted_at AT TIME ZONE $3)::date) AS dias_en_revision
       FROM order_admin oa JOIN orders o ON (o.laboratory_id,o.id)=(oa.laboratory_id,oa.order_id) LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
-      WHERE ${REVISION_VIEJA_SQL} ORDER BY o.submitted_at,oa.folio`, [ctx.lab, ctx.hoy, ctx.tz, ctx.diasPorAceptar]);
-    return {tipo, ...acotar(rows), dias: ctx.diasPorAceptar};
+      WHERE ${REVISION_VIEJA_SQL} ORDER BY o.submitted_at,oa.folio LIMIT ${TOPE_FILAS}`, [ctx.lab, ctx.hoy, ctx.tz, ctx.diasPorAceptar]);
+    return {tipo, ...acotada(rows), dias: ctx.diasPorAceptar};
   }
   if (tipo === 'materiales_faltantes') {
-    const rows = await filas(c, `SELECT oa.folio,sk.code AS sku,sk.display_name AS material,(sr.quantity-sr.fulfilled)::text AS pendiente,sr.unit AS unidad,wh.display_name AS almacen
+    const rows = await filas(c, `SELECT count(*) OVER ()::int AS registros,oa.folio,sk.code AS sku,sk.display_name AS material,(sr.quantity-sr.fulfilled)::text AS pendiente,sr.unit AS unidad,wh.display_name AS almacen
       FROM stock_reservations sr JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(sr.laboratory_id,sr.order_id)
       JOIN skus sk ON (sk.laboratory_id,sk.id)=(sr.laboratory_id,sr.sku_id) JOIN warehouses wh ON (wh.laboratory_id,wh.id)=(sr.laboratory_id,sr.warehouse_id)
-      WHERE sr.laboratory_id=$1 AND sr.status='faltante' AND oa.delivered_at IS NULL ORDER BY sk.code,oa.folio`, [ctx.lab]);
-    return {tipo, ...acotar(rows)};
+      WHERE sr.laboratory_id=$1 AND sr.status='faltante' AND oa.delivered_at IS NULL ORDER BY sk.code,oa.folio LIMIT ${TOPE_FILAS}`, [ctx.lab]);
+    return {tipo, ...acotada(rows)};
   }
   if (tipo === 'equipos_falla' || tipo === 'mantenimiento_vencido') {
     const datos = exigirLectura(await equiposAlertas(ctx), 'Equipos');

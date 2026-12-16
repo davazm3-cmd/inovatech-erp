@@ -12,7 +12,7 @@ import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {movimientosIngreso, resumenCanceladas, fechaNota, ETIQUETA_POR_DECIDIR} from '../dominio/ingreso-neto.js';
 import {ESTADOS, CANALES, ESPECIALIDADES, CLASIFICACIONES, VISIBILIDAD, QUIEN_CREA, QUIEN_APRUEBA, ESTADOS_ORDEN, blank, texto, correo, telefono,
   codigo, zona, unicos, contacto, preferencias, fold, foldText, ORDENES_SQL, TRABAJO_SQL, CATEGORIAS_SQL, CARGOS_SQL, dinero, estadoCobro,
-  estadoParaClinica, sql, transicionPermitida, clientesExistentes} from '../dominio/crm.js';
+  estadoParaClinica, sql, transicionPermitida, clientesExistentes, dentistaRepetido} from '../dominio/crm.js';
 
 // Dentistas: CRM de clínicas (cuentas matriz) y doctores. Directorios, fichas, alta/edición, vínculos N:M, contactos,
 // preferencias, notas y alertas (append-only), archivos, historial y estadísticas DERIVADOS de órdenes reales, estado de
@@ -1052,6 +1052,10 @@ export async function registrar({app, pool, config}) {
   const cuentaIndependiente = z.strictObject({nombre: z.string().trim().min(1).max(200), codigo, estado: z.enum(ESTADOS),
     tipo: z.enum(['independiente', 'laboratorio']).optional().default('independiente')});
 
+  const rechazarDentistaRepetido = async (c, nombre, excluir = null) => {
+    if (await dentistaRepetido(c, lab, nombre, excluir)) fail(409, 'NOMBRE_DUPLICADO', 'ya existe un doctor con ese nombre; si es la misma persona, asócialo a la clínica desde su ficha');
+  };
+
   command('/api/v1/dentistas/doctores', {
     name: 'guardarDentista', permissions: GESTIONAR,
     schema: z.strictObject({...datosDentista, clinicas: unicos(uuid).max(50).optional().default([]), cuenta_independiente: cuentaIndependiente.nullable().optional().default(null)}),
@@ -1064,6 +1068,7 @@ export async function registrar({app, pool, config}) {
       }
       const clinicas = body.clinicas.length ? (await c.query('SELECT id,kind FROM customers WHERE laboratory_id=$1 AND id=ANY($2::uuid[])', [lab, body.clinicas])).rows : [];
       if (clinicas.length !== body.clinicas.length || clinicas.some(x => x.kind !== 'clinic')) fail(422, 'DATOS_INVALIDOS', 'alguna clínica no existe o no es clínica');
+      await rechazarDentistaRepetido(c, body.nombre);
       const id = randomUUID();
       await sql(c, 'SELECT created FROM public.crm_upsert_dentist($1,$2,$3,$4,true)', [auth.user_id, key, id, body.nombre]);
       await sql(c, `INSERT INTO dentist_profiles(laboratory_id,dentist_id,code,specialty,phone,email,preferred_channel,classification) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
@@ -1083,7 +1088,10 @@ export async function registrar({app, pool, config}) {
     execute: async ({client: c, auth, key, params, body}) => {
       const d = await dentistaBase(c, params.id, {lock: true});
       const perfil = await perfilDentista(c, params.id, body.expected_revision);
-      if (d.display_name !== body.nombre) await sql(c, 'SELECT created FROM public.crm_upsert_dentist($1,$2,$3,$4,$5)', [auth.user_id, key, params.id, body.nombre, d.active]);
+      if (d.display_name !== body.nombre) {
+        await rechazarDentistaRepetido(c, body.nombre, params.id); // solo al cambiarlo: dos homónimos anteriores se pueden seguir editando
+        await sql(c, 'SELECT created FROM public.crm_upsert_dentist($1,$2,$3,$4,$5)', [auth.user_id, key, params.id, body.nombre, d.active]);
+      }
       const values = [lab, params.id, body.codigo ?? null, body.especialidad ?? null, body.telefono ?? null, body.email ?? null, body.canal ?? null, body.segmento ?? null];
       const rev = perfil
         ? (await sql(c, `UPDATE dentist_profiles SET code=$3,specialty=$4,phone=$5,email=$6,preferred_channel=$7,classification=$8,revision=revision+1

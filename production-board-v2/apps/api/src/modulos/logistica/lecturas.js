@@ -385,9 +385,9 @@ export function registrarLecturas({read, config}) {
     const local = ts => (ts ? fmt.format(new Date(ts)).slice(0, 16) : null);
     const METODO = {ruta: 'Ruta propia'};
     // Etiquetas del estado del envío en el CSV: las mismas palabras de la web (Consolidador/Despacho de Logística). El JSON conserva el código.
-    const ESTADO_TEXTO = {en_ruta: 'En ruta', entregada: 'Entregado', devuelta: 'Devuelto', parcial: 'Entrega parcial'};
+    const ESTADO_TEXTO = {en_ruta: 'En ruta', entregada: 'Entregado', devuelta: 'Devuelto', parcial: 'Entrega parcial', incidencia: 'Incidencia'};
     // Lo que pasó con ESA salida, no el estado actual del envío: uno devuelto hoy puede volver a salir mañana.
-    const estadoSalida = d => ({entregado: 'entregada', devuelto: 'devuelta', parcial: 'parcial'}[d.status] ?? 'en_ruta');
+    const estadoSalida = d => ({entregado: 'entregada', devuelto: 'devuelta', parcial: 'parcial', incidencia: 'incidencia'}[d.status] ?? 'en_ruta');
     const items = envios.map(s => ({s, d: salidas.get(s.id)})).map(({s, d}) => ({customer_id: s.customer_id, clinica: s.destination_name, shipment_id: s.id, envio: s.code, destino: s.delivery_address,
       metodo: s.delivery_method, metodo_texto: METODO[s.delivery_method], bultos: d.packages_count, ordenes: [...new Set(s.units.map(u => u.folio))], unidades: s.units.map(u => u.unit_code), estado: estadoSalida(d),
       salida: local(d.loaded_at),

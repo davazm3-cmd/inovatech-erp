@@ -129,6 +129,15 @@ for(const [caso,falla] of [['no puede preparar',{preparar:true}],['pierde la pre
   });
 }
 
+test('un hilo ocupado que sigue contestando no se da por muerto aunque la cola pase del plazo',async()=>{
+  const avisos=[],lento=new URL(`data:text/javascript,${encodeURIComponent("import {parentPort} from 'node:worker_threads';let cola=Promise.resolve();parentPort.on('message',m=>{if(m.id)cola=cola.then(()=>new Promise(r=>setTimeout(r,200))).then(()=>parentPort.postMessage({id:m.id,ok:true,valor:m.id}));});")}`);
+  const hilo=crearHiloTablero(config,{plazoMs:700,archivo:lento,registrar:e=>avisos.push(e.message)});
+  const r=await Promise.allSettled(Array.from({length:6},()=>hilo.estadisticas()));
+  assert.deepEqual(r.map(x=>x.status),Array(6).fill('fulfilled'),'1.2 s de cola con un plazo de 0.7 s');
+  assert.deepEqual(avisos,[]);
+  await hilo.cerrar();
+});
+
 test('un hilo que no responde en el plazo se detiene, libera a quien espera y queda en pausa',async()=>{
   const avisos=[],mudo=new URL('data:text/javascript,import {parentPort} from "node:worker_threads";parentPort.on("message",()=>{});');
   const hilo=crearHiloTablero(config,{plazoMs:300,archivo:mudo,registrar:e=>avisos.push(e.message)});

@@ -35,6 +35,9 @@ export function crearHiloTablero(config,{registrar=registrarError,plazoMs=PLAZO_
   const asas=new WeakMap();
   const soltadas=new FinalizationRegistry(r=>{if(worker&&r.epoca===epoca)worker.postMessage({tipo:'liberar',gen:r.gen});});
   const ajustarRef=()=>{if(!worker)return;if(pendientes.size)worker.ref();else worker.unref();};
+  // El plazo mide cuánto lleva el hilo sin contestar nada, no cuánto espera un pedido en su cola: atiende de uno en uno y una
+  // ráfaga de preparaciones lentas no es un hilo muerto. Cada respuesta vuelve a contar el plazo de los que siguen esperando.
+  const contarPlazo=(w,tipo)=>setTimeout(()=>{caer(w,new Error(`El hilo del tablero no respondió en ${plazoMs} ms (${tipo})`));w.terminate().catch(()=>{});},plazoMs);
   function caer(w,motivo) {
     if(worker!==w)return;
     worker=null;epoca++;
@@ -54,6 +57,7 @@ export function crearHiloTablero(config,{registrar=registrarError,plazoMs=PLAZO_
       }
       const p=pendientes.get(m.id);if(!p)return;
       clearTimeout(p.plazo);pendientes.delete(m.id);ajustarRef();
+      for(const q of pendientes.values()){clearTimeout(q.plazo);q.plazo=contarPlazo(w,q.tipo);}
       if(m.ok)p.resolve(m.valor);else p.reject(error(m.error.message,m.error.code));
     });
     w.on('error',e=>caer(w,e));
@@ -64,8 +68,8 @@ export function crearHiloTablero(config,{registrar=registrarError,plazoMs=PLAZO_
     if(!worker)arrancar();
     const id=++siguiente,w=worker;
     return new Promise((resolve,reject)=>{
-      const plazo=setTimeout(()=>{caer(w,new Error(`El hilo del tablero no respondió en ${plazoMs} ms (${tipo})`));w.terminate().catch(()=>{});},plazoMs);
-      pendientes.set(id,{resolve,reject,plazo});ajustarRef();
+      const plazo=contarPlazo(w,tipo);
+      pendientes.set(id,{resolve,reject,plazo,tipo});ajustarRef();
       try { worker.postMessage({id,tipo,...datos},transferir); }
       catch(e) { clearTimeout(plazo);pendientes.delete(id);ajustarRef();reject(e); }
     });

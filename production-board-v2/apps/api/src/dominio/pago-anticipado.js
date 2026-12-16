@@ -190,7 +190,7 @@ export async function cargoConAnticipo(c, config, {orderId, quoteTotal}) {
 // N2 («El anticipo se aplica a la orden que lo paga»): el pago sigue apartado para su orden hasta que pase a producción (ahí se aplica
 // solo) o se cancele (vuelve a ser saldo a favor). ORDEN_DEL_ANTICIPO_SQL: folio de esa orden, o NULL si el pago `p` está libre.
 export const ORDEN_DEL_ANTICIPO_SQL = `(SELECT oa.folio FROM order_prepayments op JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(op.laboratory_id,op.order_id)
-  WHERE op.laboratory_id=$1 AND op.payment_id=p.id AND op.status<>'rechazado' AND oa.frozen_at IS NULL AND oa.cancelled_at IS NULL)`;
+  WHERE op.laboratory_id=$1 AND op.payment_id=p.id AND op.status<>'rechazado' AND oa.frozen_at IS NULL AND oa.cancelled_at IS NULL AND oa.discarded_at IS NULL)`;
 // Se llama con la cuenta del cliente ya bloqueada: el paso a producción la bloquea antes de aplicar, así que no se cruzan.
 export async function exigirPagoLibre(c, config, paymentId) {
   const p = (await c.query(`SELECT p.folio,${ORDEN_DEL_ANTICIPO_SQL} AS orden FROM payments p WHERE p.laboratory_id=$1 AND p.id=$2`, [config.labId, paymentId])).rows[0];
