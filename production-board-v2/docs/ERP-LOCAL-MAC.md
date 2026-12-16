@@ -120,15 +120,15 @@ Empezar de cero sin tocar lo existente: use otro `ERP_COMPOSE_PROJECT` en `.env`
 
 ### Evaluación de material: almacén de cuarentena y permiso de Calidad
 
-Una base sembrada desde cero ya tiene el almacén CUARENTENA y el permiso del rol Calidad. Para una base que no los tenga,
+Una base sembrada desde cero ya tiene el permiso del rol Calidad (con la Bodega única, 270, no hay almacén de cuarentena: lo que
+espera evaluación queda en su lote «en revisión»). Para una base que no lo tenga,
 con la API y la web de trabajo levantadas:
 
 ```sh
 node --env-file-if-exists=.env dev/erp/configurar-evaluacion.mjs     # inicia sesión como admin-lab
 ```
 
-El script usa los comandos reales de la API, no SQL. Crea el almacén de cuarentena si no existe uno equivalente (por tipo,
-código o nombre) y agrega `calidad.liberar_material` al rol Calidad si aún no lo tiene. Repetirlo no cambia nada. Asignar
+El script usa los comandos reales de la API, no SQL. Agrega `calidad.liberar_material` al rol Calidad si aún no lo tiene. Repetirlo no cambia nada. Asignar
 el permiso a otro responsable se hace después en Configuración → Roles y permisos.
 
 ### Comprobar que los datos persisten
@@ -178,6 +178,15 @@ La API que arranca lleva las listas de Órdenes, Tablero de producción, Consumo
 (`ERP_FRESCURA_LISTAS_S=0`; David, 2026-11-26): las suites siembran y cambian datos con su propia conexión, sin pasar por esa
 API, y esperan verlos al instante; con la foto de hasta 30 s de producción (LIS-30) fallarían según qué termine primero. La
 suite `erp-lis30-listas` ejercita el atraso real y exige `--frescura-listas 30`. Producción no admite 0.
+
+Para correr muchas suites seguidas (David, 2026-12-15; AGENTS.md, Infraestructura), desde `production-board-v2` con la
+pila arriba y la web compilada (`npm run build`):
+
+- `npm run test:navegador-completo`: todas las `tests/erp-*.e2e.mjs` y las cuatro de instalación, como el CI completo.
+- `npm run test:navegador-completo -- --suites "a b c"`: esas suites, con las mismas opciones por suite que el CI
+  (`--instalar`, `--frescura-listas 30`, guiones `*-browser.mjs`, logística encadenada).
+  Las suites que recorren también Firefox (p. ej. `captura-s4-precios-dentistas`) necesitan `npx playwright install firefox`.
+- `npm run test:api -- --seguir`: todos los grupos de la API aunque uno falle; al final lista los grupos rojos.
 
 No toca la base de trabajo, otras bases ni procesos ajenos, y cada suite empieza siempre desde el mismo estado: el orden
 entre suites ya no importa y cualquiera se puede repetir. Con `ERP_COMPOSE_PROJECT`, `ERP_DB_PORT` y `ERP_OIDC_PORT` se

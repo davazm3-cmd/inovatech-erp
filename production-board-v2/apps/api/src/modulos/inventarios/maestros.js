@@ -26,15 +26,6 @@ const almacenReceipt = receiptFrom({operation_id: z.string(), warehouse_id: z.st
 const ubicacionReceipt = receiptFrom({operation_id: z.string(), location_id: z.string(), warehouse_id: z.string(), location_code: z.string(), revision: z.string()});
 const articuloReceipt = receiptFrom({operation_id: z.string(), sku_id: z.string(), sku_code: z.string(), active: z.boolean(), revision: z.string(), created: z.boolean()});
 
-const almacenPerfil = {kind: z.enum(KINDS), site_id: uuid.nullable().optional().default(null), address: optionalText(300), description: optionalText(500)};
-
-async function validarSede(c, config, siteId) {
-  if (!siteId) return;
-  const s = (await c.query('SELECT active FROM sites WHERE laboratory_id=$1 AND id=$2', [config.labId, siteId])).rows[0];
-  if (!s) fail(422, 'DATOS_INVALIDOS', 'sede inexistente');
-  if (!s.active) fail(409, 'REFERENCIA_INACTIVA', 'sede inactiva');
-}
-
 const ALMACENES_SQL = `SELECT w.id,w.code,w.display_name AS name,w.active,wp.kind,wp.site_id,si.display_name AS site_name,wp.address,wp.description,
   coalesce(wp.revision,0)::text AS revision,${isoText('wp.updated_at')} AS updated_at,w.is_default,
   (SELECT count(*) FROM stock_balances b WHERE b.laboratory_id=w.laboratory_id AND b.warehouse_id=w.id AND b.on_hand>0)::int AS positions,
@@ -62,76 +53,15 @@ export function registrarMaestros({read, command, config}) {
     return w;
   });
 
-  command('/api/v1/inventario/almacenes', {
-    name: 'guardarAlmacen', permissions: CONFIGURAR_ALMACENES,
-    schema: z.strictObject({code: codigo, name: shortText(120), active: z.boolean().optional().default(true), ...almacenPerfil}),
-    receipt: almacenReceipt,
-    execute: async ({client: c, auth, key, body}) => {
-      await validarSede(c, config, body.site_id);
-      const id = randomUUID();
-      await funcionControlada(c, 'SELECT * FROM inventory_save_warehouse($1,$2,$3,$4,$5,$6)', [auth.user_id, key, id, body.code, body.name, body.active]);
-      await c.query('INSERT INTO inventory_warehouse_profiles(laboratory_id,warehouse_id,kind,site_id,address,description) VALUES($1,$2,$3,$4,$5,$6)',
-        [config.labId, id, body.kind, body.site_id, body.address, body.description]);
-      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'almacen', entityId: id, action: 'almacen_creado',
-        data: {code: body.code, kind: body.kind, active: body.active}});
-      return {status: 201, result: {operation_id: key, warehouse_id: id, warehouse_code: body.code, active: body.active, revision: '1', created: true}};
-    },
-  });
-
-  command('/api/v1/inventario/almacenes/:id', {
-    name: 'guardarAlmacen', params: idParam, permissions: CONFIGURAR_ALMACENES,
-    schema: z.strictObject({expected_revision: revision, name: shortText(120), ...almacenPerfil}),
-    receipt: almacenReceipt,
-    execute: async ({client: c, auth, key, params, body}) => {
-      const w = (await c.query('SELECT code,active FROM warehouses WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, params.id])).rows[0];
-      if (!w) fail(404, 'NO_ENCONTRADO');
-      const p = (await c.query('SELECT revision::text AS revision FROM inventory_warehouse_profiles WHERE laboratory_id=$1 AND warehouse_id=$2 FOR UPDATE',
-        [config.labId, params.id])).rows[0];
-      const actual = p?.revision ?? '0';
-      if (actual !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `el almacén cambió (revisión vigente ${actual})`);
-      await validarSede(c, config, body.site_id);
-      await funcionControlada(c, 'SELECT * FROM inventory_save_warehouse($1,$2,$3,NULL,$4,$5)', [auth.user_id, key, params.id, body.name, w.active]);
-      let rev;
-      if (p) {
-        rev = (await c.query(`UPDATE inventory_warehouse_profiles SET kind=$3,site_id=$4,address=$5,description=$6,revision=revision+1,updated_at=clock_timestamp()
-          WHERE laboratory_id=$1 AND warehouse_id=$2 RETURNING revision::text AS r`, [config.labId, params.id, body.kind, body.site_id, body.address, body.description])).rows[0].r;
-      } else {
-        rev = (await c.query(`INSERT INTO inventory_warehouse_profiles(laboratory_id,warehouse_id,kind,site_id,address,description) VALUES($1,$2,$3,$4,$5,$6)
-          RETURNING revision::text AS r`, [config.labId, params.id, body.kind, body.site_id, body.address, body.description])).rows[0].r;
-      }
-      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'almacen', entityId: params.id, action: 'almacen_editado',
-        data: {code: w.code, kind: body.kind, revision: rev}});
-      return {status: 200, result: {operation_id: key, warehouse_id: params.id, warehouse_code: w.code, active: w.active, revision: rev, created: false}};
-    },
-  });
-
-  command('/api/v1/inventario/almacenes/:id/estado', {
-    name: 'cambiarEstadoAlmacen', params: idParam, permissions: CONFIGURAR_ALMACENES,
-    schema: z.strictObject({expected_revision: revision, active: z.boolean(), reason: shortText(500)}),
-    receipt: almacenReceipt,
-    execute: async ({client: c, auth, key, params, body}) => {
-      const w = (await c.query('SELECT code,display_name,active,is_default FROM warehouses WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, params.id])).rows[0];
-      if (!w) fail(404, 'NO_ENCONTRADO');
-      const p = (await c.query('SELECT kind,revision::text AS revision FROM inventory_warehouse_profiles WHERE laboratory_id=$1 AND warehouse_id=$2 FOR UPDATE',
-        [config.labId, params.id])).rows[0];
-      const actual = p?.revision ?? '0';
-      if (actual !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `el almacén cambió (revisión vigente ${actual})`);
-      if (!body.active && w.is_default) {
-        fail(409, 'ALMACEN_PREDETERMINADO', 'el almacén predeterminado recibe las reservas de las órdenes; no se desactiva');
-      }
-      if (w.active === body.active) fail(409, 'SIN_CAMBIO', `el almacén ya está ${w.active ? 'activo' : 'inactivo'}`);
-      await funcionControlada(c, 'SELECT * FROM inventory_save_warehouse($1,$2,$3,NULL,$4,$5)', [auth.user_id, key, params.id, w.display_name, body.active]);
-      // El cambio de estado avanza la revisión del perfil (lo crea si el almacén heredado no lo tenía).
-      const rev = p
-        ? (await c.query('UPDATE inventory_warehouse_profiles SET revision=revision+1,updated_at=clock_timestamp() WHERE laboratory_id=$1 AND warehouse_id=$2 RETURNING revision::text AS r',
-          [config.labId, params.id])).rows[0].r
-        : (await c.query(`INSERT INTO inventory_warehouse_profiles(laboratory_id,warehouse_id,kind) VALUES($1,$2,'otro') RETURNING revision::text AS r`,
-          [config.labId, params.id])).rows[0].r;
-      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'almacen', entityId: params.id,
-        action: body.active ? 'almacen_activado' : 'almacen_desactivado', data: {code: w.code, reason: body.reason}});
-      return {status: 200, result: {operation_id: key, warehouse_id: params.id, warehouse_code: w.code, active: body.active, revision: rev, created: false}};
-    },
-  });
+  // Bodega única (David, 2026-12-14 y 2026-12-15; INV-FR-001 y 106): no hay alta, edición ni cambio de estado de almacenes.
+  // La Bodega queda como la crea la instalación; los comandos responden 409 ALMACEN_UNICO sin escribir.
+  const almacenUnico = () => fail(409, 'ALMACEN_UNICO', 'el laboratorio tiene un solo almacén, la Bodega: no se crean ni se modifican almacenes');
+  const cualquiera = z.object({}).passthrough();
+  command('/api/v1/inventario/almacenes', {name: 'guardarAlmacen', permissions: CONFIGURAR_ALMACENES, schema: cualquiera, receipt: almacenReceipt, execute: almacenUnico});
+  command('/api/v1/inventario/almacenes/:id', {name: 'guardarAlmacen', params: idParam, permissions: CONFIGURAR_ALMACENES, schema: cualquiera, receipt: almacenReceipt,
+    execute: almacenUnico});
+  command('/api/v1/inventario/almacenes/:id/estado', {name: 'cambiarEstadoAlmacen', params: idParam, permissions: CONFIGURAR_ALMACENES, schema: cualquiera,
+    receipt: almacenReceipt, execute: almacenUnico});
 
   // ── Ubicaciones internas ─────────────────────────────────────────────────────────────────────────────────────────
   read('/api/v1/inventario/almacenes/:id/ubicaciones', LEER_ALMACENES, async (c, req) => {

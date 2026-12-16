@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, ordenAprobadaYReservada, procesarEventos, config, USERS, ALMACEN_PRINCIPAL} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, ordenAprobadaYReservada, procesarEventos, config, USERS, ALMACEN_PRINCIPAL, almacenHeredado} from './helpers.js';
 import {createApp} from '../src/app.js';
 import {createDispatcher, defaultConsumers} from '../src/dispatcher.js';
 import {registerSurtido} from '../src/surtido.js';
@@ -51,7 +51,7 @@ before(async () => {
     ON (l.laboratory_id,l.catalog_item_id,l.catalog_item_version,l.recipe_version)=(r.laboratory_id,r.catalog_item_id,r.catalog_item_version,r.current_recipe_version)
     WHERE r.laboratory_id=$1 AND r.catalog_item_id=$2 ORDER BY l.line`, [lab, variante.id])).rows
     .map(l => Object.fromEntries(Object.entries(l).filter(([k, v]) => v !== null && !(k === 'quantity' && l.yield_pieces !== null))));
-  PRODUCCION = (await owner.query("SELECT id FROM warehouses WHERE laboratory_id=$1 AND code='PRODUCCION'", [lab])).rows[0].id;
+  PRODUCCION = await almacenHeredado();
 });
 after(async () => {
   try {

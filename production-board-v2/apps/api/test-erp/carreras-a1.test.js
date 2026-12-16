@@ -90,9 +90,8 @@ test('A1 consumirMaterial: una entrega simultánea de la UP se ve (409 UP_ENTREG
 test('A1 atribuirUnidad: una entrega simultánea de la UP se ve (409 UP_ENTREGADA)', async () => {
   const o = await ordenConUP();
   try {
-    const {lotId, cat} = await recibir('SKU-ZIR-DISCO', '2');
-    const prod = cat.almacenes.find(w => w.code === 'PRODUCCION').id;
-    const ab = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lotId, from_warehouse_id: ALMACEN_PRINCIPAL, to_warehouse_id: prod, machine: 'Fresadora (prueba A1)'});
+    const {lotId} = await recibir('SKU-ZIR-DISCO', '2');
+    const ab = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lotId, machine: 'Fresadora (prueba A1)'});
     assert.equal(ab.status, 201, JSON.stringify(ab.body));
     const tec = await sesion('tecnico');
     const [r] = await carrera({
@@ -377,9 +376,8 @@ test('A1 cancelar un trabajo con UP contra consumirMaterial de esa UP: gana la c
 
 test('A1 cancelar un trabajo con UP contra atribuirUnidad de esa UP: gana la cancelación, la atribución da 409 UNIDAD_CANCELADA, sin 40P01', async () => {
   const o = await ordenDosTrabajos();
-  const {lotId, cat} = await recibir('SKU-ZIR-DISCO', '2');
-  const prod = cat.almacenes.find(w => w.code === 'PRODUCCION').id;
-  const ab = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lotId, from_warehouse_id: ALMACEN_PRINCIPAL, to_warehouse_id: prod, machine: 'Fresadora (prueba A1)'});
+  const {lotId} = await recibir('SKU-ZIR-DISCO', '2');
+  const ab = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lotId, machine: 'Fresadora (prueba A1)'});
   assert.equal(ab.status, 201, JSON.stringify(ab.body));
   const alm = await sesion('almacen');
   await cancelacionContraComando(o, () => http.post(alm, `/api/v1/inventario/unidades-abiertas/${ab.body.open_unit_id}/atribucion`, {unit_id: o.unitId, pieces: '2'}));

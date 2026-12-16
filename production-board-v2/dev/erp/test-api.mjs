@@ -198,6 +198,10 @@ const grupos = [
 if (grupos.flatMap(([, archivos]) => archivos).length !== todos.length)
   throw new Error('La partición de pruebas API no cubre todos los archivos una vez');
 
+// --seguir (evidencia local antes del PR a main, David 2026-12-15): corre todos los grupos aunque uno falle y al final lista los
+// rojos; sin él se detiene en el primero, como siempre.
+const seguir = process.argv.includes('--seguir');
+const rojos = [];
 for (const [caso, archivos] of grupos) {
   console.log(`[test:api] ${caso}: ${archivos.length} archivo(s)`);
   const comando = [
@@ -207,5 +211,12 @@ for (const [caso, archivos] of grupos) {
   ];
   const resultado = spawnSync(process.execPath, comando, {cwd: root, env: process.env, stdio: 'inherit'});
   if (resultado.error) throw resultado.error;
-  if (resultado.status !== 0) process.exit(resultado.status ?? 1);
+  if (resultado.status !== 0) {
+    if (!seguir) process.exit(resultado.status ?? 1);
+    rojos.push(caso);
+  }
+}
+if (seguir) {
+  console.log(rojos.length ? `[test:api] grupos con fallos: ${rojos.join(', ')}` : '[test:api] todos los grupos en verde');
+  if (rojos.length) process.exit(1);
 }

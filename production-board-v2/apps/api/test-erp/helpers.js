@@ -18,6 +18,13 @@ export const config = Object.freeze({...cargarConfig(), labId: LAB_ID});
 export const configListasSinAtraso = Object.freeze({...config, frescura: Object.freeze({...config.frescura, listasMs: 1})});
 // Almacén principal (predeterminado) de la semilla de desarrollo.
 export const ALMACEN_PRINCIPAL = DEFAULT_WAREHOUSE_ID;
+// Bodega única (David, 2026-12-15): la API no crea almacenes, pero la base conserva warehouse_id. Las pruebas que necesitan una
+// segunda posición (un lote sin existencia en la Bodega, una entrada concurrente en otro lado) usan un almacén heredado creado aquí.
+export async function almacenHeredado(code = 'HEREDADO-PRUEBA') {
+  await owner.query(`INSERT INTO warehouses(laboratory_id,id,code,display_name) VALUES($1,gen_random_uuid(),$2,'Almacén heredado · SINTÉTICO')
+    ON CONFLICT DO NOTHING`, [config.labId, code]);
+  return (await owner.query('SELECT id FROM warehouses WHERE laboratory_id=$1 AND code=$2', [config.labId, code])).rows[0].id;
+}
 if (config.environment !== 'desarrollo' || !/_test_/.test(config.db.database)) {
   throw new Error('Las pruebas erp requieren APP_ENV=desarrollo y ERP_DB_NAME=innovatech_erp_local_test_<caso> (base migrada y sembrada).');
 }

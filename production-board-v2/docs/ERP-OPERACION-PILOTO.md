@@ -49,9 +49,10 @@ nadie abra listados. El registro lleva `consultas_vencidas_borradas` (con el nú
 | `/auth/login` | 10/min, ráfaga 5 |
 | `POST /api/v1/archivos` y `POST /api/v1/captura/preparaciones/:id/archivos` (76 MB; misma zona) | 2/min, ráfaga 3 |
 | `POST /auth/invitacion` | 5/min, ráfaga 3 |
+| `POST` de importación desde Excel (clientes y doctores, revisar y confirmar) y `POST /api/v1/captura/exocad/workparams` (8 MB; misma zona) | 10/min, ráfaga 10 |
 
 El resto de `/api` no tiene límite en el proxy. `node dev/erp/probar-limites-nginx.mjs` lo comprueba con la misma
-imagen de nginx (6/6 el 2026-11-18).
+imagen de nginx (14/14 el 2026-12-15).
 
 **Falta comprobarlo en el portal vivo.** El proxy limita por la cabecera `X-Real-IP` cuando viene en la petición. Si el
 borde de Railway **no** reemplaza la que manda el cliente, cambiarla en cada intento evita el límite. Hay dos maneras de

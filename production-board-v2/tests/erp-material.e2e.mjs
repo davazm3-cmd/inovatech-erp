@@ -298,7 +298,7 @@ test('corregir: Calidad conserva lo compatible (evaluación manual, medido en la
   for (const s of [rec, alm, cal, coord]) { assert.deepEqual(s.errores, []); await s.context.close(); }
 });
 
-test('devolver parcialmente, recibir en cuarentena con medición, evaluar y liberar; lo no apto se da de baja una sola vez (reintento con respuesta perdida y bajas simultáneas); sin permiso no se libera ni se da de baja', async () => {
+test('devolver parcialmente, recibir en revisión (bodega única) con medición, evaluar y devolver lo apto a su lote; lo no apto se da de baja una sola vez (reintento con respuesta perdida y bajas simultáneas); sin permiso no se libera ni se da de baja', async () => {
   const rec = await login('recepcion');
   const orden = await capturar(rec.page, {trabajos: ['3'], patient: `Paciente ${tag} M2 · SINTÉTICO`});
   const [w] = await q('SELECT id FROM works WHERE order_id=$1', [orden.id]);
@@ -309,12 +309,11 @@ test('devolver parcialmente, recibir en cuarentena con medición, evaluar y libe
   await coord.context.close();
   await corregirApi(rec.page, orden.id, w.id, '1');
   await rec.context.close();
-  const [cuarentena] = await q("SELECT id FROM warehouses WHERE code='CUARENTENA'");
   const [disco] = await q("SELECT id FROM skus WHERE code='SKU-ZIR-DISCO'");
   const motivo = await motivoMerma();
   const utilAntes = await utilizable(principal, disco.id);
 
-  // Almacén registra la devolución de 1.5 y la recibe midiendo 1 disco: entra a cuarentena; lo que faltó vuelve a pendiente.
+  // Almacén registra la devolución de 1.5 y la recibe midiendo 1 disco: entra a la Bodega como lote «en revisión»; lo que faltó vuelve a pendiente.
   await materialEntregado(alm.page);
   await alm.page.getByTestId('mat-entrega').filter({hasText: orden.folio}).getByTestId('mat-resolver').click();
   const dlg = alm.page.getByRole('dialog').filter({hasText: 'Resolver material entregado'});
@@ -324,10 +323,10 @@ test('devolver parcialmente, recibir en cuarentena con medición, evaluar y libe
   assert.equal(await utilizable(principal, disco.id), utilAntes, 'lo registrado como devolución sigue en custodia de producción, no disponible');
   await alm.page.getByTestId('mat-devolucion').filter({hasText: orden.folio}).getByTestId('mat-recibir').click();
   const rdlg = alm.page.getByRole('dialog').filter({hasText: 'Recibir devolución'});
-  await rdlg.getByText(/Sin criterio de reutilización: entra a cuarentena/).waitFor();
+  await rdlg.getByText(/Sin criterio de reutilización: entra en revisión/).waitFor();
   await rdlg.getByTestId('mat-medida').fill('1');
   await rdlg.getByTestId('mat-recibir-enviar').click();
-  await alm.page.getByText(/recibida: 1 disco en CUARENTENA · CU-\d+ en evaluación · faltaron 0\.5 disco/).waitFor();
+  await alm.page.getByText(/recibida: 1 disco en ALMACEN-PRINCIPAL · CU-\d+ en evaluación · faltaron 0\.5 disco/).waitFor();
   assert.deepEqual(await custodia(entrega), {...CERO, pending: '2.0000', returned: '1.0000'});
   const [dev] = await q(`SELECT r.status,r.measured_quantity::text AS mq,r.measure_method,u.display_name AS recibio FROM inventory_delivery_returns r
     JOIN users u ON u.id=r.received_by WHERE r.delivery_movement_id=$1`, [entrega]);
@@ -336,9 +335,14 @@ test('devolver parcialmente, recibir en cuarentena con medición, evaluar y libe
   const [item] = await q(`SELECT qi.id,qi.origin,qi.pending::text AS pending FROM inventory_quarantine_items qi JOIN inventory_delivery_returns r ON r.movement_id=qi.movement_id
     WHERE r.delivery_movement_id=$1`, [entrega]);
   assert.deepEqual([item.origin, item.pending], ['devolucion', '1.0000']);
-  assert.equal(await saldo(lote, cuarentena.id), '1.0000');
-  assert.equal(await utilizable(principal, disco.id), utilAntes, 'lo que está en cuarentena no entra al disponible');
-  assert.equal(await utilizable(cuarentena.id, disco.id), '0', 'ni siquiera dentro del almacén de cuarentena');
+  // Bodega única (270): lo devuelto quedó en el lote «en revisión» de su lote, en la misma Bodega, y ese lote queda retenido.
+  const [original] = await q('SELECT code FROM stock_lots WHERE id=$1', [lote]);
+  const [rev] = await q('SELECT id,code FROM stock_lots WHERE review_of_lot_id=$1', [lote]);
+  assert.equal(rev.code, `${original.code} (en revisión)`);
+  assert.equal(await saldo(rev.id, principal), '1.0000');
+  assert.equal(await utilizable(principal, disco.id), utilAntes, 'lo que está en revisión no entra al disponible');
+  assert.equal((await q("SELECT count(*)::int AS n FROM inventory_lot_holds WHERE lot_id=$1 AND kind='cuarentena' AND released_at IS NULL", [rev.id]))[0].n, 1,
+    'el lote en revisión queda retenido');
   // Almacén no evalúa ni libera: la interfaz no lo ofrece y la API lo niega sin registrar la operación.
   const cuAlm = alm.page.getByTestId('mat-cuarentena').filter({hasText: orden.folio});
   await cuAlm.waitFor();
@@ -348,14 +352,17 @@ test('devolver parcialmente, recibir en cuarentena con medición, evaluar y libe
   assert.equal(no.status, 403);
   assert.equal(await operaciones(no.key), 0);
 
-  // Calidad, en la interfaz: 0.6 apto (se libera al almacén de origen con un traspaso) y 0.4 no apto.
+  // Calidad, en la interfaz: 0.6 apto (vuelve a su lote original, sin traspaso ni almacén que elegir) y 0.4 no apto.
   const cal = await login('calidad');
   await materialEntregado(cal.page);
   const cuCal = cal.page.getByTestId('mat-cuarentena').filter({hasText: orden.folio});
   await cuCal.getByTestId('mat-cu-evaluar').click();
   let edlg = cal.page.getByRole('dialog').filter({hasText: 'Evaluar material en cuarentena'});
+  await edlg.getByTestId('mat-resultado-apto').click();
+  await edlg.getByText('Apto: vuelve a su lote original y queda disponible.').waitFor();
+  assert.equal(await edlg.getByTestId('mat-evaluar-almacen').count(), 0, 'sin almacén al que liberar');
   await evaluarEnDialogo(cal.page, edlg, {resultado: 'apto', cantidad: '0.6', justificacion: `Empaque íntegro (e2e ${tag})`});
-  await cal.page.getByText(/EV-\d+: 0\.6 disco liberados a ALMACEN-PRINCIPAL \(TR-\d+\) \(evaluación manual\)/).waitFor();
+  await cal.page.getByText(/EV-\d+: 0\.6 disco aptos: vuelven a su lote en ALMACEN-PRINCIPAL \(evaluación manual\)/).waitFor();
   // Se espera a que la fila recargue (revisión nueva) antes de evaluar otra vez; si no, la segunda evaluación sale con la
   // revisión anterior y el servidor responde 409 REVISION_CAMBIO.
   await cuCal.getByTestId('mat-cu-pendiente').filter({hasText: /En evaluación 0\.4\b/}).waitFor();
@@ -365,12 +372,16 @@ test('devolver parcialmente, recibir en cuarentena con medición, evaluar y libe
   await cal.page.getByText(/EV-\d+: 0\.4 disco no aptos · retenidos en CU-\d+ hasta su baja/).waitFor();
   const [it] = await q('SELECT pending::text AS p,released::text AS r,rejected::text AS x FROM inventory_quarantine_items WHERE id=$1', [item.id]);
   assert.deepEqual(it, {p: '0.0000', r: '0.6000', x: '0.4000'});
-  assert.equal(await saldo(lote, cuarentena.id), '0.4000', 'lo no apto sigue identificado y retenido');
+  assert.equal(await saldo(rev.id, principal), '0.4000', 'lo no apto sigue identificado y retenido en el lote en revisión');
   assert.equal(await utilizable(principal, disco.id), (await q('SELECT ($1::numeric+0.6)::numeric(14,4)::text AS v', [utilAntes]))[0].v);
-  const [liberacion] = await q(`SELECT ev.justification,u.display_name AS evaluo,t.quantity::text AS q,fw.code AS desde,tw.code AS hacia FROM inventory_material_evaluations ev
-    JOIN users u ON u.id=ev.evaluated_by JOIN inventory_transfers t ON t.id=ev.transfer_id JOIN warehouses fw ON fw.id=t.from_warehouse_id JOIN warehouses tw ON tw.id=t.to_warehouse_id
+  // El reintegro es un par de ajustes ligado a la evaluación: sale del lote en revisión y entra al lote original, en la Bodega.
+  const [liberacion] = await q(`SELECT ev.justification,u.display_name AS evaluo,ev.transfer_id,mi.quantity::text AS q,mo.lot_id AS desde,mi.lot_id AS hacia,
+      mo.warehouse_id AS de_almacen,mi.warehouse_id AS a_almacen FROM inventory_material_evaluations ev JOIN users u ON u.id=ev.evaluated_by
+    JOIN stock_movements mo ON mo.id=ev.release_out_movement_id JOIN stock_movements mi ON mi.id=ev.release_in_movement_id
     WHERE ev.item_id=$1 AND ev.result='apto'`, [item.id]);
-  assert.deepEqual([liberacion.justification, liberacion.q, liberacion.desde, liberacion.hacia], [`Empaque íntegro (e2e ${tag})`, '0.6000', 'CUARENTENA', 'ALMACEN-PRINCIPAL']);
+  assert.deepEqual([liberacion.justification, liberacion.q, liberacion.desde, liberacion.hacia, liberacion.transfer_id],
+    [`Empaque íntegro (e2e ${tag})`, '0.6000', rev.id, lote, null]);
+  assert.deepEqual([liberacion.de_almacen, liberacion.a_almacen], [principal, principal]);
   assert.match(liberacion.evaluo, /Calidad/);
   // Calidad evalúa no apto 0.5 de lo entregado (sigue en la mesa): queda retenido hasta su baja.
   await cal.page.getByTestId('mat-entrega').filter({hasText: orden.folio}).getByTestId('mat-evaluar').click();
@@ -421,81 +432,115 @@ test('devolver parcialmente, recibir en cuarentena con medición, evaluar y libe
   const par = await Promise.all([alm, adm].map(s => comando(s.page, `/inventario/evaluaciones/${evQ.id}/baja`, {quantity: '0.4', reason_code: motivo.code})));
   assert.deepEqual(par.map(x => x.status).sort(), [201, 409], JSON.stringify(par.map(x => x.body)));
   assert.equal(par.find(x => x.status === 409).body.code, 'BAJA_EXCEDE');
-  const perdidas = await q(`SELECT lo.kind,lo.quantity::text AS q,w.code FROM inventory_material_disposals d JOIN inventory_losses lo ON lo.id=d.loss_id
-    JOIN warehouses w ON w.id=lo.warehouse_id WHERE d.evaluation_id=$1`, [evQ.id]);
-  assert.deepEqual(perdidas, [{kind: 'baja', q: '0.4000', code: 'CUARENTENA'}], 'una sola salida, ligada a la evaluación');
-  assert.equal(await saldo(lote, cuarentena.id), '0.0000');
+  const perdidas = await q(`SELECT lo.kind,lo.quantity::text AS q,w.code,lo.lot_id=$2 AS del_lote_en_revision FROM inventory_material_disposals d
+    JOIN inventory_losses lo ON lo.id=d.loss_id JOIN warehouses w ON w.id=lo.warehouse_id WHERE d.evaluation_id=$1`, [evQ.id, rev.id]);
+  assert.deepEqual(perdidas, [{kind: 'baja', q: '0.4000', code: 'ALMACEN-PRINCIPAL', del_lote_en_revision: true}], 'una sola salida, ligada a la evaluación');
+  assert.equal(await saldo(rev.id, principal), '0.0000');
 
   // La historia completa queda visible: evaluaciones con quién, cuánto, resultado, dictamen y baja.
   await materialEntregado(cal.page);
   await cal.page.getByTestId('mat-estado').click();
   await cal.page.getByRole('option', {name: 'Todo el historial'}).click();
   const historia = cal.page.getByTestId('mat-cuarentena').filter({hasText: orden.folio});
-  await historia.getByTestId('mat-evaluacion').filter({hasText: 'liberado a ALMACEN-PRINCIPAL'}).waitFor();
+  const apta = historia.locator('[data-testid="mat-evaluacion"][data-resultado="apto"]');
+  await apta.waitFor();
+  assert.doesNotMatch(await apta.innerText(), /liberado a/, 'lo apto volvió a su lote: sin traspaso a otro almacén');
   await historia.getByText(/BJ-\d+: baja de 0\.4 disco · motivo: .* · salida MER-\d+/).waitFor();
   for (const s of [alm, cal, adm]) { assert.deepEqual(s.errores, []); await s.context.close(); }
 });
 
-test('trasladar a cuarentena desde Movimientos: queda en evaluación con su origen y fuera del disponible hasta que Calidad lo evalúa', async () => {
+// Bodega única (270): ya no hay traspaso a un almacén de cuarentena. Lo que vuelve de un trabajo y Calidad debe revisar se
+// devuelve desde Movimientos marcando «Calidad debe evaluarlo»: entra a la Bodega como lote «en revisión».
+test('devolver desde Movimientos para que Calidad lo evalúe: entra al lote en revisión, fuera del disponible, y lo apto vuelve a su lote; sin traspaso', async () => {
+  const rec = await login('recepcion');
+  const ctx = await contexto(rec.page);
+  const [dentista] = await q('SELECT dentist_id FROM customer_dentists WHERE customer_id=$1 AND active ORDER BY dentist_id LIMIT 1', [ctx.customer_id]);
+  const it = await corona();
+  const alta = await comando(rec.page, '/orders', {contract_version: '2', customer_id: ctx.customer_id, context_id: ctx.context_id,
+    header: {patient_reference: `Paciente ${tag} REV · SINTÉTICO`, requesting_dentist_id: dentista.dentist_id},
+    works: [{client_work_key: randomUUID(), category: it.category, catalog_item_id: it.id, catalog_item_version: it.version, quantity: '2', unit: it.unit,
+      details_schema_version: it.details_schema_version, details: {}}]}, {headers: {'X-Order-Context': ctx.context_id}});
+  assert.equal(alta.status, 201, JSON.stringify(alta.body));
+  const orderId = alta.body.order_id;
+  await demandaProcesada(orderId);
+  await rec.context.close();
+  const coord = await login('coordinador');
+  const det = (await lectura(coord.page, `/tablero/ordenes/${orderId}`)).body;
+  const cot = (await lectura(coord.page, `/tablero/ordenes/${orderId}/cotizacion`)).body;
+  const ap = await comando(coord.page, `/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: det.revision, priority: 'normal',
+    committed_due_date: cot.suggested_committed_due_date, incorporar: true});
+  assert.equal(ap.status, 200, JSON.stringify(ap.body));
+  await demandaProcesada(orderId);
+  await coord.context.close();
+  const [up] = await q('SELECT id,code,work_id FROM production_units WHERE order_id=$1', [orderId]);
+  const [disco] = await q("SELECT id FROM skus WHERE code='SKU-ZIR-DISCO'");
+
   const alm = await login('almacen');
-  const [col] = await q("SELECT id FROM skus WHERE code='SKU-COLORANTE'");
-  const [principal] = await q("SELECT id FROM warehouses WHERE code='ALMACEN-PRINCIPAL'");
-  const [cuarentena] = await q("SELECT id FROM warehouses WHERE code='CUARENTENA'");
-  const codigo = `E2E-${tag}-CU`;
-  const r = await comando(alm.page, '/inventario/recepciones', {contract_version: '1', warehouse_id: principal.id, reference: `E2E ${codigo}`,
-    lines: [{sku_id: col.id, new_lot: {code: codigo, expires_at: '2029-12-31'}, quantity: '30'}]});
-  assert.equal(r.status, 201, JSON.stringify(r.body));
-  const lote = r.body.lines[0].lot_id;
-  const antes = await utilizable(principal.id, col.id);
+  const {lote, almacen: principal} = await entregar(alm.page, up.work_id, orderId, '2');
+  const [original] = await q('SELECT code FROM stock_lots WHERE id=$1', [lote]);
+  const antes = await utilizable(principal, disco.id);
 
   await inventarios(alm.page, 'movimientos');
   await alm.page.getByTestId('inv-mov-nuevo').click();
   const sh = alm.page.getByRole('dialog').filter({hasText: 'Registrar movimiento'});
-  await elegir(alm.page, sh.getByTestId('inv-mov-tipo'), 'Transferencia entre almacenes');
-  await elegir(alm.page, sh.getByTestId('inv-mov-sku'), /SKU-COLORANTE/);
-  await elegir(alm.page, sh.getByTestId('inv-mov-posicion'), new RegExp(codigo));
-  await sh.getByTestId('inv-mov-cantidad').fill('10');
-  await elegir(alm.page, sh.getByTestId('inv-mov-destino'), /^Cuarentena/);
-  await sh.getByTestId('inv-mov-aviso-cuarentena').waitFor();
-  // La primera respuesta se pierde en la red (el servidor sí registró el traspaso); reenviar lo mismo no lo duplica (DEF-INV-02).
+  await sh.getByTestId('inv-mov-tipo').click();
+  assert.equal(await alm.page.getByRole('option', {name: /Transferencia entre almacenes/}).count(), 0, 'Movimientos ya no ofrece el traspaso');
+  await alm.page.keyboard.press('Escape');
+  await elegir(alm.page, sh.getByTestId('inv-mov-tipo'), 'Devolución de trabajo a almacén');
+  await elegir(alm.page, sh.getByTestId('inv-mov-sku'), /SKU-ZIR-DISCO/);
+  await elegir(alm.page, sh.getByTestId('inv-mov-up'), new RegExp(up.code));
+  await elegir(alm.page, sh.getByTestId('inv-mov-lote'), new RegExp(`${original.code} · 2 disco sin consumir`));
+  await sh.getByTestId('inv-mov-cantidad').fill('1');
+  await elegir(alm.page, sh.getByTestId('inv-mov-recibe'), /Bodega|Almac[eé]n principal/i);
+  await elegir(alm.page, sh.getByTestId('inv-mov-devolucion-motivo'), /^Excedente/);
+  await sh.getByTestId('inv-mov-en-revision').check();
+  // La primera respuesta se pierde en la red (el servidor sí registró la devolución); reenviar lo mismo no la duplica (DEF-INV-02).
   const claves = [];
   let perder = true;
-  await alm.page.route('**/api/v1/inventario/transferencias', async (route) => {
+  await alm.page.route('**/api/v1/inventario/devoluciones', async (route) => {
     claves.push(route.request().headers()['idempotency-key']);
     if (perder) { perder = false; await route.fetch(); await route.abort('failed'); return; }
     await route.continue();
   });
-  const traspasos = async () => (await q('SELECT count(*)::int AS n FROM inventory_transfers WHERE lot_id=$1', [lote]))[0].n;
+  const devoluciones = async () => (await q("SELECT count(*)::int AS n FROM stock_movements WHERE work_id=$1 AND movement_type='devolucion'", [up.work_id]))[0].n;
   await sh.getByTestId('inv-mov-registrar').click();
-  await esperar(async () => (await traspasos()) === 1, 'el servidor registró el traspaso aunque la respuesta se perdió');
+  await esperar(async () => (await devoluciones()) === 1, 'el servidor registró la devolución aunque la respuesta se perdió');
   await esperar(async () => sh.getByTestId('inv-mov-registrar').isEnabled(), 'el formulario permite reintentar');
   await sh.getByTestId('inv-mov-registrar').click();
-  await alm.page.getByText(/TR-\d+ registrada: 10 ml/).waitFor();
-  await alm.page.unroute('**/api/v1/inventario/transferencias');
+  await alm.page.getByText(/: devolución de 1 disco/).waitFor();
+  await alm.page.unroute('**/api/v1/inventario/devoluciones');
   assert.equal(claves.length, 2);
   assert.equal(claves[0], claves[1], 'el reintento usa la misma clave de operación');
-  assert.equal(await traspasos(), 1, 'un solo traspaso');
-  assert.equal((await q('SELECT count(*)::int AS n FROM stock_movements WHERE lot_id=$1 AND movement_type<>$2', [lote, 'recepcion']))[0].n, 2,
-    'un solo par de movimientos (salida y entrada)');
-  const [item] = await q(`SELECT qi.id,qi.origin,qi.pending::text AS pending,t.id IS NOT NULL AS con_traspaso FROM inventory_quarantine_items qi
-    LEFT JOIN inventory_transfers t ON t.in_movement_id=qi.movement_id WHERE qi.lot_id=$1`, [lote]);
-  assert.deepEqual([item.origin, item.pending, item.con_traspaso], ['ajuste', '10.0000', true]);
-  assert.equal(await utilizable(principal.id, col.id), (await q('SELECT ($1::numeric-10)::numeric(14,4)::text AS v', [antes]))[0].v);
-  assert.equal(await utilizable(cuarentena.id, col.id), '0');
+  assert.equal(await devoluciones(), 1, 'una sola devolución');
+  // Entró a la Bodega, al lote «en revisión» del lote entregado, retenido y en evaluación; el lote original no cambió.
+  const [rev] = await q('SELECT id,code FROM stock_lots WHERE review_of_lot_id=$1', [lote]);
+  assert.equal(rev.code, `${original.code} (en revisión)`);
+  const [mov] = await q("SELECT lot_id,warehouse_id FROM stock_movements WHERE work_id=$1 AND movement_type='devolucion'", [up.work_id]);
+  assert.deepEqual([mov.lot_id, mov.warehouse_id], [rev.id, principal]);
+  assert.equal((await q('SELECT count(*)::int AS n FROM inventory_transfers WHERE lot_id=ANY($1::uuid[])', [[lote, rev.id]]))[0].n, 0, 'sin traspaso');
+  const [item] = await q('SELECT id,origin,pending::text AS pending FROM inventory_quarantine_items WHERE lot_id=$1', [rev.id]);
+  assert.deepEqual([item.origin, item.pending], ['devolucion', '1.0000']);
+  assert.equal(await saldo(rev.id, principal), '1.0000');
+  assert.equal(await utilizable(principal, disco.id), antes, 'lo que está en revisión no entra al disponible');
   assert.deepEqual(alm.errores, []);
   await alm.context.close();
 
-  // Calidad lo ve con su origen (traspaso) y lo libera midiéndolo por volumen.
+  // Calidad lo ve con su origen y lo evalúa apto sin elegir almacén: vuelve a su lote original y queda disponible.
   const cal = await login('calidad');
   await materialEntregado(cal.page);
-  const fila = cal.page.getByTestId('mat-cuarentena').filter({hasText: codigo});
-  await fila.getByText(/Traspaso TR-\d+ desde ALMACEN-PRINCIPAL/).waitFor();
+  const fila = cal.page.getByTestId('mat-cuarentena').filter({hasText: original.code});
+  const [{folio}] = await q('SELECT folio FROM order_admin WHERE order_id=$1', [orderId]);
+  await fila.getByText(new RegExp(`Devolución (DEV|MC)-\\d+ de ${folio} · trabajo 1`)).waitFor();
   await fila.getByTestId('mat-cu-evaluar').click();
   const dlg = cal.page.getByRole('dialog').filter({hasText: 'Evaluar material en cuarentena'});
-  await evaluarEnDialogo(cal.page, dlg, {resultado: 'apto', cantidad: '10', metodo: 'Volumen', justificacion: `Sello íntegro tras revisión (e2e ${tag})`});
-  await cal.page.getByText(/EV-\d+: 10 ml liberados a ALMACEN-PRINCIPAL \(TR-\d+\)/).waitFor();
-  assert.equal(await utilizable(principal.id, col.id), antes);
-  assert.equal(await saldo(lote, cuarentena.id), '0.0000');
+  await dlg.getByTestId('mat-resultado-apto').click();
+  await dlg.getByText('Apto: vuelve a su lote original y queda disponible.').waitFor();
+  assert.equal(await dlg.getByTestId('mat-evaluar-almacen').count(), 0, 'sin almacén al que liberar');
+  await evaluarEnDialogo(cal.page, dlg, {resultado: 'apto', cantidad: '1', justificacion: `Sello íntegro tras revisión (e2e ${tag})`});
+  await cal.page.getByText(/EV-\d+: 1 disco aptos: vuelven a su lote en ALMACEN-PRINCIPAL/).waitFor();
+  assert.equal(await saldo(rev.id, principal), '0.0000');
+  assert.equal(await utilizable(principal, disco.id), (await q('SELECT ($1::numeric+1)::numeric(14,4)::text AS v', [antes]))[0].v);
+  assert.equal((await q('SELECT count(*)::int AS n FROM inventory_transfers WHERE lot_id=ANY($1::uuid[])', [[lote, rev.id]]))[0].n, 0, 'sin traspaso al liberar');
   assert.deepEqual(cal.errores, []);
   await cal.context.close();
 });

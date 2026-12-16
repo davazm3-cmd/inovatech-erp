@@ -21,6 +21,7 @@ import {crearRefrescadorTablero} from './refrescador-tablero.js';
 import {crearRefrescadorLecturas} from './refrescador-lecturas.js';
 import {createPlanificador,tareasPlanificador} from './planificador.js';
 import {iniciarLimpiezaConsultas} from './consultas-lectura.js';
+import {iniciarRetencionHistorial} from './retencion-historial.js';
 import {readdir} from 'node:fs/promises';
 import {asegurarRecepcionPorRol,labPermissions,labScope,readOnly,accesoValido} from './comun.js';
 import {resolverLaboratorio} from './laboratorio.js';
@@ -118,7 +119,10 @@ export async function createApp(config,options={}) {
  // Hoja de ruta, fila 26: borrado periódico de cortes de lectura vencidos (consultas-lectura.js), solo si el proceso lo pide.
  const limpiezaConsultas=options.limpiezaConsultas?iniciarLimpiezaConsultas(pool,config,{...(options.limpiezaConsultas===true?{}:options.limpiezaConsultas),registrar}):null;
  if(limpiezaConsultas) app.decorate('limpiezaConsultas',limpiezaConsultas);
- app.addHook('onClose',async()=>{proveedor.cerrar?.();await limpiezaConsultas?.stop();await dispatcher?.stop();await planificador?.stop();await refrescador?.stop();await refrescadorLecturas?.stop();await pool.end();});
+ // Retención de las marcas de Historial (269, retencion-historial.js), solo si el proceso lo pide.
+ const retencionHistorial=options.retencionHistorial?iniciarRetencionHistorial(pool,{...(options.retencionHistorial===true?{}:options.retencionHistorial),registrar}):null;
+ if(retencionHistorial) app.decorate('retencionHistorial',retencionHistorial);
+ app.addHook('onClose',async()=>{proveedor.cerrar?.();await limpiezaConsultas?.stop();await retencionHistorial?.stop();await dispatcher?.stop();await planificador?.stop();await refrescador?.stop();await refrescadorLecturas?.stop();await pool.end();});
  if(dispatcher) {app.decorate('dispatcher',dispatcher);app.addHook('onReady',async()=>dispatcher.start());}
  // Arranca ya: solo se suscribe al emisor (no toma conexión ni temporiza nada hasta el primer commit con marca).
  if(refrescador) {app.decorate('refrescador',refrescador);refrescador.start();}

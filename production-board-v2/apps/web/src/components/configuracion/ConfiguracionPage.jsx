@@ -28,6 +28,7 @@ import { salirConGuarda } from '@/lib/guardaSalida';
 import ManualPaymentGrants from './ManualPaymentGrants';
 import MiCuenta from './MiCuenta';
 import { CATEGORIAS } from './estructura';
+import { UbicacionesView } from './Ubicaciones';
 import { useVisibilidad } from './visibilidad';
 import { Aviso, ConfigSection, SaveBar } from './shared';
 import { AmbitoSection, BorradoresContext, RegistradosContext } from './Ambitos';
@@ -40,7 +41,6 @@ import { EventosNotifView } from './Avisos';
 import { AuditoriaView } from './Auditoria';
 import { EstacionesView, LineasView } from './Estaciones';
 import { TiemposView } from './Tiempos';
-import { AlmacenesView } from './Almacenes';
 import { PlanificadorView } from './Planificador';
 import { useCambiosSinGuardar } from '@/lib/recargaSegura';
 
@@ -74,6 +74,7 @@ const VISTAS = {
   'removible-clinico':RemovibleConceptosConfig,
   'conceptos-captura':ConceptosCapturaConfig,
   usuarios: UsuariosView,
+  ubicaciones: UbicacionesView,
   roles: RolesView,
   sedes: SedesView,
   personal: PersonalView,
@@ -84,7 +85,6 @@ const VISTAS = {
   estaciones: EstacionesView,
   lineas: LineasView,
   tiempos: TiemposView,
-  almacenes: AlmacenesView,
   planificador: PlanificadorView,
 };
 

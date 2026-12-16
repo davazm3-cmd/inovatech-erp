@@ -38,3 +38,13 @@ test('retirar posición2 y añadir trabajo mantiene identidad retirada y nuevo p
  const current=await dto(f.id),b={...f.body,expected_revision:current.revision,reason:'Añadir tras retiro SINTÉTICO',works:[{...f.body.works[0],work_id:current.works[0].work_id}]};b.works=[b.works[0],{...f.body.works[1],client_work_key:randomUUID()}];const saved=await edit(f,current,b);assert.equal(saved.status,200,JSON.stringify(saved.body));
  const works=(await owner.query('SELECT id,position,retired_at FROM works WHERE laboratory_id=$1 AND order_id=$2 ORDER BY position',[config.labId,f.id])).rows;assert.equal(works.length,3);assert.deepEqual(works.map(w=>w.position),[1,2,3]);assert.equal(works[1].id,target);assert.ok(works[1].retired_at);assert.equal(works[2].retired_at,null);
 });
+test('R-123: editar una orden ya recibida conserva la recepción exacta aunque la pantalla la mande vacía u otra',async()=>{
+ const recepcion=async id=>(await owner.query('SELECT h.received_at::text r FROM orders o JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) WHERE o.laboratory_id=$1 AND o.id=$2',[config.labId,id])).rows[0].r;
+ const f=await create({count:1}),original=await recepcion(f.id);assert.ok(original,'el servidor registró la recepción al enviar');
+ for(const received_at of [null,'2026-01-02T15:00:00.000Z']){
+  const d=await dto(f.id),b=editBody(f,d);b.header.received_at=received_at;
+  const igual=await edit(f,d,b);assert.equal(igual.status,422,JSON.stringify(igual.body));assert.equal(igual.body.code,'SIN_CAMBIOS','mandar otra recepción no es un cambio');
+  b.header.patient_reference='Paciente corregido SINTÉTICO '+randomUUID();const r=await edit(f,d,b);assert.equal(r.status,200,JSON.stringify(r.body));
+  assert.equal((await dto(f.id)).header.patient_reference,b.header.patient_reference);assert.equal(await recepcion(f.id),original);f.body.header.patient_reference=b.header.patient_reference;
+ }
+});
