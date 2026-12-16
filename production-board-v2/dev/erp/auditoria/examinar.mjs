@@ -7,7 +7,7 @@
 // casos.json: [{"id","commit","modulo"?,"alcance"?:[rutas],"enfoque"?}]. En los argumentos se sustituyen {id}, {modulo}, {alcance}
 // y {enfoque}. {commit} no existe a propósito: la red no debe poder buscar el arreglo.
 // --examen abre los casos reservados. Se permite una sola vez y con el árbol sin cambios (RAU-66).
-import {execFileSync, spawn} from 'node:child_process';
+import {execFileSync, spawn, spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -17,6 +17,15 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 export const HUELLA_RESERVA = '4e5765706aaf0f0f4ffe7d9ddde2d3d170d49eda56270d9ea93afbfa2d398eda';
 const CAMPOS = new Set(['id', 'commit', 'modulo', 'alcance', 'enfoque']);
 const git = (cwd, ...args) => execFileSync('git', args, {cwd, encoding: 'utf8', maxBuffer: 1 << 28}).trim();
+
+/** Los resultados no se versionan: la carpeta va fuera del repositorio o en una ruta que Git ignore. */
+export function revisarSalida(raiz, salida) {
+  const rel = path.relative(raiz, salida);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return;
+  if (spawnSync('git', ['check-ignore', '-q', path.join(salida, 'caso.json')], {cwd: raiz}).status !== 0) {
+    throw new Error(`${salida} está en el repositorio y Git no la ignora: los resultados no se versionan.`);
+  }
+}
 
 /** Rechaza casos mal formados o que lleven pistas: solo se admiten los campos que la red puede conocer. */
 export function validarCasos(casos) {
@@ -113,11 +122,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const banco = path.join(principal, '_privado', 'auditoria', 'banco');
     if (!valor('--casos') || !valor('--salida')) throw new Error('Faltan --casos y --salida.');
     const casos = validarCasos(JSON.parse(readFileSync(valor('--casos'), 'utf8')));
+    const salida = path.resolve(valor('--salida'));
+    revisarSalida(raiz, salida);
     const examen = propios.includes('--examen'), reserva = path.join(banco, 'reservados.txt'), usado = path.join(banco, 'examen-usado.json');
     revisarReserva({commits: casos.map((c) => c.commit), texto: existsSync(reserva) ? readFileSync(reserva, 'utf8') : null, examen,
       usado: existsSync(usado), limpio: !git(raiz, 'status', '--porcelain')});
     if (examen) writeFileSync(usado, JSON.stringify({fecha: new Date().toISOString(), redes: git(raiz, 'rev-parse', 'HEAD'), casos: casos.length}, null, 1), {flag: 'wx'});
-    const resumen = await examinar({raiz, casos, salida: path.resolve(valor('--salida')), comando, plazo: Number(valor('--plazo') ?? 900),
+    const resumen = await examinar({raiz, casos, salida, comando, plazo: Number(valor('--plazo') ?? 900),
       carriles: Number(valor('--carriles') ?? 2), agentes: path.join(raiz, '.claude', 'agents')});
     console.table(resumen);
     if (resumen.some((r) => r.estado !== 'ejecutado')) process.exitCode = 2;

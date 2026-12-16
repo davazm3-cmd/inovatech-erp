@@ -4,7 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {examinar, revisarReserva, sustituir, validarCasos} from '../dev/erp/auditoria/examinar.mjs';
+import {examinar, revisarReserva, revisarSalida, sustituir, validarCasos} from '../dev/erp/auditoria/examinar.mjs';
 
 const catalogo = JSON.parse(readFileSync(new URL('../dev/erp/auditoria/banco/clases.json', import.meta.url), 'utf8'));
 
@@ -28,6 +28,17 @@ test('un caso con la respuesta, repetido o mal formado se rechaza', () => {
 test('sin la lista reservada, o con ella alterada, no corre nada', () => {
   assert.throws(() => revisarReserva({commits: ['abcdef1'], texto: null}), /No encuentro/);
   assert.throws(() => revisarReserva({commits: ['abcdef1'], texto: 'abcdef1\n'}), /huella/);
+});
+
+test('la salida no puede quedar versionada', () => {
+  const raiz = mkdtempSync(path.join(tmpdir(), 'salida-'));
+  try {
+    execFileSync('git', ['init', '-q'], {cwd: raiz});
+    writeFileSync(path.join(raiz, '.gitignore'), 'privado/\n');
+    assert.throws(() => revisarSalida(raiz, path.join(raiz, 'resultados')), /no la ignora/);
+    assert.doesNotThrow(() => revisarSalida(raiz, path.join(raiz, 'privado', 'r')));
+    assert.doesNotThrow(() => revisarSalida(raiz, path.join(tmpdir(), 'otra')));
+  } finally { rmSync(raiz, {recursive: true, force: true}); }
 });
 
 test('la sustitución no ofrece el commit a la red', () => {

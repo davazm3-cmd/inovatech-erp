@@ -136,6 +136,13 @@ del estudio detecta.
 **Ya construido:** el registro, el resumen para Duet y el skill, con `npm test` en verde. **Falta:** conectar las redes de S2B a S2D,
 el verde de RAU-11 (CAU-13) y los escapes de RAU-68. El primer informe espera a S2E.
 
+**Pendientes de la revisión del 2026-12-15** (`revisor-spec` r1, menores):
+- Antes de S2E: que la red examinada no pueda leer `_privado/auditoria/banco/` por ruta absoluta, comprobado con una corrida sin
+  `--examen`.
+- El filtro de la entrega a Duet detecta correos, importes, identificadores, RFC, teléfonos y credenciales, no nombres ni el
+  detalle de una falla de seguridad. Limitar el texto libre que se publica o comprobarlo a mano en cada entrega.
+- Declarar `@babel/traverse` en `devDependencies` (hoy llega por otra dependencia).
+
 1. El skill corre el recolector, lanza a los especialistas (máximo 3 a la vez), quita repetidos y escribe el informe.
 2. Lleva el registro de hallazgos `HAL-001…` en `_privado/auditoria/hallazgos.json`.
 3. Genera `duet/LEEME.md`, `duet/ULTIMO.md` y `duet/estado.json` (RAU-14 y RAU-15). Un script revisa CAU-07 antes de
