@@ -248,10 +248,10 @@ Quien despliega necesita la autorización de David para ese paso a main y ese de
 Railway no se cambian sin otra autorización.
 
 **Antes de fusionar en main**
-1. CI completo a mano sobre `dev`, con API y navegador (`workflow_dispatch`), o la evidencia combinada tras un rojo,
-   según la regla de AGENTS.md (Infraestructura, PR de `dev` a `main`), y verificación local con el arnés aislado
-   (AGENTS §Verificación). El PR de `dev` a `main` lleva las dos: la descripción con la verificación local y el enlace a
-   las corridas.
+1. Verificación completa en local sobre el commit de `dev` que pasa (David, 2026-12-15): `npm run verificar`,
+   `npm run test:api -- --seguir`, `npm run test:db-isolation` y `npm run test:navegador-completo`, según AGENTS.md
+   (Infraestructura, PR de `dev` a `main`). El PR de `dev` a `main` lleva su tabla con el commit. El CI completo en
+   GitHub (`workflow_dispatch`) queda como alternativa.
 2. Migraciones: `git diff --name-only origin/main origin/dev -- production-board-v2/apps/api/migrations`. Si `dev` trae
    alguna, la base de Railway se migra aparte, con OK de David, antes de desplegar la API (`erp:sincronizar` no
    despliega la API si la base de Railway no está en la misma migración que main).

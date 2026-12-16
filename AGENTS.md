@@ -79,26 +79,33 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 
 ## Infraestructura
 - El CI de verificación está autorizado (David, 2026-10-05); sus minutos se pagan. Desde el 2026-11-21 cada PR a `dev`
-  o `main` corre su job barato (migraciones, lint, build, pruebas sin base, oráculo y secretos). Desde el 2026-11-24 (David,
-  opción 3), cada PR a `dev` corre además las suites de navegador de los módulos que toca, elegidas por
-  `dev/erp/suites-por-cambio.mjs`; si toca el núcleo, corre solo el humo. Desde el 2026-12-03 (David) el CI completo no
-  se pide para fusionar en `dev`, aunque el cambio toque el núcleo: se corre antes de cada PR de `dev` a `main` (abajo). La API, el clúster
-  aislado, el navegador completo y el volumen corren a mano. Cada PR lleva en su descripción la verificación local con el arnés
+  o `main` corre su job barato (migraciones, lint, build, pruebas sin base, oráculo y secretos), y nada más. Desde el
+  2026-12-15 (David, minutos al 90 %) los PR a `dev` ya no corren suites de navegador en GitHub: las del módulo tocado las
+  corren en local antes de fusionar. El plan lo da `git diff --name-only origin/dev...HEAD | node
+  dev/erp/suites-por-cambio.mjs`; hasta 12 suites las corre `verificador-navegador`; si pasa de 12, la sesión corre el
+  plan con `npm run test:navegador-completo -- --suites "<lista>"`; si el plan recomienda la verificación completa
+  (núcleo o más de 24 suites), se corre `npm run test:navegador-completo` entero. En GitHub, la API, el
+  clúster aislado, el navegador y el volumen solo corren a mano. Cada PR lleva en su descripción la verificación local con el arnés
   (§Verificación). Toda descripción de PR sigue `.github/pull_request_template.md`, también cuando el PR se abre con `gh`
   (GitHub solo la rellena sola en la web). Despliegues, tareas programadas, servicios pagados o recursos de nube requieren autorización explícita
   de David.
-- Antes de abrir cada PR de `dev` a `main` se corre a mano el CI completo, con API y navegador, sobre `dev` (David,
-  2026-11-21): `gh workflow run ci.yml --ref dev -f navegador=true`. El PR enlaza esa corrida, o la evidencia
-  combinada que se describe abajo. Una corrida completa en verde sobre la rama de un PR vale como «CI completo sobre
+- Antes de abrir cada PR de `dev` a `main` se corre en local, sobre el commit de `dev` que va a pasar, la verificación
+  equivalente al CI completo (David, 2026-12-15; sustituye la corrida en GitHub del 2026-11-21), desde `production-board-v2`
+  y con el Mac sin otras pruebas (turno de `test:api`): `npm run verificar`, `npm run test:api -- --seguir` (todos los
+  grupos aunque uno falle), `npm run test:db-isolation` y `npm run test:navegador-completo` (las 4 partes de navegador y
+  las suites de instalación de `ci.yml`, una tras otra en el arnés). Si algo entra a `dev` después, se cubre lo que trajo
+  (sus suites o herramientas) y se vuelve a correr `npm run verificar` sobre la punta. El PR a `main` lleva la tabla de
+  resultados con su commit y la lista de lo que entró después. El CI completo en GitHub
+  (`gh workflow run ci.yml --ref dev -f navegador=true`) queda como alternativa, con las reglas de evidencia que siguen. Una corrida completa en verde sobre la rama de un PR vale como «CI completo sobre
   `dev`» si, después de fusionarlo, `git rev-parse origin/dev^{tree}` es igual al árbol del commit probado. También vale
   si entre el commit probado y `origin/dev` solo cambiaron archivos `.md` (`git diff --name-only <commit probado>
   origin/dev`), ninguno bajo `.github/`, `.githooks/`, `.claude/hooks/` ni `production-board-v2/apps/api/migrations/`,
   y el job barato de cada PR que los trajo salió en verde. Si cambió cualquier otro archivo, no vale y se corre la
   completa. El PR a `main` muestra los dos árboles o esa lista de archivos (David, 2026-11-26). Como máximo un PR de
   `dev` a `main` por día, en hora de México (David, 2026-11-26). Un segundo pase el mismo día solo va con el OK
-  explícito de David para ese pase; antes de pedirlo, la sesión le recuerda que una corrida completa ronda los 160
-  minutos de GitHub (medido el 2026-11-25).
-  Tras un rojo en el CI completo (David, 2026-11-26):
+  explícito de David para ese pase; si se fuera a usar el CI completo en GitHub, la sesión le recuerda antes que ronda
+  los 160 minutos (medido el 2026-11-25).
+  Tras un rojo en el CI completo en GitHub (David, 2026-11-26):
   1. Antes de lanzar otra corrida, se lee el registro del job que falló y se dice si el fallo parece intermitente
      (tiempos, infraestructura, no se reproduce) o real.
   2. Si es intermitente, se reintentan una vez solo los jobs fallidos de esa misma corrida
@@ -119,10 +126,11 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
      - en la completa original, todos los jobs que no fallaron terminaron en verde;
      - entre el commit de la completa original y el de la última dirigida (o el del arreglo), `dev` solo recibió el
        arreglo de ese rojo y cambios documentales;
-     - el plan de suites del PR del arreglo no recomendó el CI completo: no tocó el núcleo ni pidió más de 24 suites.
+     - el plan de suites del arreglo (`dev/erp/suites-por-cambio.mjs`) no recomendó la verificación completa: no tocó el
+       núcleo ni pidió más de 24 suites.
      Si falla alguna, se corre la completa otra vez. La descripción del PR a `main` lista las corridas enlazadas, sus
      commits y por qué vale la evidencia combinada.
-  Además del CI completo, se corre el Semgrep de
+  Además de la verificación completa, se corre el Semgrep de
   `production-board-v2/docs/ERP-AMENAZAS-STRIDE.md` §3 y se compara con su tabla; un hallazgo que no esté en ella se
   presenta a David antes de abrir el PR. Si Semgrep no está instalado, se reporta como no ejecutada y no se instala sin
   su OK.
@@ -140,7 +148,7 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - Subagentes del proyecto en `.claude/agents/`: `revisor-spec` revisa el diff, sin editar ni ejecutar, contra las
   decisiones del laboratorio, la SPEC y la guía de módulos; es obligatorio antes de fusionar en `dev` y opcional antes
   del commit. `verificador-navegador` corre en el arnés aislado las suites de navegador y de API del módulo tocado
-  (máximo 12 suites o 15 minutos; si son más, decide David); es obligatorio antes de fusionar en `dev` todo cambio que
+  (máximo 12 suites o 15 minutos; si son más, la sesión las corre con `npm run test:navegador-completo -- --suites`, Infraestructura); es obligatorio antes de fusionar en `dev` todo cambio que
   toque la web o la API de un módulo. La descripción del PR lleva el resultado de ambos: hallazgos, la tabla de
   discrepancias SPEC–código, suites corridas y lo no ejecutado. Desde la segunda ronda de `revisor-spec`, quien lo
   invoca le pasa el número de ronda, el informe anterior (guardado en `production-board-v2/test-results/revision/`) y
