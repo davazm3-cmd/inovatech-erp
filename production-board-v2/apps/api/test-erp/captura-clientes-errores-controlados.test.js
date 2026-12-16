@@ -6,7 +6,8 @@
 import {before, after, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {config, owner, nuevaApp, cliente, sesion} from './helpers.js';
+import {config, owner, USERS, nuevaApp, cliente, sesion} from './helpers.js';
+import {capturarConfiguracion, restaurarConfiguracion} from './captura-configuracion-fixture.js';
 
 let app, http, admin, customer;
 before(async () => {
@@ -59,4 +60,24 @@ test('sucursal con una revisión vieja responde 409 REVISION_CAMBIO (no 503)', a
   const r = await http.post(admin, url, {branch_id: alta.body.branch_id, name: 'Sucursal errores SINTÉTICA', address: null, phone: null, email: null, active: false, expected_revision: '99', reason: 'Revisión vieja SINTÉTICA'});
   assert.equal(r.status, 409, JSON.stringify(r.body));
   assert.equal(r.body.code, 'REVISION_CAMBIO');
+});
+
+test('políticas de una clínica inactiva: lo dice y pide reactivarla, en vez de llamarla dentista independiente', async () => {
+  const url = `/api/v1/captura/clientes/${customer}/politicas`, estado = activa => owner.query('UPDATE customers SET active=$3 WHERE laboratory_id=$1 AND id=$2', [config.labId, customer, activa]);
+  const revision = (await http.get(admin, url)).body.policy?.revision ?? '0';
+  await estado(false);
+  try {
+    const r = await http.post(admin, url, {who_creates_orders: 'ambos', visibility: ['ordenes'], branch_required: false, expected_revision: revision, reason: 'Clínica inactiva SINTÉTICA'});
+    assert.equal(r.status, 409, JSON.stringify(r.body)); assert.equal(r.body.code, 'CLIENTE_INACTIVO'); assert.match(r.body.message, /está inactivo/);
+  } finally {await estado(true);}
+});
+
+test('dos personas guardan a la vez un ajuste que nadie había guardado: una lo guarda y la otra recibe 409 REVISION_CAMBIO (no 503)', async () => {
+  const scope = 'ordenes.presupuestos', url = `/api/v1/configuracion/ajustes/${scope}`, previa = await capturarConfiguracion(owner, config.labId, [scope]);
+  try {
+    const revision = (await http.get(admin, url)).body.revision, otra = await sesion('admin');
+    const rs = await Promise.all([admin, otra].map((s, i) => http.post(s, url, {expected_revision: revision, payload: {vigencia_dias: 7 + i}, reason: 'Guardado simultáneo SINTÉTICO'})));
+    assert.deepEqual(rs.map(r => r.status).sort(), [200, 409], JSON.stringify(rs.map(r => r.body)));
+    assert.equal(rs.find(r => r.status === 409).body.code, 'REVISION_CAMBIO');
+  } finally {await restaurarConfiguracion(owner, config.labId, USERS.admin, previa);}
 });

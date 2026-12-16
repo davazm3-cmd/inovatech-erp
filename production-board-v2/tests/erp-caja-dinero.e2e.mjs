@@ -191,7 +191,7 @@ test('AUD-09: la fila propia no ofrece cambiar la facultad mientras la regla est
     const regla = section.getByTestId('regla-autoconcesion');
     await regla.getByText('Encendida', {exact: true}).waitFor();
     assert.match(await texto(regla), /Autoconcesión de la facultad: Encendida/);
-    await section.getByLabel('Contexto administrativo', {exact: true}).selectOption(CTX_ADMIN);
+    await section.getByLabel('Administrar como', {exact: true}).selectOption(CTX_ADMIN);
     const propia = section.getByTestId(`manual-grant-${CTX_ADMIN}`);
     await propia.getByTestId('concesion-propia').waitFor();
     assert.match(await texto(propia.getByTestId('concesion-propia')), /Es tu propia facultad: la cambia otra persona/);
@@ -245,7 +245,8 @@ test('AUD-107: sin «Política de pagos manuales» la regla no se ofrece apagar 
     await regla.getByText('Encendida', {exact: true}).waitFor();
     const falta = regla.getByTestId('regla-autoconcesion-sin-permiso');
     await falta.waitFor();
-    assert.match(await texto(falta), /Apagar esta regla exige el permiso «Política de pagos manuales» \(finanzas\.politica_pagos_manuales\)/);
+    assert.match(await texto(falta), /Apagar esta regla exige el permiso «Política de pagos manuales», que asigna/);
+    assert.doesNotMatch(await texto(falta), /politica_pagos_manuales/, 'sin el nombre interno del permiso');
     assert.equal(await regla.getByRole('button', {name: 'Apagar regla'}).count(), 0, 'no se ofrece apagarla');
     await captura(page, '07-regla-sin-permiso');
   } finally {

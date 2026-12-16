@@ -284,6 +284,7 @@ test('alertas: reglas configuradas, detalle por rango y estado sin configuració
   const calendario = await leerCalendarioPlazos(owner, {labId: lab}, fechaHoy);
   const venc = {n: calendario ? compromisos.filter(f => diasHabilesAtrasoCaptura({vencimiento: f, hoy: fechaHoy, calendar: calendario}) > 0).length : compromisos.length};
   const det = (await http.get(S.lectura, '/api/v1/inteligencia/alertas/ordenes_vencidas')).body;
+  assert.deepEqual([det.registros, det.truncado], [det.items.length, false], 'el detalle dice cuántos registros hay en total');
   assert.equal(det.atraso_habiles, Boolean(calendario));
   assert.equal(det.items.length, venc.n);
   assert.equal(hoy.alertas.items.find(a => a.id === 'ordenes_vencidas')?.conteo ?? 0, venc.n);
@@ -421,6 +422,8 @@ test('estrategias con indicador económico: solo con permiso de economía y con 
 
 test('pronóstico: registro ex ante, sin duplicados y precisión solo con semanas cerradas', async () => {
   const op = (await http.get(S.coordinador, '/api/v1/inteligencia/operacional')).body;
+  assert.equal(op.retrabajos_activos_total, (await owner.query("SELECT count(*)::int AS n FROM reworks WHERE laboratory_id=$1 AND status<>'completado'", [lab])).rows[0].n);
+  assert.ok(op.retrabajos_activos.every(x => !('total' in x)));
   assert.equal(op.pronostico.configurado, true);
   const prox = op.pronostico.proxima;
   assert.equal(new Date(`${prox.inicio}T12:00:00Z`).getUTCDay(), 1);

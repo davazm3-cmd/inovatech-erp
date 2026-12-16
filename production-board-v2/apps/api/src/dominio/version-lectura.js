@@ -9,16 +9,28 @@ import {trasConfirmar,trasRevertir,limpiarTrasConfirmar} from './version-tablero
 
 const VERSIONES_EN_MEMORIA=4;
 const porCorte=new WeakMap(),lru=new Map();
+// Último uso de cada versión por un corte nuevo. La limpieza borra versiones viejas que ningún corte vigente referencia, pero un
+// corte compartido puede seguir en la caché más tiempo y volver a usarse: mientras tenga uso reciente su versión no se borra, y la
+// que ya no lo tiene se retira (el siguiente uso de ese corte estrena id y se vuelve a guardar).
+const USO_RECIENTE_MS=6*60_000,usos=new Map();
 const contadores={versiones:0,persistidas:0,omitidas_lock:0,bloques_memoria:0,bloques_tabla:0};
 export const estadisticasVersionesLectura=()=>({...contadores});
 export const reiniciarEstadisticasVersionesLectura=()=>{for(const k of Object.keys(contadores))contadores[k]=0;};
 export const olvidarVersionesLectura=()=>lru.clear();
+// Pruebas: como si la versión llevara `ms` sin usarse.
+export const envejecerVersionLectura=(id,ms)=>{const u=usos.get(id);if(u)u.ms-=ms;};
+function versionesEnUso(){
+  const limite=performance.now()-USO_RECIENTE_MS;
+  for(const [id,{corte,ms}] of usos)if(ms<limite){usos.delete(id);porCorte.delete(corte);}
+  return [...usos.keys()];
+}
 const recordar=v=>{lru.delete(v.id);lru.set(v.id,v);while(lru.size>VERSIONES_EN_MEMORIA)lru.delete(lru.keys().next().value);};
 
 // Versión (id estable) de un corte compartido; `corte.encodedChunks` son sus bloques y `corte.items.length` el total.
 export function versionDeCorte(corte,resource) {
   let v=porCorte.get(corte);
   if(!v){v={id:randomUUID(),resource,bloques:corte.encodedChunks,total:corte.items.length,persistida:false};porCorte.set(corte,v);contadores.versiones++;}
+  usos.set(v.id,{corte,ms:performance.now()});
   recordar(v);
   return v;
 }
@@ -64,8 +76,8 @@ export async function bloquesDeVersion(c,config,id,primero,n) {
 export function limpiarVersionesLectura(c,pool,config,actual) {
   // Después del COMMIT del corte, como limpiarVersiones (version-tablero.js): dentro de REPEATABLE READ los cortes
   // simultáneos chocaban al borrar las mismas versiones viejas (40001).
-  limpiarTrasConfirmar(c,pool,'read_versions',`DELETE FROM read_versions v WHERE v.laboratory_id=$1 AND v.id<>$2
+  limpiarTrasConfirmar(c,pool,'read_versions',`DELETE FROM read_versions v WHERE v.laboratory_id=$1 AND v.id<>$2 AND v.id<>ALL($3::uuid[])
     AND v.created_at<clock_timestamp()-interval '6 minutes'
     AND NOT EXISTS (SELECT 1 FROM read_queries q WHERE q.laboratory_id=v.laboratory_id AND q.version_id=v.id
-      AND q.expires_at>clock_timestamp())`,[config.labId,actual]);
+      AND q.expires_at>clock_timestamp())`,()=>[config.labId,actual,versionesEnUso()]);
 }

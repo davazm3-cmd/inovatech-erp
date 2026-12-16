@@ -106,7 +106,7 @@ const RecallLote = ({ onSelectLot }) => {
                     <span className={cn('whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium', toneBadge(RECALL_SEVERITY[r.severity]?.tone))}>Severidad {RECALL_SEVERITY[r.severity]?.label}</span>
                     <span className="font-mono">{r.lot_code}</span>
                     <span className="text-muted-foreground">{r.sku_name}</span>
-                    <span className="text-muted-foreground">· {r.orders} orden(es) · existencia {fmtQty(r.on_hand, r.unit)}</span>
+                    <span className="text-muted-foreground">· {r.orders} orden(es) · {r.on_hand === null ? 'existencia oculta mientras cuentas este artículo' : `existencia ${fmtQty(r.on_hand, r.unit)}`}</span>
                     <span className="ml-auto text-muted-foreground">{fmtDateTime(r.opened_at)} · {r.opened_by}</span>
                     {r.status === 'abierto' && permisos.recall && (
                       <Button variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={() => { setResolucion('baja'); setMotivo(''); setCerrar(r); }} data-testid="inv-recall-cerrar">Cerrar caso</Button>

@@ -255,6 +255,7 @@ export function SubirArchivoDialog({ open, onClose, entidadFija = null, opciones
 export function RetirarArchivoDialog({ archivo, onClose, onSaved }) {
   const envio = useEnvio();
   const [motivo, setMotivo] = useState('');
+  useEffect(() => { setMotivo(''); envio.setError(null); }, [archivo?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const submit = async (e) => {
     e.preventDefault();
     const r = await envio.enviar(`/archivos/${archivo.id}/retiro`, { reason: motivo });
@@ -277,6 +278,9 @@ export function CambiarEstadoDialog({ cliente, opciones, onClose, onSaved }) {
   const envio = useEnvio();
   const [estado, setEstado] = useState(null);
   const [motivo, setMotivo] = useState('');
+  // Cada vez que se abre empieza en blanco: sin el estado ni el motivo de la vez anterior.
+  const abierto = Boolean(cliente);
+  useEffect(() => { setEstado(null); setMotivo(''); envio.setError(null); }, [abierto]); // eslint-disable-line react-hooks/exhaustive-deps
   const cfg = opciones?.transiciones;
   const destinos = cliente ? cfg?.transiciones?.[cliente.estado] ?? [] : [];
   const submit = async (e) => {

@@ -214,11 +214,11 @@ const BottleneckIntelligence = ({ model }) => {
 };
 
 // ── (d') Retrabajo ───────────────────────────────────────────────────────────────────────────────────
-export const ReworkAnalytics = ({ model, activos, umbrales }) => {
+export const ReworkAnalytics = ({ model, activos, activosTotal, umbrales }) => {
   const kpi = kpiDe(model, 'rework');
   const hist = flowTrends();
   const data = useMemo(() => hist.map((d) => ({ day: d.day, rework: d.rework })), [hist]);
-  const costo = FLOW_COSTS.disponible ? activos.length * FLOW_COSTS.costoRetrabajoPU : null;
+  const costo = FLOW_COSTS.disponible ? activosTotal * FLOW_COSTS.costoRetrabajoPU : null;
   const umbral = umbrales?.retrabajo_wip_pct;
   return (
     <Section title="Retrabajo en proceso ahora" description="% del trabajo en proceso con retrabajo activo · tendencia diaria · registros abiertos en Calidad">
@@ -227,7 +227,7 @@ export const ReworkAnalytics = ({ model, activos, umbrales }) => {
           <FlowKpi label={kpi.label} value={kpi.display} sub={`% de los trabajos en proceso que están en retrabajo, ahora${umbral != null ? ` · alerta desde ${umbral}%` : ''}`} icon={RotateCcw}
             tone={umbral != null && kpi.value > umbral ? 'amber' : undefined} />
           <FlowKpi label="Costo de retrabajo (estimación)" value={costo == null ? '—' : fmtMXN(costo)}
-            sub={costo == null ? 'Tu sesión no puede ver importes, o falta el costo de referencia que define el laboratorio' : `${activos.length} activo(s)`}
+            sub={costo == null ? 'Tu sesión no puede ver importes, o falta el costo de referencia que define el laboratorio' : `${activosTotal} activo(s)`}
             tone={costo ? 'amber' : undefined} />
         </div>
         <Card className="lg:col-span-3">
@@ -259,6 +259,7 @@ export const ReworkAnalytics = ({ model, activos, umbrales }) => {
           </TableHeader>
           <TableBody>
             {!activos.length && <TableRow><TableCell colSpan={6} className="py-3 text-center text-xs text-muted-foreground">Sin retrabajos activos</TableCell></TableRow>}
+            {activosTotal > activos.length && <TableRow><TableCell colSpan={6} className="py-2 text-xs text-muted-foreground">Se muestran los {activos.length} más antiguos de {activosTotal}.</TableCell></TableRow>}
             {activos.map((r) => (
               <TableRow key={r.code} data-retrabajo={r.code}>
                 <TableCell className="py-2 font-mono text-[12px] font-semibold">{r.code}</TableCell>
@@ -503,7 +504,7 @@ const TIPO_LLANO = { elevar: 'Más capacidad', explotar: 'Aprovechar mejor', sub
 const TIPO_CHIP = {
   explotar: 'border-sky-200 bg-sky-50 text-sky-700', subordinar: 'border-violet-200 bg-violet-50 text-violet-700', elevar: 'border-emerald-200 bg-emerald-50 text-emerald-700',
 };
-const AiRecommendations = ({ model, activos, umbrales, onSimulate }) => {
+const AiRecommendations = ({ model, activosTotal, umbrales, onSimulate }) => {
   const recs = useMemo(() => recomendaciones({
     restriccion: model.constraint,
     estaciones: model.stations,
@@ -512,11 +513,11 @@ const AiRecommendations = ({ model, activos, umbrales, onSimulate }) => {
     prediccion: model.sla.prediccion,
     retrabajoPct: kpiDe(model, 'rework')?.value ?? 0,
     umbralRetrabajo: umbrales?.retrabajo_wip_pct ?? null,
-    retrabajosActivos: activos.length,
+    retrabajosActivos: activosTotal,
     costoRetrabajoUP: FLOW_COSTS.disponible ? FLOW_COSTS.costoRetrabajoPU : null,
     saturacionAlta: RESTRICCIONES.saturacion?.alta ?? null,
     fmt: { horas: fmtHours, mxn: fmtMXN },
-  }), [model, activos, umbrales]);
+  }), [model, activosTotal, umbrales]);
   return (
     <Section title="Recomendaciones" description="Sugerencias a partir del flujo actual; no cambian nada por sí solas"
       action={<span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800"><AlertTriangle className="h-3 w-3" /> Solo recomendación</span>}>
@@ -555,7 +556,7 @@ export const RetrabajoAhora = ({ model, resumen }) => {
   const op = useApiQuery('/inteligencia/operacional');
   if (!model?.kpis?.length) return <AvisoSinDatos>El flujo de los trabajos aún no está disponible.</AvisoSinDatos>;
   const umbrales = op.data?.umbrales ?? resumen?.umbrales ?? null;
-  return <ReworkAnalytics model={model} activos={op.data?.retrabajos_activos ?? []} umbrales={umbrales} />;
+  return <ReworkAnalytics model={model} activos={op.data?.retrabajos_activos ?? []} activosTotal={op.data?.retrabajos_activos_total ?? 0} umbrales={umbrales} />;
 };
 
 // ── Página ────────────────────────────────────────────────────────────────────────────────────────────
@@ -564,7 +565,7 @@ const Operacional = ({ model, gestionar, resumen }) => {
   const whatIfRef = useRef(null);
   const op = useApiQuery('/inteligencia/operacional');
   const umbrales = op.data?.umbrales ?? resumen?.umbrales ?? null;
-  const activos = op.data?.retrabajos_activos ?? [];
+  const activosTotal = op.data?.retrabajos_activos_total ?? 0;
   const handleSimulate = (preset) => {
     setScenario({ ...ESCENARIO_BASE, ...preset });
     whatIfRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -585,7 +586,7 @@ const Operacional = ({ model, gestionar, resumen }) => {
         : <Section title="Pronóstico" description="Producción semanal proyectada y precisión histórica"><AvisoSinDatos>{op.error ? describeError(op.error) : 'Cargando pronóstico…'}</AvisoSinDatos></Section>}
       <BottleneckIntelligence model={model} />
       <WhatIf model={model} scenario={scenario} setScenario={setScenario} anchorRef={whatIfRef} />
-      <AiRecommendations model={model} activos={activos} umbrales={umbrales} onSimulate={handleSimulate} />
+      <AiRecommendations model={model} activosTotal={activosTotal} umbrales={umbrales} onSimulate={handleSimulate} />
     </div>
   );
 };

@@ -35,7 +35,8 @@ export async function registrar({app,pool,config}){
   return{items};
  });
  // Solo administración del laboratorio: la recepción global no administra cuentas.
- read('/api/v1/captura/usuarios-portal',['configuracion.usuarios'],async c=>{
+ read('/api/v1/captura/usuarios-portal',['configuracion.usuarios'],async(c,req)=>{
+  const q=parse(z.strictObject({q:z.string().trim().max(120).optional()}),req.query??{}),term=q.q?foldText(q.q)||null:null;
   const items=(await c.query(`SELECT l.context_id,l.status,l.revision::text AS revision,i.customer_id,i.kind,i.dentist_id,
     u.id AS user_id,u.display_name,inv.email,i.dentist_restricted,i.branch_restricted,
     i.dentist_ids,i.branch_ids
@@ -44,8 +45,9 @@ export async function registrar({app,pool,config}){
    JOIN user_invitations inv ON(inv.laboratory_id,inv.id)=(i.laboratory_id,i.invitation_id)
    JOIN order_contexts ctx ON(ctx.laboratory_id,ctx.id)=(l.laboratory_id,l.context_id)
    JOIN users u ON(u.laboratory_id,u.id)=(ctx.laboratory_id,ctx.user_id)
-   WHERE l.laboratory_id=$1 ORDER BY lower(u.display_name),l.context_id LIMIT 200`,[lab])).rows;
-  return{items};
+   WHERE l.laboratory_id=$1 AND($2::text IS NULL OR strpos(${fold('u.display_name')},$2)>0 OR strpos(${fold('inv.email')},$2)>0)
+   ORDER BY lower(u.display_name),l.context_id LIMIT 201`,[lab,term])).rows;
+  return{items:items.slice(0,200),truncated:items.length>200};
  });
  command('/api/v1/captura/usuarios-portal/:id/estado',{
   name:'cambiarEstadoUsuarioPortal',params,permissions:['configuracion.usuarios'],

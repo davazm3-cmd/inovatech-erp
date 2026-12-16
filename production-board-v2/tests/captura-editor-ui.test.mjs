@@ -33,4 +33,15 @@ test('CA-248: la pantalla conserva cantidad histórica sin cambio tras bajar el 
 });
 
 test('El concepto no reemplaza el tipo elegido ni lo infiere si está vacío',()=>{for(const category of ['', 'fija']){const f=ui.nuevoFormularioCaptura();f.works[0].category=category;assert.deepEqual(ui.seleccionarPrincipalCaptura(f,f.works[0].id,item),f);}const f=ready();assert.equal(ui.payloadCaptura(f,id(5),id(6)).works[0].selected_type,'servicios');});
-
+test('Cambiar en qué trabajo va un objeto enviado es un cambio sin guardar; abrir la orden y repartirlo, no',()=>{
+ const f=ui.nuevoFormularioCaptura(),b=structuredClone(f.works[0]);f.works[0].id='a';b.id='b';f.works.push(b);f.works.forEach((w,i)=>{w.category='fija';w.work_id=['a','b'][i];delete w.sent_items;});
+ f.sent_items=[{kind:'catalogo',item_code:'modelo',label:'Modelo',work_ids:['a']}];
+ const abierta=ui.repartirGuardadoCaptura(f,[]);assert.deepEqual(abierta.works.map(w=>w.sent_items.length),[1,0]);
+ assert.equal(ui.huellaCaptura(ui.repartirGuardadoCaptura(JSON.parse(JSON.stringify(f)),[])),ui.huellaCaptura(abierta));
+ const movida=structuredClone(abierta);movida.works[1].sent_items=movida.works[0].sent_items;movida.works[0].sent_items=[];assert.notEqual(ui.huellaCaptura(movida),ui.huellaCaptura(abierta));
+});
+test('R-133: lo enviado o un escaneo es falta al registrar, no una opción; en el borrador guardado se recuerda',()=>{
+ const f=ui.nuevoFormularioCaptura();assert.match(ui.faltaEnviadoCaptura(f)[0],/Marca «Lo que envía/);assert.deepEqual(ui.faltaEnviadoCaptura(f,{conEscaneo:true}),[]);
+ assert.match(ui.recomendacionesRevisionCaptura(f,{borrador:true})[0],/Para registrarla hace falta/);assert.deepEqual(ui.recomendacionesRevisionCaptura(f),[]);
+ f.sent_items=[{kind:'otro',other_text:'Llave'}];assert.deepEqual(ui.faltaEnviadoCaptura(f),[]);assert.deepEqual(ui.recomendacionesRevisionCaptura(f,{borrador:true}),[]);
+});

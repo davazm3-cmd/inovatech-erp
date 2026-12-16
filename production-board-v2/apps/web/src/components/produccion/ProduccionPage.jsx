@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {toast} from 'sonner';
 import { Helmet } from 'react-helmet';
 import {
   ClipboardCheck,
@@ -28,7 +27,8 @@ import { AdelantarDialog, EntregaDialog } from '@/components/flow/DialogosFlujo'
 import {modeloPresentacion} from '@/lib/operacion';
 import {useApiQuery} from '@/lib/useApi';
 import {useConsultaLista} from '@/lib/useConsultaLista';
-import {api, describeError} from '@/lib/api';
+import {describeError} from '@/lib/api';
+import {unidadesPorEntregar} from '@/lib/entregaDirecta';
 import Paginacion from './Paginacion';
 import {LoadingState, ErrorState} from './StateViews';
 import { SLA_META, buildFlowModel } from '@/lib/flow';
@@ -259,9 +259,8 @@ const ProduccionPage = ({
 
   // Entregar: todas las UP listas de la orden (el diálogo permite elegir).
   const abrirEntrega = async (unit) => {
-    let hermanas;
-    try {hermanas = (await api(`/produccion/ordenes/${unit.orderId}/unidades`)).items.filter(u => !u.pendiente);}
-    catch (error) {toast.error(describeError(error)); return;}
+    const hermanas = await unidadesPorEntregar(unit.orderId);
+    if (!hermanas) return;
     setEntrega({
       orderId: unit.orderId, orderCode: unit.orderCode,
       listas: hermanas.filter((u) => u.status === 'lista'),

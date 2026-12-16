@@ -222,22 +222,27 @@ export const ENVIO_SQL = `SELECT s.id,s.code,s.status,s.customer_id,cu.kind AS c
 // `shipment_id` es el envío en que se registró la pieza. Una sola consulta, sin una por pieza.
 // 217: `trabajos` son las posiciones de los trabajos donde la captura lo marcó (vacío en órdenes anteriores); la pieza se
 // registra y se regresa una vez aunque esté en varios.
+// Una revisión nueva que conserva la pieza (p. ej. al cambiar una fecha) conserva su resultado: se toma el registro más reciente de la misma
+// pieza en la orden. `registro` dice en qué revisión y renglón quedó, que es donde se anotan sus correcciones.
 export async function materialPorOrden(c, config, orderIds) {
   const porOrden = new Map(orderIds.map(id => [id, []]));
   if (!orderIds.length) return porOrden;
-  const rows = (await c.query(`SELECT e.order_id,e.item_no,e.label,e.other_text,x.outcome AS outcome_original,x.shipment_id,k.new_outcome,
+  const rows = (await c.query(`SELECT e.order_id,e.item_no,e.label,e.other_text,x.outcome AS outcome_original,x.shipment_id,x.header_revision::text AS registro_revision,x.item_no AS registro_item,k.new_outcome,
       coalesce(k.n,0)::int AS correcciones,
       coalesce((SELECT array_agg(w.position ORDER BY w.position) FROM order_sent_item_works l JOIN works w ON (w.laboratory_id,w.id)=(l.laboratory_id,l.work_id)
         WHERE (l.laboratory_id,l.order_id,l.header_revision,l.item_no)=(e.laboratory_id,e.order_id,e.header_revision,e.item_no)),'{}') AS trabajos FROM orders o
     JOIN order_sent_items e ON (e.laboratory_id,e.order_id,e.header_revision)=(o.laboratory_id,o.id,o.header_revision)
-    LEFT JOIN logistics_sent_item_outcomes x ON (x.laboratory_id,x.order_id,x.header_revision,x.item_no)=(e.laboratory_id,e.order_id,e.header_revision,e.item_no)
+    LEFT JOIN LATERAL (SELECT y.* FROM logistics_sent_item_outcomes y JOIN order_sent_items p ON (p.laboratory_id,p.order_id,p.header_revision,p.item_no)=(y.laboratory_id,y.order_id,y.header_revision,y.item_no)
+      WHERE y.laboratory_id=e.laboratory_id AND y.order_id=e.order_id AND y.header_revision<=e.header_revision
+        AND (p.kind,p.item_code,p.other_text) IS NOT DISTINCT FROM (e.kind,e.item_code,e.other_text)
+      ORDER BY y.header_revision DESC,(y.item_no=e.item_no) DESC,y.item_no LIMIT 1) x ON true
     LEFT JOIN LATERAL (SELECT (array_agg(k.new_outcome ORDER BY k.correction_no DESC))[1] AS new_outcome,count(*) AS n
       FROM logistics_sent_item_outcome_corrections k
       WHERE (k.laboratory_id,k.order_id,k.header_revision,k.item_no)=(x.laboratory_id,x.order_id,x.header_revision,x.item_no)) k ON true
     WHERE o.laboratory_id=$1 AND o.id=ANY($2::uuid[]) ORDER BY e.order_id,e.item_no`, [config.labId, orderIds])).rows;
   for (const x of rows) porOrden.get(x.order_id).push({item_no: x.item_no, label: x.label, other_text: x.other_text,
     outcome: x.new_outcome ?? x.outcome_original, outcome_original: x.outcome_original, corregido: x.correcciones > 0, correcciones: x.correcciones,
-    shipment_id: x.shipment_id, trabajos: x.trabajos});
+    shipment_id: x.shipment_id, registro: x.registro_revision === null ? null : {revision: x.registro_revision, item_no: x.registro_item}, trabajos: x.trabajos});
   return porOrden;
 }
 // Única consulta del candado: órdenes vigentes del envío con piezas sin registrar. Sirve a cargarEnvio y a entregarEnvio.
@@ -289,6 +294,8 @@ export function preparacion(s) {
     devolucion_estado: s.devoluciones_bloqueantes?.some(d => d.estado === 'retenido') ? 'retenido' : s.devoluciones_bloqueantes?.length ? 'en_revision' : null,
   };
 }
+// Bultos que el envío todavía lleva: lo ya entregado en una entrega parcial no ocupa lugar en la ruta.
+export const bultosPorLlevar = s => s.packages.filter(p => p.status !== 'entregado').length;
 export function etapaEnvio(s) {
   const p = preparacion(s);
   if (s.status === 'cancelada') return 'cancelado';

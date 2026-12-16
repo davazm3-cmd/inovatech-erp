@@ -223,7 +223,8 @@ export const inventarioProveedores = ctx => leerModulo(ctx, '/api/v1/inventario/
 // totales de las órdenes de compra siguen exigiendo el permiso de costos (DEC-5): sin él llegan vacíos, aunque Inventarios se los
 // entregue a quien aprueba compras.
 export async function inventarioOrdenes(ctx) {
-  const res = await leerModulo(ctx, '/api/v1/inventario/compras/ordenes');
+  // Solo las abiertas: sin el filtro, el tope de la lista (las más recientes) podía dejar fuera una abierta antigua.
+  const res = await leerModulo(ctx, '/api/v1/inventario/compras/ordenes?estado=abiertas');
   if (res.estado !== 'ok' || ctx.costos) return res;
   return {...res, datos: {...res.datos, prices_visible: false, items: res.datos.items.map(o => ({...o, total: null}))}};
 }

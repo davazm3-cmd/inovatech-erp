@@ -31,7 +31,7 @@ const EN_LABORATORIO = ACTIVAS;
 // (customer_portal_settings). No hay acceso externo ni cuentas de clínica: la abre personal del laboratorio con
 // dentistas.leer, y la economía exige además permiso interno de economía. Lo no habilitado no sale del servidor.
 const PortalClinica = ({ clienteId, onClose, perms, onNavigateModule, onChanged }) => {
-  const q = useApiQuery(`/dentistas/clientes/${clienteId}/portal`, { keepPrevious: false });
+  const q = useApiQuery(`/dentistas/clientes/${clienteId}/portal`, { keepPrevious: 'misma-ruta' });
   const [tab, setTab] = useState('inicio');
   const [filtroInicial, setFiltroInicial] = useState(null);
   const [editar, setEditar] = useState(false);
@@ -106,17 +106,18 @@ const PortalClinica = ({ clienteId, onClose, perms, onNavigateModule, onChanged 
 // si la clínica lo tiene habilitado.
 const NIVEL = { critica: { icon: AlertTriangle, tone: 'red' }, advertencia: { icon: AlertTriangle, tone: 'amber' }, info: { icon: Clock, tone: 'blue' }, ok: { icon: CheckCircle2, tone: 'emerald' } };
 const InicioTab = ({ d, onIr }) => {
-  const activas = d.ordenes.filter((o) => ACTIVAS.includes(o.estado_externo));
+  // Los conteos los da el servidor sobre todas las órdenes; la lista puede venir recortada.
+  const porEstado = d.conteos.por_estado;
   const correcciones = d.ordenes.filter((o) => o.requiere_correccion);
-  const entregadas = d.ordenes.filter((o) => o.estado_externo === 'entregada');
+  const activas = ACTIVAS.reduce((n, k) => n + (porEstado[k] ?? 0), 0);
   const vencido = d.cuenta && Number(d.cuenta.vencido) > 0;
   // AUD-73 (David, 2026-10-08): el saldo de una orden cancelada que el laboratorio aún revisa (por decidir) va dentro del saldo
   // como «en revisión», nunca como vencido. AUD-89: «incluye $Y de saldo en revisión», para no confundirlo con el estado de orden.
   const enRevision = enRevisionTexto(d.cuenta);
   const kpis = [
-    { label: 'Órdenes activas', value: d.ve.ordenes ? activas.length : '—', icon: Clock, tone: 'blue' },
-    { label: 'Requieren corrección', value: d.ve.ordenes ? correcciones.length : '—', icon: AlertTriangle, tone: correcciones.length ? 'amber' : 'slate', sub: 'Observaciones del laboratorio' },
-    { label: 'Trabajos entregados', value: d.ve.historial ? entregadas.length : '—', icon: PackageCheck, tone: 'emerald' },
+    { label: 'Órdenes activas', value: d.ve.ordenes ? activas : '—', icon: Clock, tone: 'blue' },
+    { label: 'Requieren corrección', value: d.ve.ordenes ? d.conteos.correcciones : '—', icon: AlertTriangle, tone: d.conteos.correcciones ? 'amber' : 'slate', sub: 'Observaciones del laboratorio' },
+    { label: 'Trabajos entregados', value: d.ve.historial ? porEstado.entregada ?? 0 : '—', icon: PackageCheck, tone: 'emerald' },
     { label: 'Saldo con el laboratorio', value: d.cuenta ? money(d.cuenta.saldo) : 'No visible', icon: Wallet, tone: vencido ? 'orange' : 'blue', testId: 'portal-kpi-saldo',
       sub: d.cuenta ? `Cargos autorizados por pagar${enRevision ? ` · ${enRevision}` : ''}` : !d.ve.estado_cuenta ? 'La clínica no tiene habilitado el estado de cuenta' : 'Tu sesión no puede ver importes' },
   ];
@@ -150,7 +151,7 @@ const InicioTab = ({ d, onIr }) => {
               <button key={k} type="button" data-testid={`portal-estado-${k}`} disabled={!visible} onClick={() => onIr('ordenes', { segmento: historial ? 'historial' : 'laboratorio', estado: k })}
                 className="rounded-lg border bg-card p-3 text-left transition-colors hover:border-primary/40 disabled:cursor-default disabled:opacity-60">
                 <DotBadge tone={meta.tone}>{meta.label}</DotBadge>
-                <p className="mt-2 font-mono text-lg font-bold tabular-nums">{visible ? d.ordenes.filter((o) => o.estado_externo === k).length : '—'}</p>
+                <p className="mt-2 font-mono text-lg font-bold tabular-nums">{visible ? porEstado[k] ?? 0 : '—'}</p>
               </button>
             );
           })}
@@ -320,6 +321,7 @@ const OrdenesTab = ({ d, filtroInicial }) => {
         </p>
       )}
       <p className="mt-3 text-xs text-muted-foreground" data-testid="portal-ordenes-conteo">Mostrando {filtered.length} de {delSegmento.length} órdenes</p>
+      {d.ordenes_recortadas && <p className="mt-1 text-xs text-amber-900" data-testid="portal-ordenes-recorte">La lista trae {d.ordenes.length} de {d.conteos.total} órdenes: primero las que siguen en el laboratorio y luego las entregadas más recientes. Las anteriores están en Historial.</p>}
       <OrdenesTable d={d} ordenes={filtered} hasFilters={hasFilters} onClear={clear} />
     </div>
   );
@@ -369,6 +371,7 @@ const EstadoCuentaTab = ({ d, perms, onNavigateModule }) => {
           </table>
         </div>
       )}
+      {c.movimientos_recortados && <p className="mt-2 text-xs text-amber-900">Se muestran los {c.movimientos.length} movimientos más recientes.</p>}
       {perms.finanzas && (
         <div className="mt-4 flex items-center gap-2 rounded-lg border bg-muted/20 px-3 py-2.5">
           <Lock className="h-3.5 w-3.5 text-muted-foreground" /><p className="text-xs text-muted-foreground">Solo lo ve el laboratorio: pagos y crédito se llevan en Finanzas.</p>

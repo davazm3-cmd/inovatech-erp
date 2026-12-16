@@ -27,13 +27,14 @@ const idParam = z.strictObject({id: uuid});
 const filtros = z.strictObject({supplier_id: uuid.optional(), purchase_order_id: uuid.optional()});
 
 // Pagado neto (aplicaciones de pago con signo a facturas vigentes) y reembolsado de las notas de una OC.
-async function pagoDeOrden(c, config, purchaseOrderId) {
-  const r = (await c.query(`SELECT
+// `alcanza`: lo pagado cubre además el importe pedido; la comparación la hace PostgreSQL con decimales exactos.
+async function pagoDeOrden(c, config, purchaseOrderId, importe) {
+  const r = (await c.query(`SELECT pagado::numeric(14,2)::text AS pagado,reembolsado::numeric(14,2)::text AS reembolsado,reembolsado+$3::numeric<=pagado AS alcanza FROM (SELECT
       (SELECT coalesce(sum(pa.amount),0) FROM supplier_payment_applications pa JOIN supplier_invoices i ON (i.laboratory_id,i.id)=(pa.laboratory_id,pa.invoice_id)
-        WHERE pa.laboratory_id=$1 AND i.purchase_order_id=$2 AND i.cancelled_at IS NULL)::text AS pagado,
+        WHERE pa.laboratory_id=$1 AND i.purchase_order_id=$2 AND i.cancelled_at IS NULL) AS pagado,
       (SELECT coalesce(sum(f.amount),0) FROM supplier_credit_note_refunds f JOIN supplier_credit_notes nn ON (nn.laboratory_id,nn.id)=(f.laboratory_id,f.note_id)
-        WHERE f.laboratory_id=$1 AND nn.purchase_order_id=$2)::text AS reembolsado`, [config.labId, purchaseOrderId])).rows[0];
-  return {pagado: Number(r.pagado), reembolsado: Number(r.reembolsado)};
+        WHERE f.laboratory_id=$1 AND nn.purchase_order_id=$2) AS reembolsado) x`, [config.labId, purchaseOrderId, importe])).rows[0];
+  return r;
 }
 
 export async function registrar({app, pool, config}) {
@@ -47,10 +48,10 @@ export async function registrar({app, pool, config}) {
       SELECT n.id,n.folio,n.supplier_id,s.name AS supplier_name,n.purchase_order_id,${folio('OC', 'o.number')} AS order_folio,${folio('DV', 'r.number')} AS return_folio,
         n.return_id,n.amount::text AS amount,n.aplicado::numeric(14,2)::text AS applied,n.reembolsado::numeric(14,2)::text AS refunded,n.pendiente::numeric(14,2)::text AS pending,
         n.estado AS state,${isoText('n.created_at')} AS created_at,u.display_name AS created_by,
-        (SELECT coalesce(sum(pa.amount),0) FROM supplier_payment_applications pa JOIN supplier_invoices i ON (i.laboratory_id,i.id)=(pa.laboratory_id,pa.invoice_id)
+        n.pendiente>0 AS con_saldo,n.pendiente<=(SELECT coalesce(sum(pa.amount),0) FROM supplier_payment_applications pa JOIN supplier_invoices i ON (i.laboratory_id,i.id)=(pa.laboratory_id,pa.invoice_id)
           WHERE pa.laboratory_id=n.laboratory_id AND i.purchase_order_id=n.purchase_order_id AND i.cancelled_at IS NULL)
         -(SELECT coalesce(sum(f.amount),0) FROM supplier_credit_note_refunds f JOIN supplier_credit_notes nn ON (nn.laboratory_id,nn.id)=(f.laboratory_id,f.note_id)
-          WHERE f.laboratory_id=n.laboratory_id AND nn.purchase_order_id=n.purchase_order_id) AS pagable,
+          WHERE f.laboratory_id=n.laboratory_id AND nn.purchase_order_id=n.purchase_order_id) AS cubierta,
         rf.refunded_on::text AS refunded_on,rf.reference AS refund_reference,rf.note AS refund_note,
         ${isoText('v.voided_at')} AS voided_at,vu.display_name AS voided_by,v.reason AS void_reason
       FROM notas_cr n JOIN inventory_suppliers s ON (s.laboratory_id,s.id)=(n.laboratory_id,n.supplier_id)
@@ -67,9 +68,9 @@ export async function registrar({app, pool, config}) {
       WHERE ($2::uuid IS NULL OR n.supplier_id=$2) AND ($3::uuid IS NULL OR n.purchase_order_id=$3)`, [config.labId, q.supplier_id ?? null, q.purchase_order_id ?? null])).rows[0].q;
     const cxp = verCxp(auth);
     const notas = filas.map(f => {
-      const {pagable, ...h} = f;
-      const puede = Number(f.pending) > 0 && Number(pagable) + 0.005 >= Number(f.pending);
-      const g = cxp ? {...h, can_refund: puede, refund_blocked: Number(f.pending) > 0 && !puede ? 'SIN_PAGO' : null}
+      const {con_saldo, cubierta, ...h} = f;
+      const puede = con_saldo && cubierta;
+      const g = cxp ? {...h, can_refund: puede, refund_blocked: con_saldo && !puede ? 'SIN_PAGO' : null}
         : {...h, refunded_on: null, refund_reference: null, refund_note: null, can_refund: null, refund_blocked: null};
       return precios ? g : {...g, amount: null, applied: null, refunded: null, pending: null};
     });
@@ -142,9 +143,9 @@ export async function registrar({app, pool, config}) {
       if (n.estado === 'reembolsada') fail(409, 'YA_REEMBOLSADA', `la nota ${n.folio} ya fue reembolsada y no tiene más saldo a favor`);
       if (Number(n.pendiente) <= 0) fail(409, 'NOTA_SIN_SALDO', `la nota ${n.folio} no tiene saldo a favor: ya está aplicada a facturas`);
       // David, 2026-12-12: solo se reembolsa si a ese proveedor ya se le pagó algo por esa OC; sin pago, la nota espera a la factura.
-      const p = await pagoDeOrden(c, config, base.purchase_order_id);
-      if (p.reembolsado + Number(n.pendiente) > p.pagado + 0.005) fail(409, 'NOTA_SIN_PAGO',
-        `la nota ${n.folio} no se puede reembolsar todavía: a ese proveedor aún no se le ha pagado esa cantidad por la orden de compra (pagado ${p.pagado.toFixed(2)}, ya reembolsado ${p.reembolsado.toFixed(2)}). La nota espera a la factura y se descuenta de ella`);
+      const p = await pagoDeOrden(c, config, base.purchase_order_id, n.pendiente);
+      if (!p.alcanza) fail(409, 'NOTA_SIN_PAGO',
+        `la nota ${n.folio} no se puede reembolsar todavía: a ese proveedor aún no se le ha pagado esa cantidad por la orden de compra (pagado ${p.pagado}, ya reembolsado ${p.reembolsado}). La nota espera a la factura y se descuenta de ella`);
       await c.query(`INSERT INTO supplier_credit_note_refunds(laboratory_id,id,note_id,amount,refunded_on,reference,note,created_by,operation_id)
         VALUES($1,$2,$3,$4::numeric,$5,$6,$7,$8,$9)`, [config.labId, randomUUID(), n.id, n.pendiente, body.refunded_on, body.reference, body.note ?? null, auth.user_id, key]);
       await comprobarNotasCredito(c);

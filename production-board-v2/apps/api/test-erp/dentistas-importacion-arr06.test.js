@@ -198,3 +198,10 @@ test('un .xlsm o un archivo con fórmula se rechaza con 422 ARCHIVO_RECHAZADO y 
   assert.ok(await bitacora('importacion_rechazada'));
   assert.equal(await dentistas(), antes);
 });
+
+test('auditoría 2026-12-15: el dentista independiente no puede repetir el nombre de un cliente, porque nace con su cuenta', async () => {
+  await altaClinica(nom('Cuenta'));
+  const v = await http.post(S.recepcion, `${U}/validacion`, cuerpo('repetido.xlsx', libroD([ENC, [nom('Cuenta'), '', '', '', '', '', '']])));
+  assert.equal(v.status, 200, JSON.stringify(v.body));
+  assert.match(v.body.lines[0].errors.join(), /Ya existe un cliente con el nombre/);
+});

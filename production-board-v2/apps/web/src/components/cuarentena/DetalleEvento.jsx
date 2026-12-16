@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { RESERVATION_STATUS } from '@/components/inventarios/meta';
 import { useEventHeader, usePaginator } from './consultas';
 import { Valor, Instante, ErrorProyectado, Naturaleza, SeccionPaginada } from './Valores';
 import PrepararResolucion from './PrepararResolucion';
@@ -158,7 +159,7 @@ export default function DetalleEvento({ eventId, onAuth, session }) {
       columnas={['Reserva', 'Posición', 'SKU', 'Cantidad', 'Surtido', 'Unidad', 'Estado']}
       fila={(r) => <tr key={r.reservation_id} data-reservation-id={r.reservation_id} className="border-t">
         <td>{r.reservation_id}</td><td>{r.work_position}</td><td><Valor value={r.sku_code} field="sku_code" ooc={r.out_of_contract_fields} /></td>
-        <td data-field="quantity">{r.quantity}</td><td data-field="fulfilled">{r.fulfilled}</td><td><Valor value={r.unit} field="unit" ooc={r.out_of_contract_fields} /></td><td>{r.status}</td>
+        <td data-field="quantity">{r.quantity}</td><td data-field="fulfilled">{r.fulfilled}</td><td><Valor value={r.unit} field="unit" ooc={r.out_of_contract_fields} /></td><td>{RESERVATION_STATUS[r.status]?.label ?? r.status}</td>
       </tr>} />
   </article></div>;
 }

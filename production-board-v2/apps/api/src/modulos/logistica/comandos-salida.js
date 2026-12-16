@@ -7,7 +7,7 @@ import {entregarUnidades} from '../../dominio/flujo.js';
 import {eventoOrden} from '../../dominio/ordenes.js';
 import {OPERAR, CAJA, MENSAJERO, puede, exigirEnvioPropio, CONFIGURAR, hora, idParam, tipoIncidencia, ajuste, hoy, mensajeroValido, personalDelMensajero, saldoEsperadoDeOrden, catalogoValido, sedeValida,
   rutaBloqueada, exigirDevolucionLiberada, envioBloqueado, envioConRutaBloqueada, bultoBloqueado, eventoCustodia, eventoEfectivo, recetaVigente, cargarEnvios, preparacion, efectivoPositivo,
-  materialPendienteDelEnvio, materialPorOrden, exigirMaterialRegistrado, sinSalir, evidenciasSinUsar} from './base.js';
+  materialPendienteDelEnvio, materialPorOrden, exigirMaterialRegistrado, sinSalir, bultosPorLlevar, evidenciasSinUsar} from './base.js';
 import {fechaDiaTexto} from '../../../../../shared/fechas-texto.js';
 
 // Comandos de salida: consolidación → empaque → almacén de salida → despacho → mensajero → acuse. Cada comando vuelve a
@@ -20,6 +20,8 @@ const MAPA_BD = {
   logistics_cells_laboratory_id_code_key: [409, 'CODIGO_DUPLICADO', 'ya existe una celda con ese código'],
   logistics_dispatches_in_progress: [409, 'DESPACHO_EN_CURSO', 'el envío ya tiene una salida en curso'],
   logistics_shipments_stop: [409, 'SECUENCIA_DUPLICADA', 'secuencia de paradas repetida'],
+  // Dos envíos con unidades de la misma orden registran a la vez la misma pieza: gana el primero.
+  logistics_sent_item_outcomes_pkey: [409, 'MATERIAL_YA_REGISTRADO', 'otra persona acaba de registrar esa pieza; recarga'],
 };
 const unicos = arr => new Set(arr).size === arr.length;
 
@@ -517,7 +519,7 @@ export function registrarComandosSalida({command, config}) {
         if (!p.ventana) fail(409, 'VENTANA_PENDIENTE', 'confirma la ventana de entrega del envío');
         const fechaRuta = nueva.route_date_text;
         if (s.window_date !== fechaRuta) fail(422, 'FECHA_DISTINTA', `la ventana (${fechaDiaTexto(s.window_date)}) no coincide con la fecha de la ruta (${fechaDiaTexto(fechaRuta)})`);
-        const carga = await cargaRuta(c, nueva.id) + s.packages.length;
+        const carga = await cargaRuta(c, nueva.id) + bultosPorLlevar(s);
         if (carga > nueva.capacity_bultos) {
           if (despacho.exceder_capacidad === 'bloquear') fail(409, 'CAPACIDAD_EXCEDIDA', `la ruta ${nueva.code} llevaría ${carga} de ${nueva.capacity_bultos} bultos`);
           warning = true;
@@ -542,10 +544,15 @@ export function registrarComandosSalida({command, config}) {
     execute: async ({client: c, auth, key, params, body}) => guarded(MAPA_BD, async () => {
       const route = await rutaBloqueada(c, config, params.id, body.expected_revision);
       if (!['borrador', 'publicada', 'en_ruta'].includes(route.status)) fail(409, 'RUTA_NO_EDITABLE', `la ruta está ${route.status}`);
-      const stops = (await c.query('SELECT id FROM logistics_shipments WHERE laboratory_id=$1 AND route_id=$2 ORDER BY id FOR UPDATE', [config.labId, route.id])).rows.map(x => x.id);
+      const paradas = (await c.query('SELECT id,status,stop_sequence FROM logistics_shipments WHERE laboratory_id=$1 AND route_id=$2 ORDER BY id FOR UPDATE', [config.labId, route.id])).rows;
+      const stops = paradas.map(x => x.id);
       if (stops.length !== body.shipment_ids.length || stops.some(id => !body.shipment_ids.includes(id))) fail(422, 'DATOS_INVALIDOS', 'la secuencia debe incluir exactamente las paradas de la ruta');
-      for (const [i, id] of body.shipment_ids.entries()) {
-        await c.query('UPDATE logistics_shipments SET stop_sequence=$3,revision=revision+1 WHERE laboratory_id=$1 AND id=$2', [config.labId, id, i + 1]);
+      // Una parada entregada ya no se mueve: conserva su número y las demás toman, en el orden pedido, los que quedan libres.
+      const fijas = new Map(paradas.filter(p => p.status === 'entregada').map(p => [p.id, p.stop_sequence])), ocupados = new Set(fijas.values());
+      let n = 0;
+      for (const id of body.shipment_ids.filter(x => !fijas.has(x))) {
+        do n += 1; while (ocupados.has(n));
+        await c.query('UPDATE logistics_shipments SET stop_sequence=$3,revision=revision+1 WHERE laboratory_id=$1 AND id=$2', [config.labId, id, n]);
       }
       const rev = await bump(c, config, 'logistics_routes', route.id);
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'ruta', entityId: route.id, action: 'ruta_secuencia', data: {code: route.code}});
@@ -668,10 +675,9 @@ export function registrarComandosSalida({command, config}) {
         // Sin FOR UPDATE sobre la fila original (innovatech_api no tiene UPDATE ahí): el envío ya está bloqueado arriba y la pieza
         // solo se corrige desde el envío donde se registró, así que dos correcciones de la misma pieza se serializan por ese bloqueo.
         await c.query(`INSERT INTO logistics_sent_item_outcome_corrections(laboratory_id,order_id,header_revision,item_no,correction_no,previous_outcome,new_outcome,reason,shipment_id,corrected_by,operation_id)
-          SELECT o.laboratory_id,o.id,o.header_revision,$3,(SELECT coalesce(max(k.correction_no),0)+1 FROM logistics_sent_item_outcome_corrections k
-              WHERE (k.laboratory_id,k.order_id,k.header_revision,k.item_no)=(o.laboratory_id,o.id,o.header_revision,$3)),$4,$5,$6,$7,$8,$9
-          FROM orders o WHERE o.laboratory_id=$1 AND o.id=$2`,
-          [config.labId, i.order_id, i.item_no, pieza.outcome, i.outcome, i.reason.trim(), env.id, auth.user_id, key]);
+          SELECT $1,$2,$10,$3,(SELECT coalesce(max(k.correction_no),0)+1 FROM logistics_sent_item_outcome_corrections k
+              WHERE (k.laboratory_id,k.order_id,k.header_revision,k.item_no)=($1,$2,$10,$3)),$4,$5,$6,$7,$8,$9`,
+          [config.labId, i.order_id, pieza.registro.item_no, pieza.outcome, i.outcome, i.reason.trim(), env.id, auth.user_id, key, pieza.registro.revision]);
       }
       const rev = await bump(c, config, 'logistics_shipments', env.id);
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'envio', entityId: env.id, action: 'material_regreso_corregido',

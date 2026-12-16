@@ -177,3 +177,35 @@ test('guarda de base: las correcciones son inmutables (UPDATE y DELETE fallan)',
   await assert.rejects(() => owner.query("UPDATE logistics_sent_item_outcome_corrections SET reason='otro' WHERE laboratory_id=$1 AND order_id=$2", [config.labId, e.orderId]), /immutable|inmutable/i);
   await assert.rejects(() => owner.query('DELETE FROM logistics_sent_item_outcome_corrections WHERE laboratory_id=$1 AND order_id=$2', [config.labId, e.orderId]), /immutable|inmutable/i);
 });
+
+test('auditoría 2026-12-15: cambiar una fecha de la orden con el envío ya cargado conserva lo registrado del material y no impide entregar', async () => {
+  const e = await envioEmpacado();
+  await dejar(e.orderId, ['Modelo SINTÉTICO F', 'Mordida SINTÉTICA F']);
+  const registrarF = items => envio(e.shipmentId).then(s => http.post(S.logistica, `${L}/envios/${e.shipmentId}/material-regreso`, {expected_revision: s.revision, items}));
+  ok(await registrarF([{order_id: e.orderId, item_no: 1, outcome: 'regresa'}, {order_id: e.orderId, item_no: 2, outcome: 'va_en_trabajo'}]));
+  // Revisión nueva de la orden con las mismas piezas, como la deja un cambio de fecha del tablero.
+  const nuevaRevision = async () => {
+    const c = await owner.connect();
+    try {
+      await c.query('BEGIN');
+      const h = (await c.query('SELECT header_revision::text AS r FROM orders WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, e.orderId])).rows[0].r;
+      const cols = 'patient_reference,requesting_dentist_id,origin_channel,origin_reference,received_at,requested_due_date,requested_due_time,instructions,dentition,customer_branch_id';
+      await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,${cols}) SELECT laboratory_id,order_id,header_revision+1,${cols} FROM order_header_versions
+        WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=$3`, [config.labId, e.orderId, h]);
+      const {copiarElementosCaptura} = await import('../src/dominio/captura-elementos.js');
+      await copiarElementosCaptura(c, config, {orderId: e.orderId, fromHeader: h, toHeader: String(BigInt(h) + 1n)});
+      await c.query('UPDATE orders SET revision=revision+1,header_revision=header_revision+1 WHERE laboratory_id=$1 AND id=$2', [config.labId, e.orderId]);
+      await c.query('COMMIT');
+    } catch (x) {await c.query('ROLLBACK'); throw x;} finally {c.release();}
+  };
+  await nuevaRevision();
+  let s = await envio(e.shipmentId);
+  assert.deepEqual([s.material_pendiente, s.material[0].material_regreso.map(p => p.outcome)], [false, ['regresa', 'va_en_trabajo']]);
+  // Se corrige sobre el registro original y la corrección también se conserva.
+  ok(await http.post(S.logistica, `${L}/envios/${e.shipmentId}/material-regreso/correccion`, {expected_revision: s.revision, items: [{order_id: e.orderId, item_no: 1, outcome: 'va_en_trabajo', reason: 'Va adentro (prueba)'}]}));
+  await enRuta(e);
+  ok(await cargar(e));
+  await nuevaRevision();
+  s = await envio(e.shipmentId);
+  assert.deepEqual([s.material_pendiente, s.material[0].material_regreso.map(p => [p.outcome, p.corregido])], [false, [['va_en_trabajo', true], ['va_en_trabajo', false]]]);
+});

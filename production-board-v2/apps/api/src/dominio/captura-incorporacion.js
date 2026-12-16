@@ -1,4 +1,4 @@
-import{cargoConAnticipo}from'./pago-anticipado.js';
+import{cargoConAnticipo}from'./pago-anticipado.js';import{ETIQUETA_PAGO_ANTICIPADO}from'../../../../shared/pago-anticipado-textos.mjs';
 import {exigirSinSolicitudesCambioCaptura}from './captura-solicitudes-cambio.js';
 import{ApiError}from'../security.js';import{requireAny,audit}from'../comun.js';import{customerContext}from'../customer-access.js';import{leerOrdenCaptura}from'./captura-ordenes.js';import{congelarCotizacionCaptura,comprobarVigenciaCotizacionCaptura}from'./captura-cotizacion-registro.js';import{incorporarTrabajos}from'./flujo.js';import{retenerPorMaterial}from'./espera-material.js';import{crearCargoDeOrden,eventoOrden}from'./ordenes.js';import{randomUUID,createHash}from'node:crypto';import{aceptarPedidoCapturaConRevision}from'./captura-revision.js';import{seleccionarTrabajosIncorporacion}from'../../../../shared/captura-incorporacion.mjs';import{rutaAutomaticaTrabajo,registrarAjustesRuta,ajusteRutaManual}from'./ruta-automatica.js';
 export async function prepararIncorporacionCaptura(c,config,auth,{orderId,contextId,expectedRevision,expectedOrderRevision,quoteRevision}){
@@ -23,7 +23,7 @@ export async function incorporarOrdenCaptura(c,config,auth,{orderId,contextId,ex
   // C2 (David, 2026-11-10): con un anticipo vigente que cubre la orden, el cargo lleva el descuento y su pago se aplica primero.
   const anticipo=await cargoConAnticipo(c,config,{orderId,quoteTotal:quote.total});
   if((await c.query('SELECT $1::numeric>0 AS positive',[quote.total])).rows[0].positive)charge=await crearCargoDeOrden(c,config,{orderId,customerId:dto.customer_id,folio:admin.folio,amount:anticipo?.amount??quote.total,actor:auth.user_id,operation:key,pagoPrimero:anticipo?.paymentId??null});
-  if(anticipo)await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'pago_anticipado_aplicado',title:`Cargo con ${anticipo.pct} % por pago anticipado`,data:{prepayment_id:anticipo.prepaymentId,descuento:anticipo.descuento,total:anticipo.amount}});
+  if(anticipo)await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'pago_anticipado_aplicado',title:`Cargo con ${ETIQUETA_PAGO_ANTICIPADO(anticipo.pct)}`,data:{prepayment_id:anticipo.prepaymentId,descuento:anticipo.descuento,total:anticipo.amount}});
   await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'precio_congelado',title:'Cotización congelada al pasar a producción',data:{quote_revision:quoteRevision}});
  }
  // Ruta elegida a mano al pasar a producción (decisión de David, 2026-11-12, hallazgo 10): solo para trabajos de esta llamada;

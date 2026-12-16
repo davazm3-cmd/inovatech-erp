@@ -36,6 +36,7 @@ test('Pantalla de nueva orden estable (David, 2026-12-08): nada se mueve al eleg
    await c.query("INSERT INTO incorporation_config_versions(laboratory_id,config_revision,mode,reason)VALUES($1,$2,'por_trabajos','ESTABLE navegador SINTÉTICO')",[LAB_ID,revision]);
    await c.query('INSERT INTO incorporation_config(laboratory_id,config_revision)VALUES($1,$2) ON CONFLICT(laboratory_id) DO UPDATE SET config_revision=excluded.config_revision',[LAB_ID,revision]);
    await c.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'motivos_cancelacion','estable-browser','Cancelación navegador estable SINTÉTICA',jsonb_build_object('exige_orden_relacionada',false))",[LAB_ID,randomUUID()]);
+   await c.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'elementos_enviados','estable-modelo','Modelo de trabajo estable SINTÉTICO',$3)",[LAB_ID,randomUUID(),JSON.stringify({tipos_trabajo:['fija'],avisar_si_falta_en:[]})]);
    for(let i=0;i<2;i++){const item=randomUUID();items.push(item);await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'fija')",[LAB_ID,item]);
     await c.query("INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days)VALUES($1,$2,1,$3,'pieza','sin-detalles-v1',true,true,'principal',$4,'pieza','no_aplica','definitiva',0)",[LAB_ID,item,`Trabajo ESTABLE ${i+1} SINTÉTICO`,`trabajo-estable-${i+1}`]);
     await c.query("INSERT INTO catalog_item_version_roles(laboratory_id,item_id,version,role,admits_normal,admits_ausente,admits_implante)VALUES($1,$2,1,'unidad',true,false,false)",[LAB_ID,item]);
@@ -138,16 +139,21 @@ test('Pantalla de nueva orden estable (David, 2026-12-08): nada se mueve al eleg
   assert.match((await total.innerText()).replace(/\s+/g,''),/\$2,800\.00/,'con guía sin tono el total sigue visible');
   assert.equal(await page.locator('.captura-barra').getByText(/Completa la orden para ver los montos/).count(),0);
   await trabajo.getByRole('combobox',{name:'Tono del trabajo 1'}).selectOption({label:'A2'});
-  await page.waitForFunction(()=>!document.querySelector('[data-testid="captura-alta-directa-registrar"]')?.disabled);
+  await page.waitForFunction(()=>!/Elige un tono/.test(document.querySelector('[data-capture-id="captura.captura-orden-page.pantalla-revisa"]')?.textContent??''));
+  // R-133: registrar exige algo enviado o un escaneo; el borrador, no. Se dice antes de pulsar el botón.
+  assert.match(await page.getByRole('region',{name:'Revisa antes de guardar'}).innerText(),/Marca «Lo que envía el dentista\/clínica» o agrega un escaneo en «Subir archivo»\./);
+  assert.equal(await registrarTono.isDisabled(),true,'sin nada enviado no se puede registrar');
   assert.equal(await page.getByRole('button',{name:'Guardar borrador privado',exact:true}).isEnabled(),true);
   assert.ok(medidas.hueco<=30,`entre el último campo del Colorímetro y el paso siguiente solo cabe su separación (${medidas.hueco}px)`);
   if(S)await trabajo.locator('section[aria-label="Colorímetro del trabajo 1"]').screenshot({path:`${S}/colorimetro.png`});
-  // Congruencia: lo que el servidor no exige es recomendación y no apaga el botón; «Revisa antes de guardar» no lo lista como falta.
+  // Congruencia: lo que exige el servidor apaga el botón y sale en «Revisa antes de guardar»; ya completa, nada pendiente.
+  await trabajo.getByRole('region',{name:'Lo que envía el dentista/clínica, trabajo 1'}).getByRole('checkbox').first().check();
+  await page.waitForFunction(()=>!document.querySelector('[data-testid="captura-alta-directa-registrar"]')?.disabled);
   const registrar=page.getByTestId('captura-alta-directa-registrar');
   assert.equal(await registrar.isEnabled(),true,'con la orden completa «Registrar orden» está habilitado');
   const faltas=page.getByRole('region',{name:'Revisa antes de guardar'});
   assert.match(await faltas.innerText(),/Nada pendiente/);
-  assert.match(await faltas.locator('.captura-lista-recomendaciones').innerText(),/^Opcional:/);
+  assert.equal(await faltas.locator('.captura-lista-recomendaciones').count(),0);
   if(S)await page.screenshot({path:`${S}/alta-2-despues-11y21.png`,fullPage:true});
   assert.deepEqual(errors,[]);
  }finally{

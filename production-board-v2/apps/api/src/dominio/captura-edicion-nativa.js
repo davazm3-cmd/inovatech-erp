@@ -7,7 +7,7 @@ import {ApiError} from '../security.js';
 import {TEXTO_ELEMENTOS_RECIBIDOS} from '../../../../shared/captura-textos-elementos.mjs';
 import {requireAny,audit} from '../comun.js';
 import {autorizarActorCaptura,customerContext} from '../customer-access.js';
-import {leerOrdenCaptura,guardarOrdenCaptura} from './captura-ordenes.js';
+import {leerOrdenCaptura,guardarOrdenCaptura,recepcionAjena} from './captura-ordenes.js';
 import {exigirDatosBarraCaptura} from './captura-barras.js';
 import {eventoOrden} from './ordenes.js';
 import {avisarMaterialPorFaltarOrden} from './inventarios.js';
@@ -40,7 +40,7 @@ export async function autorizarEdicionNativa(c,config,auth,{orderId,contextId,bo
  if(body){
   if(dto.customer_id!==body.customer_id)fail('NO_AUTORIZADO',403);
   await autorizarActorCaptura(c,config,auth,{context_id:contextId,customer_id:body.customer_id,requesting_dentist_id:body.header.requesting_dentist_id},{lock});
-  if(!lab&&!mismoInstanteRecepcion(body.header.received_at,dto.header.received_at))fail('NO_AUTORIZADO',403);
+  if(!lab&&!mismoInstanteRecepcion(body.header.received_at,dto.header.received_at))throw recepcionAjena(body,dto);
   if(!lab&&dto.header.received_at&&body.sent_items!==undefined&&canonical(elementosComparables(body.sent_items))!==canonical(elementosComparables(dto.sent_items)))fail('ELEMENTOS_RECIBIDOS',422,TEXTO_ELEMENTOS_RECIBIDOS);
   // Plan changes use the command-bound109 adapter within the same native transaction.
  }

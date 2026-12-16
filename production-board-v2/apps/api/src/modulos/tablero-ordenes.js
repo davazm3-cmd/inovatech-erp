@@ -168,6 +168,22 @@ function exigirOrdenDelTablero(order) {
 }
 // Lo mismo para cancelar e incorporar: la base exige a una orden de Captura su historia de cancelación y sus operaciones de
 // Captura, que solo escriben los comandos de Captura (antes salía un 503 «No se pudo confirmar si se guardó»).
+// Un borrador de Captura o una orden cancelada no cuentan como «hay órdenes»: la misma regla en la lista, su corte y el panel.
+const hayOrdenesRegistradas = async (c, config) => (await c.query(`SELECT EXISTS(SELECT 1 FROM orders o JOIN order_admin oa
+  ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+  WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL) AS hay`, [config.labId])).rows[0].hay;
+// Los eventos del anticipo llevan importes: a quien no ve la economía de las órdenes (ACC-03) se le entregan sin ellos.
+const DATOS_CON_IMPORTE = ['total', 'descuento', 'quote_total', 'amount'];
+const eventoSinImportes = e => {
+  if (!/^(anticipo_|pago_anticipado_)/.test(e.type)) return e;
+  const data = Object.fromEntries(Object.entries(e.data ?? {}).filter(([k]) => !DATOS_CON_IMPORTE.includes(k)));
+  return {...e, detail: e.detail?.replace(/ por \$[\d,]+(\.\d+)?/g, '') ?? null, data};
+};
+// Un borrador de Captura aún no es una orden del laboratorio y una cancelada ya no cambia.
+function ordenModificable(order) {
+  if (order.review_status === 'borrador') fail(409, 'TRANSICION_INVALIDA', 'la orden sigue en borrador: se cambia desde Captura');
+  if (order.cancelled_at) fail(409, 'ORDEN_CANCELADA', `la orden ${order.folio} está cancelada: ya no se cambia`);
+}
 function exigirAccionDelTablero(order, accion) {
   if (order.capture_schema === 'captura-v1') {
     fail(409, 'ACCION_EN_CAPTURA', `la orden ${order.folio} se capturó en Captura de orden: se ${accion} desde su página en Captura`);
@@ -353,9 +369,7 @@ export async function registrar({app, pool, config}) {
           ({work_id,position,name,category,catalog_item_id,quantity,unit,line_code}));
       }
       // Captura: un borrador o una orden cancelada no cuentan como «hay órdenes».
-      const hayOrdenes = rows.length > 0 || (await c.query(`SELECT EXISTS(SELECT 1 FROM orders o JOIN order_admin oa
-        ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
-        WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL) AS hay`, [config.labId])).rows[0].hay;
+      const hayOrdenes = rows.length > 0 || await hayOrdenesRegistradas(c, config);
       return congelarLectura({rows,hayOrdenes,vence_ms:bounds.vence===null?Infinity:Math.floor(Number(bounds.vence))-1,
         desde_ms:bounds.desde===null?-Infinity:Math.ceil(Number(bounds.desde))+1});
       });
@@ -416,7 +430,7 @@ export async function registrar({app, pool, config}) {
         (extract(epoch FROM max(coalesce(delivered_at,cancelled_at)+make_interval(days=>$2)) FILTER(WHERE coalesce(delivered_at,cancelled_at)<=clock_timestamp()-make_interval(days=>$2)))*1000)::text AS desde
         FROM order_admin WHERE laboratory_id=$1`,[config.labId,60])).rows[0];
       const rows=(await listaOrdenes(c,config,60)).rows;
-      const hayOrdenes=rows.length>0||(await c.query('SELECT EXISTS(SELECT 1 FROM orders WHERE laboratory_id=$1) AS hay',[config.labId])).rows[0].hay;
+      const hayOrdenes=rows.length>0||await hayOrdenesRegistradas(c,config);
       const items=rows.map(r=>{const {publico,economico}=separarHechosOrden(r);return proyectarHechosOrden(publico,economico,economia,today,config.laboratoryTimezone,calendario);});
       const centavos = v => {const [entero,decimal=''] = String(v).split('.'); return BigInt(entero)*100n+BigInt(decimal.padEnd(2,'0'));};
       const saldo = economia ? items.reduce((a,o)=>a+centavos(o.economy?.balance ?? o.economy?.amount ?? '0'),0n) : null;
@@ -475,14 +489,16 @@ export async function registrar({app, pool, config}) {
     // clínico y se leen con el mismo permiso del detalle (ordenes.leer), igual que lo ve Logística en el despacho.
     const material_dejado = (await materialPorOrden(c, config, [id])).get(id).map(p => ({item_no: p.item_no, label: p.label, other_text: p.other_text,
       outcome: p.outcome ?? null, corregido: p.corregido, trabajos: p.trabajos}));
+    const deCaptura = row.capture_schema === 'captura-v1';
     const detail = {...proyectar(row, auth, today, config.laboratoryTimezone, calendario), units, reviews, deliveries, reservations, demand, material_dejado, counts,
       cancellation: row.cancelled_at ? {at: row.cancelled_at, reason: row.cancel_reason, actor: cancelacion?.actor ?? null} : null,
       clinical_details: {status: 'pending_read_policy'}, puede: {
         revisar: labScope(auth, 'ordenes.revisar'), gestionar: labScope(auth, 'ordenes.gestionar'), entregar: labScope(auth, 'ordenes.gestionar') || labScope(auth, 'logistica.operar'),
         // AUD-04: tampoco una orden que llegó alguna vez a Terminada (terminated_at), aunque haya vuelto a producción.
-        cancelar: labScope(auth, 'ordenes.cancelar') && !row.cancelled_at && !row.delivered_at && row.estado_general !== 'terminada' && !row.terminated_at,
+        // Una orden de Captura se cancela y vuelve a revisión desde su página (exigirAccionDelTablero).
+        cancelar: !deCaptura && labScope(auth, 'ordenes.cancelar') && !row.cancelled_at && !row.delivered_at && row.estado_general !== 'terminada' && !row.terminated_at,
         // AUD-06 (T19): regresar a revisión una orden devuelta por error.
-        regresar_revision: labScope(auth, 'ordenes.administrar') && !row.cancelled_at && row.review_status === 'requiere_correccion'}};
+        regresar_revision: !deCaptura && labScope(auth, 'ordenes.administrar') && !row.cancelled_at && row.review_status === 'requiere_correccion'}};
     if (verEconomia(auth)) {
       detail.economy.price_lines = (await c.query(`SELECT pl.work_id,cv.display_name,pl.quantity::text AS quantity,pl.unit_price::text AS unit_price,pl.line_amount::text AS line_amount
         FROM order_price_lines pl JOIN works w ON (w.laboratory_id,w.id)=(pl.laboratory_id,pl.work_id)
@@ -493,14 +509,15 @@ export async function registrar({app, pool, config}) {
     return detail;
   });
 
-  read('/api/v1/tablero/ordenes/:id/actividad', [...LEER, 'produccion.leer'], async (c, req) => {
+  read('/api/v1/tablero/ordenes/:id/actividad', [...LEER, 'produccion.leer'], async (c, req, auth) => {
     const {id} = parse(idParam, req.params);
     if (!(await c.query('SELECT 1 FROM orders WHERE laboratory_id=$1 AND id=$2', [config.labId, id])).rowCount) throw new ApiError(404, 'NO_ENCONTRADO');
     const items = (await c.query(`SELECT e.id,e.kind,e.type,e.title,e.detail,${isoText('e.at')} AS at,u.display_name AS actor,s.label AS station,e.data
       FROM order_events e LEFT JOIN users u ON (u.laboratory_id,u.id)=(e.laboratory_id,e.actor_id)
       LEFT JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,e.station_id)
-      WHERE e.laboratory_id=$1 AND e.order_id=$2 ORDER BY e.at DESC,e.id DESC LIMIT 500`, [config.labId, id])).rows;
-    return {items};
+      WHERE e.laboratory_id=$1 AND e.order_id=$2 ORDER BY e.at DESC,e.id DESC LIMIT 501`, [config.labId, id])).rows;
+    const visibles = items.slice(0, 500);
+    return {items: verEconomia(auth) ? visibles : visibles.map(eventoSinImportes), truncated: items.length > 500};
   });
 
   read('/api/v1/tablero/ordenes/:id/cotizacion', ['ordenes.revisar'], async (c, req, auth) => {
@@ -730,6 +747,7 @@ export async function registrar({app, pool, config}) {
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), review_status: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const order = await cargarOrden(c, config, params.id, {lock: true});
+      exigirAccionDelTablero(order, 'regresa a revisión');
       revisionEsperada(order, body.expected_revision);
       if (order.review_status !== 'requiere_correccion') {
         fail(409, 'TRANSICION_INVALIDA', `solo una orden devuelta regresa a revisión (la orden ${order.folio} está ${order.review_status === 'en_revision' ? 'en revisión' : 'aprobada'})`);
@@ -995,6 +1013,7 @@ export async function registrar({app, pool, config}) {
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const order = await cargarOrden(c, config, params.id, {lock: true});
+      ordenModificable(order);
       revisionEsperada(order, body.expected_revision);
       if (order.delivered_at) fail(409, 'ORDEN_ENTREGADA', 'la orden ya fue entregada');
       if (body.site_id && !(await c.query('SELECT 1 FROM sites WHERE laboratory_id=$1 AND id=$2 AND active', [config.labId, body.site_id])).rowCount) fail(422, 'DATOS_INVALIDOS', 'sede inexistente');
@@ -1027,6 +1046,7 @@ export async function registrar({app, pool, config}) {
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), change_id: z.string(), revision: z.string(), header_revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const order = await cargarOrden(c, config, params.id, {lock: true});
+      ordenModificable(order);
       revisionEsperada(order, body.expected_revision);
       if (order.delivered_at) fail(409, 'ORDEN_ENTREGADA', 'la orden ya fue entregada');
       const h = (await c.query(`SELECT o.header_revision::text AS header_revision,${isoText('h.received_at')} AS received_at,h.requested_due_date::text AS requested_due_date,to_char(h.requested_due_time,'HH24:MI') AS requested_due_time,
@@ -1205,7 +1225,7 @@ export async function registrar({app, pool, config}) {
         exportando = true; acquired = true;
         const today = await labToday(c, config), calendario = await leerCalendarioPlazos(c, config, today);
         const economia = verEconomia(auth), pacientes = labScope(auth, EXPORTAR_PACIENTES);
-        await c.query(`DECLARE ordenes_csv NO SCROLL CURSOR FOR ${baseSql({materiales: false})} WHERE o.laboratory_id=$1
+        await c.query(`DECLARE ordenes_csv NO SCROLL CURSOR FOR ${baseSql({materiales: false})} WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL
           AND ($2::date IS NULL OR o.submitted_at>=($2::date::timestamp AT TIME ZONE $4))
           AND ($3::date IS NULL OR o.submitted_at<(($3::date+1)::timestamp AT TIME ZONE $4))
           ORDER BY o.submitted_at DESC,o.id`, [config.labId, q.dia_desde ?? null, q.dia_hasta ?? null, config.laboratoryTimezone]);

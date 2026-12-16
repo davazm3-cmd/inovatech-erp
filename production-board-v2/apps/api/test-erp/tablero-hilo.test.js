@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {owner,config,nuevaApp,cliente,sesion} from './helpers.js';
 import {ROLES,PAGOS_Y_COSTOS} from '../src/roles-propuestos.js';
 import {crearLecturaTablero,PERMISOS_PRODUCTOR_TABLERO} from '../src/dominio/tablero-produccion.js';
-import {usarHiloTablero} from '../src/dominio/tablero-hilo-cliente.js';
+import {crearHiloTablero,usarHiloTablero} from '../src/dominio/tablero-hilo-cliente.js';
 import {esperarPersistencias,filasDePagina} from '../src/dominio/version-tablero.js';
 
 // LIS-30 sprint 8: con el hilo del tablero, el corte, sus páginas y el resumen son EXACTAMENTE los que da la lectura en el
@@ -128,3 +128,23 @@ for(const [caso,falla] of [['no puede preparar',{preparar:true}],['pierde la pre
     });
   });
 }
+
+test('un hilo ocupado que sigue contestando no se da por muerto aunque la cola pase del plazo',async()=>{
+  const avisos=[],lento=new URL(`data:text/javascript,${encodeURIComponent("import {parentPort} from 'node:worker_threads';let cola=Promise.resolve();parentPort.on('message',m=>{if(m.id)cola=cola.then(()=>new Promise(r=>setTimeout(r,200))).then(()=>parentPort.postMessage({id:m.id,ok:true,valor:m.id}));});")}`);
+  const hilo=crearHiloTablero(config,{plazoMs:700,archivo:lento,registrar:e=>avisos.push(e.message)});
+  const r=await Promise.allSettled(Array.from({length:6},()=>hilo.estadisticas()));
+  assert.deepEqual(r.map(x=>x.status),Array(6).fill('fulfilled'),'1.2 s de cola con un plazo de 0.7 s');
+  assert.deepEqual(avisos,[]);
+  await hilo.cerrar();
+});
+
+test('un hilo que no responde en el plazo se detiene, libera a quien espera y queda en pausa',async()=>{
+  const avisos=[],mudo=new URL('data:text/javascript,import {parentPort} from "node:worker_threads";parentPort.on("message",()=>{});');
+  const hilo=crearHiloTablero(config,{plazoMs:300,archivo:mudo,registrar:e=>avisos.push(e.message)});
+  const vistas=await Promise.allSettled([hilo.estadisticas(),hilo.pagina('v',[0],0,false)]);
+  assert.equal(vistas[0].reason?.code,'PREPARACION_DESCONOCIDA');
+  assert.equal(vistas[1].value,null,'la página se leerá de la tabla');
+  assert.equal(avisos.length,1);assert.match(avisos[0],/no respondió en 300 ms/);
+  await assert.rejects(hilo.preparar({}),e=>e.code==='PREPARACION_DESCONOCIDA'&&/pausa/.test(e.message));
+  await hilo.cerrar();
+});

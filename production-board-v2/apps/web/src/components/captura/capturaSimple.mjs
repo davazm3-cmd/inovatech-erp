@@ -180,7 +180,7 @@ export function erroresTerminacionCaptura(works){
 }
 
 // Lo que envía el dentista/clínica se marca por trabajo. Hasta la migración 216 el servidor lo guarda por orden: se manda la unión.
-const claveEnviado=e=>e.kind==='otro'?`otro:${(e.other_text??'').trim().toLowerCase()}`:`cat:${e.item_code}`;
+export const claveEnviado=e=>e.kind==='otro'?`otro:${(e.other_text??'').trim().toLowerCase()}`:`cat:${e.item_code}`;
 export function unionEnviadosCaptura(works){const m=new Map();for(const w of works)for(const e of w.sent_items??[])if(!m.has(claveEnviado(e)))m.set(claveEnviado(e),e);return [...m.values()];}
 export function marcarEnviadoCaptura(form,workId,elemento,marcado){
  const works=form.works.map(w=>{if(w.id!==workId)return w;const resto=(w.sent_items??[]).filter(e=>claveEnviado(e)!==claveEnviado(elemento)&&!(elemento.kind==='otro'&&e.kind==='otro'));return {...w,sent_items:marcado?[...resto,elemento]:resto};});

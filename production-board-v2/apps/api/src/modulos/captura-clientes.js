@@ -16,6 +16,7 @@ const MOTIVO_ORDENES='cada usuario de la clínica ve las órdenes que alcanza';
 const textoOpcionNoDisponible=motivo=>`Esta opción no se ofrece: ${motivo}.`;
 async function controlada(c,sql,args,cliente='Este cliente'){
  try{return await c.query(sql,args);}catch(e){
+  if(e.message?.startsWith('ALCANCE_INVALIDO: '))fail(422,'ALCANCE_INVALIDO',e.message.slice(18));
   if(e.code==='23503')fail(422,'DATOS_INVALIDOS','La referencia no pertenece a este cliente.');
   if(e.code==='23514')fail(422,'DATOS_INVALIDOS','La configuración no cumple las reglas de captura.');
   for(const [code,status] of [['REVISION_CAMBIO',409],['NO_ENCONTRADO',404],['SOLO_CLINICA',422],['SUCURSAL_INVALIDA',422],['USUARIO_INVALIDO',422],['CONFIGURACION_PENDIENTE',409]]){
@@ -90,8 +91,9 @@ export async function registrar({app,pool,config}){
   name:'guardarPoliticasCaptura',params,permissions:['configuracion.gestionar'],
   schema:z.strictObject({who_creates_orders:z.enum(['dentistas','solo_clinica','ambos']),visibility:z.array(z.enum(['ordenes','estado_cuenta','historial','tipos_trabajo','alertas'])).max(5).refine(xs=>new Set(xs).size===xs.length),branch_required:z.boolean().optional(),expected_revision:expected,reason}),
   receipt:acuse,execute:async({client:c,auth,key,params,body})=>{
-   const cli=(await c.query('SELECT kind,display_name FROM customers WHERE laboratory_id=$1 AND id=$2',[config.labId,params.id])).rows[0];
+   const cli=(await c.query('SELECT kind,display_name,active FROM customers WHERE laboratory_id=$1 AND id=$2',[config.labId,params.id])).rows[0];
    if(cli&&cli.kind!=='clinic')throw new ApiError(422,'SOLO_CLINICA',textoSoloClinica(cli.display_name));
+   if(cli&&!cli.active)throw new ApiError(409,'CLIENTE_INACTIVO',`${cli.display_name} está inactivo: reactívalo en Dentistas para cambiar sus políticas.`);
    // V-306: quitar «Órdenes» contradice DEC-CAP-39; 422 con el texto literal de la SPEC.
    if(!body.visibility.includes('ordenes'))throw new ApiError(422,'OPCION_NO_DISPONIBLE',textoOpcionNoDisponible(MOTIVO_ORDENES));
    // Respuesta 26 (David 2026-10-22): obligatoria = la clínica tiene sucursales activas; el valor del cuerpo se ignora.

@@ -240,6 +240,16 @@ export function registrarMaestros({read, command, config}) {
       await funcionControlada(c, 'SELECT * FROM inventory_save_sku($1,$2,$3,NULL,$4,NULL,$5)', [auth.user_id, key, params.id, body.name, s.active]);
       const costo = body.reference_cost === undefined ? (p?.reference_cost ?? null) : body.reference_cost;
       const piezaEntera = body.whole_units === undefined ? (p?.whole_units ?? false) : body.whole_units; // D5: sin el campo se conserva
+      // D5: marcar «pieza entera» con una fracción suelta la dejaría atorada (ningún movimiento la admite). Solo cabe la fracción que
+      // es resto de una unidad abierta; lo demás se ajusta antes con un conteo.
+      if (piezaEntera && !p?.whole_units) {
+        const suelta = (await c.query(`SELECT l.code AS lote,w.display_name AS almacen,b.on_hand::text AS existencia FROM stock_balances b
+            JOIN stock_lots l ON (l.laboratory_id,l.id)=(b.laboratory_id,b.lot_id) JOIN warehouses w ON (w.laboratory_id,w.id)=(b.laboratory_id,b.warehouse_id)
+          WHERE b.laboratory_id=$1 AND l.sku_id=$2 AND w.active AND b.on_hand<>trunc(b.on_hand) AND NOT EXISTS(SELECT 1 FROM inventory_open_units ou
+            WHERE ou.laboratory_id=b.laboratory_id AND ou.lot_id=b.lot_id AND ou.warehouse_id=b.warehouse_id AND ou.status='abierta')
+          ORDER BY l.code LIMIT 1`, [config.labId, params.id])).rows[0];
+        if (suelta) fail(409, 'PIEZA_ENTERA', `${s.code} tiene existencia en fracción (lote ${suelta.lote}, ${suelta.almacen}: ${suelta.existencia}): ajústala con un conteo antes de marcarlo como pieza entera`);
+      }
       const args = [config.labId, params.id, body.category_code, body.presentation, body.storage, body.purchase_unit, body.purchase_factor, costo,
         body.default_supplier_id, body.yield_per_unit, body.yield_label, body.photo_key, body.notes, piezaEntera];
       const rev = p

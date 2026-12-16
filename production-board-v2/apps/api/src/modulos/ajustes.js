@@ -1,6 +1,6 @@
 import {z} from 'zod';
 import {ApiError} from '../security.js';
-import {readRoute, commandRoute, receiptFrom, labScope, revision, fail, audit, isoText} from '../comun.js';
+import {readRoute, commandRoute, receiptFrom, labScope, revision, fail, audit, guarded, isoText} from '../comun.js';
 import {ambito, ambitos} from '../ajustes/index.js';
 import {parse,motivoCaptura} from '../contracts.js';
 
@@ -81,8 +81,9 @@ export async function registrar({app, pool, config}) {
       if (actual !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la configuración cambió (revisión vigente ${actual})`);
       await exigirPermisoParaApagar(c, config, {auth, def, revisionVigente: actual, nuevo: valid.data});
       const next = String(Number(actual) + 1);
-      await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)',
-        [config.labId, params.scope, next, valid.data, auth.user_id, key, body.reason]);
+      // Dos primeros guardados a la vez no tienen fila que bloquear: el segundo choca con la versión del primero y es un cambio ajeno.
+      await guarded({'23505': [409, 'REVISION_CAMBIO', 'otra persona guardó esta configuración al mismo tiempo; recarga']}, () => c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)',
+        [config.labId, params.scope, next, valid.data, auth.user_id, key, body.reason]));
       if (cur) await c.query('UPDATE settings_current SET revision=$3 WHERE laboratory_id=$1 AND scope=$2', [config.labId, params.scope, next]);
       else await c.query('INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,$2,$3)', [config.labId, params.scope, next]);
       await audit(c, config, {actor: auth.user_id, operation: key, module: def.modulo.replace(/-/g, '_'), entity: 'configuracion', action: 'configuracion_guardada',

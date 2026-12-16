@@ -232,6 +232,34 @@ test('finanzas: nota de cargo, pago con aplicación y comprobante, nota de créd
   await abrirVistaFinanzas(page, 'cobranza');
   assert.match(await page.getByTestId(`fin-cobranza-E2E-${cliente.id.slice(0, 6)}`).innerText(), /Compromiso vigente[\s\S]*Confirmar el depósito/);
 
+  // 7 b. Otra persona cambia el caso con el diálogo abierto: se avisa, lo escrito se conserva y se confirma sin salir de la vista.
+  const tarjetaCaso = page.getByTestId(`fin-cobranza-E2E-${cliente.id.slice(0, 6)}`);
+  await tarjetaCaso.getByRole('button', {name: 'Registrar seguimiento'}).click();
+  await elegir(page, 'Tipo de gestión', 'Llamada');
+  await elegir(page, 'Resultado de la gestión', 'Promesa de pago');
+  await page.fill('#ges-promesa-fecha', fechaPromesa);
+  await page.fill('#ges-promesa-importe', '700.00');
+  await page.fill('#ges-nota', 'Confirma la promesa (e2e)');
+  const [casoAbierto] = await q('SELECT revision::text,responsible_id FROM collection_cases WHERE customer_id=$1', [cliente.id]);
+  const ajeno = await post(page, '/finanzas/cobranza/casos', {customer_id: cliente.id, priority: 'baja', responsible_id: casoAbierto.responsible_id, expected_revision: casoAbierto.revision});
+  assert.equal(ajeno.status, 200, JSON.stringify(ajeno.body));
+  await page.getByRole('button', {name: 'Guardar seguimiento'}).click();
+  await page.getByTestId('fin-cobranza-cambio').waitFor({timeout: 15000});
+  assert.equal(await page.inputValue('#ges-nota'), 'Confirma la promesa (e2e)', 'lo escrito se conserva');
+  await page.getByRole('button', {name: 'Guardar seguimiento'}).click();
+  await page.locator('#ges-nota').waitFor({state: 'detached', timeout: 15000});
+  assert.equal((await q(`SELECT count(*)::int n FROM collection_activities a JOIN collection_cases cc ON cc.id=a.case_id WHERE cc.customer_id=$1`, [cliente.id]))[0].n, 2);
+
+  // 7 c. Cuentas por cobrar: si la lectura de otro filtro falla, no se dejan en pantalla los cargos del filtro anterior.
+  await abrirVistaFinanzas(page, 'cxc', 'por-cliente');
+  await page.getByText(cliente.nombre).first().waitFor({timeout: 15000});
+  await page.route('**/api/v1/finanzas/cargos?estado=pagados*', (r) => r.fulfill({status: 500, contentType: 'application/json', body: '{"code":"ERROR_INTERNO","message":"ERROR_INTERNO"}'}));
+  await elegir(page, 'Estado del cargo', /Pagad/);
+  await page.getByText('No se pudo cargar la información').waitFor({timeout: 15000});
+  await page.unroute('**/api/v1/finanzas/cargos?estado=pagados*');
+  await page.getByRole('button', {name: 'Reintentar'}).click();
+  await page.getByText('No se pudo cargar la información').waitFor({state: 'detached', timeout: 15000});
+
   // 8. Antigüedad de saldos: el saldo del cliente está en «Corriente» (vence en 30 días).
   await abrirVistaFinanzas(page, 'aging');
   await page.waitForSelector('[data-testid="fin-aging-clientes"]');

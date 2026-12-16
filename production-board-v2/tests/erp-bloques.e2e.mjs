@@ -357,8 +357,16 @@ test('E · retirar precio: Administración lo retira con motivo desde Configurac
   await adm.page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
   await abrirModulo(adm.page, 'Configuración');
   await adm.page.getByRole('complementary').filter({has: adm.page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: 'Precios', exact: true}).click();
-  await listas.getByLabel(`Precio de Puente de zirconio · EJEMPLO en ${lista.name}`).fill(String(Number(antes.price)));
+  // R-103: un precio en $0 no se guarda sin confirmar que va sin cargo.
+  const importe = listas.getByLabel(`Precio de Puente de zirconio · EJEMPLO en ${lista.name}`);
+  await importe.fill('0');
   await listas.getByLabel('Motivo del cambio de precios').fill(`Vuelve a la lista (e2e ${tag})`);
+  const sinCargo = listas.getByTestId('precios-sin-cargo');
+  assert.equal(await listas.getByRole('button', {name: 'Guardar precios'}).isDisabled(), true);
+  await sinCargo.check();
+  assert.equal(await listas.getByRole('button', {name: 'Guardar precios'}).isDisabled(), false);
+  await importe.fill(String(Number(antes.price)));
+  await sinCargo.waitFor({state: 'detached'});
   await listas.getByRole('button', {name: 'Guardar precios'}).click();
   await adm.page.locator('[data-sonner-toast]').getByText('Precios guardados').first().waitFor();
   const reactivada = await fila();

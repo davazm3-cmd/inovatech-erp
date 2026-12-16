@@ -19,11 +19,12 @@ before(async()=>{
  await restaurarConfiguracion(owner,config.labId,USERS.admin,configuracionPrevia??[]);await app?.close();await owner.end();});
 const post=(path,body,options={})=>http.post(admin,path,body,{...options,extraHeaders:{...options.extraHeaders,'x-order-context':context}});
 async function dto(id){const r=await http.raw(admin,{url:`/api/v1/captura/ordenes/${id}`,headers:{'x-order-context':context}});assert.equal(r.status,200,JSON.stringify(r.body));return r.body;}
-async function create({count=2,price='100.00',routing=true}={}){
+async function create({count=2,price='100.00',routing=true,enviar=true}={}){
  const c=await owner.connect();const items=[];try{await c.query('BEGIN');for(let i=0;i<count;i++){const item=randomUUID();await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'fija')",[config.labId,item]);await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days)VALUES($1,$2,1,'Concepto circuito SINTÉTICO','pieza','sin-detalles-v1',true,true,'principal','circuito-sintetico','pieza','no_aplica','definitiva',0)`,[config.labId,item]);await c.query("INSERT INTO catalog_item_version_roles(laboratory_id,item_id,version,role,admits_normal,admits_ausente,admits_implante)VALUES($1,$2,1,'unidad',true,false,false)",[config.labId,item]);await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price,zero_declared,zero_reason)VALUES($1,$2,$3,'unico',$4,$5,$6)",[config.labId,list,item,price,price==='0.00',price==='0.00'?'Sin cargo SINTÉTICO declarado':null]);if(routing)await c.query('INSERT INTO catalog_item_routing(laboratory_id,catalog_item_id,line_id,route_id)VALUES($1,$2,$3,$4)',[config.labId,item,route.line_id,route.id]);items.push(item);}pago=(await c.query("SELECT oc.id FROM order_contexts oc JOIN order_context_grants g ON(g.laboratory_id,g.context_id)=(oc.laboratory_id,oc.id) WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_admin' AND oc.active AND g.permission='payments.manual.record' LIMIT 1",[config.labId,USERS.admin])).rows[0]?.id;assert.ok(pago,'contexto de pago manual de Administración (semilla)');await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  const body={contract_version:'2',context_id:context,customer_id:customer,header:{patient_reference:'Anticipo SINTÉTICO '+randomUUID(),requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:[],tooth_states:[],works:items.map((item,i)=>({client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo SINTÉTICO '+i,instructions:null,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11+i,role:'unidad'}],connectors:[]}]}))};
  const made=await post('/api/v1/captura/ordenes',body);assert.equal(made.status,201,JSON.stringify(made.body));const id=made.body.order_id;const scan=await post(`/api/v1/captura/ordenes/${id}/escaneos`,{context_id:context,url:'https://example.com/escaneo-anticipo-sintetico',replaces_link_id:null});assert.equal(scan.status,201,JSON.stringify(scan.body));
  let state=await dto(id);const quote=await post(`/api/v1/captura/ordenes/${id}/cotizacion`,{context_id:context,expected_revision:state.admin_revision,kind:'guardada',reason:null});assert.equal(quote.status,201,JSON.stringify(quote.body));assert.equal(quote.body.total,price==='0.00'?'0.00':count===2?'200.00':'100.00');
+ if(!enviar)return{id,items,quoteRevision:quote.body.quote_revision};
  state=await dto(id);const sent=await post(`/api/v1/captura/ordenes/${id}/enviar`,{context_id:context,expected_revision:state.revision,attachment_ids:[],scan_link_ids:[scan.body.link_id]});assert.equal(sent.status,200,JSON.stringify(sent.body));return{id,items,quoteRevision:quote.body.quote_revision};
 }
 async function accept(f){const state=await dto(f.id),date=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone])).rows[0].date;const r=await post(`/api/v1/captura/ordenes/${f.id}/aceptacion`,{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,priority:'normal',site_id:null,observations:null,commitments:state.works.map(w=>({work_id:w.work_id,committed_due_date:date,requested_due_date_response:null,reason_code:'otro',reason:'Fecha manual SINTÉTICA sin recepción'}))});assert.equal(r.status,200,JSON.stringify(r.body));return dto(f.id);}
@@ -62,6 +63,46 @@ test('cliente técnico sin saldo paga completo: 10 %, cargo con descuento, el an
  const cargoB=await incorporar(b);assert.equal(cargoB.amount,'90.00');assert.equal(cargoB.balance,'0.00');
  const despues=await estado(a.id);assert.equal(despues.aplica,true);assert.equal(despues.anticipo.status,'validado');
  const aviso=(await owner.query("SELECT count(*)::int n FROM notifications WHERE laboratory_id=$1 AND kind='finanzas.anticipo_por_validar' AND entity_id=$2",[config.labId,ra.body.payment_id])).rows[0].n;assert.equal(aviso,1);
+});
+
+// N2 («El anticipo se aplica a la orden que lo paga») y COB-04 (b): mientras su orden no pasa a producción, el anticipo no se
+// gasta en otro cargo; si ya se gastó (dato anterior a esta regla), la orden pasa sin el 10 % porque ya no cubre la orden completa.
+test('el anticipo de una orden no se aplica a mano a otro cargo mientras su orden no pasa a producción; cancelada, vuelve a ser aplicable',async()=>{
+ const a=await create({count:1}),b=await create({count:1});
+ const ra=await anticipo(a,{amount:'90.00'}),rb=await anticipo(b,{amount:'90.00'});assert.equal(ra.status,201,JSON.stringify(ra.body));assert.equal(rb.status,201,JSON.stringify(rb.body));
+ await notaCargo('40.00',30);
+ const cuenta=async()=>{const r=await http.get(admin,`/api/v1/finanzas/cuentas/${customer}`);assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};
+ const nota=(await cuenta()).cargos_abiertos.find(x=>x.kind==='nota_cargo'&&x.balance==='40.00');assert.ok(nota);
+ const aplicar=async id=>post(`/api/v1/finanzas/pagos/${id}/aplicacion`,{expected_account_revision:(await cuenta()).revision,applications:[{charge_id:nota.id,amount:'40.00'}]});
+ const folio=(await owner.query('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,a.id])).rows[0].folio;
+ assert.equal((await cuenta()).pagos_con_remanente.find(x=>x.id===ra.body.payment_id).anticipo_de,folio,'la cuenta dice de qué orden es');
+ const no=await aplicar(ra.body.payment_id);assert.equal(no.status,409,JSON.stringify(no.body));assert.equal(no.body.code,'ANTICIPO_DE_ORDEN');assert.ok(no.body.message.includes(folio));
+ assert.equal(await aplicado(ra.body.payment_id),'0.00');
+ const cargo=await incorporar(a);assert.equal(cargo.amount,'90.00');assert.equal(cargo.balance,'0.00');
+ // Dato anterior a la regla: parte del anticipo de B ya está en otro cargo.
+ const op=randomUUID();await owner.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,status,http_status,result)VALUES($1,$2,$3,'guardarConfiguracion','aplicacion-previa-SINTETICA','confirmed',200,'{}')",[config.labId,USERS.admin,op]);
+ await owner.query('INSERT INTO payment_applications(laboratory_id,id,payment_id,charge_id,amount,applied_by,operation_id)VALUES($1,$2,$3,$4,40.00,$5,$6)',[config.labId,randomUUID(),rb.body.payment_id,nota.id,USERS.admin,op]);
+ const cargoB=await incorporar(b);assert.equal(cargoB.amount,'100.00','el anticipo ya no cubre la orden completa: sin descuento');assert.equal(cargoB.balance,'50.00');
+ await liquidar(cargoB);
+ // Orden cancelada antes de producción: el anticipo es saldo a favor y se puede aplicar.
+ const d=await create({count:1}),rd=await anticipo(d,{amount:'90.00'});assert.equal(rd.status,201,JSON.stringify(rd.body));
+ await notaCargo('40.00',30);
+ await owner.query(`INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'motivos_cancelacion','cancela-anticipo','Cancelación SINTÉTICA','{"exige_orden_relacionada":false}')ON CONFLICT DO NOTHING`,[config.labId,randomUUID()]);
+ const baja=await post(`/api/v1/captura/ordenes/${d.id}/cancelacion`,{context_id:context,expected_revision:(await dto(d.id)).admin_revision,reason_code:'cancela-anticipo',reason_text:'Cancelación del anticipo SINTÉTICA',related_order_id:null});assert.equal(baja.status,200,JSON.stringify(baja.body));
+ const otra=(await cuenta()).cargos_abiertos.find(x=>x.kind==='nota_cargo'&&x.balance==='40.00');assert.ok(otra);
+ assert.equal((await cuenta()).pagos_con_remanente.find(x=>x.id===rd.body.payment_id).anticipo_de,null);
+ const si=await post(`/api/v1/finanzas/pagos/${rd.body.payment_id}/aplicacion`,{expected_account_revision:(await cuenta()).revision,applications:[{charge_id:otra.id,amount:'40.00'}]});
+ assert.equal(si.status,200,JSON.stringify(si.body));
+});
+
+// ACC-03: la actividad de la orden la leen Producción y Coordinación; los importes del anticipo, solo quien ve la economía.
+test('la actividad de la orden muestra el anticipo sin importes a quien no ve la economía; el CSV no lleva borradores',async()=>{
+ const f=await create({count:1}),ra=await anticipo(f,{amount:'90.00'});assert.equal(ra.status,201,JSON.stringify(ra.body));await incorporar(f);
+ const leer=async s=>{const r=await http.get(s,`/api/v1/tablero/ordenes/${f.id}/actividad`);assert.equal(r.status,200,JSON.stringify(r.body));return r.body.items.filter(e=>/anticip/.test(e.type));};
+ const con=await leer(admin),sin=await leer(await sesion('tecnico'));assert.ok(con.length>=2);assert.equal(sin.length,con.length);
+ assert.ok(con.some(e=>e.detail?.includes('$90.00')));assert.doesNotMatch(JSON.stringify(sin),/\$|90\.00|10\.00/);assert.ok(sin.some(e=>/Caja lo valida/.test(e.detail??'')));
+ const borrador=await create({count:1,enviar:false});assert.equal((await owner.query('SELECT submitted_at FROM orders WHERE laboratory_id=$1 AND id=$2',[config.labId,borrador.id])).rows[0].submitted_at,null);
+ const csv=await app.inject({url:'/api/v1/tablero/ordenes.csv',headers:{cookie:`innovatech_session=${admin.token}`}});assert.equal(csv.statusCode,200);assert.ok(csv.body.length>100);assert.doesNotMatch(csv.body,/1970-01-01|1969-12-31/);
 });
 
 test('anticipo parcial, cotización cambiada o fecha futura: se rechaza sin pago',async()=>{
