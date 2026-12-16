@@ -85,12 +85,12 @@ test('CA-028 navegador: clínica solicita; laboratorio invita y cambia ciclo de 
    JOIN users u ON(u.laboratory_id,u.id)=(c.laboratory_id,c.user_id)
    WHERE l.laboratory_id=$1 AND l.invitation_id=$2`,[lab,invitation.id])).rows[0];assert.equal(record.status,'activo');
   portal=await usuarios(admin);await portal.getByText(`${portalName} · Administrador de clínica · Activo`,{exact:true}).waitFor();
-  for(const [button,status] of [['Suspender','suspendido'],['Reactivar','activo'],['Dar de baja','baja']]){
+  for(const [button,visible] of [['Suspender','Suspendido'],['Reactivar','Activo'],['Dar de baja','Dado de baja']]){
    await portal.getByRole('button',{name:button,exact:true}).click();
    const dialog=portal.getByRole('dialog',{name:'Cambiar estado del portal'});
    await dialog.getByRole('textbox',{name:'Motivo del cambio de estado'}).fill(`${button} CA028 SINTÉTICO`);
    await dialog.getByRole('button',{name:'Confirmar'}).click();
-   await portal.getByText(`${portalName} · Administrador de clínica · ${status}`,{exact:true}).waitFor();
+   await portal.getByText(`${portalName} · Administrador de clínica · ${visible}`,{exact:true}).waitFor();
   }
   const actions=(await owner.query("SELECT action FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 AND action LIKE 'usuario_portal_%' ORDER BY occurred_at",[lab,record.context_id])).rows.map(row=>row.action);
   assert.deepEqual(actions,['usuario_portal_alta','usuario_portal_suspendido','usuario_portal_activo','usuario_portal_baja']);
