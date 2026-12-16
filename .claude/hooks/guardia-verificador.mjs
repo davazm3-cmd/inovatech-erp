@@ -19,6 +19,10 @@ const reglas = [
 for (const [patron, motivo] of reglas) {
   if (patron.test(comando)) bloquear(motivo);
 }
+// La verificación completa (muchas suites seguidas, registros donde se pida) la corre la sesión, no el verificador.
+if (/\b(test:navegador-completo|navegador-completo\.mjs)\b/.test(comando)) {
+  bloquear('navegador completo: lo corre la sesión que invoca, no el verificador (verificador-navegador.md, paso 4)');
+}
 // Suites con base o navegador: solo a través del arnés aislado.
 if (/\bnpm\s+(run\s+)?(test:api|erp:test)\b|\bnode\s+(--\S+\s+)*--test\b[^;&|]*(tests\/\S*(e2e|browser)|test-erp\/)/.test(comando) &&
     !/dev\/erp\/entorno-prueba\.mjs/.test(comando)) {

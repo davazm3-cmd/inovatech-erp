@@ -3,14 +3,15 @@
 # (David, ERP-TANDA1-INFORME.md §5 (c), opción 1) cada pull request a dev o main corre solo el job barato `migraciones`
 # (migraciones, lint, build, pruebas sin base, oráculo y secretos en un solo trabajo); la API, el clúster aislado, el
 # navegador y el volumen siguen a mano (workflow_dispatch). El gancho .githooks/pre-push cubre lo mismo en local.
-# Desde el 2026-11-24 (David, opción 3) cada pull request a dev corre además las suites de navegador de los módulos que
-# toca (`navegador-modulo`, elegidas por dev/erp/suites-por-cambio.mjs). El CI completo a mano sigue antes de cada PR a main.
+# Del 2026-11-24 al 2026-12-15 cada pull request a dev corría además las suites de navegador de los módulos que tocaba. Desde
+# el 2026-12-15 (David: minutos al 90 %) ya no: el navegador del módulo lo corre verificador-navegador en local antes de
+# fusionar, y antes de cada PR a main se corre en local la verificación completa (AGENTS.md, Infraestructura). Los jobs de
+# navegador, API, clúster y volumen quedan para correrlos a mano (workflow_dispatch) cuando haga falta.
 name: CI
 
 on:
   pull_request:
     branches: [dev, main]
-    # ready_for_review: un borrador que pasa a listo corre el job de navegador del módulo, que en borrador se omite.
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
     inputs:
@@ -243,14 +244,13 @@ jobs:
       - if: always()
         run: node dev/erp/compose.mjs down
 
-  # Opción 3 (David, 2026-11-24): en cada pull request a dev, las suites de navegador de los módulos tocados. El plan elige
+  # Solo a mano desde el 2026-12-15 (antes, opción 3 del 2026-11-24: en cada pull request a dev). El plan elige
   # las suites con dev/erp/suites-por-cambio.mjs sobre el diff del PR (sin dependencias; segundos). Si el cambio toca el
-  # núcleo o pide más de 24 suites, corre solo las suites cambiadas y el humo, y el resumen recomienda el CI completo a mano
-  # antes de fusionar (obligatorio solo antes del PR a main). Un PR de solo documentación, migraciones o pruebas sin
-  # navegador no levanta máquinas de navegador, y un PR en borrador tampoco.
+  # núcleo o pide más de 24 suites, corre solo las suites cambiadas y el humo. En local, lo mismo corre con
+  # npm run test:navegador-completo -- --suites "<lista>" (AGENTS.md, Infraestructura).
   navegador-modulo-plan:
     name: Suites de navegador del módulo tocado (plan)
-    if: (github.event_name == 'pull_request' && github.base_ref == 'dev' && !github.event.pull_request.draft) || (github.event_name == 'workflow_dispatch' && inputs.suites != '')
+    if: github.event_name == 'workflow_dispatch' && inputs.suites != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -276,7 +276,7 @@ jobs:
             const out=[`partes=${JSON.stringify(r.partes)}`,`hay=${r.partes.length?"si":"no"}`];
             fs.appendFileSync(process.env.GITHUB_OUTPUT,out.join("\n")+"\n");
             const resumen=[`### Suites de navegador del módulo tocado: ${r.suites.length}`,"",
-              r.completo?`**Se recomienda el CI completo a mano antes de fusionar** (obligatorio antes del PR a main): ${r.completo}. Aquí corren solo las suites cambiadas y el humo.`:"",
+              r.completo?`**Se recomienda la verificación completa** (npm run test:navegador-completo en local): ${r.completo}. Aquí corren solo las suites cambiadas y el humo.`:"",
               r.suites.length?r.suites.map(s=>`- ${s}`).join("\n"):"Ninguna: el cambio no toca pantallas ni API de un módulo.",
               "","<details><summary>Por qué</summary>","",r.motivos.map(m=>`- ${m}`).join("\n")||"-","","</details>"];
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,resumen.join("\n")+"\n");'
