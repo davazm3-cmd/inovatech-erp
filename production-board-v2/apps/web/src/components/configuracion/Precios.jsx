@@ -14,6 +14,9 @@ import { Aviso, AvisoVersionVigente, Campo, CompactTable, Consulta, EstadoPill, 
 
 const PRECIO = /^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/;
 // Texto numérico sin ceros sobrantes ('10.0000' → '10'), sin pasar por flotante.
+// Un concepto puede llevar un precio por papel del puente o por celda del removible (R-100): cada uno es una fila con su detalle.
+const nombreFila = (v) => (v.detalle ? `${v.display_name} · ${v.detalle}` : v.display_name);
+const esCero = (t) => /^0(\.0{1,2})?$/.test(String(t).trim());
 const limpio = (t) => (String(t).includes('.') ? String(t).replace(/\.?0+$/, '') : String(t));
 // H-111: tras un 409 de revisión el diálogo conserva lo escrito y adopta la versión vigente (useVersionVigente).
 const CAMPOS_LISTA = [
@@ -75,10 +78,10 @@ function ListaDialog({ lista, onClose, onDone }) {
 }
 
 function AgregarPrecio({ variantes, listas, onAgregar, onCancelar }) {
-  const candidatas = variantes.filter((v) => listas.some((l) => !v.precios[l.id]));
+  const candidatas = variantes.filter((v) => !v.incluido && listas.some((l) => !v.precios[l.id]));
   const [variante, setVariante] = useState('');
   const [precios, setPrecios] = useState({});
-  const sel = candidatas.find((v) => v.catalog_item_id === variante);
+  const sel = candidatas.find((v) => v.id === variante);
   const faltantes = sel ? listas.filter((l) => !sel.precios[l.id]) : [];
   const capturados = faltantes.filter((l) => (precios[l.id] ?? '').trim());
   const validos = capturados.every((l) => PRECIO.test(precios[l.id].trim()));
@@ -89,7 +92,7 @@ function AgregarPrecio({ variantes, listas, onAgregar, onCancelar }) {
         <div className="space-y-2">
           <NativeSelect value={variante} onChange={(e) => { setVariante(e.target.value); setPrecios({}); }} aria-label="Variante del catálogo">
             <option value="">Selecciona la variante del catálogo…</option>
-            {candidatas.map((v) => <option key={v.catalog_item_id} value={v.catalog_item_id}>{v.display_name} · {v.category}</option>)}
+            {candidatas.map((v) => <option key={v.id} value={v.id}>{nombreFila(v)} · {v.category}</option>)}
           </NativeSelect>
           {sel && (
             <div className="grid gap-2 sm:grid-cols-3">
@@ -106,7 +109,7 @@ function AgregarPrecio({ variantes, listas, onAgregar, onCancelar }) {
       )}
       <div className="mt-2 flex items-center gap-2">
         <Button size="sm" className="h-7 gap-1.5 text-xs" disabled={!sel || !capturados.length || !validos}
-          onClick={() => onAgregar(capturados.map((l) => ({ listId: l.id, itemId: sel.catalog_item_id, price: precios[l.id].trim() })))}>
+          onClick={() => onAgregar(capturados.map((l) => ({ listId: l.id, filaId: sel.id, price: precios[l.id].trim() })))}>
           <Plus className="h-3 w-3" /> Agregar a la lista
         </Button>
         <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={onCancelar}>Cancelar</Button>
@@ -132,7 +135,7 @@ function RetirarPrecioDialog({ variante: abierta, listas, onClose, onDone }) {
   const elegidas = conPrecio.filter((l) => marcadas[l.id]);
   const adoptarVigente = async () => {
     let vigente = null;
-    try { vigente = (await api('/configuracion/precios'))?.variantes?.find((v) => v.catalog_item_id === variante.catalog_item_id) ?? null; } catch { vigente = null; }
+    try { vigente = (await api('/configuracion/precios'))?.variantes?.find((v) => v.id === variante.id) ?? null; } catch { vigente = null; }
     if (!vigente) return false;
     setCambiados(listas.filter((l) => (variante.precios[l.id]?.revision ?? null) !== (vigente.precios[l.id]?.revision ?? null))
       .map((l) => ({ label: l.name, valor: vigente.precios[l.id] ? pesos(vigente.precios[l.id].price) : 'retirado' })));
@@ -143,8 +146,8 @@ function RetirarPrecioDialog({ variante: abierta, listas, onClose, onDone }) {
     setOcupado(true); setError('');
     try {
       const r = await enviarComando('/configuracion/precios/retiro', { reason: motivo.trim(),
-        retiros: elegidas.map((l) => ({ price_list_id: l.id, catalog_item_id: variante.catalog_item_id, expected_revision: variante.precios[l.id].revision })) });
-      toast.success('Precio retirado', { description: `${variante.display_name} · ${r.retirados} lista(s) · motivo registrado en auditoría` });
+        retiros: elegidas.map((l) => ({ price_list_id: l.id, catalog_item_id: variante.catalog_item_id, price_key: variante.price_key, expected_revision: variante.precios[l.id].revision })) });
+      toast.success('Precio retirado', { description: `${nombreFila(variante)} · ${r.retirados} lista(s) · motivo registrado en auditoría` });
       avisarCambio();
       onDone();
     } catch (e) {
@@ -156,7 +159,7 @@ function RetirarPrecioDialog({ variante: abierta, listas, onClose, onDone }) {
     <Dialog open onOpenChange={(v) => { if (!v && !ocupado) onClose(); }}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-base">Retirar precio de {variante.display_name}</DialogTitle>
+          <DialogTitle className="text-base">Retirar precio de {nombreFila(variante)}</DialogTitle>
           <DialogDescription className="text-xs">El precio no se borra: queda retirado con su motivo. Al cotizar cuenta como faltante y la orden se aprueba con importe manual y motivo. Capturar de nuevo un importe lo reactiva.</DialogDescription>
         </DialogHeader>
         {error && <Aviso tono="rojo" role="alert">{error}</Aviso>}
@@ -187,23 +190,24 @@ function MatrizPrecios({ onListasChanged, version }) {
   const [borrador, setBorrador] = useState({});
   useCambiosSinGuardar('precios', Object.keys(borrador).length > 0, { etiqueta: 'las listas de precios' }); // regla única (lib/recargaSegura.js)
   const [motivo, setMotivo] = useState('');
+  const [sinCargo, setSinCargo] = useState(false);
   const [agregando, setAgregando] = useState(false);
   const [retirando, setRetirando] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   const clave = (l, i) => `${l}:${i}`;
   const guardar = async (data) => {
     const cambios = Object.entries(borrador).map(([k, price]) => {
-      const [listId, itemId] = k.split(':');
-      const variante = data.variantes.find((v) => v.catalog_item_id === itemId);
+      const listId = k.slice(0, k.indexOf(':')), filaId = k.slice(listId.length + 1);
+      const variante = data.variantes.find((v) => v.id === filaId);
       // Un precio retirado se reactiva con la revisión de su fila; uno que nunca existió, con '0'.
       const actual = variante?.precios[listId] ?? variante?.retirados?.[listId];
-      return { price_list_id: listId, catalog_item_id: itemId, expected_revision: actual?.revision ?? '0', price: price.trim() };
+      return { price_list_id: listId, catalog_item_id: variante?.catalog_item_id, price_key: variante?.price_key, expected_revision: actual?.revision ?? '0', price: price.trim(), sin_cargo: esCero(price) };
     });
     setOcupado(true);
     try {
       const r = await enviarComando('/configuracion/precios', { reason: motivo.trim(), cambios });
       toast.success('Precios guardados', { description: `${r.aplicados} precio(s) aplicados · motivo registrado en auditoría` });
-      setBorrador({}); setMotivo(''); setAgregando(false);
+      setBorrador({}); setMotivo(''); setSinCargo(false); setAgregando(false);
       avisarCambio();
       await query.reload();
       onListasChanged();
@@ -218,6 +222,7 @@ function MatrizPrecios({ onListasChanged, version }) {
         const listas = data.listas.filter((l) => l.active);
         const editar = data.puede_editar;
         const pendientes = Object.keys(borrador).length;
+        const ceros = Object.values(borrador).filter(esCero).length;
         const invalidos = Object.values(borrador).some((v) => !PRECIO.test(v.trim()));
         return (
           <div>
@@ -235,27 +240,28 @@ function MatrizPrecios({ onListasChanged, version }) {
             </div>
             {agregando && editar && (
               <AgregarPrecio variantes={data.variantes} listas={listas} onCancelar={() => setAgregando(false)}
-                onAgregar={(filas) => { setBorrador((b) => ({ ...b, ...Object.fromEntries(filas.map((f) => [clave(f.listId, f.itemId), f.price])) })); setAgregando(false); }} />
+                onAgregar={(filas) => { setBorrador((b) => ({ ...b, ...Object.fromEntries(filas.map((f) => [clave(f.listId, f.filaId), f.price])) })); setAgregando(false); }} />
             )}
             <CompactTable
               rows={data.variantes}
-              rowKey={(r) => r.catalog_item_id}
+              rowKey={(r) => r.id}
               rowClassName={(r) => (r.enabled ? undefined : 'opacity-60')}
               columns={[
                 { key: 'variante', label: 'Tipo de trabajo', render: (r) => (
-                  <div><p className="font-medium text-foreground">{r.display_name}</p><p className="text-xs text-muted-foreground">{r.category} · {r.unit}{r.enabled ? '' : ' · deshabilitada en el catálogo'}</p>
+                  <div><p className="font-medium text-foreground">{r.display_name}</p>{r.detalle && <p className="text-xs text-foreground">{r.detalle}</p>}<p className="text-xs text-muted-foreground">{r.category} · {r.unit}{r.enabled ? '' : ' · deshabilitada en el catálogo'}</p>
                     {r.por_revisar && <p className="text-xs font-medium text-amber-700" data-por-revisar="si">Por revisar: la unidad de cobro cambió de {r.por_revisar_de} a {r.por_revisar_a}</p>}</div>
                 ) },
                 ...listas.map((l) => ({
                   key: l.id, label: `${l.name}${l.is_default ? ' ★' : ''}`, render: (r) => {
                     const actual = r.precios[l.id];
                     const retirado = r.retirados?.[l.id];
-                    const k = clave(l.id, r.catalog_item_id);
+                    if (r.incluido) return <span className="text-xs text-muted-foreground">Incluido</span>;
+                    const k = clave(l.id, r.id);
                     const valor = borrador[k] ?? (actual ? limpio(actual.price) : '');
                     if (!editar) return <span className="font-mono text-foreground/80" title={retirado ? `Retirado: ${retirado.reason}` : undefined}>{actual ? pesos(actual.price) : retirado ? 'Retirado' : '—'}</span>;
                     const sucio = k in borrador;
                     return (
-                      <Input value={valor} inputMode="decimal" placeholder={retirado ? 'Retirado' : 'Sin precio'} aria-label={`Precio de ${r.display_name} en ${l.name}`}
+                      <Input value={valor} inputMode="decimal" placeholder={retirado ? 'Retirado' : 'Sin precio'} aria-label={`Precio de ${nombreFila(r)} en ${l.name}`}
                         title={retirado ? `Retirado: ${retirado.reason}. Capturar un importe lo reactiva.` : undefined} data-retirado={retirado ? 'si' : undefined}
                         onChange={(e) => {
                           const v = e.target.value;
@@ -267,6 +273,7 @@ function MatrizPrecios({ onListasChanged, version }) {
                             else n[k] = v;
                             return n;
                           });
+                          setSinCargo(false);
                         }}
                         className={cn('h-7 w-28 font-mono text-xs', sucio && 'border-amber-400 bg-amber-50', sucio && !PRECIO.test(valor.trim()) && 'border-red-400 bg-red-50')} />
                     );
@@ -275,7 +282,7 @@ function MatrizPrecios({ onListasChanged, version }) {
                 { key: 'acciones', label: '', className: 'w-10', render: (r) => {
                   const puede = editar && listas.some((l) => r.precios[l.id]);
                   return (
-                    <button type="button" disabled={!puede} aria-label={`Retirar precio de ${r.display_name}`} onClick={() => setRetirando(r)}
+                    <button type="button" disabled={!puede} aria-label={`Retirar precio de ${nombreFila(r)}`} onClick={() => setRetirando(r)}
                       title={puede ? 'Retirar precio de una lista (con motivo)' : 'Sin precios vigentes que retirar'}
                       className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-red-50 hover:text-red-700 disabled:opacity-40 disabled:hover:bg-transparent">
                       <Trash2 className="h-3.5 w-3.5" />
@@ -294,8 +301,14 @@ function MatrizPrecios({ onListasChanged, version }) {
                 <span className="text-xs font-medium text-amber-800">{pendientes} precio(s) modificado(s){invalidos ? ' · hay importes no válidos (vacío o más de 2 decimales)' : ''}</span>
                 <Input value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={500} placeholder="Motivo del cambio (obligatorio)" aria-label="Motivo del cambio de precios"
                   className="h-8 min-w-[200px] flex-1 bg-card text-xs" />
-                <Button size="sm" variant="ghost" className="h-8 text-xs" disabled={ocupado} onClick={() => { setBorrador({}); setMotivo(''); }}>Descartar</Button>
-                <Button size="sm" className="h-8 gap-1.5 text-xs" disabled={ocupado || invalidos || !motivo.trim()} onClick={() => guardar(data)}>
+                {ceros > 0 && (
+                  <label className="flex items-center gap-2 text-xs text-amber-900">
+                    <input type="checkbox" checked={sinCargo} onChange={(e) => setSinCargo(e.target.checked)} data-testid="precios-sin-cargo" />
+                    Confirmo que {ceros === 1 ? 'el precio en $0 va sin cargo' : `los ${ceros} precios en $0 van sin cargo`}
+                  </label>
+                )}
+                <Button size="sm" variant="ghost" className="h-8 text-xs" disabled={ocupado} onClick={() => { setBorrador({}); setMotivo(''); setSinCargo(false); }}>Descartar</Button>
+                <Button size="sm" className="h-8 gap-1.5 text-xs" disabled={ocupado || invalidos || !motivo.trim() || (ceros > 0 && !sinCargo)} onClick={() => guardar(data)}>
                   {ocupado ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} Guardar precios
                 </Button>
               </div>

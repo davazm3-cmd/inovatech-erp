@@ -84,7 +84,7 @@ test('CA-028 navegador: clínica solicita; laboratorio invita y cambia ciclo de 
    JOIN order_contexts c ON(c.laboratory_id,c.id)=(l.laboratory_id,l.context_id)
    JOIN users u ON(u.laboratory_id,u.id)=(c.laboratory_id,c.user_id)
    WHERE l.laboratory_id=$1 AND l.invitation_id=$2`,[lab,invitation.id])).rows[0];assert.equal(record.status,'activo');
-  portal=await usuarios(admin);await portal.getByText(`${portalName} · Administrador de clínica · activo`,{exact:true}).waitFor();
+  portal=await usuarios(admin);await portal.getByText(`${portalName} · Administrador de clínica · Activo`,{exact:true}).waitFor();
   for(const [button,status] of [['Suspender','suspendido'],['Reactivar','activo'],['Dar de baja','baja']]){
    await portal.getByRole('button',{name:button,exact:true}).click();
    const dialog=portal.getByRole('dialog',{name:'Cambiar estado del portal'});

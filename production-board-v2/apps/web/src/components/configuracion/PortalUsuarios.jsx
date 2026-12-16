@@ -10,13 +10,13 @@ const roles={clinic_admin:'Administrador de clínica',clinic_dentist:'Dentista d
 const ESTADO_ACCESO={activo:'Activo',suspendido:'Suspendido',baja:'Dado de baja'};
 const empty={email:'',display_name:'',customer_id:'',kind:'clinic_staff',dentist_id:'',dentist_ids:[],branch_ids:[],reason:''};
 const cls='w-full rounded-md border border-input bg-background px-2 py-1.5 text-xs';
-export default function PortalUsuarios(){
+export default function PortalUsuarios({onInvitado}={}){
  const {enviarComando}=useCommand();
  const options=useApiQuery('/captura/usuarios-portal/opciones');
  const [busca,setBusca]=useState('');
  const users=useApiQuery(`/captura/usuarios-portal${busca.trim()?`?${new URLSearchParams({q:busca.trim()})}`:''}`);
  const requests=useApiQuery('/captura/usuarios-portal/solicitudes');
- const [form,setForm]=useState(empty),[link,setLink]=useState(null),[busy,setBusy]=useState(false),[change,setChange]=useState(null),[reason,setReason]=useState('');
+ const [form,setForm]=useState(empty),[link,setLink]=useState(null),[sinEnlace,setSinEnlace]=useState(false),[busy,setBusy]=useState(false),[change,setChange]=useState(null),[reason,setReason]=useState('');
  const update=(field,value)=>setForm(f=>({...f,[field]:value}));
  const customer=options.data?.clientes?.find(x=>x.id===form.customer_id);
  // ARR-06: los dentistas del cliente se buscan en el servidor, con límite.
@@ -33,8 +33,8 @@ export default function PortalUsuarios(){
      dentist_ids:staff?form.dentist_ids:[],branch_ids:staff?form.branch_ids:[],
      dentist_restricted:staff&&form.dentist_ids.length>0,branch_restricted:staff&&form.branch_ids.length>0,
      reason:form.reason.trim()}});
-   setLink(r.enlace??null);toast.success('Invitación de portal registrada');
-   users.reload();requests.reload();
+   setLink(r.enlace??null);setSinEnlace(!r.enlace);toast.success('Invitación de portal registrada');
+   users.reload();requests.reload();onInvitado?.();
   }catch(e){toast.error(describeError(e));}finally{setBusy(false);}
  };
  const changeStatus=async()=>{
@@ -70,6 +70,7 @@ export default function PortalUsuarios(){
    </fieldset>
   </div>}
   <Button size="sm" disabled={busy||!ready} onClick={invite}>Invitar al portal</Button>
+  {sinEnlace&&<p role="alert" className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">La invitación quedó registrada, pero su enlace no se puede mostrar. Genera uno nuevo en la lista de invitaciones.</p>}
   {link&&<div className="rounded border border-amber-300 bg-amber-50 p-2 text-xs"><strong>Enlace de un solo uso: cópialo ahora.</strong><Input readOnly value={link} onFocus={e=>e.target.select()}/><Button size="sm" variant="ghost" onClick={()=>{setLink(null);setForm(empty);}}>Listo</Button></div>}
   <div className="space-y-2"><h4 className="text-xs font-semibold">Accesos registrados</h4>
    {(busca||users.data?.truncated)&&<Input aria-label="Buscar acceso por nombre o correo" placeholder="Buscar por nombre o correo" value={busca} onChange={e=>setBusca(e.target.value)} maxLength={120}/>}

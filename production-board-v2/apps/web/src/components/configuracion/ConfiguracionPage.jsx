@@ -168,13 +168,13 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
   useEffect(() => {
     if (quickNav && quickNav.module === 'configuracion' && quickNav.key) {
       // Una categoría que el perfil no ve cae en «Mi cuenta» (la vista se resuelve contra las categorías visibles).
-      const key = CATEGORIAS.some((c) => c.id === quickNav.key) ? quickNav.key : CATEGORIAS[0].id;
+      const key = CATEGORIAS.some((c) => c.id === quickNav.key) ? quickNav.key : 'mi-cuenta';
       navegar(() => setActiveId(key));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quickNav?.nonce]);
 
-  const categoria = useMemo(() => categorias.find((c) => c.id === activeId) || categorias[0], [categorias, activeId]);
+  const categoria = useMemo(() => categorias.find((c) => c.id === activeId) || categorias.find((c) => c.id === 'mi-cuenta') || categorias[0], [categorias, activeId]);
   // Enlace directo a una sección (`#config-<id>`, p. ej. desde el aviso de la captura): se lee al montar, antes de que la
   // dirección se reescriba, y se lleva a la vista cuando la sección aparece (sus datos pueden tardar en llegar).
   const [seccionPedida, setSeccionPedida] = useState(() => (typeof window !== 'undefined' && window.location.hash.startsWith('#config-') ? window.location.hash.slice(1) : null));
@@ -349,7 +349,7 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
 
               {/* Secciones */}
               <div className="max-w-3xl space-y-3" key={categoria.id}>
-                {activeId === 'usuarios' && <ManualPaymentGrants />}
+                {categoria.id === 'usuarios' && <ManualPaymentGrants />}
                 {categoria.sections.map((section) => (
                   <Seccion key={section.id} section={section} onNavigateModule={onNavigateModule} />
                 ))}

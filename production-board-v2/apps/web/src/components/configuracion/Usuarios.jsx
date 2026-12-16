@@ -406,7 +406,7 @@ export function UsuariosView() {
         </div>
       )}
       <Invitaciones puedeGestionar={puede} version={version} />
-      {puede && <PortalUsuarios />}
+      {puede && <PortalUsuarios onInvitado={() => { setVersion((v) => v + 1); invitaciones.reload(); }} />}
       {dlgRoles && roles.data && (
         <RolesUsuarioDialog usuario={dlgRoles} roles={roles.data.items} directos={roles.data.directos ?? []} onClose={() => setDlgRoles(null)}
           onDone={() => { setDlgRoles(null); lista.recargar(); roles.reload(); }} />

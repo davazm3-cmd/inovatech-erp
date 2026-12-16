@@ -6,7 +6,12 @@ import { fechaHora } from '@/lib/fechas';
 
 const permission = 'payments.manual.record';
 const storageKey = 'innovatech.manual-payment-grant.operation';
-const scopeLabel = (scope) => `Laboratorio ${scope.laboratory_id}${scope.customer_id ? ` · cliente ${scope.customer_id}` : ''}${scope.order_ids?.length ? ` · órdenes ${scope.order_ids.join(', ')}` : ''}`;
+// Los identificadores internos no se muestran: solo qué tipo de acceso es y hasta dónde llega.
+const ACCESO = { lab_admin: 'Administración del laboratorio', lab_staff: 'Personal del laboratorio', technician: 'Técnico' };
+const scopeLabel = (item) => {
+  const n = item.scope.order_ids?.length ?? 0;
+  return `${ACCESO[item.kind] ?? 'Personal del laboratorio'} · ${item.scope.customer_id ? 'solo un cliente' : 'todos los clientes'}${n ? ` · ${n} ${n === 1 ? 'orden asignada' : 'órdenes asignadas'}` : ''}`;
+};
 
 // Stored references are not authority. Every read/retry is authorized again by the server.
 function savedAttempt(actor) {
@@ -42,7 +47,7 @@ function ReglaAutoconcesion({ onChange }) {
     {!regla.activa && <p className="text-amber-800">Con la regla apagada, quien administra puede cambiar su propia facultad; cada cambio así queda en la bitácora como excepción.</p>}
     {regla.versiones?.[0] && <p className="text-muted-foreground">Último cambio: {regla.versiones[0].actor} · {fechaHora(regla.versiones[0].created_at)} · {regla.versiones[0].reason}</p>}
     {regla.puede_editar && !editando && !sinPermisoParaApagar && <Button variant="outline" disabled={busy} onClick={() => setEditando(true)}>{regla.activa ? 'Apagar regla' : 'Encender regla'}</Button>}
-    {regla.puede_editar && sinPermisoParaApagar && <p className="text-muted-foreground" data-testid="regla-autoconcesion-sin-permiso">Apagar esta regla exige el permiso «{regla.apagar_exige.etiqueta}» ({regla.apagar_exige.permiso}), que asigna Administración en Configuración › Roles y permisos.</p>}
+    {regla.puede_editar && sinPermisoParaApagar && <p className="text-muted-foreground" data-testid="regla-autoconcesion-sin-permiso">Apagar esta regla exige el permiso «{regla.apagar_exige.etiqueta}», que asigna Administración en Configuración › Roles y permisos.</p>}
     {editando && <div className="space-y-2">
       <label className="block">Motivo (obligatorio{regla.activa ? '; p. ej., el laboratorio no tiene otra persona que administre la concesión' : ''})
         <textarea aria-label="Motivo del cambio de la regla" className="mt-1 block w-full rounded border bg-background p-2" maxLength={500} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
@@ -142,12 +147,12 @@ export default function ManualPaymentGrants() {
           body: JSON.stringify(attempt.body),
         });
       if (!result.operation) {
-        setNotice('La operación aún no tiene resultado confirmado. Puedes consultar otra vez o reenviar el mismo intento.');
+        setNotice('El cambio aún no tiene resultado confirmado. Puedes consultar otra vez o reenviar el mismo intento.');
         return;
       }
       await refresh(attempt.target);
       remember(null);
-      setNotice(`Operación ${result.operation.operation_id} confirmada. El estado mostrado corresponde a una consulta posterior; el resultado histórico no reemplaza el estado vigente.`);
+      setNotice('Cambio confirmado. Abajo se muestra el estado vigente.');
     } catch (reason) {
       failure(reason);
       if (reason.status === 409 || reason.status === 400 || reason.status === 422) {
@@ -173,25 +178,25 @@ export default function ManualPaymentGrants() {
     {session && <ReglaAutoconcesion onChange={() => { if (context && !sending.current) void refresh(null).catch(failure); }} />}
     {!loaded && <p role="status">Comprobando sesión…</p>}
     {loaded && !session && <a className="underline" href="/auth/login">Iniciar sesión para administrar concesiones</a>}
-    {session && contexts.length === 0 && <p>No tienes un contexto autorizado para administrar esta concesión.</p>}
-    {contexts.length > 0 && <label className="block">Contexto administrativo
-      <select aria-label="Contexto administrativo" className="mt-1 block w-full rounded border bg-background p-2" value={context} disabled={busy} onChange={(event) => setContext(event.target.value)}>
-        <option value="">Selecciona un contexto autorizado</option>
-        {contexts.map((item) => <option key={item.context_id} value={item.context_id}>Administrador de Mancilla InovvaTech · {item.context_id}</option>)}
+    {session && contexts.length === 0 && <p>Tu cuenta no puede administrar esta concesión.</p>}
+    {contexts.length > 0 && <label className="block">Administrar como
+      <select aria-label="Administrar como" className="mt-1 block w-full rounded border bg-background p-2" value={context} disabled={busy} onChange={(event) => setContext(event.target.value)}>
+        <option value="">Selecciona…</option>
+        {contexts.map((item, i) => <option key={item.context_id} value={item.context_id}>Administración del laboratorio{contexts.length > 1 ? ` (${i + 1})` : ''}</option>)}
       </select>
     </label>}
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     {busy && <p role="status">Consultando o confirmando…</p>}
-    {pending && <div className="space-y-2 rounded border p-3"><p>Operación pendiente de comprobar: {pending.key}. No inicies otro cambio hasta resolverla.</p>
-      {context !== pending.context && <p>Selecciona su contexto administrativo: {pending.context}.</p>}
-      <Button variant="outline" disabled={busy || context !== pending.context} onClick={() => perform(pending, true)}>Consultar operación pendiente</Button>{' '}
+    {pending && <div className="space-y-2 rounded border p-3"><p>Hay un cambio pendiente de comprobar. No inicies otro hasta resolverlo.</p>
+      {context !== pending.context && <p>Elige «Administración del laboratorio» en «Administrar como» para consultarlo.</p>}
+      <Button variant="outline" disabled={busy || context !== pending.context} onClick={() => perform(pending, true)}>Consultar cambio pendiente</Button>{' '}
       <Button variant="outline" disabled={busy || context !== pending.context} onClick={() => perform(pending)}>Reenviar el mismo intento</Button>
     </div>}
-    {context && !busy && items.length === 0 && !error && <p>No hay usuarios internos gestionables en este contexto.</p>}
+    {context && !busy && items.length === 0 && !error && <p>No hay usuarios internos que puedas administrar.</p>}
     {items.map((item) => <div key={item.context_id} className="space-y-2 rounded border p-3" data-testid={`manual-grant-${item.context_id}`}>
-      <p className="font-medium">{item.display_name} <span className="font-normal text-muted-foreground">· {item.user_id}</span></p>
-      <p>Contexto {item.context_id} · {item.kind}</p><p>{scopeLabel(item.scope)}</p>
+      <p className="font-medium">{item.display_name}</p>
+      <p>{scopeLabel(item)}</p>
       <p>Facultad: {item.enabled ? 'Concedida' : 'No concedida'} · revisión {item.revision}</p>
       <Button variant="outline" disabled={busy} onClick={() => inspect(item)}>Consultar estado e historial</Button>{' '}
       <Button disabled={busy || Boolean(pending) || (item.own && rule?.active !== false)} onClick={() => { setConfirmation(item); setNotice(''); }}>{item.enabled ? 'Retirar facultad' : 'Conceder facultad'}</Button>
@@ -200,15 +205,15 @@ export default function ManualPaymentGrants() {
     </div>)}
     {confirmation && <div role="dialog" aria-modal="true" aria-labelledby="manual-grant-confirm" className="space-y-3 rounded border-2 border-primary bg-background p-4">
       <h4 id="manual-grant-confirm" className="font-semibold">Confirmar cambio de concesión</h4>
-      <p>{confirmation.enabled ? 'Retirar' : 'Conceder'} a {confirmation.display_name} ({confirmation.user_id}).</p>
-      <p>Permiso: {permission}</p><p>{scopeLabel(confirmation.scope)}</p><p>Contexto {confirmation.context_id} · revisión esperada {confirmation.revision}.</p>
+      <p>{confirmation.enabled ? 'Retirar' : 'Conceder'} a {confirmation.display_name} la facultad de registrar pagos manuales.</p>
+      <p>{scopeLabel(confirmation)}</p><p>Revisión {confirmation.revision}.</p>
       <Button disabled={busy} onClick={confirm}>Confirmar cambio</Button>{' '}
       <Button variant="outline" disabled={busy} onClick={() => setConfirmation(null)}>Cancelar</Button>
     </div>}
     {detail && <div className="space-y-2 border-t pt-3"><h4 className="font-semibold">Historial de {detail.display_name}</h4>
       <p>Estado consultado: {detail.enabled ? 'Concedida' : 'No concedida'} · revisión {detail.revision}</p>
       {!detail.history?.length && <p>Sin cambios registrados.</p>}
-      {detail.history?.map((entry) => <p key={entry.operation_id}>{fechaHora(entry.occurred_at)} · {entry.actor_name || entry.actor_id} ({entry.actor_id}) · {entry.before ? 'Concedida' : 'No concedida'} → {entry.after ? 'Concedida' : 'No concedida'} · revisión {entry.revision} · operación {entry.operation_id}</p>)}
+      {detail.history?.map((entry) => <p key={entry.operation_id} data-testid="concesion-historial">{fechaHora(entry.occurred_at)} · {entry.actor_name || 'Usuario'} · {entry.before ? 'Concedida' : 'No concedida'} → {entry.after ? 'Concedida' : 'No concedida'} · revisión {entry.revision}</p>)}
     </div>}
   </section>;
 }

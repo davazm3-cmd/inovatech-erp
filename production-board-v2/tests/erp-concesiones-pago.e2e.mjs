@@ -78,6 +78,8 @@ const comando = (page, path, body, {key = null, contexto = null} = {}) => page.e
     ...(contexto ? {'X-Order-Context': contexto} : {})}, body: JSON.stringify(body)});
   return {status: r.status, body: await r.json().catch(() => null), key: k};
 }, {path, body, key, contexto});
+// La pantalla no enseña identificadores ni nombres internos de permisos.
+const sinCodigos = texto => assert.doesNotMatch(texto, /[0-9a-f]{8}-[0-9a-f]{4}-|lab_staff|lab_admin|payments\.manual/);
 const orden = (enabled, revision) => ({contract_version: '1', permission: PERMISO, enabled, expected_revision: String(revision)});
 async function esperar(condicion, mensaje, ms = 30000) {
   const fin = Date.now() + ms;
@@ -117,7 +119,7 @@ test('Concesión de pagos manuales en Configuración › Usuarios: confirmación
   let opConcesion;
 
   await t.test('solo se administra desde el contexto que delega; la lista muestra únicamente contextos internos, sin datos clínicos ni económicos', async () => {
-    const selector = section.getByLabel('Contexto administrativo', {exact: true});
+    const selector = section.getByLabel('Administrar como', {exact: true});
     await selector.waitFor();
     assert.deepEqual(await selector.evaluate(s => [...s.options].map(o => o.value)), ['', CTX_ADMIN], 'Finanzas registra pero no delega: su contexto no se ofrece');
     await selector.selectOption(CTX_ADMIN);
@@ -132,17 +134,18 @@ test('Concesión de pagos manuales en Configuración › Usuarios: confirmación
     assert.ok(!ids.some(id => EXTERNOS.includes(id)), 'ningún contexto de dentista o clínica');
     assert.equal(await section.locator('[data-testid^="manual-grant-"]').count(), ids.length);
     const texto = await row.innerText();
-    for (const parte of [RECEPCION.nombre, RECEPCION.id, `Contexto ${REC.id} · lab_staff`, `Laboratorio ${REC.laboratory_id}`, 'Facultad: No concedida · revisión 0']) {
+    for (const parte of [RECEPCION.nombre, 'Personal del laboratorio · todos los clientes', 'Facultad: No concedida · revisión 0']) {
       assert.ok(texto.includes(parte), `${parte} en «${texto}»`);
     }
+    sinCodigos(await section.innerText());
     assert.equal(await concedida(REC.id), false);
   });
 
   await t.test('Dirección ve la sección sin contexto autorizado y Finanzas (registra, no delega) no puede conceder: la API lo rechaza sin cambios', async () => {
     const dir = await login('direccion');
     const s = await abrirConcesiones(dir.page);
-    await s.getByText('No tienes un contexto autorizado para administrar esta concesión.').waitFor();
-    assert.equal(await s.getByLabel('Contexto administrativo', {exact: true}).count(), 0);
+    await s.getByText('Tu cuenta no puede administrar esta concesión.').waitFor();
+    assert.equal(await s.getByLabel('Administrar como', {exact: true}).count(), 0);
     assert.equal((await leer(dir.page, '/manual-payment-grants', CTX_ADMIN)).status, 403, 'un contexto ajeno no autoriza');
     const fin = await login('finanzas');
     assert.equal((await leer(fin.page, '/manual-payment-grants', CTX_FIN)).status, 403);
@@ -156,9 +159,10 @@ test('Concesión de pagos manuales en Configuración › Usuarios: confirmación
     await row.getByRole('button', {name: 'Conceder facultad', exact: true}).click();
     await dialogo.waitFor();
     const texto = await dialogo.innerText();
-    for (const parte of [`Conceder a ${RECEPCION.nombre} (${RECEPCION.id})`, `Permiso: ${PERMISO}`, `Laboratorio ${REC.laboratory_id}`, `Contexto ${REC.id} · revisión esperada 0`]) {
+    for (const parte of [`Conceder a ${RECEPCION.nombre} la facultad de registrar pagos manuales`, 'Personal del laboratorio · todos los clientes', 'Revisión 0']) {
       assert.ok(texto.includes(parte), `${parte} en «${texto}»`);
     }
+    sinCodigos(texto);
     await dialogo.getByRole('button', {name: 'Cancelar', exact: true}).click();
     await dialogo.waitFor({state: 'hidden'});
     assert.deepEqual([await eventos(REC.id), await operaciones(REC.id), await concedida(REC.id)], [0, 0, false]);
@@ -189,25 +193,25 @@ test('Concesión de pagos manuales en Configuración › Usuarios: confirmación
       await section.getByText('Consultando o confirmando…', {exact: true}).waitFor();
       assert.equal(await row.getByRole('button', {name: 'Conceder facultad', exact: true}).isDisabled(), true);
       assert.equal(await eventos(REC.id), 0);
-      assert.ok(!(await section.innerText()).includes(`Operación ${opConcesion} confirmada.`));
+      assert.ok(!(await section.innerText()).includes('Cambio confirmado.'));
       release();
       await perdida;
-      await section.getByRole('button', {name: 'Consultar operación pendiente', exact: true}).waitFor();
-      assert.ok(!(await section.innerText()).includes(`Operación ${opConcesion} confirmada.`), 'sin éxito falso');
+      await section.getByRole('button', {name: 'Consultar cambio pendiente', exact: true}).waitFor();
+      assert.ok(!(await section.innerText()).includes('Cambio confirmado.'), 'sin éxito falso');
       assert.equal(await eventos(REC.id), 1, 'el COMMIT sí ocurrió');
       assert.ok((await pendienteGuardado(page) ?? '').includes(opConcesion), 'la referencia pendiente se guarda en la sesión del navegador');
       // Recarga: la operación sigue pendiente de comprobar y no se puede consultar hasta elegir su contexto.
       await page.reload();
       await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
       await abrirConcesiones(page);
-      await section.getByText(`Operación pendiente de comprobar: ${opConcesion}.`, {exact: false}).waitFor();
-      await section.getByText(`Selecciona su contexto administrativo: ${CTX_ADMIN}.`).waitFor();
-      assert.equal(await section.getByRole('button', {name: 'Consultar operación pendiente', exact: true}).isDisabled(), true);
-      await section.getByLabel('Contexto administrativo', {exact: true}).selectOption(CTX_ADMIN);
+      await section.getByText('Hay un cambio pendiente de comprobar.', {exact: false}).waitFor();
+      await section.getByText('para consultarlo.', {exact: false}).waitFor();
+      assert.equal(await section.getByRole('button', {name: 'Consultar cambio pendiente', exact: true}).isDisabled(), true);
+      await section.getByLabel('Administrar como', {exact: true}).selectOption(CTX_ADMIN);
       await row.waitFor();
       assert.equal(await row.getByRole('button', {name: /facultad$/}).isDisabled(), true, 'con una operación pendiente no se inicia otro cambio');
-      await section.getByRole('button', {name: 'Consultar operación pendiente', exact: true}).click();
-      await section.getByText(`Operación ${opConcesion} confirmada.`, {exact: false}).waitFor();
+      await section.getByRole('button', {name: 'Consultar cambio pendiente', exact: true}).click();
+      await section.getByText('Cambio confirmado.', {exact: false}).waitFor();
       await row.getByRole('button', {name: 'Retirar facultad', exact: true}).waitFor();
       assert.equal(await row.getByRole('button', {name: 'Retirar facultad', exact: true}).isDisabled(), false);
       assert.equal(posts, 1, 'la recuperación no reenvía');
@@ -232,16 +236,18 @@ test('Concesión de pagos manuales en Configuración › Usuarios: confirmación
     await row.getByRole('button', {name: 'Retirar facultad', exact: true}).click();
     await dialogo.waitFor();
     assert.ok((await dialogo.innerText()).includes(`Retirar a ${RECEPCION.nombre}`));
-    assert.ok((await dialogo.innerText()).includes('revisión esperada 1'));
+    assert.ok((await dialogo.innerText()).includes('Revisión 1'));
     await dialogo.getByRole('button', {name: 'Confirmar cambio', exact: true}).click();
     await row.getByRole('button', {name: 'Conceder facultad', exact: true}).waitFor();
     await row.getByRole('button', {name: 'Consultar estado e historial', exact: true}).click();
     await section.getByText(`Historial de ${RECEPCION.nombre}`).waitFor();
     await section.getByText('Estado consultado: No concedida · revisión 2').waitFor();
-    const historial = section.locator('p').filter({hasText: / · operación [0-9a-f-]{36}$/});
+    const historial = section.getByTestId('concesion-historial');
     assert.equal(await historial.count(), 2);
     assert.match(await historial.nth(0).innerText(), /Concedida → No concedida · revisión 2/);
-    assert.match(await historial.nth(1).innerText(), new RegExp(`No concedida → Concedida · revisión 1 · operación ${opConcesion}`));
+    assert.match(await historial.nth(1).innerText(), /No concedida → Concedida · revisión 1$/);
+    sinCodigos(await section.innerText());
+    assert.equal((await leer(page, `/manual-payment-grants/${REC.id}`, CTX_ADMIN)).body.history[1].operation_id, opConcesion);
     assert.deepEqual([await concedida(REC.id), await eventos(REC.id), await revision(REC.id)], [false, 2, '2']);
     const recuperada = await leer(page, `/manual-payment-grant-operations/${opConcesion}`, CTX_ADMIN);
     assert.equal(recuperada.body.status, 'confirmed');
@@ -259,7 +265,7 @@ test('Concesión de pagos manuales en Configuración › Usuarios: confirmación
     assert.ok((await row.innerText()).includes('Facultad: No concedida · revisión 2'));
     await row.getByRole('button', {name: 'Conceder facultad', exact: true}).click();
     await dialogo.waitFor();
-    assert.ok((await dialogo.innerText()).includes('revisión esperada 2'));
+    assert.ok((await dialogo.innerText()).includes('Revisión 2'));
     const respuesta = page.waitForResponse(r => esCambio(r, REC.id));
     await dialogo.getByRole('button', {name: 'Confirmar cambio', exact: true}).click();
     const r = await respuesta;
@@ -306,7 +312,7 @@ test('Concesión de pagos manuales en Configuración › Usuarios: confirmación
       await accion('Reactivar acceso', 'Reactivar');
       await esperar(async () => (await activo(RECEPCION.id)) === true, 'Recepción reactivada en la base');
       // Al volver a elegir el contexto, la fila regresa con su estado vigente.
-      const selector = section.getByLabel('Contexto administrativo', {exact: true});
+      const selector = section.getByLabel('Administrar como', {exact: true});
       await selector.selectOption('');
       await selector.selectOption(CTX_ADMIN);
       await row.getByText('Facultad: Concedida · revisión 3').waitFor();

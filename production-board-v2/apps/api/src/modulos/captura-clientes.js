@@ -16,6 +16,7 @@ const MOTIVO_ORDENES='cada usuario de la clínica ve las órdenes que alcanza';
 const textoOpcionNoDisponible=motivo=>`Esta opción no se ofrece: ${motivo}.`;
 async function controlada(c,sql,args,cliente='Este cliente'){
  try{return await c.query(sql,args);}catch(e){
+  if(e.message?.startsWith('ALCANCE_INVALIDO: '))fail(422,'ALCANCE_INVALIDO',e.message.slice(18));
   if(e.code==='23503')fail(422,'DATOS_INVALIDOS','La referencia no pertenece a este cliente.');
   if(e.code==='23514')fail(422,'DATOS_INVALIDOS','La configuración no cumple las reglas de captura.');
   for(const [code,status] of [['REVISION_CAMBIO',409],['NO_ENCONTRADO',404],['SOLO_CLINICA',422],['SUCURSAL_INVALIDA',422],['USUARIO_INVALIDO',422],['CONFIGURACION_PENDIENTE',409]]){
