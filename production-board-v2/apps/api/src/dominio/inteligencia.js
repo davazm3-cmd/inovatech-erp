@@ -397,7 +397,7 @@ export async function alertas(c, ctx) {
   if (faltantes.activa) {
     const x = await fila(c, `SELECT count(*)::int AS n,count(DISTINCT sr.order_id)::int AS ordenes,count(DISTINCT sr.sku_id)::int AS skus
       FROM stock_reservations sr JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(sr.laboratory_id,sr.order_id)
-      WHERE sr.laboratory_id=$1 AND sr.status='faltante' AND oa.delivered_at IS NULL`, [ctx.lab]);
+      WHERE sr.laboratory_id=$1 AND sr.status='faltante' AND oa.delivered_at IS NULL AND sr.sku_id<>ALL($2::uuid[])`, [ctx.lab, ctx.ocultos ?? []]);
     if (x.n > 0) items.push({id: 'materiales_faltantes', tipo: 'materiales_faltantes', severidad: faltantes.severidad, modulo: 'Inventarios', accion: 'Ver faltantes',
       titulo: `${x.skus} material(es) sin existencia para ${x.ordenes} orden(es)`, conteo: x.n, detalle: 'Reservas en estado faltante de órdenes no entregadas.'});
   }
@@ -564,7 +564,8 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
     const rows = await filas(c, `SELECT count(*) OVER ()::int AS registros,oa.folio,sk.code AS sku,sk.display_name AS material,(sr.quantity-sr.fulfilled)::text AS pendiente,sr.unit AS unidad,wh.display_name AS almacen
       FROM stock_reservations sr JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(sr.laboratory_id,sr.order_id)
       JOIN skus sk ON (sk.laboratory_id,sk.id)=(sr.laboratory_id,sr.sku_id) JOIN warehouses wh ON (wh.laboratory_id,wh.id)=(sr.laboratory_id,sr.warehouse_id)
-      WHERE sr.laboratory_id=$1 AND sr.status='faltante' AND oa.delivered_at IS NULL ORDER BY sk.code,oa.folio LIMIT ${TOPE_FILAS}`, [ctx.lab]);
+      WHERE sr.laboratory_id=$1 AND sr.status='faltante' AND oa.delivered_at IS NULL AND sr.sku_id<>ALL($2::uuid[]) ORDER BY sk.code,oa.folio LIMIT ${TOPE_FILAS}`,
+      [ctx.lab, ctx.ocultos ?? []]);
     return {tipo, ...acotada(rows)};
   }
   if (tipo === 'equipos_falla' || tipo === 'mantenimiento_vencido') {

@@ -40,9 +40,10 @@ export function registrarMaestros({read, command, config}) {
   // D-9 (David, 2026-12-16): los conteos de posiciones, artículos y reservas dejan fuera lo que la persona cuenta a ciegas.
   read('/api/v1/inventario/almacenes', LEER_ALMACENES, async (c, req, auth) => {
     const q = parse(z.strictObject({estado: z.enum(['activos', 'inactivos', 'todos']).optional().default('todos')}), req.query ?? {});
+    const ocultos = (await ocultosPorConteo(c, config, auth)).lista;
     const items = (await c.query(`${ALMACENES_SQL} WHERE w.laboratory_id=$1 AND ($2='todos' OR ($2='activos')=w.active) ORDER BY w.active DESC,w.code`,
-      [config.labId, q.estado, (await ocultosPorConteo(c, config, auth)).lista])).rows;
-    return {items, kinds: KINDS};
+      [config.labId, q.estado, ocultos])).rows;
+    return {items, kinds: KINDS, partial_total: ocultos.length > 0};
   });
 
   read('/api/v1/inventario/almacenes/:id', LEER_ALMACENES, async (c, req, auth) => {
@@ -68,12 +69,13 @@ export function registrarMaestros({read, command, config}) {
   read('/api/v1/inventario/almacenes/:id/ubicaciones', LEER_ALMACENES, async (c, req, auth) => {
     const {id} = parse(idParam, req.params);
     if (!(await c.query('SELECT 1 FROM warehouses WHERE laboratory_id=$1 AND id=$2', [config.labId, id])).rowCount) throw new ApiError(404, 'NO_ENCONTRADO');
+    const ocultos = (await ocultosPorConteo(c, config, auth)).lista;
     const items = (await c.query(`SELECT l.id,l.code,l.label,l.active,l.revision::text AS revision,
       (SELECT count(*) FROM inventory_lot_locations x JOIN stock_balances b ON (b.laboratory_id,b.lot_id,b.warehouse_id)=(x.laboratory_id,x.lot_id,x.warehouse_id)
         WHERE x.laboratory_id=l.laboratory_id AND x.location_id=l.id AND b.on_hand>0 AND b.sku_id<>ALL($3::uuid[]))::int AS positions
       FROM inventory_locations l WHERE l.laboratory_id=$1 AND l.warehouse_id=$2 ORDER BY l.active DESC,l.code`,
-    [config.labId, id, (await ocultosPorConteo(c, config, auth)).lista])).rows;
-    return {items};
+    [config.labId, id, ocultos])).rows;
+    return {items, partial_total: ocultos.length > 0};
   });
 
   command('/api/v1/inventario/almacenes/:id/ubicaciones', {

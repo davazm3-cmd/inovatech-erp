@@ -225,12 +225,13 @@ const HECHOS = {
   filas: await filas(c, `SELECT oa.folio,count(*)::int AS pendientes,count(*) FILTER (WHERE sr.status='faltante')::int AS faltantes,(CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END)::text AS compromiso
     FROM stock_reservations sr JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(sr.laboratory_id,sr.order_id)
     JOIN orders o ON (o.laboratory_id,o.id)=(sr.laboratory_id,sr.order_id) LEFT JOIN work_admin wa ON (wa.laboratory_id,wa.work_id)=(sr.laboratory_id,sr.work_id)
-    WHERE sr.laboratory_id=$1 AND sr.status IN ('reservada','faltante') AND oa.delivered_at IS NULL GROUP BY oa.folio,(CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END)
-    ORDER BY (CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END) NULLS LAST,oa.folio LIMIT ${TOPE}`, [ctx.lab])}),
+    WHERE sr.laboratory_id=$1 AND sr.status IN ('reservada','faltante') AND oa.delivered_at IS NULL AND sr.sku_id<>ALL($2::uuid[]) GROUP BY oa.folio,(CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END)
+    ORDER BY (CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END) NULLS LAST,oa.folio LIMIT ${TOPE}`, [ctx.lab, ctx.ocultos ?? []])}),
   'inventario.faltantes': async (c, ctx) => ({modulo: 'Inventarios', columnas: [col('folio', 'Orden'), col('sku', 'SKU'), col('material', 'Material'), col('pendiente', 'Pendiente', 'numero'), col('unidad', 'Unidad')],
     filas: await filas(c, `SELECT oa.folio,sk.code AS sku,sk.display_name AS material,(sr.quantity-sr.fulfilled)::text AS pendiente,sr.unit AS unidad
       FROM stock_reservations sr JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(sr.laboratory_id,sr.order_id) JOIN skus sk ON (sk.laboratory_id,sk.id)=(sr.laboratory_id,sr.sku_id)
-      WHERE sr.laboratory_id=$1 AND sr.status='faltante' AND oa.delivered_at IS NULL ORDER BY sk.code,oa.folio LIMIT ${TOPE}`, [ctx.lab])}),
+      WHERE sr.laboratory_id=$1 AND sr.status='faltante' AND oa.delivered_at IS NULL AND sr.sku_id<>ALL($2::uuid[]) ORDER BY sk.code,oa.folio LIMIT ${TOPE}`,
+      [ctx.lab, ctx.ocultos ?? []])}),
   'logistica.entregas_registradas': async (c, ctx, w) => ({modulo: 'Órdenes', columnas: [col('folio', 'Orden'), col('entregada_at', 'Entregada', 'instante'), col('recibio', 'Recibió'),
     col('origen', 'Registro'), col('unidades', 'UP', 'numero'), col('evidencia', 'Evidencia')],
   filas: await filas(c, `SELECT oa.folio,${isoText('d.delivered_at')} AS entregada_at,d.received_by AS recibio,CASE d.source WHEN 'logistica' THEN 'Logística' ELSE 'Tablero' END AS origen,

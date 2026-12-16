@@ -49,6 +49,13 @@ async function totales(s) {
   const fin = await opcional(s, '/api/v1/finanzas/inventario/valuacion');
   const intel = await opcional(s, '/api/v1/inteligencia/inventario');
   const alm = await opcional(s, '/api/v1/inventario/almacenes');
+  // Estas lecturas también filtran; aquí se exige que respondan (sin error de parámetros) y su marca de total parcial.
+  const mer = await get(s, '/api/v1/inventario/mermas');
+  const pro = await get(s, '/api/v1/inventario/costos/procedencia');
+  const ubi = alm ? await opcional(s, `/api/v1/inventario/almacenes/${ALMACEN_PRINCIPAL}/ubicaciones`) : null;
+  const intelHoy = await opcional(s, '/api/v1/inteligencia/hoy');
+  const falt = intel ? await opcional(s, '/api/v1/inteligencia/hechos?kpi=inventario.faltantes') : null;
+  void intelHoy; void falt;
   const kpi = id => intel ? Number(intel.kpis.find(k => k.id === id)?.valor ?? NaN) : null;
   return {
     posiciones: res.totals.posiciones, lotes: res.totals.lotes, movimientos: res.movimientos.periodo,
@@ -58,7 +65,8 @@ async function totales(s) {
     valor_posiciones: val.by_warehouse.reduce((n, x) => n + x.posiciones, 0), valor_sin_costo: val.totals.posiciones_sin_costo,
     finanzas_posiciones: fin?.totals.posiciones ?? null, finanzas_skus: fin?.totals.skus ?? null,
     inteligencia_lotes: kpi('inventario.lotes'), almacen_skus: alm ? alm.items.reduce((n, x) => n + x.skus, 0) : null,
-    parcial: [res.partial_total, rep.partial_total, reo.partial_total, val.partial_total, fin?.partial_total ?? null, intel?.partial_total ?? null],
+    parcial: [res.partial_total, rep.partial_total, reo.partial_total, val.partial_total, mer.partial_total, pro.partial_total ?? null,
+      fin?.partial_total ?? null, intel?.partial_total ?? null, alm?.partial_total ?? null, ubi?.partial_total ?? null],
   };
 }
 
@@ -99,7 +107,7 @@ test('D-9 · quien cuenta a ciegas ve los totales sin los artículos que cuenta 
     }
     const menos = Object.fromEntries(comunes.map(x => [x, otro[x] - ciego[x]]));
     assert.deepEqual(menos, Object.fromEntries(comunes.map(x => [x, 1])), JSON.stringify({ciego, otro}));
-    assert.ok(ciego.parcial.every(x => x === true || x === null) && ciego.parcial.slice(0, 4).every(Boolean), 'quien cuenta recibe la marca de total parcial');
+    assert.ok(ciego.parcial.every(x => x === true || x === null) && ciego.parcial.slice(0, 5).every(Boolean), 'quien cuenta recibe la marca de total parcial');
     assert.ok(otro.parcial.every(x => x === false || x === null), 'los demás ven el total completo');
     // El aviso no dice cuántos ni cuáles: la respuesta solo trae la marca.
     assert.equal(typeof (await get(S.almacen, '/api/v1/inventario/resumen?dias=1')).partial_total, 'boolean');
