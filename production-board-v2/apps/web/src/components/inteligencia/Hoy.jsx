@@ -288,7 +288,6 @@ const Hoy = ({ onDrilldown, onNavigateModule }) => {
       {(data) => (
         <div className="flex flex-col gap-6 px-4 py-5 sm:px-6">
           <Section title="Hoy" description={`Instantánea del día en la zona horaria del laboratorio · corte ${instante(data.corte)}`}>
-            <AvisoTotalParcial parcial={data.partial_total} />
             <KpiGrid kpis={data.kpis} onDrilldown={onDrilldown} fuentes={data.fuentes} columns={3} />
           </Section>
 

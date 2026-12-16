@@ -104,6 +104,12 @@ export const PARTES_SQL = `, partes AS (
 // detalle de su lote o artículo responde 409 CONTEO_CIEGO_EN_CURSO. Al enviar el conteo vuelven a verse. Recepción le deja
 // recibir en esos lotes sin mostrar su existencia. El selector de posiciones de las hojas de operación (merma, traspaso)
 // usa Existencias, así que mientras cuenta no opera con esos artículos; el surtido de órdenes conserva su disponibilidad.
+// D-9: las consultas propias de Inteligencia sobre existencias o reservas toman de aquí los ocultos de la persona y dejan
+// marca de que la respuesta usó cifras de Inventarios (para su `partial_total`).
+export function ocultosInventario(ctx) {
+  if (ctx.marca) ctx.marca.usado = true;
+  return ctx.ocultos ?? [];
+}
 export async function ocultosPorConteo(c, config, auth) {
   const rows = (await c.query(`SELECT DISTINCT cl.sku_id::text AS sku_id,${folio('CC', 'k.number')} AS folio FROM inventory_counts k
     JOIN inventory_count_lines cl ON (cl.laboratory_id,cl.count_id)=(k.laboratory_id,k.id)

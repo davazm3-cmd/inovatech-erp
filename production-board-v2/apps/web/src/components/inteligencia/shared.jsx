@@ -330,7 +330,9 @@ export const VistaConsulta = ({ consulta, restringido, cargando, children }) => 
     return <ErrorState description={describeError(consulta.error)} onRetry={consulta.reload} />;
   }
   if (!consulta.data) return null;
-  return children(consulta.data);
+  // D-9: toda vista de Inteligencia avisa si sus cifras dejan fuera lo que la persona cuenta a ciegas.
+  if (!consulta.data.partial_total) return children(consulta.data);
+  return <><div className="px-4 pt-4 sm:px-6"><AvisoTotalParcial parcial /></div>{children(consulta.data)}</>;
 };
 
 // ── Panel de detalle (solo lectura) ─────────────────────────────────────────────────────────

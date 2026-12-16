@@ -1,4 +1,5 @@
 import {fechaDiaTexto} from '../../../../shared/fechas-texto.js';
+import {ocultosInventario} from './inventarios.js';
 import {fail, labScope, isoText} from '../comun.js';
 import {SEDES_ACTIVAS} from './sedes.js';
 import {leerCalendarioPlazos} from './captura-fechas.js';
@@ -397,7 +398,7 @@ export async function alertas(c, ctx) {
   if (faltantes.activa) {
     const x = await fila(c, `SELECT count(*)::int AS n,count(DISTINCT sr.order_id)::int AS ordenes,count(DISTINCT sr.sku_id)::int AS skus
       FROM stock_reservations sr JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(sr.laboratory_id,sr.order_id)
-      WHERE sr.laboratory_id=$1 AND sr.status='faltante' AND oa.delivered_at IS NULL AND sr.sku_id<>ALL($2::uuid[])`, [ctx.lab, ctx.ocultos ?? []]);
+      WHERE sr.laboratory_id=$1 AND sr.status='faltante' AND oa.delivered_at IS NULL AND sr.sku_id<>ALL($2::uuid[])`, [ctx.lab, ocultosInventario(ctx)]);
     if (x.n > 0) items.push({id: 'materiales_faltantes', tipo: 'materiales_faltantes', severidad: faltantes.severidad, modulo: 'Inventarios', accion: 'Ver faltantes',
       titulo: `${x.skus} material(es) sin existencia para ${x.ordenes} orden(es)`, conteo: x.n, detalle: 'Reservas en estado faltante de órdenes no entregadas.'});
   }
@@ -565,7 +566,7 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
       FROM stock_reservations sr JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(sr.laboratory_id,sr.order_id)
       JOIN skus sk ON (sk.laboratory_id,sk.id)=(sr.laboratory_id,sr.sku_id) JOIN warehouses wh ON (wh.laboratory_id,wh.id)=(sr.laboratory_id,sr.warehouse_id)
       WHERE sr.laboratory_id=$1 AND sr.status='faltante' AND oa.delivered_at IS NULL AND sr.sku_id<>ALL($2::uuid[]) ORDER BY sk.code,oa.folio LIMIT ${TOPE_FILAS}`,
-      [ctx.lab, ctx.ocultos ?? []]);
+      [ctx.lab, ocultosInventario(ctx)]);
     return {tipo, ...acotada(rows)};
   }
   if (tipo === 'equipos_falla' || tipo === 'mantenimiento_vencido') {
@@ -1054,7 +1055,7 @@ export async function kpisInventario(c, ctx, w = null) {
       (SELECT count(*) FROM stock_reservations sr JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(sr.laboratory_id,sr.order_id)
         WHERE sr.laboratory_id=$1 AND sr.status='faltante' AND oa.delivered_at IS NULL AND sr.sku_id<>ALL($3::uuid[]))::text AS faltantes,
       (SELECT count(*) FROM stock_reservations sr WHERE sr.laboratory_id=$1 AND sr.status IN ('reservada','faltante') AND sr.sku_id<>ALL($3::uuid[]))::int AS reservas_abiertas`,
-  [ctx.lab, ctx.hoy, ctx.ocultos ?? []]);
+  [ctx.lab, ctx.hoy, ocultosInventario(ctx)]);
   const ahora = {periodo: 'Al corte'};
   return [
     r('inventario.articulos', x.articulos, undefined, {...ahora, cobertura: 'Catálogo de SKUs del inventario'}),
@@ -1104,7 +1105,7 @@ export async function existenciasPorAlmacen(c, ctx) {
   return filas(c, `SELECT wh.code,wh.display_name AS almacen,count(DISTINCT b.sku_id) FILTER (WHERE b.on_hand>0)::int AS skus,
     count(DISTINCT b.lot_id) FILTER (WHERE b.on_hand>0)::int AS lotes,wh.active
     FROM warehouses wh LEFT JOIN stock_balances b ON (b.laboratory_id,b.warehouse_id)=(wh.laboratory_id,wh.id) AND b.sku_id<>ALL($2::uuid[]) WHERE wh.laboratory_id=$1
-    GROUP BY wh.id,wh.code,wh.display_name,wh.active ORDER BY wh.code`, [ctx.lab, ctx.ocultos ?? []]);
+    GROUP BY wh.id,wh.code,wh.display_name,wh.active ORDER BY wh.code`, [ctx.lab, ocultosInventario(ctx)]);
 }
 
 // ── Logística (fase 1: entregas registradas y cumplimiento de la fecha compromiso) ───────────────

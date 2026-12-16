@@ -75,10 +75,17 @@ test('D-9 · Inteligencia arma su contexto con los ocultos de la persona y sus c
   const fuera = directas.filter(i => !(i > salud && i < salud + 600));
   assert.equal(fuera.length, 1, 'contexto() directo solo en contextoConOcultos y en Salud');
   const dom = readFileSync(join(RAIZ, 'dominio', 'inteligencia.js'), 'utf8') + readFileSync(join(RAIZ, 'dominio', 'inteligencia-hechos.js'), 'utf8');
-  // Toda consulta de Inteligencia sobre existencias o reservas lleva el filtro por artículo.
-  // (Las de solo «última actualización», sin cantidades ni conteos, no muestran existencias.)
-  for (const m of dom.matchAll(/`[^`]*\bFROM (stock_balances|stock_reservations)\b[^`]*`/g)) {
-    if (!/count\(|sum\(|on_hand|quantity/.test(m[0])) continue;
-    assert.match(m[0], /sku_id<>ALL\(\$\d+::uuid\[\]\)/, `consulta sin filtro de conteo ciego: ${m[0].slice(0, 120)}…`);
+  // Un solo punto: el envoltorio de lecturas de BI marca `partial_total` en cada respuesta que usó cifras de Inventarios.
+  assert.match(mod, /out\.partial_total = marca\.ocultos > 0 && inventario;/);
+  // Toda consulta de Inteligencia sobre existencias o reservas (FROM o JOIN) lleva el filtro por artículo y deja la marca
+  // (ocultosInventario). Las de solo «última actualización», sin cantidades ni conteos, no muestran existencias.
+  const consultas = [...dom.matchAll(/`[^`]*\b(?:FROM|JOIN) (?:public\.)?(?:stock_balances|stock_reservations)\b[^`]*`/g)].map(m => m[0])
+    .filter(q => /count\(|sum\(|on_hand|quantity/.test(q));
+  assert.ok(consultas.length >= 8, `se esperaban las consultas de existencias y reservas de Inteligencia (${consultas.length})`);
+  for (const q of consultas) {
+    const filtros = (q.match(/sku_id<>ALL\(\$\d+::uuid\[\]\)|\.id<>ALL\(\$\d+::uuid\[\]\)/g) ?? []).length;
+    const fuentes = (q.match(/\b(?:FROM|JOIN) (?:public\.)?(?:stock_balances|stock_reservations)\b/g) ?? []).length;
+    assert.ok(filtros >= fuentes, `consulta sin filtro de conteo ciego en cada fuente: ${q.slice(0, 140)}…`);
   }
+  assert.equal((dom.match(/ocultosInventario\(ctx\)/g) ?? []).length >= consultas.length, true, 'cada consulta deja la marca de Inventarios');
 });

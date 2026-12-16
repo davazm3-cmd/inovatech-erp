@@ -1,4 +1,5 @@
 import {fail, isoText} from '../comun.js';
+import {ocultosInventario} from './inventarios.js';
 import {SEDES_ACTIVAS} from './sedes.js';
 import {KPIS, MODULOS_PENDIENTES} from './inteligencia-kpis.js';
 import {rentabilidadOrdenes} from './rentabilidad.js';
@@ -76,7 +77,7 @@ async function lotes(c, ctx, modo) {
       FROM stock_balances b JOIN stock_lots l ON (l.laboratory_id,l.id)=(b.laboratory_id,b.lot_id) JOIN skus sk ON (sk.laboratory_id,sk.id)=(b.laboratory_id,b.sku_id)
       WHERE b.laboratory_id=$1 AND b.sku_id<>ALL($4::uuid[]) GROUP BY sk.code,sk.display_name,l.code,l.expires_at,sk.unit HAVING sum(b.on_hand)>0
         AND ($2::text='todos' OR ($2::text='caducados' AND l.expires_at<$3::date))
-      ORDER BY l.expires_at NULLS LAST,sk.code,l.code LIMIT ${TOPE}`, [ctx.lab, modo, ctx.hoy, ctx.ocultos ?? []])};
+      ORDER BY l.expires_at NULLS LAST,sk.code,l.code LIMIT ${TOPE}`, [ctx.lab, modo, ctx.hoy, ocultosInventario(ctx)])};
 }
 
 // Cada indicador: función (c, ctx, w, filtros) → {modulo, columnas, filas, nota?}.
@@ -217,7 +218,7 @@ const HECHOS = {
   'inventario.articulos': async (c, ctx) => ({modulo: 'Inventarios', columnas: [col('sku', 'SKU'), col('material', 'Material'), col('unidad', 'Unidad'), col('existencia', 'Existencia', 'numero')],
     filas: await filas(c, `SELECT sk.code AS sku,sk.display_name AS material,sk.unit AS unidad,coalesce(sum(b.on_hand),0)::text AS existencia FROM skus sk
       LEFT JOIN stock_balances b ON (b.laboratory_id,b.sku_id)=(sk.laboratory_id,sk.id) WHERE sk.laboratory_id=$1 AND sk.active AND sk.id<>ALL($2::uuid[])
-      GROUP BY sk.id,sk.code,sk.display_name,sk.unit ORDER BY sk.code LIMIT ${TOPE}`, [ctx.lab, ctx.ocultos ?? []])}),
+      GROUP BY sk.id,sk.code,sk.display_name,sk.unit ORDER BY sk.code LIMIT ${TOPE}`, [ctx.lab, ocultosInventario(ctx)])}),
   'inventario.lotes': (c, ctx) => lotes(c, ctx, 'todos'),
   'inventario.caducados': (c, ctx) => lotes(c, ctx, 'caducados'),
   'inventario.ot_consumo_pendiente': async (c, ctx) => ({modulo: 'Inventarios', columnas: [col('folio', 'Orden'), col('pendientes', 'Reservas por surtir', 'numero'),
@@ -226,12 +227,12 @@ const HECHOS = {
     FROM stock_reservations sr JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(sr.laboratory_id,sr.order_id)
     JOIN orders o ON (o.laboratory_id,o.id)=(sr.laboratory_id,sr.order_id) LEFT JOIN work_admin wa ON (wa.laboratory_id,wa.work_id)=(sr.laboratory_id,sr.work_id)
     WHERE sr.laboratory_id=$1 AND sr.status IN ('reservada','faltante') AND oa.delivered_at IS NULL AND sr.sku_id<>ALL($2::uuid[]) GROUP BY oa.folio,(CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END)
-    ORDER BY (CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END) NULLS LAST,oa.folio LIMIT ${TOPE}`, [ctx.lab, ctx.ocultos ?? []])}),
+    ORDER BY (CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END) NULLS LAST,oa.folio LIMIT ${TOPE}`, [ctx.lab, ocultosInventario(ctx)])}),
   'inventario.faltantes': async (c, ctx) => ({modulo: 'Inventarios', columnas: [col('folio', 'Orden'), col('sku', 'SKU'), col('material', 'Material'), col('pendiente', 'Pendiente', 'numero'), col('unidad', 'Unidad')],
     filas: await filas(c, `SELECT oa.folio,sk.code AS sku,sk.display_name AS material,(sr.quantity-sr.fulfilled)::text AS pendiente,sr.unit AS unidad
       FROM stock_reservations sr JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(sr.laboratory_id,sr.order_id) JOIN skus sk ON (sk.laboratory_id,sk.id)=(sr.laboratory_id,sr.sku_id)
       WHERE sr.laboratory_id=$1 AND sr.status='faltante' AND oa.delivered_at IS NULL AND sr.sku_id<>ALL($2::uuid[]) ORDER BY sk.code,oa.folio LIMIT ${TOPE}`,
-      [ctx.lab, ctx.ocultos ?? []])}),
+      [ctx.lab, ocultosInventario(ctx)])}),
   'logistica.entregas_registradas': async (c, ctx, w) => ({modulo: 'Órdenes', columnas: [col('folio', 'Orden'), col('entregada_at', 'Entregada', 'instante'), col('recibio', 'Recibió'),
     col('origen', 'Registro'), col('unidades', 'UP', 'numero'), col('evidencia', 'Evidencia')],
   filas: await filas(c, `SELECT oa.folio,${isoText('d.delivered_at')} AS entregada_at,d.received_by AS recibio,CASE d.source WHEN 'logistica' THEN 'Logística' ELSE 'Tablero' END AS origen,

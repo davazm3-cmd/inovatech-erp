@@ -55,6 +55,11 @@ const visibilidad = auth => ({economia: verEconomia(auth), costos: verCostos(aut
 async function contextoConOcultos(c, config, auth, leer) {
   const ctx = await contexto(c, config, auth, leer);
   ctx.ocultos = (await ocultosPorConteo(c, config, auth)).lista;
+  // La marca de la petición (lector de BI): cuántos ocultos tiene la persona y si la respuesta usó cifras de Inventarios.
+  if (leer?.marca) {
+    leer.marca.ocultos = ctx.ocultos.length;
+    Object.defineProperty(ctx, 'marca', {value: leer.marca, enumerable: false});
+  }
   return ctx;
 }
 async function contextoYVentana(c, config, auth, periodo, leer = null) {
@@ -202,16 +207,24 @@ export async function registrar({app, pool, config}) {
     for (let intento = 1; ; intento++) {
       const faltan = new Set(), usadas = new Set(), ultimo = intento === INTENTOS_BI;
       // En el último intento (nunca en la operación normal) lo que falte se lee como antes, para responder siempre.
+      const marca = {ocultos: 0, usado: false};
       req.lectorBI = url => {
         usadas.add(url);
         return leidas.has(url) ? Promise.resolve(leidas.get(url)) : ultimo ? inyectar(req, url) : (faltan.add(url), Promise.resolve(PENDIENTE));
       };
+      req.lectorBI.marca = marca;
       try {
         const res = await readOnly(pool, async c => {
           const auth = await authFor(c, config, req.cookies.innovatech_session);
           requireAny(auth, ...permissions);
           const out = await handler(c, req, auth, reply);
           if (faltan.size) throw new LecturaPendiente();
+          // D-9 (David, 2026-12-16), un solo punto para Inteligencia: si la persona cuenta a ciegas y la respuesta usó cifras de
+          // Inventarios (lecturas de su API, que ya filtran, o consultas propias marcadas), se marca como total parcial.
+          if (out && typeof out === 'object' && !Array.isArray(out)) {
+            const inventario = marca.usado || [...usadas].some(u => /^\/api\/v1\/(inventario|finanzas\/inventario)\//.test(u));
+            out.partial_total = marca.ocultos > 0 && inventario;
+          }
           return out;
         });
         if (previstas.size >= MAX_PREVISTAS && !previstas.has(req.url)) previstas.clear();
@@ -250,8 +263,7 @@ export async function registrar({app, pool, config}) {
     const w = await ventana(c, ctx, periodoPorDefecto(ctx));
     const fpy = (await finalizar(c, ctx, (await kpisCalidad(c, ctx, w)).filter(k => k.id === 'calidad.fpy'), w))[0];
     return {...cabecera(ctx), kpis: await finalizar(c, ctx, crudos, null), alertas: al, agenda: await agendaHoy(c, ctx),
-      observaciones: await fueraDeMeta(c, ctx, w), observaciones_periodo: periodoPublico(w), resumen: {fpy}, fuentes: await fuentes(c, ctx),
-      partial_total: ctx.ocultos.length > 0};
+      observaciones: await fueraDeMeta(c, ctx, w), observaciones_periodo: periodoPublico(w), resumen: {fpy}, fuentes: await fuentes(c, ctx)};
   });
 
   read('/api/v1/inteligencia/alertas/:tipo', LEER, async (c, req, auth) => {
@@ -259,7 +271,7 @@ export async function registrar({app, pool, config}) {
     const q = parse(z.strictObject({rango: z.string().regex(/^[a-z0-9][a-z0-9_+-]{0,19}$/).optional()}), req.query ?? {});
     if (tipo === 'cartera_vencida') requireAny(auth, ...ECONOMIA);
     const ctx = await contextoConOcultos(c, config, auth, lector(req));
-    return {...cabecera(ctx), ...(await detalleAlerta(c, ctx, tipo, q.rango ?? null)), partial_total: tipo === 'materiales_faltantes' && ctx.ocultos.length > 0};
+    return {...cabecera(ctx), ...(await detalleAlerta(c, ctx, tipo, q.rango ?? null))};
   });
 
   // ── Pestañas con periodo ─────────────────────────────────────────────────────────────────────────
@@ -406,7 +418,7 @@ export async function registrar({app, pool, config}) {
       items: (d.consumo_por_articulo ?? []).slice(0, 10).map(x => ({sku: x.code, material: x.name, unidad: x.unit, cantidad: x.net_quantity, ordenes: x.orders, valor: x.valor ?? null}))}),
     'Inventarios');
     return {...cabecera(ctx, w), kpis, por_almacen: await existenciasPorAlmacen(c, ctx),
-      valor, reorden, compras, proveedores, consumo, fuentes: await fuentes(c, ctx), partial_total: ctx.ocultos.length > 0};
+      valor, reorden, compras, proveedores, consumo, fuentes: await fuentes(c, ctx)};
   });
 
   read('/api/v1/inteligencia/salud', LEER, async (c, req, auth) => {
@@ -455,8 +467,7 @@ export async function registrar({app, pool, config}) {
     const q = parse(periodoQuery.extend({kpi: z.enum(Object.keys(KPIS)), estacion: codigo.optional(), linea: codigo.optional()}), req.query ?? {});
     if (esEconomico(q.kpi)) requireAny(auth, ...permisosEconomia(q.kpi));
     const {ctx, w} = await contextoYVentana(c, config, auth, q.periodo, lector(req));
-    return {...cabecera(ctx, w), ...(await hechos(c, ctx, q.kpi, w, {linea: q.linea, estacion: q.estacion})),
-      partial_total: q.kpi.startsWith('inventario.') && ctx.ocultos.length > 0};
+    return {...cabecera(ctx, w), ...(await hechos(c, ctx, q.kpi, w, {linea: q.linea, estacion: q.estacion}))};
   });
 
   // ── Metas de indicadores (configuración versionada `inteligencia.metas`) ─────────────────────────
