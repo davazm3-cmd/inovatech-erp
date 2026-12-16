@@ -70,7 +70,7 @@ export async function retenerPorMaterial(c, config, {orderId}) {
 
 // Libera las unidades que el sistema retuvo por material (misma cuenta y motivo exacto; una espera manual con ese texto no se
 // toca) cuando a su trabajo ya no le queda ninguna reserva «faltante».
-export async function liberarPorMaterial(c, config, {orderId}) {
+export async function liberarPorMaterial(c, config, {orderId, nota = 'El material llegó'}) {
   const sistema = await usuarioSistema(c, config.labId);
   if (!sistema) return 0;
   const {rows, omitidas} = await unidadesAbiertas(c, config, orderId, `AND on_hold_at IS NOT NULL AND hold_reason=$3 AND on_hold_by=$4
@@ -78,7 +78,7 @@ export async function liberarPorMaterial(c, config, {orderId}) {
   [MOTIVO_FALTA_MATERIAL, sistema]);
   if (!rows.length) return 0;
   const op = await operacionSistema(c, config, 'liberarPorMaterial');
-  for (const unit of rows) await liberarEspera(c, config, {unit, auth: {user_id: op.actor}, operation: op.operation, nota: 'El material llegó'});
+  for (const unit of rows) await liberarEspera(c, config, {unit, auth: {user_id: op.actor}, operation: op.operation, nota});
   await audit(c, config, {actor: op.actor, operation: op.operation, module: 'ordenes', entity: 'orden', entityId: orderId, action: 'orden_liberada_por_material',
     data: {unidades: rows.map(u => u.code), omitidas}});
   return rows.length;

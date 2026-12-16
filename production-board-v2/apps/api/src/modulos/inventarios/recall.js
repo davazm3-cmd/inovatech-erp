@@ -2,8 +2,8 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError} from '../../security.js';
 import {parse, uuid} from '../../contracts.js';
-import {receiptFrom, revision, shortText, fail, audit, notify, isoText} from '../../comun.js';
-import {MODULO, LEER, folio, bloquearClaves, codigoCatalogo, verPacientes} from '../../dominio/inventarios.js';
+import {receiptFrom, revision, shortText, fail, guarded, audit, notify, isoText} from '../../comun.js';
+import {MODULO, LEER, folio, bloquearClaves, codigoCatalogo, verPacientes, ocultosPorConteo} from '../../dominio/inventarios.js';
 import {registrarPerdida} from './operaciones.js';
 import {degradarReservas} from '../../dominio/reservas.js';
 import {usosDeLote} from './lecturas.js';
@@ -28,8 +28,9 @@ export function registrarRecall({read, command, config}) {
       JOIN users ou ON (ou.laboratory_id,ou.id)=(r.laboratory_id,r.opened_by) LEFT JOIN users cu ON (cu.laboratory_id,cu.id)=(r.laboratory_id,r.closed_by)
       WHERE r.laboratory_id=$1 AND ($2::text IS NULL OR r.status=$2) AND ($3::uuid IS NULL OR r.lot_id=$3) ORDER BY r.opened_at DESC LIMIT 300`,
     [config.labId, q.estado ?? null, q.lot_id ?? null])).rows;
-    void auth;
-    return {items};
+    // D6 (c): quien cuenta a ciegas el artículo ve el recall, pero no su existencia.
+    const ocultos = await ocultosPorConteo(c, config, auth);
+    return {items: items.map(r => (ocultos.visible(r.sku_id) ? r : {...r, on_hand: null})), blind_count: ocultos.aviso};
   });
 
   command('/api/v1/inventario/recalls', {
@@ -46,8 +47,9 @@ export function registrarRecall({read, command, config}) {
         fail(409, 'RECALL_ABIERTO', `el lote ${lot.code} ya tiene un recall abierto`);
       }
       const id = randomUUID();
-      const r = (await c.query(`INSERT INTO inventory_recalls(laboratory_id,id,lot_id,sku_id,reason,severity,opened_by,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
-        RETURNING ${folio('RC', 'number')} AS folio`, [config.labId, id, lot.id, lot.sku_id, body.reason, body.severity, auth.user_id, key])).rows[0];
+      // Un lote sin saldo no tiene clave que bloquear: dos recalls a la vez chocan aquí y el segundo recibe el mismo rechazo.
+      const r = (await guarded({'23505': [409, 'RECALL_ABIERTO', `el lote ${lot.code} ya tiene un recall abierto`]}, () => c.query(`INSERT INTO inventory_recalls(laboratory_id,id,lot_id,sku_id,reason,severity,opened_by,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+        RETURNING ${folio('RC', 'number')} AS folio`, [config.labId, id, lot.id, lot.sku_id, body.reason, body.severity, auth.user_id, key]))).rows[0];
       const h = (await c.query(`INSERT INTO inventory_lot_holds(laboratory_id,id,lot_id,sku_id,warehouse_id,kind,reason,recall_id,created_by,operation_id)
         VALUES($1,$2,$3,$4,NULL,'bloqueo',$5,$6,$7,$8) RETURNING ${folio('RET', 'number')} AS folio`,
       [config.labId, randomUUID(), lot.id, lot.sku_id, `Recall ${r.folio}: ${body.reason.slice(0, 400)}`, id, auth.user_id, key])).rows[0];

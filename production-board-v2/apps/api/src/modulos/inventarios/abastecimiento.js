@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {ApiError} from '../../security.js';
 import {parse, uuid} from '../../contracts.js';
 import {almacenPredeterminado} from '../../almacen.js';
-import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, marcarLeidoParaTodos, isoText, quantity, positiveQuantity, labScope} from '../../comun.js';
+import {receiptFrom, revision, shortText, optionalText, fail, guarded, audit, notify, marcarLeidoParaTodos, isoText, quantity, positiveQuantity, labScope} from '../../comun.js';
 import {MODULO, LEER, COSTOS, verCostos, folio, fechaLaboratorio, bloquearClaves, almacenActivo, compara, calcula, insertarMovimiento, ajustesRequeridos,
   ajustesOpcionales, existeActivo, codigoCatalogo, ocultosPorConteo, exigirPiezaEntera, loteEnRevision} from '../../dominio/inventarios.js';
 import {reordenSql, materialPorFaltarSql} from './abastecimiento-sql.js';
@@ -109,6 +109,7 @@ const ETAPAS = ['solicitud', 'cotizacion', 'comparacion', 'aprobacion', 'oc', 'r
 
 // Etapa del flujo de compra (presentación del prototipo) derivada de los registros reales.
 const ETAPA_SQL = `CASE WHEN r.status IN ('rechazada','cancelada') THEN r.status
+  WHEN r.status='convertida' AND po.status='cancelada' THEN 'cancelada' -- su OC se canceló: lo que aún haga falta se pide con otra solicitud
   WHEN r.status='convertida' AND po.status IN ('parcial','recibida','cerrada') THEN 'recepcion'
   WHEN r.status='convertida' THEN 'oc' WHEN r.status IN ('en_aprobacion','aprobada') THEN 'aprobacion'
   WHEN (SELECT count(*) FROM inventory_purchase_quotes q WHERE q.laboratory_id=r.laboratory_id AND q.request_id=r.id)>=2 THEN 'comparacion'
@@ -208,8 +209,8 @@ export function registrarAbastecimiento({read, command, config}) {
       const rev = cur
         ? (await c.query(`UPDATE inventory_reorder_points SET min_qty=$4::numeric,max_qty=$5::numeric,active=$6,revision=revision+1,updated_by=$7,updated_at=clock_timestamp()
             WHERE laboratory_id=$1 AND sku_id=$2 AND warehouse_id=$3 RETURNING revision::text AS r`, [config.labId, body.sku_id, body.warehouse_id, body.min_qty, body.max_qty, body.active, auth.user_id])).rows[0].r
-        : (await c.query(`INSERT INTO inventory_reorder_points(laboratory_id,sku_id,warehouse_id,min_qty,max_qty,active,updated_by) VALUES($1,$2,$3,$4::numeric,$5::numeric,$6,$7)
-            RETURNING revision::text AS r`, [config.labId, body.sku_id, body.warehouse_id, body.min_qty, body.max_qty, body.active, auth.user_id])).rows[0].r;
+        : (await guarded({'23505': [409, 'REVISION_CAMBIO', 'otra persona guardó este punto de reorden al mismo tiempo; recarga']}, () => c.query(`INSERT INTO inventory_reorder_points(laboratory_id,sku_id,warehouse_id,min_qty,max_qty,active,updated_by) VALUES($1,$2,$3,$4::numeric,$5::numeric,$6,$7)
+            RETURNING revision::text AS r`, [config.labId, body.sku_id, body.warehouse_id, body.min_qty, body.max_qty, body.active, auth.user_id]))).rows[0].r;
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'articulo', entityId: body.sku_id, action: 'punto_reorden_guardado',
         data: {warehouse_id: body.warehouse_id, min: body.min_qty, max: body.max_qty, active: body.active}});
       return {status: 200, result: {operation_id: key, sku_id: body.sku_id, warehouse_id: body.warehouse_id, revision: rev}};
@@ -222,6 +223,8 @@ export function registrarAbastecimiento({read, command, config}) {
     schema: z.strictObject({sku_id: uuid, warehouse_id: uuid}),
     receipt: solicitudReceipt,
     execute: async ({client: c, auth, key, body}) => {
+      // Dos «Sugerir compra» a la vez del mismo artículo y almacén: la segunda espera y ya ve la solicitud de la primera.
+      await bloquearClaves(c, config, [body]);
       const fecha = await fechaLaboratorio(c, config);
       const p = (await reordenSql(c, config, fecha, {skuId: body.sku_id, warehouseId: body.warehouse_id})).items[0];
       if (!p) fail(422, 'DATOS_INVALIDOS', 'el artículo no tiene punto de reorden activo en ese almacén');
@@ -266,9 +269,9 @@ export function registrarAbastecimiento({read, command, config}) {
       await codigoCatalogo(c, config, 'categorias_inventario', body.category_code, 'categoría');
       if ((await c.query('SELECT 1 FROM inventory_suppliers WHERE laboratory_id=$1 AND code=$2', [config.labId, body.code])).rowCount) fail(409, 'CODIGO_DUPLICADO', `ya existe el proveedor ${body.code}`);
       const id = randomUUID();
-      await c.query(`INSERT INTO inventory_suppliers(laboratory_id,id,code,name,category_code,contact_name,email,phone,lead_time_days,rating,notes,active)
+      await guarded({'23505': [409, 'CODIGO_DUPLICADO', `ya existe el proveedor ${body.code}`]}, () => c.query(`INSERT INTO inventory_suppliers(laboratory_id,id,code,name,category_code,contact_name,email,phone,lead_time_days,rating,notes,active)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, [config.labId, id, body.code, body.name, body.category_code, body.contact_name, body.email, body.phone,
-        body.lead_time_days, body.rating, body.notes, body.active]);
+        body.lead_time_days, body.rating, body.notes, body.active]));
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'proveedor', entityId: id, action: 'proveedor_creado', data: {code: body.code}});
       return {status: 201, result: {operation_id: key, supplier_id: id, supplier_code: body.code, active: body.active, revision: '1'}};
     },
@@ -772,6 +775,7 @@ export function registrarAbastecimiento({read, command, config}) {
       revisa(o.revision, body.expected_revision, 'la orden de compra');
       if (o.status !== 'borrador') fail(409, 'TRANSICION_INVALIDA', `la OC está ${o.status}`);
       await existeActivo(c, config, 'suppliers', o.supplier_id, 'proveedor');
+      await almacenActivo(c, config, o.warehouse_id); // si el almacén se desactivó, lo enviado no podría recibirse
       const pendientes = await preciosPendientes(c, config, o.id);
       if (pendientes.length) faltanPrecios(o.folio, pendientes, 'enviarla');
       const pol = (await c.query('SELECT inventory_purchase_policy($1) AS p', [config.labId])).rows[0].p;
@@ -1004,8 +1008,12 @@ export function registrarAbastecimiento({read, command, config}) {
       if (pendientes.length) {
         const suma = k => pendientes.filter(d => d.kind === k).length;
         const partes = [suma('rechazado') && 'rechazado', suma('faltante') && 'sin llegar'].filter(Boolean).join(' y ');
+        // Una línea puede traer rechazado y faltante a la vez: se cuentan líneas, no diferencias. Solo sigue pendiente la que no quedó completa.
+        const afectadas = [...new Set(pendientes.map(d => d.line))];
+        const incompletas = (await c.query('SELECT count(*)::int AS n FROM inventory_purchase_order_lines WHERE laboratory_id=$1 AND purchase_order_id=$2 AND line=ANY($3::int[]) AND received_qty<quantity',
+          [config.labId, o.id, afectadas])).rows[0].n;
         await notify(c, config, {kind: 'inventario.recepcion_diferencia', module: 'inventarios', title: `${o.folio}: la recepción trae diferencias`,
-          body: `${pendientes.length} ${pendientes.length === 1 ? 'línea con' : 'líneas con'} material ${partes}: sigue pendiente en la OC hasta recibirlo o cerrarla con motivo`.slice(0, 200),
+          body: `${afectadas.length} ${afectadas.length === 1 ? 'línea con' : 'líneas con'} material ${partes}: ${incompletas ? 'sigue pendiente en la OC hasta recibirlo o cerrarla con motivo' : 'lo pedido en esas líneas ya está completo'}`.slice(0, 200),
           entity: 'orden_compra', entityId: o.id, audience: 'inventario.comprar'});
       }
       return {status: 201, result: {operation_id: key, purchase_order_id: o.id, folio: o.folio, status, revision: rev, reception_id: receptionId, lines: out, differences: diffs}};

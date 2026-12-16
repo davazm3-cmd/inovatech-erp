@@ -396,6 +396,9 @@ test('custodia: la devolución de material entregado en fracción se rechaza al 
     const resolver = (cantidad, rev) => http.post(S.almacen, `/api/v1/inventario/material-entregado/${entrega}/resolucion`, {expected_revision: rev, origen: 'asignado',
       motivo: 'excedente', lines: [{kind: 'devolucion', quantity: cantidad}]});
     assert.deepEqual(rechazo(await resolver('0.5', (await cust()).revision)), [409, 'PIEZA_ENTERA']);
+    // El consumo de lo entregado tampoco acepta fracción: solo una unidad abierta la da.
+    const up = (await owner.query('SELECT id FROM production_units WHERE laboratory_id=$1 AND order_id=$2 LIMIT 1', [lab, orderId])).rows[0].id;
+    assert.deepEqual(rechazo(await http.post(S.tecnico, '/api/v1/inventario/consumos', {unit_id: up, warehouse_id: null, lines: [{lot_id: lote, quantity: '0.5'}]})), [409, 'PIEZA_ENTERA']);
     const dev = await resolver('1', (await cust()).revision);
     assert.equal(dev.status, 200, JSON.stringify(dev.body));
     // Recepción de esa devolución con una medición fraccionaria: se rechaza; la medición entera pasa.

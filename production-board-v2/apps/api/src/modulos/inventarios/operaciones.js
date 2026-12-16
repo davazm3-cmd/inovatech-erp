@@ -11,6 +11,7 @@ import {MODULO, LEER, verCostos, verPacientes, folio, fechaLaboratorio, metodoCo
 import {anotar, moverCustodia, reponerNecesidad, diferenciaPorExcedente, consumoDeCustodia, exigirSinRestricciones, NECESIDAD_SQL} from '../../dominio/custodia.js';
 import {excesoDeConsumo, motivoDeExceso, constanciaDeCobertura} from '../../dominio/diferencias.js';
 import {degradarReservas} from '../../dominio/reservas.js';
+import {liberarPorMaterial} from '../../dominio/espera-material.js';
 import {crearCacheLectura,frescuraDeLista,congelarLectura} from '../../dominio/salud-cache.js';
 import {opcionesLista} from '../../dominio/marca-autor.js';
 import {crearTrazaFases} from '../../dominio/p7-phase-trace.js';
@@ -143,6 +144,7 @@ async function consumirDeCustodia(c, config, {up, lineas, auth, key, extra = {}}
     WHERE k.laboratory_id=$1 AND k.work_id=$2 AND k.lot_id=ANY($3::uuid[]) ORDER BY k.delivery_movement_id FOR UPDATE OF k`, [config.labId, up.work_id, loteIds])).rows;
   const registradas = [];
   for (const l of lineas) {
+    await exigirPiezaEntera(c, config, {lotId: l.lot_id, quantity: l.quantity}); // D5: la fracción solo sale de una unidad abierta
     // Lo entregado de un lote que después venció o quedó retenido (recall, bloqueo, dañado) no se consume: Calidad lo evalúa.
     await exigirSinRestricciones(c, config, {lotId: l.lot_id, accion: 'no se registra su consumo; Calidad lo evalúa (no apto) o Almacén lo resuelve'});
     const delLote = filas.filter(k => k.lot_id === l.lot_id);
@@ -925,6 +927,8 @@ export function registrarOperaciones({read, command, config, app}) {
       await c.query("UPDATE stock_reservations SET status='cancelada' WHERE laboratory_id=$1 AND id=$2", [config.labId, r.id]);
       await c.query(`INSERT INTO inventory_reservation_actions(laboratory_id,id,reservation_id,action,previous_status,reason,actor_id,operation_id)
         VALUES($1,$2,$3,'cancelada',$4,$5,$6,$7)`, [config.labId, randomUUID(), r.id, r.status, body.reason, auth.user_id, key]);
+      // Cancelado su último faltante, lo que el sistema detuvo por «Falta de material» vuelve a producción.
+      if (r.status === 'faltante') await liberarPorMaterial(c, config, {orderId: r.order_id, nota: 'Se canceló la reserva que faltaba'});
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'reserva', entityId: r.id, action: 'reserva_cancelada',
         data: {order_id: r.order_id, previous_status: r.status, reason: body.reason}});
       return {status: 200, result: {operation_id: key, reservation_id: r.id, status: 'cancelada', previous_status: r.status}};
@@ -942,9 +946,9 @@ export function registrarOperaciones({read, command, config, app}) {
         AND ($2::uuid IS NULL OR warehouse_id=$2) AND ($3::uuid IS NULL OR sku_id=$3)`, [config.labId, body.warehouse_id, body.sku_id])).rows;
       await bloquearClaves(c, config, pre);
       const fecha = await fechaLaboratorio(c, config);
-      const faltantes = (await c.query(`SELECT id,sku_id,warehouse_id,(quantity-fulfilled)::text AS pending FROM stock_reservations WHERE laboratory_id=$1 AND status='faltante'
+      const faltantes = (await c.query(`SELECT id,order_id,sku_id,warehouse_id,(quantity-fulfilled)::text AS pending FROM stock_reservations WHERE laboratory_id=$1 AND status='faltante'
         AND ($2::uuid IS NULL OR warehouse_id=$2) AND ($3::uuid IS NULL OR sku_id=$3) ORDER BY created_at,id FOR UPDATE`, [config.labId, body.warehouse_id, body.sku_id])).rows;
-      const protegidas = [];
+      const protegidas = [], ordenes = new Set();
       for (const r of faltantes) {
         const d = (await disponibilidad(c, config, r.warehouse_id, [r.sku_id], fecha)).get(r.sku_id);
         if (!(await compara(c, r.pending, '<=', d.l))) continue;
@@ -952,7 +956,9 @@ export function registrarOperaciones({read, command, config, app}) {
         await c.query(`INSERT INTO inventory_reservation_actions(laboratory_id,id,reservation_id,action,previous_status,actor_id,operation_id)
           VALUES($1,$2,$3,'protegida','faltante',$4,$5)`, [config.labId, randomUUID(), r.id, auth.user_id, key]);
         protegidas.push(r.id);
+        ordenes.add(r.order_id);
       }
+      for (const orderId of ordenes) await liberarPorMaterial(c, config, {orderId});
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'reserva', action: 'faltantes_reevaluados',
         data: {evaluated: String(faltantes.length), protected: String(protegidas.length)}});
       return {status: 200, result: {operation_id: key, evaluated: faltantes.length, protected: protegidas.length, reservations: protegidas}};
@@ -1027,7 +1033,11 @@ export function registrarOperaciones({read, command, config, app}) {
       if (r.en_cuarentena) fail(409, 'MATERIAL_EN_EVALUACION', `el lote ${lot.code} está en evaluación de Calidad`);
       if (r.retenido) fail(409, 'LOTE_RETENIDO', `el lote ${lot.code} tiene una retención activa`);
       if (!r.vigente) fail(409, 'LOTE_NO_ELEGIBLE', `el lote ${lot.code} no está vigente`);
-      if (!(await compara(c, '1', '<=', r.on_hand))) fail(409, 'EXISTENCIA_INSUFICIENTE', `el lote ${lot.code} no tiene una unidad completa en ${bodega.code}`);
+      // Lo que queda de las unidades ya abiertas de este lote sigue en la existencia: no cuenta como otra unidad completa.
+      const libre = (await c.query(`SELECT ($4::numeric-coalesce(sum(greatest(1-coalesce((SELECT sum(n.quantity) FROM inventory_consumptions_net n WHERE n.laboratory_id=ou.laboratory_id AND n.open_unit_id=ou.id),0)
+          -coalesce((SELECT sum(x.quantity) FROM inventory_losses x WHERE x.laboratory_id=ou.laboratory_id AND x.open_unit_id=ou.id),0),0)),0))::text AS q
+        FROM inventory_open_units ou WHERE ou.laboratory_id=$1 AND ou.lot_id=$2 AND ou.warehouse_id=$3 AND ou.status='abierta'`, [config.labId, lot.id, bodega.id, r.on_hand])).rows[0].q;
+      if (!(await compara(c, '1', '<=', libre))) fail(409, 'EXISTENCIA_INSUFICIENTE', `el lote ${lot.code} no tiene otra unidad completa en ${bodega.code}`);
       const id = randomUUID();
       const f = (await c.query(`INSERT INTO inventory_open_units(laboratory_id,id,sku_id,lot_id,unit,warehouse_id,transfer_id,capacity,yield_label,machine,note,opened_by,operation_id)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9,$10,$11,$12,$13) RETURNING ${folio('UA', 'number')} AS folio`,

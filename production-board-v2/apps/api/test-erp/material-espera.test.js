@@ -56,8 +56,8 @@ async function recibir(skuId, quantity) {
   assert.equal(r.status, 201, JSON.stringify(r.body));
 }
 // Orden aprobada y en producción sin material en existencia: cada demanda queda «faltante».
-async function ordenSinMaterial(variant) {
-  const {orderId} = await capturarOrden(http, S.recepcion, {variant, quantity: String(100 * 3 ** ++nOrden), patient: paciente('Paciente ME')});
+async function ordenSinMaterial(variant, quantity = String(100 * 3 ** ++nOrden)) {
+  const {orderId} = await capturarOrden(http, S.recepcion, {variant, quantity, patient: paciente('Paciente ME')});
   await procesar(orderId);
   const r = await aprobar(orderId);
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -339,4 +339,30 @@ test('liberación manual: el mismo faltante no se retiene de nuevo; un faltante 
   assert.equal(await conTx(c => retenerPorMaterial(c, config, {orderId})), 1);
   const [de] = await unidadesDe(orderId);
   assert.deepEqual([de.hold_reason, de.system_kind], [MOTIVO, 'planificador']);
+});
+
+test('auditoría 2026-12-15: cancelar el último faltante o protegerlo a mano también libera lo detenido por «Falta de material»', async () => {
+  const cancelar = id => http.post(S.almacen, `/api/v1/inventario/reservas/${id}/cancelacion`, {reason: 'Ya no se usa (prueba)'});
+  // Sin faltantes de las pruebas anteriores: son más antiguos y tomarían primero lo que entre.
+  for (const r of (await owner.query("SELECT id FROM stock_reservations WHERE laboratory_id=$1 AND status='faltante'", [lab])).rows) assert.equal((await cancelar(r.id)).status, 200);
+  const a = await ordenSinMaterial(ZIRCONIO, '30000'), b = await ordenSinMaterial(ZIRCONIO, '90000');
+  const disco = async o => (await reservasDe(o)).find(r => r.code === 'SKU-ZIR-DISCO');
+  const ra = await disco(a), rb = await disco(b);
+  // Los demás materiales de las dos sí llegan; solo falta el disco.
+  for (const r of [...await reservasDe(a), ...await reservasDe(b)]) if (r.code !== 'SKU-ZIR-DISCO' && r.status === 'faltante') await recibir(r.sku_id, r.quantity);
+  // Entra lo que pide la segunda: la primera (más antigua) toma su parte y a la segunda ya no le alcanza.
+  await recibir(rb.sku_id, rb.quantity);
+  assert.deepEqual([(await reservasDe(a)).find(r => r.id === ra.id).status, (await reservasDe(b)).find(r => r.id === rb.id).status], ['reservada', 'faltante']);
+  assert.equal((await cancelar(ra.id)).status, 200);
+  assert.ok((await unidadesDe(b)).every(u => u.on_hold_at), 'sigue detenida hasta protegerla');
+  const p = await http.post(S.almacen, '/api/v1/inventario/reservas/proteccion', {sku_id: rb.sku_id, warehouse_id: PRINCIPAL});
+  assert.equal(p.status, 200, JSON.stringify(p.body));
+  assert.ok(p.body.reservations.includes(rb.id), JSON.stringify(p.body));
+  assert.ok((await unidadesDe(b)).every(u => !u.on_hold_at), 'protegida, vuelve a producción');
+  const c = await ordenSinMaterial(ZIRCONIO, '90000');
+  for (const r of (await reservasDe(c)).filter(x => x.status === 'faltante')) {
+    assert.ok((await unidadesDe(c)).every(u => u.on_hold_at));
+    assert.equal((await cancelar(r.id)).status, 200);
+  }
+  assert.ok((await unidadesDe(c)).every(u => !u.on_hold_at), 'sin faltantes, vuelve a producción');
 });
