@@ -22,7 +22,8 @@ import {movimientosIngreso, cuentaEnVentas, ordenesCanceladas, resumenCanceladas
 //  · material = Σ cargos de material de la orden (o del trabajo de la UP) de inventory_material_charges (042), valorados con
 //    el método vigente de inventario.costeo: consumo directo, consumo desde la custodia de producción al costo de su
 //    entrega, pérdidas y bajas de esa custodia. El surtido es una entrega a custodia y la devolución vuelve al almacén al
-//    costo de su entrega: ninguno es un cargo. Las mermas de almacén no se cargan a la orden. Completo si hay cargos, todos tienen costo y no queda material en custodia sin resolver; sin cargos =
+//    costo de su entrega: ninguno es un cargo. Las mermas de almacén no se cargan a la orden, salvo la de una unidad abierta (un disco)
+//    al cerrarse, que se reparte entre los trabajos que la usaron por su fracción atribuida (D13, 273: cargo «merma_repartida»). Completo si hay cargos, todos tienen costo y no queda material en custodia sin resolver; sin cargos =
 //    «sin costo» (nunca se supone cero).
 //  · mano de obra = Σ líneas de nómina de destajo (payroll_lines.amount) de la corrida que cuenta para cada participación
 //    de la orden/UP: la liquidada (pagable en un periodo aprobado o pagado) o, si no, la del periodo más reciente que la
@@ -32,7 +33,7 @@ import {movimientosIngreso, cuentaEnVentas, ordenesCanceladas, resumenCanceladas
 //  · margen = ingreso − material − mano de obra, SOLO si el material y la mano de obra están completos; margen % =
 //    margen ÷ ingreso × 100 (1 decimal). Si falta algo, el margen es null («sin costo») y se dice por qué.
 
-export const TIPOS_MATERIAL = ['consumo', 'consumo_corregido', 'consumo_custodia', 'consumo_custodia_corregido', 'perdida_custodia', 'baja_custodia'];
+export const TIPOS_MATERIAL = ['consumo', 'consumo_corregido', 'consumo_custodia', 'consumo_custodia_corregido', 'perdida_custodia', 'baja_custodia', 'merma_repartida'];
 
 // Visibilidad por permisos (alcance laboratorio): importes de órdenes con finanzas.leer u ordenes.economia; material con
 // inventario.costos y un método de costeo configurado; mano de obra con nomina.leer.
@@ -394,7 +395,7 @@ export async function detalleOrden(c, {lab, orderId, vis}) {
   const CANCELADA = `(SELECT oa_x.cancelled_at FROM order_admin oa_x WHERE oa_x.laboratory_id=$1 AND oa_x.order_id=$2)`;
   const oa = (await c.query(`SELECT to_char(cancelled_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cancelada_at FROM order_admin
     WHERE laboratory_id=$1 AND order_id=$2`, [lab, orderId])).rows[0];
-  const materiales = vis.material ? (await c.query(`SELECT coalesce(ch.movement_id,ch.consumption_id,ch.delivery_movement_id) AS id,ch.kind AS movement_type,
+  const materiales = vis.material ? (await c.query(`SELECT CASE WHEN ch.kind='merma_repartida' THEN ch.movement_id::text||':'||ch.work_id::text ELSE coalesce(ch.movement_id,ch.consumption_id,ch.delivery_movement_id)::text END AS id,ch.kind AS movement_type,
       s.code AS sku_code,s.display_name AS sku_name,l.code AS lot_code,ch.quantity::numeric(14,4)::text AS quantity,s.unit,
       ch.unit_cost::numeric(14,4)::text AS unit_cost,round(ch.quantity*ch.unit_cost,2)::text AS costo,pu.code AS unit_code,
       to_char(ch.at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,coalesce(ch.at>${CANCELADA},false) AS posterior_a_cancelacion

@@ -118,13 +118,14 @@ const CHECKS = [
     FULL JOIN inventory_custody_value($1,NULL) v ON v.delivery_movement_id=k.delivery_movement_id
     WHERE (k.laboratory_id=$1 OR k.laboratory_id IS NULL) AND (k.assigned+k.pending+k.in_return+k.rejected>0 OR v.delivery_movement_id IS NOT NULL)
       AND v.open_qty IS DISTINCT FROM (k.assigned+k.pending+k.in_return+k.rejected)`],
-  ['CARGOS_MATERIAL', 'Lo cargado a cada trabajo es su consumo (directo y de lo entregado) más lo perdido y dado de baja de su custodia', `
+  ['CARGOS_MATERIAL', 'Lo cargado a cada trabajo es su consumo (directo y de lo entregado) más lo perdido y dado de baja de su custodia y su parte de la merma de un disco (D13)', `
     WITH ch AS (SELECT order_id,work_id,sku_id,sum(quantity) AS q FROM inventory_material_charges($1,NULL,NULL) GROUP BY 1,2,3),
       ex AS (SELECT order_id,work_id,sku_id,sum(q) AS q FROM (
         SELECT order_id,work_id,sku_id,quantity AS q FROM inventory_consumptions_net_bulk($1) WHERE movement_id IS NOT NULL
         UNION ALL SELECT k.order_id,k.work_id,k.sku_id,CASE WHEN e.kind='consumo_corregido' THEN -e.quantity ELSE e.quantity END FROM inventory_custody_entries e
           JOIN inventory_delivery_custody k ON (k.laboratory_id,k.delivery_movement_id)=(e.laboratory_id,e.delivery_movement_id)
-          WHERE e.laboratory_id=$1 AND e.kind IN ('consumido','consumo_corregido','perdido','baja')) x
+          WHERE e.laboratory_id=$1 AND e.kind IN ('consumido','consumo_corregido','perdido','baja')
+        UNION ALL SELECT a.order_id,a.work_id,a.sku_id,a.quantity FROM inventory_loss_allocations a WHERE a.laboratory_id=$1) x
         GROUP BY 1,2,3),
       d AS (SELECT coalesce(ch.order_id,ex.order_id) AS order_id,coalesce(ch.work_id,ex.work_id) AS work_id,coalesce(ch.sku_id,ex.sku_id) AS sku_id,ch.q AS cargado,ex.q AS esperado
         FROM ch FULL JOIN ex ON (ex.work_id,ex.sku_id)=(ch.work_id,ch.sku_id) WHERE ch.q IS DISTINCT FROM ex.q)
@@ -146,6 +147,13 @@ const CHECKS = [
         coalesce((SELECT sum(quantity) FROM inventory_consumptions_net WHERE laboratory_id=ou.laboratory_id AND open_unit_id=ou.id),0)
         +coalesce((SELECT sum(quantity) FROM inventory_losses WHERE laboratory_id=ou.laboratory_id AND open_unit_id=ou.id),0) AS u) x
     WHERE ou.laboratory_id=$1 AND x.u>1`],
+  // D13 (273): la merma de una unidad abierta que se repartió se repartió completa, entre los trabajos que la usaron.
+  ['MERMA_REPARTIDA', 'La merma repartida de un disco suma la merma y solo la cargan trabajos que lo usaron', `
+    SELECT ${folio('MER', 'lo.number')}||': merma '||lo.quantity::text||', repartido '||sum(a.quantity)::text AS ref,lo.id AS loss_id
+    FROM inventory_loss_allocations a JOIN inventory_losses lo ON (lo.laboratory_id,lo.id)=(a.laboratory_id,a.loss_id) WHERE a.laboratory_id=$1
+    GROUP BY lo.id,lo.number,lo.quantity
+    HAVING sum(a.quantity)<>lo.quantity OR bool_or(NOT EXISTS(SELECT 1 FROM inventory_consumptions_net n WHERE n.laboratory_id=$1 AND n.open_unit_id=lo.open_unit_id
+      AND n.work_id=a.work_id))`],
   // D15 (051): lo recibido de cada línea de OC es lo que siguen diciendo sus recepciones (recibido − corregido), y el estado de
   // la OC lo refleja (una cerrada conserva su cierre).
   ['OC_RECIBIDO', 'Lo recibido de cada línea de OC es la suma neta de sus recepciones y el estado de la OC lo refleja', `

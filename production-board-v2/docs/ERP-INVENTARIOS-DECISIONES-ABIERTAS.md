@@ -3,7 +3,7 @@
 > **Estado al 2026-12-03:** ninguna decisión de esta ficha queda abierta. El nombre del archivo se conserva porque otros
 > documentos lo enlazan. David decidió el resto el 2026-10-30 (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3)
 > y D16 el 2026-11-10 (§4 de ese archivo). D4, D19 y D23 se quedan como hoy; D6 está construida (CX-02). D5, D10,
-> D12, D13, D21 y D22 están decididas y por construir (D16 está construida; D25 se construyó el 2026-12-16, migración 272).
+> D12, D21 y D22 están decididas y por construir (D13 se construyó el 2026-12-16, migración 273) (D16 está construida; D25 se construyó el 2026-12-16, migración 272).
 > D14 quedó cerrada el 2026-12-16: el laboratorio no paga fletes ni importa (David), así que no hay nada que construir. Lo que sigue esperando al laboratorio está en
 > `docs/PREGUNTAS-LABORATORIO.md` §4 (INV-49, INV-51, REC-18, REC-20 y SUP-23; INV-54 la contestó el laboratorio el 2026-12-04: sí quieren mínimos, se queda D22).
 
@@ -516,6 +516,12 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
 - **Recomendación:** la 1.
 - **Bloquea:** no bloquea. Cambia la rentabilidad por orden.
 **Decidida por David el 2026-10-30:** opción B — repartir la merma entre los trabajos que usaron el disco. Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
+**Base del reparto (David, 2026-12-16):** «por lo que usó cada uno», es decir, la fracción atribuida de cada trabajo. El remanente
+reutilizable no se reparte, solo la merma. **Construida el 2026-12-16 (migración 273):**
+- Al cerrar la unidad, la merma se reparte en registros inmutables (`inventory_loss_allocations`). El reparto es acumulado y la suma es exacta.
+- Cada parte entra al costo de la orden como cargo «merma_repartida» (Rentabilidad, Reportes, Consumo).
+- La merma sigue en «Merma por motivo» con su nota de lo repartido. Sin atribuciones queda como merma de almacén.
+- No es retroactiva.
 
 ### D14 · Fletes y gastos de importación (DEC-INV-5 (e))
 - **Hoy:** no se capitalizan.

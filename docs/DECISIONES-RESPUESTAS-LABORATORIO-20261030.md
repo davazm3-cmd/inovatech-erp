@@ -81,7 +81,7 @@ Guardadas entre las 20:11 y las 20:33 UTC; sin comentarios. Ninguna estaba regis
 | D6 · Roles de consumo, traspaso y devolución | INV-35 | David | B: el técnico consume libre; Coordinación devuelve pero no traspasa; traspaso solo Almacén. | Hoy Coordinación aún traspasa. Confirmar que no choca con N5 (roles de director, asistente y jefa de producción). | Decidida y por construir. |
 | D10 · Corregir costo posterior | FIN-14 | David | A: corrección hacia adelante. | Registro de corrección con permiso específico y documento de respaldo; sin recalcular lo ya informado. | Decidida y por construir. |
 | D12 · Cierre mensual | FIN-13 | David | B: cierre mensual. | Congela los reportes del periodo; las correcciones posteriores entran en el mes abierto. Falta saber quién cierra y qué día. | Decidida y por construir. |
-| D13 · Quién carga la merma | FIN-15 | David | B: repartir entre los trabajos que usaron el disco. | La merma y el remanente del disco se imputan a esas órdenes. | Decidida y por construir. |
+| D13 · Quién carga la merma | FIN-15 | David | B: repartir entre los trabajos que usaron el disco. | La merma del disco se imputa a esas órdenes; el remanente reutilizable no (David, 2026-12-16). | Construida el 2026-12-16 (migración 273), por la fracción atribuida de cada trabajo. |
 | D14 · Fletes e importación al costo | FIN-16 | David | B: sumarlos cuando son relevantes y hay documento. | Depende de que el laboratorio pague o importe flete relevante; no ha respondido eso. | Cerrada el 2026-12-16: el laboratorio no paga fletes ni importa (David); no se construye. |
 | D16 · Devolución a proveedor | INV-30 | David | C: «El laboratorio no maneja devoluciones a proveedores». | Choca con el laboratorio del 2026-11-09 §5: el proveedor descuenta sobre la factura y la devolución queda registrada contra el pedido. | Choca (decide David; ver §4). |
 | D19 · Sobrante devuelto de producción | INV-32 | David | A: elige Almacén, como hoy. | Nada cambia. | Como hoy y construida. |
@@ -119,7 +119,7 @@ Además, antes de construir D4 hay que confirmar el rótulo de su opción A (ver
 - **D6:** quitar el traspaso a Coordinación; traspaso solo Almacén.
 - **D10:** corrección de costo hacia adelante con permiso y respaldo.
 - **D12:** cierre mensual que congela reportes.
-- **D13:** repartir la merma del disco entre los trabajos que lo usaron.
+- **D13:** repartir la merma del disco entre los trabajos que lo usaron. Construida el 2026-12-16 (migración 273).
 - **D14:** sumar fletes e importación al costo si son relevantes y hay documento. Cerrada el 2026-12-16: el laboratorio no los tiene.
 - **D21:** diferencias al recibir con efectos (cuarentena, pendiente); espera D16.
 - **D22:** mínimo calculado con consumo, entrega y días de seguridad.

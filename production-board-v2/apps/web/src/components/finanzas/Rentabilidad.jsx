@@ -36,6 +36,7 @@ const TIPO_CARGO = {
   consumo_custodia_corregido: 'Corrección de consumo de lo entregado',
   perdida_custodia: 'Pérdida de lo entregado',
   baja_custodia: 'Baja de lo entregado (no apto)',
+  merma_repartida: 'Merma del disco (parte por lo usado)',
 };
 const ESTADO_MO = {
   final: { label: 'Final (periodo aprobado/pagado)', tone: 'emerald' },

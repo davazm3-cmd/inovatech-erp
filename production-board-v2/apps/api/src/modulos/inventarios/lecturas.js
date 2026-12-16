@@ -378,7 +378,8 @@ export function registrarLecturas({read, config}) {
     const porTipo = (await c.query(`SELECT k.kind,count(*)::int AS movimientos FROM (SELECT ${TIPO_MOVIMIENTO_SQL} AS kind FROM stock_movements m ${TIPO_MOVIMIENTO_JOINS}
       WHERE m.laboratory_id=$1 AND ${rango}) k GROUP BY k.kind ORDER BY count(*) DESC`, [config.labId, desde, hasta, config.laboratoryTimezone])).rows;
     // Material cargado a trabajos por artículo en su propia unidad (nunca se suman unidades distintas): cargos de
-    // inventory_material_charges (042): consumo directo y desde custodia, pérdidas y bajas de custodia. Entregar a la custodia
+    // inventory_material_charges (042): consumo directo y desde custodia, pérdidas y bajas de custodia y la parte de la merma de un
+    // disco que le toca a cada trabajo (D13, 273). Entregar a la custodia
     // (surtir) no es consumo.
     const rangoCh = `ch.at>=($2::date::timestamp AT TIME ZONE $4) AND ch.at<(($3::date+1)::timestamp AT TIME ZONE $4)`;
     const consumo = (await c.query(`SELECT s.id AS sku_id,s.code,s.display_name AS name,s.unit,sum(ch.quantity)::numeric(14,4)::text AS net_quantity,
@@ -397,12 +398,20 @@ export function registrarLecturas({read, config}) {
       FROM inventory_material_charges($1,$5::text,NULL) ch JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,ch.order_id)
       WHERE ${rangoCh} GROUP BY ch.order_id,oa.folio,oa.amount ORDER BY sum(ch.quantity*ch.unit_cost) DESC NULLS LAST LIMIT 50`,
     [config.labId, desde, hasta, config.laboratoryTimezone, costeo.metodo])).rows : null;
+    // D13 (273): de la merma, lo que se repartió a las órdenes al cerrar un disco ya está en «material cargado a trabajos» y en el
+    // costo de cada orden; se dice aparte para no sumarlo dos veces.
     const mermas = (await c.query(`SELECT lo.reason_code,t.label,count(*)::int AS registros ${costeo.metodo ? ',round(sum(lo.quantity*mc.unit_cost),2)::text AS valor' : ''}
       FROM inventory_losses lo JOIN stock_movements m ON (m.laboratory_id,m.id)=(lo.laboratory_id,lo.movement_id)
       JOIN tech_catalog_items t ON (t.laboratory_id,t.catalog_key,t.code)=(lo.laboratory_id,lo.reason_catalog,lo.reason_code)
       ${costeo.metodo ? 'LEFT JOIN inventory_movement_costs($1,$5::text) mc ON mc.movement_id=lo.movement_id' : ''}
       WHERE lo.laboratory_id=$1 AND ${rango} ${costeo.metodo ? '' : 'AND $5::text IS NULL'} GROUP BY lo.reason_code,t.label ORDER BY count(*) DESC`,
     [config.labId, desde, hasta, config.laboratoryTimezone, costeo.metodo])).rows;
+    const mermaRepartida = (await c.query(`SELECT coalesce(sum(x.n),0)::int AS registros,${costeo.metodo ? 'round(sum(x.v),2)::text' : 'NULL::text'} AS valor
+      FROM (SELECT 1 AS n,${costeo.metodo ? 'r.q*mc.unit_cost' : 'NULL::numeric'} AS v FROM inventory_losses lo JOIN stock_movements m ON (m.laboratory_id,m.id)=(lo.laboratory_id,lo.movement_id)
+        JOIN LATERAL (SELECT sum(a.quantity) AS q FROM inventory_loss_allocations a WHERE a.laboratory_id=lo.laboratory_id AND a.loss_id=lo.id) r ON r.q IS NOT NULL
+        ${costeo.metodo ? 'LEFT JOIN inventory_movement_costs($1,$5::text) mc ON mc.movement_id=lo.movement_id' : ''}
+        WHERE lo.laboratory_id=$1 AND ${rango} ${costeo.metodo ? '' : 'AND $5::text IS NULL'}) x`,
+    [config.labId, desde, hasta, config.laboratoryTimezone, costeo.metodo])).rows[0];
     // Diferencias entre lo estimado y lo consumido del periodo (D20): solicitudes por causa y estado, y consumo superior a lo
     // estimado por motivo del catálogo (cantidades en su unidad, por artículo).
     const rangoDif = `d.requested_at>=($2::date::timestamp AT TIME ZONE $4) AND d.requested_at<(($3::date+1)::timestamp AT TIME ZONE $4)`;
@@ -437,7 +446,7 @@ export function registrarLecturas({read, config}) {
     }
     return {lab_date: fecha, periodo: {desde, hasta, timezone: config.laboratoryTimezone},
       costs: {visible: costeo.visibles, method: costeo.metodo, pending: costeo.pendiente}, economy_visible: economia,
-      movimientos_por_tipo: porTipo, consumo_por_articulo: consumo, costo_por_orden: porOrden, merma_por_motivo: mermas, valor,
+      movimientos_por_tipo: porTipo, consumo_por_articulo: consumo, costo_por_orden: porOrden, merma_por_motivo: mermas, merma_repartida: mermaRepartida, valor,
       diferencias: {por_causa: diferencias, consumo_superior: superior, cobertura_duplicada: duplicada}};
   });
 

@@ -999,7 +999,10 @@ export function registrarOperaciones({read, command, config, app}) {
         (SELECT json_agg(json_build_object('id',co.id,'folio',${folio('CON', 'co.number')},'unit_code',pu.code,'order_folio',oa.folio,'quantity',co.captured_quantity::text,
           'corrected',co.corrected_quantity::text,'pieces',co.captured_pieces::text,'at',${isoText('co.created_at')}) ORDER BY co.created_at)
           FROM inventory_consumptions_net co LEFT JOIN production_units pu ON (pu.laboratory_id,pu.id)=(co.laboratory_id,co.production_unit_id)
-          LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(co.laboratory_id,co.order_id) WHERE co.laboratory_id=ou.laboratory_id AND co.open_unit_id=ou.id) AS attributions
+          LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(co.laboratory_id,co.order_id) WHERE co.laboratory_id=ou.laboratory_id AND co.open_unit_id=ou.id) AS attributions,
+        (SELECT json_agg(json_build_object('order_folio',oa.folio,'position',w.position,'attributed',a.attributed::text,'quantity',a.quantity::text) ORDER BY oa.folio,w.position)
+          FROM inventory_loss_allocations a JOIN works w ON (w.laboratory_id,w.id)=(a.laboratory_id,a.work_id)
+          JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(a.laboratory_id,a.order_id) WHERE a.laboratory_id=ou.laboratory_id AND a.open_unit_id=ou.id) AS waste_allocations
       FROM inventory_open_units ou JOIN skus s ON (s.laboratory_id,s.id)=(ou.laboratory_id,ou.sku_id) JOIN stock_lots l ON (l.laboratory_id,l.id)=(ou.laboratory_id,ou.lot_id)
       JOIN warehouses w ON (w.laboratory_id,w.id)=(ou.laboratory_id,ou.warehouse_id) LEFT JOIN inventory_sku_profiles sp ON (sp.laboratory_id,sp.sku_id)=(ou.laboratory_id,ou.sku_id)
       JOIN users u ON (u.laboratory_id,u.id)=(ou.laboratory_id,ou.opened_by) LEFT JOIN users cu ON (cu.laboratory_id,cu.id)=(ou.laboratory_id,ou.closed_by)
@@ -1127,7 +1130,8 @@ export function registrarOperaciones({read, command, config, app}) {
       if (labScope(auth, 'inventario.ajustar')) return;
       if (await remanenteGeneraMerma(c, params.id)) fail(403, 'NO_AUTORIZADO', 'cerrar con remanente registra una merma y exige inventario.ajustar');
     },
-    receipt: receiptFrom({operation_id: z.string(), open_unit_id: z.string(), folio: z.string(), waste: z.string(), loss_folio: z.string().nullable()}),
+    receipt: receiptFrom({operation_id: z.string(), open_unit_id: z.string(), folio: z.string(), waste: z.string(), loss_folio: z.string().nullable(),
+      allocations: z.array(z.object({work_id: z.string(), order_folio: z.string(), position: z.number(), attributed: z.string(), quantity: z.string()}))}),
     execute: async ({client: c, auth, key, params, body}) => {
       const ou = (await c.query(`SELECT ou.id,ou.sku_id,ou.lot_id,ou.warehouse_id,ou.status,ou.revision::text AS revision,${folio('UA', 'ou.number')} AS folio
         FROM inventory_open_units ou WHERE ou.laboratory_id=$1 AND ou.id=$2 FOR UPDATE`, [config.labId, params.id])).rows[0];
@@ -1141,20 +1145,40 @@ export function registrarOperaciones({read, command, config, app}) {
       const saldoU = (await c.query('SELECT coalesce((SELECT on_hand FROM stock_balances WHERE laboratory_id=$1 AND sku_id=$2 AND lot_id=$3 AND warehouse_id=$4),0)::text AS q',
         [config.labId, ou.sku_id, ou.lot_id, ou.warehouse_id])).rows[0].q;
       const restante = await calcula(c, 'greatest(least(1-$1::numeric,$2::numeric),0)::numeric(14,4)', [usado, saldoU]);
-      let loss = null;
+      let loss = null, reparto = [];
       if (await compara(c, restante, '>', '0')) {
         if (!labScope(auth, 'inventario.ajustar')) fail(403, 'NO_AUTORIZADO', 'cerrar con remanente registra una merma y exige inventario.ajustar');
         const w = (await c.query('SELECT id,code FROM warehouses WHERE laboratory_id=$1 AND id=$2', [config.labId, ou.warehouse_id])).rows[0];
         loss = await registrarPerdida(c, config, {kind: 'merma', lotId: ou.lot_id, warehouse: w, quantity: restante, reasonCode: body.reason_code, note: `${body.note ? `${body.note} · ` : ''}remanente contable de ${ou.folio}: 1 − lo atribuido (calculado, no medido)`.slice(0, 1000),
           openUnitId: ou.id, auth, key, permitirRetenido: true});
+        reparto = await repartirMerma(c, config, {loss, ou, auth, key});
       }
       await c.query(`UPDATE inventory_open_units SET status='cerrada',closed_by=$3,closed_at=clock_timestamp(),close_operation_id=$4,close_note=$5,revision=revision+1
         WHERE laboratory_id=$1 AND id=$2`, [config.labId, ou.id, auth.user_id, key, body.note]);
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'unidad_abierta', entityId: ou.id, action: 'unidad_cerrada',
-        data: {folio: ou.folio, waste: restante, loss: loss?.folio ?? null}});
-      return {status: 200, result: {operation_id: key, open_unit_id: ou.id, folio: ou.folio, waste: restante, loss_folio: loss?.folio ?? null}};
+        data: {folio: ou.folio, waste: restante, loss: loss?.folio ?? null, allocations: reparto.map(x => `${x.order_folio}/${x.position}: ${x.quantity}`).join(', ') || null}});
+      return {status: 200, result: {operation_id: key, open_unit_id: ou.id, folio: ou.folio, waste: restante, loss_folio: loss?.folio ?? null, allocations: reparto}};
     },
   });
+}
+
+// D13 (David, 2026-10-30 y 2026-12-16; migración 273): la merma con que se cierra una unidad abierta se reparte entre los trabajos
+// que la usaron, por su fracción atribuida neta. El reparto es acumulado (redondeo del acumulado después menos el de antes, en el
+// orden de los trabajos), así que la suma es exactamente la merma; una parte que redondea a cero no se registra. Sin atribuciones,
+// la merma se queda como merma de almacén. Solo la merma: el remanente reutilizable no se reparte.
+async function repartirMerma(c, config, {loss, ou, auth, key}) {
+  return (await c.query(`WITH f AS (SELECT n.order_id,n.work_id,sum(n.quantity) AS q FROM inventory_consumptions_net n
+        WHERE n.laboratory_id=$1 AND n.open_unit_id=$2 GROUP BY n.order_id,n.work_id HAVING sum(n.quantity)>0),
+      t AS (SELECT sum(q) AS total FROM f),
+      r AS (SELECT f.*,sum(f.q) OVER (ORDER BY f.work_id) AS acum FROM f),
+      p AS (SELECT r.order_id,r.work_id,r.q,(round($3::numeric*r.acum/t.total,4)-round($3::numeric*(r.acum-r.q)/t.total,4))::numeric(14,4) AS parte FROM r CROSS JOIN t),
+      ins AS (INSERT INTO inventory_loss_allocations(laboratory_id,id,loss_id,open_unit_id,order_id,work_id,work_revision,sku_id,lot_id,attributed,quantity,created_by,operation_id)
+        SELECT $1,gen_random_uuid(),$4,$2,p.order_id,p.work_id,w.work_revision,$5,$6,p.q,p.parte,$7,$8 FROM p
+          JOIN works w ON (w.laboratory_id,w.id)=($1,p.work_id) WHERE p.parte>0
+        RETURNING work_id,order_id,attributed,quantity)
+    SELECT i.work_id,oa.folio AS order_folio,w.position,i.attributed::text AS attributed,i.quantity::text AS quantity FROM ins i
+      JOIN works w ON (w.laboratory_id,w.id)=($1,i.work_id) JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,i.order_id) ORDER BY oa.folio,w.position`,
+  [config.labId, ou.id, loss.quantity, loss.id, ou.sku_id, ou.lot_id, auth.user_id, key])).rows;
 }
 
 // Merma o baja: movimiento 'merma' (negativo) ligado a su registro con motivo del catálogo motivos_merma. Una merma puede

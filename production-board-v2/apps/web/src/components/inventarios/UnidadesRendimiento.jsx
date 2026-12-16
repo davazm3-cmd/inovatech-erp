@@ -35,7 +35,8 @@ const ESTADO_UNIDAD = {
 
 // Abrir: abre UNA unidad física del lote en la Bodega (bodega única, sin traspaso) y registra su rendimiento
 // configurado en el catálogo. Atribuir: consumo de la fracción usada por una UP (piezas ÷ rendimiento, o fracción).
-// Cerrar: el remanente se registra como merma con motivo. Nunca se suman unidades distintas.
+// Cerrar: el remanente se registra como merma con motivo y se reparte entre los trabajos que usaron la unidad, por lo que usó cada
+// uno (D13). Nunca se suman unidades distintas.
 function AbrirSheet({ open, onOpenChange }) {
   const catalogos = useInvQuery(open ? '/inventario/catalogos' : null);
   const cat = catalogos.data;
@@ -200,7 +201,8 @@ const UnidadesRendimiento = ({ onSelectLot }) => {
 
   const confirmarCierre = async (note) => {
     const r = await run(`/inventario/unidades-abiertas/${cerrar.id}/cierre`, { expected_revision: cerrar.revision, reason_code: motivo, note },
-      { success: (x) => `${x.folio} cerrada${x.loss_folio ? ` · remanente ${fmtQty(x.waste)} como ${x.loss_folio}` : ''}` });
+      { success: (x) => `${x.folio} cerrada${x.loss_folio ? ` · remanente ${fmtQty(x.waste)} como ${x.loss_folio}` : ''}${x.allocations?.length
+        ? ` · repartida entre ${x.allocations.map((a) => `${a.order_folio}/${a.position}`).join(', ')}` : ''}` });
     if (r) setCerrar(null);
     return !!r;
   };
@@ -311,6 +313,11 @@ const UnidadesRendimiento = ({ onSelectLot }) => {
                       </TableCell>
                       <TableCell className="text-right font-mono text-[12px] tabular-nums">
                         {Number(r.waste) > 0 ? <span className="text-orange-700">{fmtQty(r.waste, r.unit)}</span> : <span className="text-muted-foreground">—</span>}
+                        {r.waste_allocations?.length > 0 && (
+                          <ul className="mt-0.5 space-y-0.5 text-xs font-normal text-muted-foreground" data-testid="inv-ua-reparto">
+                            {r.waste_allocations.map((a) => <li key={`${a.order_folio}-${a.position}`}>{a.order_folio}/{a.position} · {fmtQty(a.quantity, r.unit)}</li>)}
+                          </ul>
+                        )}
                       </TableCell>
                       {d.costs.method && (
                         <TableCell className="text-right font-mono text-[12px] tabular-nums text-foreground">
@@ -352,7 +359,7 @@ const UnidadesRendimiento = ({ onSelectLot }) => {
       <RemanenteSheet unidad={remanente} onOpenChange={(o) => !o && setRemanente(null)} />
       <MotivoDialog open={!!cerrar} onOpenChange={(o) => !o && setCerrar(null)} busy={busy} disabled={!motivo} title={`Cerrar ${cerrar?.folio ?? ''}`} label="Nota de cierre"
         confirmLabel="Cerrar unidad" description={!cerrar ? '' : sinRemanente(cerrar) ? 'Sin remanente: la unidad se cierra sin registrar merma.'
-          : `Remanente contable ${fmtQty(cerrar.remaining, cerrar.unit)} (calculado por piezas, no medido). Cerrar declara que la unidad ya no es aprovechable: el remanente contable se registra como merma del lote ${cerrar.lot_code} en ${cerrar.warehouse_code}. Si aún sirve, no la cierre.`}
+          : `Remanente contable ${fmtQty(cerrar.remaining, cerrar.unit)} (calculado por piezas, no medido). Cerrar declara que la unidad ya no es aprovechable: el remanente contable se registra como merma del lote ${cerrar.lot_code} en ${cerrar.warehouse_code}${cerrar.attributions?.length ? ' y se reparte entre los trabajos que la usaron, por lo que usó cada uno' : ''}. Si aún sirve, no la cierre.`}
         onConfirm={confirmarCierre}>
         <CampoSelect label="Motivo del remanente (catálogo de merma)" value={motivo} onChange={setMotivo}
           options={(catalogos.data?.motivos_merma ?? []).filter((m) => m.active).map((m) => ({ value: m.code, label: m.label }))} />

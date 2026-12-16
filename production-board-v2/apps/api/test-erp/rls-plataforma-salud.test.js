@@ -294,6 +294,6 @@ test('ninguna tabla con laboratory_id queda sin RLS salvo las excepciones justif
   assert.deepEqual(sinPolitica, []);
   const total = (await owner.query(`SELECT count(*)::int AS n FROM pg_class c WHERE c.relnamespace='public'::regnamespace AND c.relkind IN ('r','p') AND c.relrowsecurity
     AND EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attname='laboratory_id' AND NOT a.attisdropped)`)).rows[0].n;
-  assert.equal(total, 304, 'las 304 tablas (257 borra dos; 261 agrega capture_order_commercial_entries; 264 history_change_days; 267 inventory_receipt_differences; 268 las cinco de la devolución al proveedor; 272 inventory_difference_reviews) con laboratory_id tienen RLS');
+  assert.equal(total, 305, 'las 305 tablas (257 borra dos; 261 agrega capture_order_commercial_entries; 264 history_change_days; 267 inventory_receipt_differences; 268 las cinco de la devolución al proveedor; 272 inventory_difference_reviews; 273 inventory_loss_allocations) con laboratory_id tienen RLS');
   assert.equal((await owner.query("SELECT relrowsecurity FROM pg_class WHERE oid='public.laboratory_context'::regclass")).rows[0].relrowsecurity, false);
 });

@@ -132,6 +132,12 @@ const Reportes = () => {
                       <BarRow key={r.reason_code} label={r.label} value={costos ? r.valor ?? 0 : r.registros} max={maximo(d.merma_por_motivo, costos ? 'valor' : 'registros')} tone="amber"
                         text={costos ? fmtMoney(r.valor ?? '0') : `${r.registros} reg.`} />
                     ))}
+                    {d.merma_repartida?.registros > 0 && (
+                      <p className="text-xs text-muted-foreground" data-testid="inv-rep-merma-repartida">
+                        De esta merma, {costos && d.merma_repartida.valor ? fmtMoney(d.merma_repartida.valor) : `${d.merma_repartida.registros} reg.`} se repartió entre los trabajos
+                        que usaron el disco y ya está en su costo.
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>
