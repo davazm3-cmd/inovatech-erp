@@ -92,7 +92,7 @@ test('cambio de orden anterior a incorporación con commit invertido invalida RA
  }finally{await a.query('ROLLBACK');await b.query('ROLLBACK');a.release();b.release();await owner.query('DELETE FROM production_units WHERE laboratory_id=$1 AND id=$2',[lab,unit]);await app.close();}
 });
 
-test('las 39 dependencias y sus productores completos se certifican; cualquier disable incluso reversible falla cerrado',async()=>{
+test('las 40 dependencias y sus productores completos se certifican; cualquier disable incluso reversible falla cerrado',async()=>{
  const sources=(await owner.query("SELECT DISTINCT tgrelid::regclass::text AS name FROM pg_trigger WHERE tgname='unit_record_change'")).rows;assert.equal(sources.length,40);
  const c=await owner.connect();
  try{for(const {name}of sources){assert.match(name,/^[a-z0-9_]+$/);await c.query('BEGIN');
