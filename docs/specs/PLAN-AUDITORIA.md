@@ -182,6 +182,10 @@ detiene y se replantea.
 - **S5 · Alerta por correo.** Un monitor externo consulta `/api/v1/salud` y avisa tras dos fallos seguidos. Se le presentan a
   David las opciones con su costo antes de contratar nada. También cubre 503 repetidos, arranque fallido y proveedor de
   identidad caído. Cierra CAU-10 y P-11.
+  **Avance 2026-12-15:** David eligió UptimeRobot gratis. Dos monitores cada 5 minutos sobre `/api/v1/salud`: uno avisa si no
+  responde bien y otro si aparece `no_disponible` (proveedor de identidad caído). Se provocó una falla con una dirección
+  inexistente y David confirmó el correo. **Abierto:** el servicio confirma la falla desde un segundo proveedor, no con dos
+  consultas seguidas (RAU-42), y un 503 que dure menos de 5 minutos o que solo afecte a otras rutas no se detecta.
 - **S6 · Errores de pantalla.** El portal los reporta y el ERP los guarda sin datos capturados. Lleva migración, con el número
   libre en ese momento, y pasa por los revisores y la vista previa. Cierra CAU-11.
 - **S7 · `auditor-produccion`.** Comprobaciones de RAU-40 con un script de solo lectura, el resumen de errores y el candado
