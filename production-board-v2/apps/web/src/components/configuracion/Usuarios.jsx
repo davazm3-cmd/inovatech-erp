@@ -262,7 +262,8 @@ function Invitaciones({ puedeGestionar, version }) {
         </NativeSelect>
       </div>
       <Consulta query={query} label="Cargando invitaciones…">
-        {(data) => (
+        {(data) => (<>
+          {data.truncated && <p role="status" className="mb-2 text-xs text-amber-900">Se muestran las 200 más recientes; elige un estado para acotar.</p>}
           <CompactTable
             emptyText={estado === 'pendiente' ? 'No hay invitaciones pendientes.' : 'Sin invitaciones.'}
             rows={data.items}
@@ -282,7 +283,7 @@ function Invitaciones({ puedeGestionar, version }) {
               ) },
             ]}
           />
-        )}
+        </>)}
       </Consulta>
       <Confirmar abierto={Boolean(cancelar)} titulo="Cancelar invitación" accion="Cancelar invitación" destructiva ocupado={ocupado}
         descripcion={<p>La invitación de {cancelar?.email} quedará cancelada y su enlace dejará de servir (no se borra: queda en el historial).</p>}
@@ -507,7 +508,8 @@ function RolDialog({ rol, permisos, onClose, onDone }) {
 
 function MiembrosDialog({ rol, actorId, puedeGestionar, onClose, onChanged }) {
   const { enviarComando } = useCommand();
-  const usuarios = useApiQuery('/configuracion/usuarios?estado=activos&limit=200');
+  const [busca, setBusca] = useState('');
+  const usuarios = useApiQuery(`/configuracion/usuarios?${new URLSearchParams({ estado: 'activos', limit: '200', ...(busca.trim() ? { q: busca.trim() } : {}) })}`);
   const [nuevo, setNuevo] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const cambiar = async (userId, miembro, nombre) => {
@@ -542,6 +544,12 @@ function MiembrosDialog({ rol, actorId, puedeGestionar, onClose, onChanged }) {
             </li>
           ))}
         </ul>
+        {puedeGestionar && rol.asignable && (busca || usuarios.data?.next_cursor) && (
+          <Campo label="Buscar persona" htmlFor="rol-buscar-miembro">
+            <Input id="rol-buscar-miembro" value={busca} maxLength={120} placeholder="Hay más de 200 personas: escribe un nombre" disabled={ocupado}
+              onChange={(e) => { setBusca(e.target.value); setNuevo(''); }} />
+          </Campo>
+        )}
         {puedeGestionar && rol.asignable && (
           <div className="flex items-end gap-2">
             <Campo label="Agregar miembro" htmlFor="rol-nuevo-miembro" className="flex-1">

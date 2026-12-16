@@ -277,9 +277,9 @@ export async function registrar({app, pool, config}) {
       FROM user_invitations i JOIN users inv ON (inv.laboratory_id,inv.id)=(i.laboratory_id,i.invited_by)
       LEFT JOIN users can ON (can.laboratory_id,can.id)=(i.laboratory_id,i.cancelled_by)
       LEFT JOIN users lu ON (lu.laboratory_id,lu.id)=(i.laboratory_id,i.linked_user_id)
-      WHERE i.laboratory_id=$1 AND ($2::text='todas' OR i.status=$2) ORDER BY i.created_at DESC,i.id LIMIT 200`, [lab, q.estado])).rows;
+      WHERE i.laboratory_id=$1 AND ($2::text='todas' OR i.status=$2) ORDER BY i.created_at DESC,i.id LIMIT 201`, [lab, q.estado])).rows;
     const politica = (await currentSettings(c, config, 'accesos.politica'))?.payload ?? null;
-    return {items, politica: {configurada: Boolean(politica), invitar_usuarios: politica?.invitar_usuarios ?? null}, puede_gestionar: puede(auth, ACCESOS),
+    return {items: items.slice(0, 200), truncated: items.length > 200, politica: {configurada: Boolean(politica), invitar_usuarios: politica?.invitar_usuarios ?? null}, puede_gestionar: puede(auth, ACCESOS),
       vigencia_codigo_horas: '72'};
   });
 
@@ -859,8 +859,8 @@ export async function registrar({app, pool, config}) {
           + 'que asigna Administración en Configuración › Roles y permisos; encender la regla no lo exige');
       }
       const next = String(Number(actual) + 1);
-      await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)',
-        [lab, REGLA_AUTOCONCESION.scope, next, {[REGLA_AUTOCONCESION.clave]: body.activa}, auth.user_id, key, body.reason]);
+      await guarded({'23505': [409, 'REVISION_CAMBIO', 'otra persona guardó la regla al mismo tiempo; recarga']}, () => c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)',
+        [lab, REGLA_AUTOCONCESION.scope, next, {[REGLA_AUTOCONCESION.clave]: body.activa}, auth.user_id, key, body.reason]));
       if (cur) await c.query('UPDATE settings_current SET revision=$3 WHERE laboratory_id=$1 AND scope=$2', [lab, REGLA_AUTOCONCESION.scope, next]);
       else await c.query('INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,$2,$3)', [lab, REGLA_AUTOCONCESION.scope, next]);
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'configuracion', entity: 'configuracion', action: 'configuracion_guardada',

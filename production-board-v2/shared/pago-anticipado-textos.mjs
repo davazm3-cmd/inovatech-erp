@@ -1,5 +1,6 @@
 // Textos del 10 % por pago anticipado (C2, C10, COB-04 (b); decisiones de David del 2026-11-10). Los usan la API y la pantalla.
-export const ETIQUETA_PAGO_ANTICIPADO = pct => `${pct} % por pago anticipado`;
+// «10.0000» (numeric de la base) se lee «10».
+export const ETIQUETA_PAGO_ANTICIPADO = pct => `${Number(pct)} % por pago anticipado`;
 export const MOTIVOS_PAGO_ANTICIPADO = Object.freeze({
   SIN_PORCENTAJE: () => 'El porcentaje del pago anticipado no está configurado (Configuración › Precios › Pago anticipado): no se aplica ningún descuento.',
   SIN_COTIZACION: () => 'La orden aún no tiene una cotización completa: el descuento se calcula sobre su total.',

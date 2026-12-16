@@ -43,6 +43,7 @@ export default function OrdenesAutorizadas({ session }) {
   }, []);
   const [detail, setDetail] = useState(null), [detailKey, setDetailKey] = useState('');
   const [catalog, setCatalog] = useState([]), [solicitantes, setSolicitantes] = useState([]);
+  const [referenciasDe, setReferenciasDe] = useState(null); // contexto y cliente cuya lectura para corregir ya terminó
   const [loadingData, setLoadingData] = useState(false), [busy, setBusy] = useState(false);
   const [error, setError] = useState(''), [corregirMsg, setCorregirMsg] = useState('');
   // O-2: el detalle (con datos dentales autorizados) solo se muestra para la orden y el contexto que lo pidieron.
@@ -72,7 +73,7 @@ export default function OrdenesAutorizadas({ session }) {
   useEffect(() => {
     if (contexts === null) return undefined;
     let active = true;
-    setDetail(null); setError(''); setNextCursor(null); setOrders([]); setSolicitantes([]); setCatalog([]);
+    setDetail(null); setError(''); setNextCursor(null); setOrders([]); setSolicitantes([]); setCatalog([]); setReferenciasDe(null);
     // Toda lectura va en un contexto elegido explícitamente (cliente responsable).
     if (!selectedContext) return undefined;
     const options = { headers: { 'X-Order-Context': contextId } };
@@ -88,7 +89,7 @@ export default function OrdenesAutorizadas({ session }) {
     Promise.allSettled(tasks).then((results) => {
       if (!active) return;
       const rejected = results.find((result) => result.status === 'rejected');
-      setLoadingData(false);
+      setLoadingData(false); setReferenciasDe(`${contextId}|${targetCustomerId}`);
       // Cualquier denegación o sesión inválida retira el detalle y sus datos dentales.
       if (rejected) { setDetail(null); setDetailKey(''); setError(rejected.reason.message); }
     });
@@ -112,6 +113,13 @@ export default function OrdenesAutorizadas({ session }) {
       .catch(() => { if (active) setChatPendiente(new Map()); });
     return () => { active = false; };
   }, [idsVisibles, contextId]);
+  // Terminada la lectura, si falta algo para corregir se dice qué; antes se quedaba en «Cargando…».
+  const motivoSinCorregir = !corregir || !selectedContext || referenciasDe !== `${contextId}|${targetCustomerId}` ? ''
+    : selectedContext.can_capture !== true ? 'Este contexto solo consulta: elige uno que permita capturar para corregir la orden.'
+    : targetCustomerId !== clienteCorregir ? 'Este contexto es de otro cliente: elige el de la orden para corregirla.'
+    : error ? 'No se pudo cargar lo necesario para corregir la orden. Recarga la página.'
+    : !catalog.length ? 'No hay conceptos activos en el catálogo: pide a Administración que los active para corregir la orden.'
+    : 'El cliente no tiene dentistas activos: actívalos en Dentistas para corregir la orden.';
   // David (2026-12-05): bajo la Captura, el personal del laboratorio no ve el selector ni la nota; «Mis órdenes» es de la
   // clínica y el dentista. Un usuario del laboratorio que entra con un contexto de clínica sí la ve.
   if (!id && !corregir && session?.lab_capabilities?.length && !esPortal(selectedContext)) return null;
@@ -154,7 +162,7 @@ export default function OrdenesAutorizadas({ session }) {
     </section> : <p>{error ? 'No se pudo cargar la orden. Puedes volver al listado o recargar.' : !selectedContext ? 'Selecciona el contexto autorizado para consultar esta orden.' : 'Cargando orden autorizada…'}</p> : corregir ? (
       selectedContext?.can_capture === true && targetCustomerId === clienteCorregir && catalog.length && solicitantes.length
         ? <CorreccionOrden orderId={corregir} context={{ ...selectedContext, customer: { id: targetCustomerId } }} session={session} catalog={catalog} solicitantes={solicitantes} />
-        : <p role="status">{corregirMsg || 'Cargando la orden a corregir…'}</p>
+        : <p role="status">{corregirMsg || motivoSinCorregir || 'Cargando la orden a corregir…'}</p>
     ) : selectedContext && !esPortal(selectedContext) ? <p role="note" className="rounded-md border p-3 text-sm">El personal del laboratorio sigue las órdenes en el <Link className="underline" to="/">tablero de órdenes</Link>. Esta lista es la que ve la clínica en su portal.</p>
     : <section className="space-y-3" aria-label="Órdenes autorizadas"><h2 className="text-xl font-semibold">Mis órdenes</h2>
       <div className="grid gap-3 sm:grid-cols-2">

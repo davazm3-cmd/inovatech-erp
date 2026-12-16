@@ -2,6 +2,7 @@ import { SEDES_ACTIVAS } from '../../lib/sedes';
 // Impresión (y «Guardar como PDF» del navegador) de una orden o del listado filtrado. Solo datos ya autorizados por
 // el servidor para la sesión; los importes aparecen únicamente si la sesión tiene permiso de economía, y el listado lleva
 // el nombre del paciente solo con `ordenes.exportar_pacientes` (AUD-24).
+import { toast } from 'sonner';
 import { nombreLaboratorio } from '@/lib/marca';
 import { fechaHora } from '../../lib/fechas';
 
@@ -9,8 +10,8 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', 
 const dinero = (n) => (n == null ? '—' : Number(n).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' }));
 
 function abrir(titulo, cuerpo) {
-  const w = window.open('', '_blank', 'noopener=no,width=900,height=700');
-  if (!w) return false;
+  const w = window.open('', '_blank', 'width=900,height=700');
+  if (!w) { toast.error('El navegador bloqueó la ventana de impresión', { description: 'Permite las ventanas emergentes de este sitio y vuelve a imprimir.' }); return false; }
   w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(titulo)}</title>
 <style>body{font-family:system-ui,-apple-system,sans-serif;font-size:12px;color:#111;margin:24px}h1{font-size:18px;margin:0 0 4px}
 .sub{color:#555;margin:0 0 16px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:4px 6px;text-align:left;vertical-align:top}

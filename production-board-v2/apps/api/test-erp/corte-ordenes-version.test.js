@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {owner,config,nuevaApp,cliente,sesion} from './helpers.js';
 import {reintentosTransitorios} from '../src/commands.js';
-import {olvidarVersionesLectura} from '../src/dominio/version-lectura.js';
+import {olvidarVersionesLectura,envejecerVersionLectura} from '../src/dominio/version-lectura.js';
 
 // P7 opción A, sprint 4b: el corte de Órdenes referencia una versión de lectura compartida (migración 103) en vez de
 // copiar sus bloques por actor; el contrato público de páginas no cambia.
@@ -69,5 +69,28 @@ test('expulsada la versión de memoria las páginas salen de la tabla, iguales; 
     olvidarVersionesLectura();
     const r=await http.get(admin,`/api/v1/tablero/ordenes?consulta_id=${id}&limit=5`);
     assert.equal(r.status,409);assert.equal(r.body.code,'CONSULTA_VENCIDA');
+  }finally{await app.close();}
+});
+
+// La limpieza borraba la versión de un corte que seguía en la caché (nadie la referenciaba ya) y todo corte posterior con esos
+// filtros apuntaba a una versión inexistente: CONSULTA_VENCIDA en cada intento hasta la siguiente escritura.
+test('un corte en caché que se reutiliza tras la limpieza conserva una versión guardada: con uso reciente no se borra y sin él estrena otra',async()=>{
+  const app=await nuevaApp(),http=cliente(app),admin=await sesion('admin');
+  const cortar=async filtros=>{const id=ok(await http.post(admin,'/api/v1/tablero/ordenes/consultas',filtros),201).consulta_id;
+    return {id,version:(await owner.query('SELECT version_id FROM read_queries WHERE laboratory_id=$1 AND id=$2',[config.labId,id])).rows[0].version_id};};
+  const soltar=async version=>{
+    await owner.query("DELETE FROM read_queries WHERE laboratory_id=$1 AND version_id=$2",[config.labId,version]);
+    await owner.query("UPDATE read_versions SET created_at=clock_timestamp()-interval '10 minutes' WHERE laboratory_id=$1 AND id=$2",[config.labId,version]);};
+  const existe=async version=>(await owner.query('SELECT 1 FROM read_versions WHERE laboratory_id=$1 AND id=$2',[config.labId,version])).rowCount;
+  try{
+    const a=await cortar({}),filas=await todas(http,admin,a.id);
+    await soltar(a.version);
+    const viejas=await versionesViejas(1);await cortar({estado:'entregada'});assert.equal(await quedan(viejas),0,'la limpieza corrió');
+    const b=await cortar({});assert.equal(b.version,a.version,'el corte sigue en la caché');
+    olvidarVersionesLectura();assert.deepEqual(await todas(http,admin,b.id),filas,'con uso reciente su versión no se borró');
+    await soltar(a.version);envejecerVersionLectura(a.version,7*60_000);
+    await cortar({estado:'entregada'});assert.equal(await quedan([a.version]),0,'sin uso reciente sí se borra');
+    const c=await cortar({});assert.notEqual(c.version,a.version);assert.equal(await existe(c.version),1);
+    olvidarVersionesLectura();assert.deepEqual(await todas(http,admin,c.id),filas);
   }finally{await app.close();}
 });

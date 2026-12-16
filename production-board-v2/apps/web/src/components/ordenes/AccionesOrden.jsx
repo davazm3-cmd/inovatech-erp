@@ -33,6 +33,8 @@ import { longitudTexto } from '../../../../../shared/captura-textos.mjs';
 import { textoPreciosFaltantes } from '../../../../../shared/captura-textos-cotizacion.mjs';
 import { fecha as fechaLab } from '@/lib/fechas';
 
+const ESTADO_CLIENTE = { activo: 'Activo', prospecto: 'Prospecto', suspendido: 'Suspendido', inactivo: 'Baja' };
+
 // Ámbitos de configuración sin los que la orden no se aprueba (H-26): el servidor los informa en la cotización.
 const AJUSTES_PENDIENTES = { 'comercial.precios': 'Reglas de precio', 'clientes.estados': 'Estados de clínica', 'finanzas.credito': 'Política de crédito' };
 // Importe manual en pesos: hasta 12 enteros y 2 decimales, sin signo (el servidor aplica la misma regla). AUD-27 (David,
@@ -189,7 +191,7 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
             )}
             {c.customer && (
               <div className="rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground" data-testid="aprobacion-cliente">
-                Cliente en estado <b className="text-foreground">{c.customer.status}</b> · {c.customer.credit_days ?? '—'} días de crédito
+                Cliente en estado <b className="text-foreground">{ESTADO_CLIENTE[c.customer.status] ?? c.customer.status}</b> · {c.customer.credit_days ?? '—'} días de crédito
                 {c.customer.balance != null && <> · saldo {formatCurrency(Number(c.customer.balance))}</>}
                 {c.customer.overdue_charges > 0 && <span className="ml-1 font-semibold text-orange-700">· {c.customer.overdue_charges} cargo(s) vencido(s)</span>}
                 {/* AUD-88 (David, 2026-10-08): el saldo por decidir (orden cancelada antes de producción sin «se cobra») en gris; no
@@ -673,6 +675,11 @@ export function AccionesOrden({ order, onChanged, onEntregar, compact = false })
   const deCaptura = order.captureSchema === 'captura-v1';
   const contextoCaptura = deCaptura ? captura.contextoRevision(order.customerId) : null;
   const urlCaptura = contextoCaptura ? `/ordenes/${encodeURIComponent(order.id)}?context=${encodeURIComponent(contextoCaptura)}` : null;
+  // Una orden de Captura devuelta se corrige y se regresa a revisión en su página: el corrector del tablero no conoce todos sus datos.
+  const altaCaptura = deCaptura ? captura.contextoAlta(order.customerId) : null;
+  const urlCorregir = deCaptura
+    ? (altaCaptura ? `/ordenes/${encodeURIComponent(order.id)}?context=${encodeURIComponent(altaCaptura)}` : null)
+    : `/ordenes?corregir=${encodeURIComponent(order.id)}&cliente=${encodeURIComponent(order.customerId || '')}`;
   const size = compact ? 'sm' : 'sm';
   return (
     <>
@@ -680,15 +687,20 @@ export function AccionesOrden({ order, onChanged, onEntregar, compact = false })
         {enRevision && revisor && (
           <Button size={size} className="gap-1.5" onClick={() => setRevisar(true)}><CheckCircle2 className="h-4 w-4" /> Revisar</Button>
         )}
-        {regresable && (
+        {regresable && deCaptura && urlCaptura && (
+          <Button asChild size={size} variant="outline" className="gap-1.5" data-testid="regresar-revision-captura">
+            <a href={urlCaptura}><RotateCcw className="h-4 w-4" /> Regresar a revisión en Captura</a>
+          </Button>
+        )}
+        {regresable && !deCaptura && (
           <Button size={size} variant="outline" className="gap-1.5" onClick={() => setRegresarRevision(true)} data-testid="regresar-revision">
             <RotateCcw className="h-4 w-4" /> Regresar a revisión
           </Button>
         )}
-        {corregible && (
+        {corregible && urlCorregir && (
           <Button size={size} variant="outline" className="gap-1.5" data-testid="corregir-reenviar"
-            onClick={() => { window.location.href = `/ordenes?corregir=${encodeURIComponent(order.id)}&cliente=${encodeURIComponent(order.customerId || '')}`; }}>
-            <Undo2 className="h-4 w-4" /> Corregir y reenviar
+            onClick={() => { window.location.href = urlCorregir; }}>
+            <Undo2 className="h-4 w-4" /> Corregir y reenviar{deCaptura ? ' en Captura' : ''}
           </Button>
         )}
         {porIncorporar && revisor && deCaptura && urlCaptura && (
