@@ -248,10 +248,12 @@ Quien despliega necesita la autorización de David para ese paso a main y ese de
 Railway no se cambian sin otra autorización.
 
 **Antes de fusionar en main**
-1. CI completo a mano sobre `dev`, con API y navegador (`workflow_dispatch`), o la evidencia combinada tras un rojo,
-   según la regla de AGENTS.md (Infraestructura, PR de `dev` a `main`), y verificación local con el arnés aislado
-   (AGENTS §Verificación). El PR de `dev` a `main` lleva las dos: la descripción con la verificación local y el enlace a
-   las corridas.
+1. Verificación completa en local sobre el commit de `dev` que pasa (David, 2026-12-15): `npm run verificar`,
+   `npm run test:api -- --seguir`, `npm run test:db-isolation` y `npm run test:navegador-completo`, según AGENTS.md
+   (Infraestructura, PR de `dev` a `main`), incluida la repetición de `test:db-isolation` y `test:api` si después
+   entró algo que no sea solo `.md` o `apps/web/`. El PR de `dev` a
+   `main` lleva su tabla con el commit y el árbol limpio. El CI completo en
+   GitHub (`workflow_dispatch`) queda como alternativa.
 2. Migraciones: `git diff --name-only origin/main origin/dev -- production-board-v2/apps/api/migrations`. Si `dev` trae
    alguna, la base de Railway se migra aparte, con OK de David, antes de desplegar la API (`erp:sincronizar` no
    despliega la API si la base de Railway no está en la misma migración que main).
@@ -938,16 +940,18 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
   - **Cabeceras de la API:** en `/api` y `/auth` las pone la API (su propia CSP, `X-Frame-Options`, `Referrer-Policy`,
     `Cross-Origin-Resource-Policy`, `nosniff` y HSTS en producción). El proxy no debe sobrescribirlas: la página de
     invitación usa `Referrer-Policy: same-origin` para que su formulario conserve el origen.
-  - **Tamaño de cuerpo:** al menos 70 MiB para `POST /api/v1/archivos` (nginx de Railway: 76m); el resto, 256 KiB basta.
+  - **Tamaño de cuerpo:** al menos 70 MiB para `POST /api/v1/archivos` (nginx de Railway: 76m) y 8 MB para
+    `POST /api/v1/dentistas/{clientes,doctores}/importacion` y su `/validacion` (la API corta en 7,5 MB) y para
+    `POST /api/v1/captura/exocad/workparams` (la API corta en 3 MiB); el resto, 256 KiB basta.
   - **Límite de frecuencia por IP (H-32):**
     - `POST /api/v1/archivos`: subidas grandes;
     - `GET /auth/login` y `POST /auth/invitacion`: cada llamada anónima guarda un intento de inicio de sesión de 5 minutos.
 
     La API ya rechaza sin sesión o de otro origen antes de leer el cuerpo de una subida, pero no limita la frecuencia.
     En Railway lo hace el nginx del portal (`deploy/railway/web/default.conf.template`): subidas 2/min (ráfaga 3),
-    `/auth/login` 10/min (ráfaga 5) e invitación 5/min (ráfaga 3) por IP de `X-Real-IP`, con 429 al exceder. **Falta
-    una prueba que demuestre el 429**: ninguna suite levanta ese nginx. En Amazon, el equivalente va en el balanceador o
-    su WAF.
+    importación desde Excel y exocad 10/min (ráfaga 10), `/auth/login` 10/min (ráfaga 5) e invitación
+    5/min (ráfaga 3) por IP de `X-Real-IP`, con 429 al exceder. Lo comprueba `node dev/erp/probar-limites-nginx.mjs`, que
+    levanta ese nginx y se corre a mano. En Amazon, el equivalente va en el balanceador o su WAF.
 - Escribir el procedimiento de desastre (§4.8: roles, permisos de la base, marcador, `migrar` y auditoría de
   Inventarios) y hacer un simulacro de restauración con fecha y duración. Después, uno cada 3 meses (AUD-17).
 - Probar la instalación de punta a punta en ese entorno, con el alta de una persona por invitación. En local ya lo

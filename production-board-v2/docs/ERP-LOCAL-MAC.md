@@ -179,6 +179,15 @@ La API que arranca lleva las listas de Órdenes, Tablero de producción, Consumo
 API, y esperan verlos al instante; con la foto de hasta 30 s de producción (LIS-30) fallarían según qué termine primero. La
 suite `erp-lis30-listas` ejercita el atraso real y exige `--frescura-listas 30`. Producción no admite 0.
 
+Para correr muchas suites seguidas (David, 2026-12-15; AGENTS.md, Infraestructura), desde `production-board-v2` con la
+pila arriba y la web compilada (`npm run build`):
+
+- `npm run test:navegador-completo`: todas las `tests/erp-*.e2e.mjs` y las cuatro de instalación, como el CI completo.
+- `npm run test:navegador-completo -- --suites "a b c"`: esas suites, con las mismas opciones por suite que el CI
+  (`--instalar`, `--frescura-listas 30`, guiones `*-browser.mjs`, logística encadenada).
+  Las suites que recorren también Firefox (p. ej. `captura-s4-precios-dentistas`) necesitan `npx playwright install firefox`.
+- `npm run test:api -- --seguir`: todos los grupos de la API aunque uno falle; al final lista los grupos rojos.
+
 No toca la base de trabajo, otras bases ni procesos ajenos, y cada suite empieza siempre desde el mismo estado: el orden
 entre suites ya no importa y cualquiera se puede repetir. Con `ERP_COMPOSE_PROJECT`, `ERP_DB_PORT` y `ERP_OIDC_PORT` se
 dirige a otra pila Compose (la verificación de la fase 3 usó una pila de desarrollo propia, `inovatech-erp-dev`, en

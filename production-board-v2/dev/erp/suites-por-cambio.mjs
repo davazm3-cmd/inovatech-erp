@@ -1,4 +1,4 @@
-// Suites de navegador por módulo tocado (opción 3 del CI, David 2026-11-24). Recibe los archivos que cambió un pull
+// Suites de navegador por módulo tocado (David 2026-11-24; desde el 2026-12-15 se corren en local, no en los PR). Recibe los archivos que cambió un pull
 // request (rutas desde la raíz del repositorio, uno por renglón en la entrada estándar o como argumentos) y devuelve en JSON
 // las suites de navegador de los módulos tocados, repartidas en partes de hasta 12 para correrlas en paralelo. Una suite es
 // `tests/<n>.e2e.mjs` (node --test), `tests/<n>-browser.mjs` o `tests/<n>.browser.mjs` (node), o `configuracion-browser`
@@ -12,10 +12,10 @@
 //    Captura cuyo nombre lleva una palabra del archivo (`captura-revision.js` → `*revision*`); un componente de otro
 //    módulo con «Captura» o «Portal» en el nombre (`ConceptosCapturaConfig.jsx`) cuenta también como de Captura;
 //  · el núcleo (App, main, lib, layout, ui, auth, el arranque de la API, `shared/` sin módulo, dependencias) o una selección
-//    de más de MAX_SUITES no se corre por partes: se corren las suites cambiadas más HUMO y `completo` recomienda el CI
-//    completo a mano antes de fusionar en dev (sus minutos se pagan); antes del PR a main es obligatorio (AGENTS.md);
+//    de más de MAX_SUITES no se corre por partes: se corren las suites cambiadas más HUMO y `completo` recomienda la
+//    verificación completa (npm run test:navegador-completo) antes de fusionar en dev;
 //  · documentación, migraciones y pruebas sin navegador no suman nada: el job barato ya las cubre.
-// El CI completo con navegador sigue siendo obligatorio antes de cada PR de dev a main (AGENTS.md, Infraestructura).
+// Antes de cada PR de dev a main se corre la verificación completa en local (AGENTS.md, Infraestructura).
 // A mano: `--manual "a b c"` corre esas suites; `--manual no-erp` corre todas las que el CI completo no corre (las que no
 // empiezan con `erp-`, salvo las cuatro de instalación que ya corren en los jobs `api` y `navegador`).
 import {readdirSync, readFileSync} from 'node:fs';
