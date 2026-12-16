@@ -211,7 +211,7 @@ Los comandos de esta subsección son POST con `Idempotency-Key` (`API/comun.js`)
 ### 4.19 Pruebas del módulo (cuenta exacta)
 
 - INV-FR-146. 21 archivos en `production-board-v2/apps/api/test-erp/`, 158 llamadas a `test()` (159 casos con el archivo que corre dos): avisos-compras 10, compras-aprobacion 10, compras-costos 11, compras-eleccion 5, compras-evidencias 2, configuracion-conteos-dos-lados 4, consistencia-inventario 6, conteos-politica 4, custodia-excedente-revision 11, custodia-excedente 3, custodia-produccion 11, exportaciones-inventario 4, inventarios-rendimiento 2, inventarios 31, produccion-conteos-elegibles 1 (2 casos), reservas-aprobacion 8, salud-reserva-atendida 2, carga-inicial 6, diferencias-consumo 16, correccion-capturas 5 y correccion-oc-consumos 6. Ninguno usa `skip`, `todo` ni `only`.
-- INV-FR-147. Sin prueba localizada para: tolerancia de recepción, retención de lote directa, ajuste manual directo, reorden más allá de «Sugerir compra», conteo cíclico fuera de `inventarios.test.js`, validación del catálogo de motivos de merma y la ratificación de D25. La cobertura duplicada se prueba en `diferencias-consumo.test.js`. Una aserción de `custodia-excedente.test.js` queda dentro de `if (consumo)`.
+- INV-FR-147. Sin prueba localizada para: tolerancia de recepción, retención de lote directa, ajuste manual directo, reorden más allá de «Sugerir compra», conteo cíclico fuera de `inventarios.test.js`, y validación del catálogo de motivos de merma. La cobertura duplicada se prueba en `diferencias-consumo.test.js` y su ratificación o revocación (D25) en `diferencias-cobertura.test.js` y `tests/erp-diferencias.e2e.mjs`. Una aserción de `custodia-excedente.test.js` queda dentro de `if (consumo)`.
 
 ### 4.20 Decisiones por construir verificadas contra el código
 
@@ -357,7 +357,7 @@ Se listan, sin resolver. Las que cita un archivo de decisiones ya lo dicen ahí.
 - D-8. Resuelta con código: el marco `command` y `read` exigen alguno de los permisos declarados (O), no todos; la web también (`API/comun.js, 46, 84`; `WEB/lib/session.jsx`). Ver §4.10.
 - D-9. Hueco documentado, sin decidir: el conteo ciego oculta por artículo pero no en los agregados (`resumen`, `reportes`, totales de `valor`, `kpis.valor_en_riesgo` de por-caducar); en por-caducar los `kpis.lotes`, `vencidos` y `criticos` sí salen de las filas filtradas y el valor no, lo que es inconsistente. `catalogos` no es hueco: no trae existencias. `counts` y `skus_sin_punto` del reorden tampoco filtran. Pregunta de diseño para David, sin construir: si el agregado debe excluir los artículos que se cuentan.
 - D-10. Si el remanente estimado reduce la merma al cerrar una unidad; por qué la cuenta de reservas ignora el filtro `estado`; si `protegerReservas` debe considerar `fulfilled`.
-- D-11. Resuelta al construir D25 (2026-12-16): «por revisar» no bloquea nada; una cobertura mayor posterior reabre la revisión (lo pedía la ficha de D25: «la contradicción puede repetirse»).
+- D-11. Construido con D25 (2026-12-16), espera el visto bueno de David: «por revisar» no bloquea nada y una cobertura mayor posterior reabre la revisión (la ficha de D25 dice «la contradicción puede repetirse»).
 - D-12. Dos comandos con el mismo `name` (`crearSolicitudCompra` en `abastecimiento.js`; `guardarProveedor`; `evaluarMaterial` en `custodia.js`); no se verificó si es un error de nombre o solo de registro.
 - D-13. Solo `corregirOrdenCompra` avisa a Finanzas; `bloquearEntrega` usa `ref` y `k` sin definir en `custodia.js`; la carga inicial depende del rollback para ser todo o nada.
 - D-14. `purchase_unit_cost` se proyecta con `verCostos` aunque no haya método; la procedencia por artículo es `min(cost_source)` alfabético; en bitácora el costo de referencia compara texto del cliente con `numeric::text` y puede dar cambios falsos.
@@ -375,7 +375,7 @@ No se escriben en `docs/PREGUNTAS-LABORATORIO.md`; solo son candidatas para una 
 - P-5. ¿Qué debe pasar con una devolución al proveedor: nota de crédito o descuento en la siguiente factura? (D16 dice «descuento sobre factura»).
 - P-6. ¿Qué puesto hace una compra directa y cuál una de depósito, y debe haber un permiso para cada una? (COM-03).
 - P-7. ¿La fábrica debe traer los 7 motivos de merma o solo los 3 del paso 16?
-- P-8. Resuelta con D-11: no bloquea.
+- P-8. Ver D-11 (construido sin bloqueo; espera el visto bueno de David).
 
 ## 12. Límites de lectura
 

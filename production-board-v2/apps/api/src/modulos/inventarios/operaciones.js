@@ -100,7 +100,7 @@ async function aplicarConsumo(c, config, {up, warehouse, lineas, auth, key, extr
     const motivo = await motivoDeExceso(c, config, {exceso: ex.exceso, motivo: extra.excess_reason_code ?? null, sku: {code: r.sku_code, unit: r.unit},
       estimado: ex.estimated});
     const cubierto = await constanciaDeCobertura(c, config, {cubierto: ex.cubierto, confirmado: extra.acknowledge_accepted_difference === true,
-      sku: {code: r.sku_code, unit: r.unit}, workId: up.work_id, skuId: r.sku_id});
+      sku: {code: r.sku_code, unit: r.unit}, workId: up.work_id, skuId: r.sku_id, auth});
     const porReserva = a.reserva ? await calcula(c, 'least($1::numeric,$2::numeric)::numeric(14,4)', [l.quantity, a.restante]) : '0.0000';
     if (a.reserva) a.restante = await calcula(c, '($1::numeric-$2::numeric)::numeric(14,4)', [a.restante, porReserva]);
     const mov = await insertarMovimiento(c, config, {type: 'consumo', sku_id: r.sku_id, lot_id: l.lot_id, warehouse_id: warehouse.id, quantity: `-${l.quantity}`,

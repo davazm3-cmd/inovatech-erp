@@ -138,7 +138,7 @@ export async function consumoDeCustodia(c, config, {k, quantity, up = null, extr
   const ex = await excesoDeConsumo(c, config, {workId: k.work_id, skuId: k.sku_id, quantity});
   const motivo = await motivoDeExceso(c, config, {exceso: ex.exceso, motivo: extra.excess_reason_code ?? null, sku, estimado: ex.estimated});
   const cubierto = await constanciaDeCobertura(c, config, {cubierto: ex.cubierto, confirmado: extra.acknowledge_accepted_difference === true, sku,
-    workId: k.work_id, skuId: k.sku_id});
+    workId: k.work_id, skuId: k.sku_id, auth});
   const numero = (await c.query(`INSERT INTO inventory_consumptions(laboratory_id,id,movement_id,delivery_movement_id,order_id,work_id,production_unit_id,sku_id,lot_id,
       warehouse_id,unit,quantity,station_id,staff_id,rework_id,note,created_by,operation_id,excess_quantity,excess_reason_code,covered_accepted_quantity)
     VALUES($1,$2,NULL,$3,$4,$5,$6,$7,$8,$9,$10,$11::numeric,$12,$13,$14,$15,$16,$17,$18::numeric,$19,$20::numeric) RETURNING ${folio('CON', 'number')} AS folio`,

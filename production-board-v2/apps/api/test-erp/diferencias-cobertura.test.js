@@ -197,5 +197,20 @@ test('D25 · permisos y validación: revisa quien acepta diferencias; sin cobert
   const a = await aceptar(S.coordinador, o2, PORC, {cause: 'menor_consumo', reason: 'Sin contradicción (prueba D25)', expected_pending: '2'});
   r = await cobertura(S.lider, a.body.difference_id, {result: 'ratificada', reason: 'Nada que revisar (prueba)', expected_duplicated: '1'});
   assert.deepEqual([r.status, r.body.code], [409, 'SIN_COBERTURA_DUPLICADA']);
+  r = await cobertura(S.lider, randomUUID(), {result: 'ratificada', reason: 'No existe (prueba)', expected_duplicated: '1'});
+  assert.equal(r.status, 404);
   assert.equal((await linea(o, PORC)).line.coverage_review, 'por_revisar', 'los rechazos no la cambian');
+});
+
+test('D25 · quien consume y además aceptó la diferencia no se avisa a sí mismo', async () => {
+  const o = await enProduccion(PUENTE);
+  const lot = await recibir(PORC, '30');
+  await surtir(o, PORC, lot, '8');
+  assert.equal((await consumir(S.lider, o, lot, '8')).status, 201);
+  const a = await aceptar(S.lider, o, PORC, {cause: 'menor_consumo', reason: 'Acepta quien consume (prueba D25)', expected_pending: '2'});
+  assert.equal(a.status, 201, JSON.stringify(a.body));
+  const desde = (await owner.query('SELECT clock_timestamp() AS t')).rows[0].t;
+  assert.equal((await consumir(S.lider, o, lot, '1', {acknowledge_accepted_difference: true}, {warehouse: PRINCIPAL})).status, 201);
+  assert.equal((await avisosDe('inventario.diferencia_contradicha', S.lider.user, desde)).length, 0);
+  assert.equal((await linea(o, PORC)).line.coverage_review, 'por_revisar', 'sin aviso, la línea igual queda por revisar');
 });

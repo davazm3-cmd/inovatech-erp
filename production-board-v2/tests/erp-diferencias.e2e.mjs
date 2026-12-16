@@ -2,7 +2,8 @@
 // inicio de sesión real en Keycloak. El técnico registra un consumo superior a lo estimado y la hoja le exige el motivo del
 // catálogo; Coordinación ve los límites de la aceptación y acepta un menor consumo; un consumo posterior que cubre lo aceptado
 // exige la constancia del técnico y deja la línea con cobertura duplicada; Calidad confirma una diferencia y no confirma otra
-// (sin mover material); Reportes resume el periodo; una línea atendida por una unidad abierta aparece fuera de D20. Cada paso
+// (sin mover material); quien aceptó ratifica la diferencia contradicha (D25); Reportes resume el periodo; una línea atendida
+// por una unidad abierta aparece fuera de D20. Cada paso
 // se comprueba en la base.
 // MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
 //   node dev/erp/entorno-prueba.mjs --caso diferencias --web 3027 --api 3127 -- node --test --test-concurrency=1 tests/erp-diferencias.e2e.mjs
@@ -159,9 +160,31 @@ test('D20 en pantalla: exceso con motivo, límites de la aceptación, cobertura 
   await tec.page.locator('[data-testid="dif-fila"][data-linea="OT-0013|SKU-PORC-OPACA"]').click();
   await tec.page.getByTestId('dif-cobertura-duplicada').waitFor();
   assert.deepEqual(await Promise.all(['real', 'aceptado', 'vigente', 'pendiente'].map(k => tec.page.getByTestId(`dif-cantidad-${k}`).innerText())), ['6 g', '1 g', '0 g', '0 g']);
-  assert.match(await tec.page.getByTestId('dif-cobertura-duplicada').innerText(), /cubrió 1 g de lo aceptado.*decisión D25/s);
+  assert.match(await tec.page.getByTestId('dif-cobertura-duplicada').innerText(), /cubrió 1 g de lo aceptado.*Está por revisar: ratifica la diferencia/s);
+  // D25: el técnico no acepta diferencias, así que no ve ratificar ni revocar (el servidor lo rechaza igual).
+  assert.equal(await tec.page.locator('[data-testid^="dif-ratificar-"], [data-testid^="dif-revocar-"]').count(), 0);
   assert.deepEqual(tec.errores, []);
   await tec.context.close();
+  // Quien aceptó recibió el aviso; Coordinación la ratifica con motivo (revocar se prueba en diferencias-cobertura.test.js):
+  // sigue contando su parte vigente y la línea deja de estar por revisar.
+  const [aviso] = await q(`SELECT count(*)::int AS n FROM notifications WHERE kind='inventario.diferencia_contradicha' AND audience_user_id=$1`, [COORDINADOR_ID]);
+  assert.ok(aviso.n >= 1, 'quien aceptó recibe el aviso');
+  const coord2 = await login('coordinador');
+  await aDiferencias(coord2.page, 'cobertura_por_revisar');
+  await coord2.page.locator('[data-testid="dif-fila"][data-linea="OT-0013|SKU-PORC-OPACA"]').click();
+  await coord2.page.getByTestId('dif-cobertura-duplicada').waitFor();
+  await coord2.page.locator('[data-testid^="dif-ratificar-"]').first().click();
+  assert.equal(await coord2.page.getByTestId('dif-cobertura-enviar').isDisabled(), true, 'sin motivo no se ratifica');
+  await coord2.page.getByTestId('dif-cobertura-motivo').fill('El gramo extra fue un retoque; lo aceptado sigue valiendo (e2e)');
+  await coord2.page.getByTestId('dif-cobertura-enviar').click();
+  await coord2.page.waitForSelector('text=/Diferencia DIF-\\d{5} ratificada/', {timeout: 15000});
+  const [rv] = await q(`SELECT outcome,duplicated::text AS dup,created_by::text AS por FROM inventory_difference_reviews WHERE work_id=$1`, [up.work_id]);
+  assert.deepEqual(rv, {outcome: 'ratificada', dup: '1.0000', por: COORDINADOR_ID});
+  await coord2.page.getByTestId('dif-cobertura-duplicada').filter({hasText: 'Ya se ratificó con esta cobertura'}).waitFor();
+  assert.equal(await coord2.page.locator('[data-testid^="dif-ratificar-"], [data-testid^="dif-revocar-"]').count(), 0, 'ratificada: ya no se ofrece');
+  await coord2.page.locator('[data-testid^="dif-cobertura-revision-"]').filter({hasText: /Ratificada con 1 g/}).waitFor();
+  assert.deepEqual(coord2.errores, []);
+  await coord2.context.close();
 
   // 5. Calidad confirma la diferencia que la semilla dejó en revisión (OT-0016) y no confirma la de OT-0010, sin mover material.
   const [rev] = await q(`SELECT 'DIF-'||lpad(d.number::text,5,'0') AS folio FROM inventory_demand_differences d JOIN order_admin oa ON oa.order_id=d.order_id
