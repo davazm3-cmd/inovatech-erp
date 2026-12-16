@@ -472,9 +472,9 @@ export function registrarAbastecimiento({read, command, config}) {
     LEFT JOIN users eu ON (eu.laboratory_id,eu.id)=(o.laboratory_id,o.edited_by)`;
 
   read('/api/v1/inventario/compras/ordenes', LEER_COMPRAS, async (c, req, auth) => {
-    const q = parse(z.strictObject({estado: z.enum(['borrador', 'enviada', 'parcial', 'recibida', 'cerrada', 'cancelada']).optional(), q: z.string().trim().max(100).optional(),
+    const q = parse(z.strictObject({estado: z.enum(['borrador', 'enviada', 'parcial', 'recibida', 'cerrada', 'cancelada', 'abiertas']).optional(), q: z.string().trim().max(100).optional(),
       supplier_id: uuid.optional()}), req.query ?? {});
-    const items = (await c.query(`${OC_SQL} WHERE o.laboratory_id=$1 AND ($2::text IS NULL OR o.status=$2) AND ($3::uuid IS NULL OR o.supplier_id=$3)
+    const items = (await c.query(`${OC_SQL} WHERE o.laboratory_id=$1 AND ($2::text IS NULL OR o.status=$2 OR ($2='abiertas' AND o.status IN ('borrador','enviada','parcial'))) AND ($3::uuid IS NULL OR o.supplier_id=$3)
       AND ($4::text IS NULL OR ${folio('OC', 'o.number')} ILIKE $4 OR sp.name ILIKE $4) ORDER BY o.created_at DESC LIMIT 300`,
     [config.labId, q.estado ?? null, q.supplier_id ?? null, q.q ? `%${q.q}%` : null])).rows;
     const precios = verPreciosCompra(auth);

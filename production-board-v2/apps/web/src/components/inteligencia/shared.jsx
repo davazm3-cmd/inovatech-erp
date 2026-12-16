@@ -418,7 +418,7 @@ export const DrilldownPanel = ({ kpi, open, onClose, periodo, filtros, onNavigat
               )}
               {data?.filas?.length > 0 && (
                 <p className="mt-1.5 text-xs text-muted-foreground">
-                  {data.total} registro(s){data.truncado ? ' · se muestran los primeros 200' : ''}{data.nota ? ` · ${data.nota}` : ''}
+                  {data.truncado ? `Más de ${data.total} registros · se muestran los primeros ${data.total}` : `${data.total} registro(s)`}{data.nota ? ` · ${data.nota}` : ''}
                 </p>
               )}
             </div>

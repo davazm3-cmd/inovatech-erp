@@ -466,6 +466,8 @@ function exigirLectura(res, modulo) {
   if (res.estado !== 'ok') fail(503, 'FUENTE_NO_DISPONIBLE', `${modulo} no respondió (${res.detalle ?? 'sin detalle'})`);
   return res.datos;
 }
+// Una lista de detalle se entrega hasta TOPE_FILAS; `registros` dice cuántos hay en total, para no presentar un recorte como completo.
+const acotar = rows => ({items: rows.slice(0, TOPE_FILAS), registros: rows.length, truncado: rows.length > TOPE_FILAS});
 // Detalle de una alerta (hoja lateral). Sin datos del paciente; los importes solo con permiso de economía.
 export async function detalleAlerta(c, ctx, tipo, rangoId) {
   const cfg = ctx.alertasCfg;
@@ -483,7 +485,7 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
     const suma = async v => (await fila(c, 'SELECT coalesce(sum(x::numeric),0)::numeric(14,2)::text AS t FROM unnest($1::text[]) x', [v])).t;
     const total = await suma(lista.map(x => x.saldo));
     const pd = {etiqueta: ETIQUETA_POR_DECIDIR, monto: await suma(aparte.map(x => x.saldo)), cargos: aparte.length, items: aparte.slice(0, TOPE_FILAS)};
-    return {tipo, rangos, rango: rg.id, total, items: lista.slice(0, TOPE_FILAS), truncado: lista.length > TOPE_FILAS, por_decidir: pd,
+    return {tipo, rangos, rango: rg.id, total, ...acotar(lista), por_decidir: pd,
       nota: `${pd.cargos ? `Aparte, fuera de los rangos de mora: ${pd.cargos} cargo(s) de órdenes canceladas · por decidir ($${pd.monto}); cobranza los decide en Finanzas › Antigüedad de saldos. `
         : ''}El estado de gestión de cobranza (seguimiento, promesa de pago) se conectará con el módulo Finanzas.`};
   }
@@ -508,7 +510,7 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
     [ctx.lab, ctx.hoy, ctx.tz, ventanaDias, ctx.economia]);
     const rangos = cfg.rangos_inactividad.map(rg => ({...rg, conteo: rows.filter(x => enRango(x.dias, rg)).length}));
     const rg = rangos.find(x => x.id === rangoId) ?? rangos.find(x => x.id === cfg.reglas.clientes_inactivos.rango) ?? rangos[0];
-    return {tipo, rangos, rango: rg.id, ventana_dias: ventanaDias, items: rows.filter(x => enRango(x.dias, rg)).slice(0, TOPE_FILAS),
+    return {tipo, rangos, rango: rg.id, ventana_dias: ventanaDias, ...acotar(rows.filter(x => enRango(x.dias, rg))),
       nota: 'La acción comercial sugerida, el canal de adquisición y el responsable comercial no se registran aún (pendiente de Dentistas/CRM).'};
   }
   if (tipo === 'clientes_nuevos') {
@@ -535,7 +537,7 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
     // Respuesta 18 (David 2026-10-22): atraso en días hábiles del calendario del laboratorio; sin calendario, naturales.
     const calendario = await leerCalendarioPlazos(c, {labId: ctx.lab}, ctx.hoy);
     const items = calendario ? rows.map(r => ({...r, dias_atraso: diasHabilesAtrasoCaptura({vencimiento: r.compromiso, hoy: ctx.hoy, calendar: calendario})})).filter(r => r.dias_atraso > 0) : rows;
-    return {tipo, items: items.slice(0, TOPE_FILAS), atraso_habiles: Boolean(calendario)};
+    return {tipo, ...acotar(items), atraso_habiles: Boolean(calendario)};
   }
   if (tipo === 'ordenes_por_vencer') {
     const regla = cfg?.reglas?.ordenes_por_vencer;
@@ -545,23 +547,23 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
       (SELECT string_agg(DISTINCT s.label,', ') FROM production_units pu JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
         WHERE pu.laboratory_id=oa.laboratory_id AND pu.order_id=oa.order_id AND pu.status IN ('en_flujo','lista')) AS estaciones
       FROM order_admin oa JOIN orders o ON (o.laboratory_id,o.id)=(oa.laboratory_id,oa.order_id) LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
-      WHERE ${POR_VENCER_SQL} ORDER BY oa.committed_due_date,oa.folio LIMIT ${TOPE_FILAS}`, [ctx.lab, ctx.hoy, regla.dias]);
-    return {tipo, items: rows, dias: regla.dias};
+      WHERE ${POR_VENCER_SQL} ORDER BY oa.committed_due_date,oa.folio`, [ctx.lab, ctx.hoy, regla.dias]);
+    return {tipo, ...acotar(rows), dias: regla.dias};
   }
   if (tipo === 'ordenes_revision_vieja') {
     if (ctx.diasPorAceptar == null) fail(409, 'CONFIGURACION_PENDIENTE', 'Órdenes no tiene configurados los días en «Por aceptar» antes de avisar (ordenes.alertas)');
     const rows = await filas(c, `SELECT oa.folio,cu.display_name AS cliente,oa.priority AS prioridad,${isoText('o.submitted_at')} AS enviada,
       ($2::date-(o.submitted_at AT TIME ZONE $3)::date) AS dias_en_revision
       FROM order_admin oa JOIN orders o ON (o.laboratory_id,o.id)=(oa.laboratory_id,oa.order_id) LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
-      WHERE ${REVISION_VIEJA_SQL} ORDER BY o.submitted_at,oa.folio LIMIT ${TOPE_FILAS}`, [ctx.lab, ctx.hoy, ctx.tz, ctx.diasPorAceptar]);
-    return {tipo, items: rows, dias: ctx.diasPorAceptar};
+      WHERE ${REVISION_VIEJA_SQL} ORDER BY o.submitted_at,oa.folio`, [ctx.lab, ctx.hoy, ctx.tz, ctx.diasPorAceptar]);
+    return {tipo, ...acotar(rows), dias: ctx.diasPorAceptar};
   }
   if (tipo === 'materiales_faltantes') {
     const rows = await filas(c, `SELECT oa.folio,sk.code AS sku,sk.display_name AS material,(sr.quantity-sr.fulfilled)::text AS pendiente,sr.unit AS unidad,wh.display_name AS almacen
       FROM stock_reservations sr JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(sr.laboratory_id,sr.order_id)
       JOIN skus sk ON (sk.laboratory_id,sk.id)=(sr.laboratory_id,sr.sku_id) JOIN warehouses wh ON (wh.laboratory_id,wh.id)=(sr.laboratory_id,sr.warehouse_id)
-      WHERE sr.laboratory_id=$1 AND sr.status='faltante' AND oa.delivered_at IS NULL ORDER BY sk.code,oa.folio LIMIT ${TOPE_FILAS}`, [ctx.lab]);
-    return {tipo, items: rows};
+      WHERE sr.laboratory_id=$1 AND sr.status='faltante' AND oa.delivered_at IS NULL ORDER BY sk.code,oa.folio`, [ctx.lab]);
+    return {tipo, ...acotar(rows)};
   }
   if (tipo === 'equipos_falla' || tipo === 'mantenimiento_vencido') {
     const datos = exigirLectura(await equiposAlertas(ctx), 'Equipos');
@@ -1443,12 +1445,14 @@ export async function precisionPronostico(c, ctx) {
   return {historial: rows, semanas_cerradas: cerradas.length, semanas_excluidas: rows.filter(x => x.motivo === 'pronostico_cero').length,
     limite_instantaneas: LIMITE_INSTANTANEAS, promedio};
 }
+// `total` cuenta todos los activos; `items` trae hasta TOPE_FILAS, los más antiguos primero.
 export async function retrabajosActivos(c, ctx) {
-  return filas(c, `SELECT rw.code,rw.origin AS origen,rw.reason AS motivo,rw.status AS estado,${isoText('rw.created_at')} AS creado_at,($2::date-(rw.created_at AT TIME ZONE $3)::date) AS dias,
+  const rows = await filas(c, `SELECT count(*) OVER ()::int AS total,rw.code,rw.origin AS origen,rw.reason AS motivo,rw.status AS estado,${isoText('rw.created_at')} AS creado_at,($2::date-(rw.created_at AT TIME ZONE $3)::date) AS dias,
     pu.code AS unidad,oa.folio,s.code AS estacion,s.label AS estacion_label
     FROM reworks rw JOIN production_units pu ON (pu.laboratory_id,pu.id)=(rw.laboratory_id,rw.unit_id) JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(rw.laboratory_id,rw.order_id)
     JOIN stations s ON (s.laboratory_id,s.id)=(rw.laboratory_id,rw.station_id) WHERE rw.laboratory_id=$1 AND rw.status<>'completado' ORDER BY rw.created_at
     LIMIT ${TOPE_FILAS}`, [ctx.lab, ctx.hoy, ctx.tz]);
+  return {total: rows[0]?.total ?? 0, items: rows.map(({total: _t, ...x}) => x)};
 }
 
 // ── Valor vigente de indicadores sueltos (estrategias y observaciones de metas) ──────────────────

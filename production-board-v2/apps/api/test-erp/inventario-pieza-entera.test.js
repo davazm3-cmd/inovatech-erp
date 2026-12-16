@@ -198,6 +198,24 @@ test('surtido: la reserva fraccionaria de una pieza entera se rechaza; la misma 
   assert.equal(cor.status, 201, JSON.stringify(cor.body));
 });
 
+test('marcar «pieza entera» con existencia en fracción se rechaza; con enteros o con el resto de una unidad abierta, se guarda', async () => {
+  const marcar = async sku => {
+    const revision = (await owner.query('SELECT revision::text AS r FROM inventory_sku_profiles WHERE laboratory_id=$1 AND sku_id=$2', [lab, sku.id])).rows[0].r;
+    return http.post(S.almacen, `/api/v1/inventario/articulos/${sku.id}`, {expected_revision: revision, name: 'Pieza por marcar (prueba)', whole_units: true});
+  };
+  const marca = async sku => (await owner.query('SELECT whole_units FROM inventory_sku_profiles WHERE laboratory_id=$1 AND sku_id=$2', [lab, sku.id])).rows[0].whole_units;
+  const suelto = await articulo({});
+  await recibir(suelto, '2.5');
+  const no = await marcar(suelto);
+  assert.deepEqual(rechazo(no), [409, 'PIEZA_ENTERA'], JSON.stringify(no.body));
+  assert.match(no.body.message, /ajústala con un conteo/);
+  assert.equal(await marca(suelto), false);
+  const completo = await articulo({});
+  await recibir(completo, '2');
+  assert.equal((await marcar(completo)).status, 200);
+  assert.equal(await marca(completo), true);
+});
+
 test('carga inicial: una fila fraccionaria de una pieza entera es un error de su línea y la carga se rechaza', async () => {
   const sku = await articulo({whole_units: true});
   const f = await fecha();
