@@ -1,0 +1,166 @@
+{
+ "que_es": "Hallazgos de Semgrep ya revisados como falsos positivos (ERP-AMENAZAS-STRIDE.md §3). Se agrega uno solo cuando David lo revisa.",
+ "revisado": "2026-12-15, dev a1fb4423: 33 hallazgos, todos de reglas ya revisadas en esa tabla",
+ "hallazgos": {
+  "a5493797ce8412d1": {
+   "regla": "regex_dos",
+   "archivo": "apps/api/src/captura-errors.js",
+   "veces": 1
+  },
+  "18eb42b31ab6609f": {
+   "regla": "node_insecure_random_generator",
+   "archivo": "apps/api/src/commands.js",
+   "veces": 1
+  },
+  "10275006be36af2c": {
+   "regla": "node_timing_attack",
+   "archivo": "apps/api/src/commands.js",
+   "veces": 1
+  },
+  "1fc359843a492916": {
+   "regla": "regex_dos",
+   "archivo": "apps/api/src/dominio/almacenamiento-archivos.js",
+   "veces": 1
+  },
+  "21ceec57317e3c06": {
+   "regla": "regex_dos",
+   "archivo": "apps/api/src/dominio/almacenamiento-archivos.js",
+   "veces": 1
+  },
+  "4ce7e42f62a3e605": {
+   "regla": "regex_dos",
+   "archivo": "apps/api/src/dominio/almacenamiento-archivos.js",
+   "veces": 1
+  },
+  "ce2bd40ad238ed55": {
+   "regla": "regex_dos",
+   "archivo": "apps/api/src/dominio/almacenamiento-archivos.js",
+   "veces": 1
+  },
+  "f07bea97d64d85fb": {
+   "regla": "regex_dos",
+   "archivo": "apps/api/src/dominio/almacenamiento-archivos.js",
+   "veces": 1
+  },
+  "f6d1a0b2eb687c01": {
+   "regla": "regex_dos",
+   "archivo": "apps/api/src/dominio/almacenamiento-archivos.js",
+   "veces": 1
+  },
+  "5c5b1e3cf8b73763": {
+   "regla": "regex_dos",
+   "archivo": "apps/api/src/dominio/archivos.js",
+   "veces": 1
+  },
+  "1bbf4f7e37c38b44": {
+   "regla": "node_sha1",
+   "archivo": "apps/api/src/dominio/captura-exocad.js",
+   "veces": 1
+  },
+  "6cbed2509c86e789": {
+   "regla": "regex_dos",
+   "archivo": "apps/api/src/dominio/unidades-elegibles.js",
+   "veces": 1
+  },
+  "619dcb2b9fda2b24": {
+   "regla": "regex_dos",
+   "archivo": "apps/api/src/effective-demand.js",
+   "veces": 1
+  },
+  "c5d06bf8b29d4495": {
+   "regla": "regex_dos",
+   "archivo": "apps/api/src/effective-demand.js",
+   "veces": 1
+  },
+  "ba28af34dfcd95ae": {
+   "regla": "regex_dos",
+   "archivo": "apps/api/src/event-queries.js",
+   "veces": 1
+  },
+  "f8e0dc5d18947780": {
+   "regla": "regex_dos",
+   "archivo": "apps/api/src/event-queries.js",
+   "veces": 1
+  },
+  "c4e561256f4aad18": {
+   "regla": "regex_dos",
+   "archivo": "apps/api/src/migrate.js",
+   "veces": 1
+  },
+  "0c46f28304403219": {
+   "regla": "direct-response-write",
+   "archivo": "apps/api/src/modulos/archivos.js",
+   "veces": 1
+  },
+  "e7ac0ec1959315ee": {
+   "regla": "express_xss",
+   "archivo": "apps/api/src/modulos/archivos.js",
+   "veces": 1
+  },
+  "009b6874fcf4b724": {
+   "regla": "express_open_redirect",
+   "archivo": "apps/api/src/oidc.js",
+   "veces": 1
+  },
+  "a35cadb1f2388846": {
+   "regla": "node_password",
+   "archivo": "apps/api/src/semillas/identidades.js",
+   "veces": 1
+  },
+  "e55384a407ccdad3": {
+   "regla": "regex_dos",
+   "archivo": "apps/web/src/components/captura/CapturaArchivosPanel.jsx",
+   "veces": 1
+  },
+  "5483bed73fc1706c": {
+   "regla": "regex_dos",
+   "archivo": "apps/web/src/components/configuracion/Planificador.jsx",
+   "veces": 1
+  },
+  "99e80cb95d3d4b56": {
+   "regla": "node_timing_attack",
+   "archivo": "apps/web/src/components/cuarentena/consultas.js",
+   "veces": 1
+  },
+  "dc84fa38affa7b7c": {
+   "regla": "node_timing_attack",
+   "archivo": "apps/web/src/components/cuarentena/resolucion.js",
+   "veces": 1
+  },
+  "fbf2f80f97b63f43": {
+   "regla": "regex_dos",
+   "archivo": "apps/web/src/components/equipos/EquiposPage.jsx",
+   "veces": 1
+  },
+  "9da56836df12e1c0": {
+   "regla": "node_insecure_random_generator",
+   "archivo": "apps/web/src/components/inventarios/ConsumoSheet.jsx",
+   "veces": 1
+  },
+  "7cc689748e7553f6": {
+   "regla": "node_insecure_random_generator",
+   "archivo": "apps/web/src/components/inventarios/OrdenesCompra.jsx",
+   "veces": 1
+  },
+  "179c070902da693b": {
+   "regla": "node_timing_attack",
+   "archivo": "apps/web/src/components/inventarios/RecepcionPanel.jsx",
+   "veces": 1
+  },
+  "0e38bb779752ed94": {
+   "regla": "regex_dos",
+   "archivo": "apps/web/src/components/inventarios/meta.js",
+   "veces": 2
+  },
+  "2483c3539078937e": {
+   "regla": "regex_dos",
+   "archivo": "apps/web/src/components/produccion/rutas/EditorRuta.jsx",
+   "veces": 1
+  },
+  "a555eb5a181d009c": {
+   "regla": "node_insecure_random_generator",
+   "archivo": "apps/web/src/lib/recargaSegura.js",
+   "veces": 1
+  }
+ }
+}

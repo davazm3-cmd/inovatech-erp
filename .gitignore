@@ -18,6 +18,8 @@ _analisis/
 !.claude/agents/revisor-spec.md
 !.claude/agents/verificador-navegador.md
 !.claude/agents/revisor-seguridad.md
+!.claude/agents/auditor-avance.md
+!.claude/agents/cazador-bugs.md
 !.claude/hooks/
 .claude/hooks/*
 !.claude/hooks/verificar-al-terminar.sh
@@ -27,12 +29,15 @@ _analisis/
 !.claude/skills/my-deploy/
 !.claude/skills/myreview/
 !.claude/skills/erp-commit/
+!.claude/skills/auditoria/
 .claude/skills/my-deploy/*
 .claude/skills/myreview/*
 .claude/skills/erp-commit/*
+.claude/skills/auditoria/*
 !.claude/skills/my-deploy/SKILL.md
 !.claude/skills/myreview/SKILL.md
 !.claude/skills/erp-commit/SKILL.md
+!.claude/skills/auditoria/SKILL.md
 # skills-lock.json registra fuentes/hashes externos sin incluir sus árboles ni credenciales.
 
 # Sistema, dependencias, compilados y configuración local.
