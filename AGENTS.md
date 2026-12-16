@@ -144,6 +144,10 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   Ninguno de los tres edita, corrige ni integra. El Bash
   de `verificador-navegador` pasa por `.claude/hooks/guardia-verificador.mjs`, que bloquea escrituras, Git, la base de trabajo y suites fuera del arnés; es
   una lista de exclusión (solo corre si se aceptó la confianza de la carpeta), así que su `git status` final sigue valiendo.
+- Auditoría periódica (David, 2026-12-15; `docs/specs/SPEC-AUDITORIA.md`): en construcción, todavía no se corre (falta el
+  examen reservado, S2E de `docs/specs/PLAN-AUDITORIA.md`). Después, el skill `/auditoria` la correrá a mano con
+  `auditor-avance`, `cazador-bugs` y `revisor-seguridad`. Solo observa: no corrige, no abre PR y no sustituye las revisiones
+  de cada PR. Escribe en `_privado/auditoria/`; Claude Duet, asistente de David, lee solo `_privado/auditoria/duet/`.
 - `REVIEW.md` (raíz) fija qué es un fallo, la gravedad y los errores repetidos; `revisor-spec` lo lee en cada revisión.
 - Un commit solicitado incluye solo archivos o fragmentos de la tarea previamente revisados. Conservar el índice y
   trabajo ajenos; si no se puede separar con seguridad, detener solo el commit. No incrementar versiones ni hacer push
