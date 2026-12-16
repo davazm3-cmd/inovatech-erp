@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
+import { AvisoTotalParcial } from '@/components/inventarios/ui';
 import { useSession } from '@/lib/session';
 import { puedeAbrir } from '@/lib/orderConfig';
 import {
@@ -186,6 +187,7 @@ const AlertaSheet = ({ alerta, open, onOpenChange, onNavigateModule }) => {
           <SheetTitle className="text-base font-semibold">{hoja.titulo}</SheetTitle>
           <SheetDescription className="text-[12px] leading-relaxed">{hoja.descripcion}</SheetDescription>
         </SheetHeader>
+        {data?.partial_total && <div className="border-b px-5 py-2"><AvisoTotalParcial parcial /></div>}
 
         {data?.rangos && (
           <div className="border-b bg-muted/40 px-5 py-3">
@@ -286,6 +288,7 @@ const Hoy = ({ onDrilldown, onNavigateModule }) => {
       {(data) => (
         <div className="flex flex-col gap-6 px-4 py-5 sm:px-6">
           <Section title="Hoy" description={`Instantánea del día en la zona horaria del laboratorio · corte ${instante(data.corte)}`}>
+            <AvisoTotalParcial parcial={data.partial_total} />
             <KpiGrid kpis={data.kpis} onDrilldown={onDrilldown} fuentes={data.fuentes} columns={3} />
           </Section>
 

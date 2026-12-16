@@ -48,10 +48,12 @@ export function registrarMaestros({read, command, config}) {
 
   read('/api/v1/inventario/almacenes/:id', LEER_ALMACENES, async (c, req, auth) => {
     const {id} = parse(idParam, req.params);
-    const w = (await c.query(`${ALMACENES_SQL} WHERE w.laboratory_id=$1 AND w.id=$2`, [config.labId, id, (await ocultosPorConteo(c, config, auth)).lista])).rows[0];
+    const ocultos = (await ocultosPorConteo(c, config, auth)).lista;
+    const w = (await c.query(`${ALMACENES_SQL} WHERE w.laboratory_id=$1 AND w.id=$2`, [config.labId, id, ocultos])).rows[0];
     if (!w) throw new ApiError(404, 'NO_ENCONTRADO');
     w.locations_list = (await c.query(`SELECT id,code,label,active,revision::text AS revision FROM inventory_locations WHERE laboratory_id=$1 AND warehouse_id=$2
       ORDER BY active DESC,code`, [config.labId, id])).rows;
+    w.partial_total = ocultos.length > 0;
     return w;
   });
 

@@ -142,7 +142,7 @@ export function registrarExportaciones({read, config}) {
     return {fecha: q.fecha, lab_date: hoy, cut_at: corte, timezone: config.laboratoryTimezone, total,
       items: out.items.map(r => ({sku: {id: r.sku_id, code: r.sku_code, name: r.sku_name, unit: r.unit}, lot: {id: r.lot_id, code: r.lot_code, expires_at: r.expires_at},
         warehouse: {id: r.warehouse_id, code: r.warehouse_code, name: r.warehouse_name}, on_hand: String(r.q), last_movement_at: new Date(r.ultimo).toISOString()})),
-      next_cursor: out.next_cursor, blind_count: ocultos.aviso};
+      next_cursor: out.next_cursor, blind_count: ocultos.aviso, partial_total: ocultos.lista.length > 0};
   });
   read('/api/v1/inventario/saldos.csv', LEER, async (c, req, auth, reply) => {
     const q = parse(z.strictObject(SALDOS_FILTROS), req.query ?? {});

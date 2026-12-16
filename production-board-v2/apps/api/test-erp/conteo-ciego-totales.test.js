@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, config, capturarOrden, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
 
 // D-9 (David, 2026-12-16): mientras una persona tenga artículos por contar a ciegas, los totales de Inventarios que ve
 // (posiciones, lotes, valor, movimientos, reorden y reportes) dejan fuera esos artículos, con el aviso de total parcial. Los
@@ -14,11 +14,12 @@ const CON_PAGOS = ['admin', 'almacen', 'coordinador'];
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'almacen', 'coordinador']) S[u] = await sesion(u);
+  for (const u of ['admin', 'almacen', 'coordinador', 'recepcion']) S[u] = await sesion(u);
   await pagosYCostos(http, S.admin, CON_PAGOS);
 });
 after(async () => {await pagosYCostos(http, S.admin, CON_PAGOS, false); await app.close(); await owner.end();});
 
+const articulo = {code: null};
 const fecha = async d => (await owner.query("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+$1::int)::text AS d", [d])).rows[0].d;
 async function ajuste(scope, payload) {
   const cur = (await http.get(S.admin, `/api/v1/configuracion/ajustes/${scope}`)).body;
@@ -59,7 +60,8 @@ async function totales(s) {
   const ubi = alm ? await opcional(s, `/api/v1/inventario/almacenes/${ALMACEN_PRINCIPAL}/ubicaciones`) : null;
   const intelHoy = await opcional(s, '/api/v1/inteligencia/hoy');
   const falt = intel ? await opcional(s, '/api/v1/inteligencia/hechos?kpi=inventario.faltantes') : null;
-  void intelHoy; void falt;
+  const faltantesHechos = falt ? falt.filas.filter(f => f.sku === articulo.code).length : null;
+  const alertaFaltantes = intelHoy?.alertas?.items?.find(a => a.tipo === 'materiales_faltantes')?.conteo ?? (intelHoy?.alertas?.configurada ? 0 : null);
   const kpi = id => intel ? Number(intel.kpis.find(k => k.id === id)?.valor ?? NaN) : null;
   return {
     posiciones: res.totals.posiciones, lotes: res.totals.lotes, movimientos: res.movimientos.periodo,
@@ -68,7 +70,8 @@ async function totales(s) {
     reorden: reo.counts.critico + reo.counts.reorden + reo.counts.ok, puntos_resumen: res.reorden.puntos,
     valor_posiciones: val.by_warehouse.reduce((n, x) => n + x.posiciones, 0), valor_sin_costo: val.totals.posiciones_sin_costo,
     finanzas_posiciones: fin?.totals.posiciones ?? null, finanzas_skus: fin?.totals.skus ?? null,
-    inteligencia_lotes: kpi('inventario.lotes'), almacen_skus: alm ? alm.items.reduce((n, x) => n + x.skus, 0) : null,
+    inteligencia_lotes: kpi('inventario.lotes'), inteligencia_faltantes: kpi('inventario.faltantes'), faltantes_hechos: faltantesHechos,
+    alerta_faltantes: alertaFaltantes, reservas_faltantes: res2.counts.faltante ?? 0, resumen_faltantes: res.alertas.reservas_faltantes, almacen_skus: alm ? alm.items.reduce((n, x) => n + x.skus, 0) : null,
     parcial: [res.partial_total, rep.partial_total, reo.partial_total, val.partial_total, mer.partial_total, dif.partial_total, res2.partial_total, pro.partial_total ?? null,
       fin?.partial_total ?? null, intel?.partial_total ?? null, alm?.partial_total ?? null, ubi?.partial_total ?? null],
   };
@@ -81,6 +84,13 @@ test('D-9 · quien cuenta a ciegas ve los totales sin los artículos que cuenta 
     lines: [{sku_id: a.body.sku_id, new_lot: {code: `L-D9-${sufijo}`, expires_at: await fecha(365)}, quantity: '7'}]});
   assert.equal(rec.status, 201, JSON.stringify(rec.body));
   const lot = rec.body.lines[0].lot_id;
+  articulo.code = a.body.sku_code;
+  // Una reserva faltante del artículo (preparación en la base): cuenta en Reservas, el resumen e Inteligencia.
+  const {orderId} = await capturarOrden(http, S.recepcion, {variant: 'Corona de zirconio · EJEMPLO', quantity: '1', patient: `Paciente D-9 ${sufijo} · SINTÉTICO`});
+  const w = (await owner.query(`SELECT w.id,(SELECT e.id FROM business_events e WHERE e.laboratory_id=w.laboratory_id AND e.order_id=w.order_id LIMIT 1) AS evento
+    FROM works w WHERE w.laboratory_id=$1 AND w.order_id=$2 LIMIT 1`, [config.labId, orderId])).rows[0];
+  await owner.query(`INSERT INTO stock_reservations(laboratory_id,id,order_id,work_id,sku_id,warehouse_id,quantity,unit,status,source_event_id)
+    VALUES($1,$2,$3,$4,$5,$6,1,'unidad','faltante',$7)`, [config.labId, randomUUID(), orderId, w.id, a.body.sku_id, ALMACEN_PRINCIPAL, w.evento]);
   // Punto de reorden por encima de la existencia: el artículo cuenta en reorden.
   const rp = await http.post(S.almacen, '/api/v1/inventario/reorden', {sku_id: a.body.sku_id, warehouse_id: ALMACEN_PRINCIPAL, min_qty: '10', max_qty: '45', expected_revision: '0'});
   assert.ok([200, 201].includes(rp.status), JSON.stringify(rp.body));
@@ -106,7 +116,8 @@ test('D-9 · quien cuenta a ciegas ve los totales sin los artículos que cuenta 
     const otro = await totales(S.coordinador);
     // Solo las cifras que ambas personas pueden consultar; las de Inventarios, siempre.
     const comunes = Object.keys(ciego).filter(x => x !== 'parcial' && ciego[x] !== null && otro[x] !== null);
-    for (const x of ['posiciones', 'lotes', 'movimientos', 'disponibles', 'movimientos_reporte', 'reorden', 'puntos_resumen', 'valor_posiciones', 'valor_sin_costo']) {
+    for (const x of ['posiciones', 'lotes', 'movimientos', 'disponibles', 'movimientos_reporte', 'reorden', 'puntos_resumen', 'valor_posiciones', 'valor_sin_costo',
+      'reservas_faltantes', 'resumen_faltantes']) {
       assert.ok(comunes.includes(x), `${x} se compara`);
     }
     const menos = Object.fromEntries(comunes.map(x => [x, otro[x] - ciego[x]]));

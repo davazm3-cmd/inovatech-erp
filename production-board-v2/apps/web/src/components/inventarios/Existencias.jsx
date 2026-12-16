@@ -20,7 +20,7 @@ import {
 import { cn } from '@/lib/utils';
 import { STOCK_STATES, STOCK_STATE_ORDER, fmtQty, fmtMoney, fmtCaducidad } from './meta';
 import { StateBadge } from './shared';
-import { AvisoConteoCiego, QueryState, Vacio, CargarMas, ExportarCsv } from './ui';
+import { AvisoConteoCiego, AvisoTotalParcial, QueryState, Vacio, CargarMas, ExportarCsv } from './ui';
 import { useDebounced, useInvQuery, usePaginado } from './useInventario';
 
 const Existencias = ({ onSelectLot, onSelectSku }) => {
@@ -82,6 +82,7 @@ const Existencias = ({ onSelectLot, onSelectSku }) => {
       {/* Tabla */}
       <div className="min-h-0 flex-1 overflow-auto">
         <AvisoConteoCiego aviso={lista.data?.blind_count} />
+        <AvisoTotalParcial parcial={lista.data?.partial_total} />
         <QueryState query={lista}>
           {() => (lista.items.length === 0 ? (
             <Vacio

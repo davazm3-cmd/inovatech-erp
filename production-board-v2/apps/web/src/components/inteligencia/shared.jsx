@@ -24,6 +24,7 @@ import { puedeAbrir } from '@/lib/orderConfig';
 import { enlaceDeIndicador } from '@/lib/inteligenciaEnlaces';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
+import { AvisoTotalParcial } from '@/components/inventarios/ui';
 import { describeError } from '@/lib/api';
 import { fecha as fechaLab, fechaHora as fechaHoraLab } from '@/lib/fechas';
 
@@ -366,6 +367,7 @@ export const DrilldownPanel = ({ kpi, open, onClose, periodo, filtros, onNavigat
           <Button variant="ghost" size="sm" className="h-7 px-2 text-muted-foreground" onClick={onClose}>Cerrar</Button>
         </div>
         <div className="flex-1 space-y-4 overflow-y-auto p-4 text-xs">
+          <AvisoTotalParcial parcial={!local && data?.partial_total} />
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-lg border bg-muted/40 p-3 sm:col-span-2">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Valor</p>

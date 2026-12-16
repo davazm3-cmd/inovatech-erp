@@ -250,7 +250,8 @@ export async function registrar({app, pool, config}) {
     const w = await ventana(c, ctx, periodoPorDefecto(ctx));
     const fpy = (await finalizar(c, ctx, (await kpisCalidad(c, ctx, w)).filter(k => k.id === 'calidad.fpy'), w))[0];
     return {...cabecera(ctx), kpis: await finalizar(c, ctx, crudos, null), alertas: al, agenda: await agendaHoy(c, ctx),
-      observaciones: await fueraDeMeta(c, ctx, w), observaciones_periodo: periodoPublico(w), resumen: {fpy}, fuentes: await fuentes(c, ctx)};
+      observaciones: await fueraDeMeta(c, ctx, w), observaciones_periodo: periodoPublico(w), resumen: {fpy}, fuentes: await fuentes(c, ctx),
+      partial_total: ctx.ocultos.length > 0};
   });
 
   read('/api/v1/inteligencia/alertas/:tipo', LEER, async (c, req, auth) => {
@@ -258,7 +259,7 @@ export async function registrar({app, pool, config}) {
     const q = parse(z.strictObject({rango: z.string().regex(/^[a-z0-9][a-z0-9_+-]{0,19}$/).optional()}), req.query ?? {});
     if (tipo === 'cartera_vencida') requireAny(auth, ...ECONOMIA);
     const ctx = await contextoConOcultos(c, config, auth, lector(req));
-    return {...cabecera(ctx), ...(await detalleAlerta(c, ctx, tipo, q.rango ?? null))};
+    return {...cabecera(ctx), ...(await detalleAlerta(c, ctx, tipo, q.rango ?? null)), partial_total: tipo === 'materiales_faltantes' && ctx.ocultos.length > 0};
   });
 
   // ── Pestañas con periodo ─────────────────────────────────────────────────────────────────────────
@@ -454,7 +455,8 @@ export async function registrar({app, pool, config}) {
     const q = parse(periodoQuery.extend({kpi: z.enum(Object.keys(KPIS)), estacion: codigo.optional(), linea: codigo.optional()}), req.query ?? {});
     if (esEconomico(q.kpi)) requireAny(auth, ...permisosEconomia(q.kpi));
     const {ctx, w} = await contextoYVentana(c, config, auth, q.periodo, lector(req));
-    return {...cabecera(ctx, w), ...(await hechos(c, ctx, q.kpi, w, {linea: q.linea, estacion: q.estacion}))};
+    return {...cabecera(ctx, w), ...(await hechos(c, ctx, q.kpi, w, {linea: q.linea, estacion: q.estacion})),
+      partial_total: q.kpi.startsWith('inventario.') && ctx.ocultos.length > 0};
   });
 
   // ── Metas de indicadores (configuración versionada `inteligencia.metas`) ─────────────────────────

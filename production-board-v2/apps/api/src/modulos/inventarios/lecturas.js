@@ -156,7 +156,7 @@ export function registrarLecturas({read, config}) {
     const out = page(rows, q.limit, codec, r => [r.sku_code, r.lot_code, r.warehouse_code]);
     return {lab_date: fecha, costs: {visible: costeo.visibles, method: costeo.metodo, pending: costeo.pendiente},
       total: resumen.total, value_total: costeo.metodo ? resumen.valor ?? '0.00' : null, sin_costo: costeo.metodo ? resumen.sin_costo : null,
-      items: out.items.map(r => posicion(r, !!costeo.metodo)), next_cursor: out.next_cursor, blind_count: ocultos.aviso};
+      items: out.items.map(r => posicion(r, !!costeo.metodo)), next_cursor: out.next_cursor, blind_count: ocultos.aviso, partial_total: ocultos.lista.length > 0};
   });
 
   // ── Kardex: libro mayor con el tipo de negocio y el documento de origen de cada movimiento ─────────────────────────────

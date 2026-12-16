@@ -8,7 +8,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import { fmtQty, fmtDate, fmtDateTime } from './meta';
-import { AvisoConteoCiego, QueryState, Vacio, CargarMas, ExportarCsv } from './ui';
+import { AvisoConteoCiego, AvisoTotalParcial, QueryState, Vacio, CargarMas, ExportarCsv } from './ui';
 import { useInvQuery, usePaginado } from './useInventario';
 
 const RE_DIA = /^\d{4}-\d{2}-\d{2}$/;
@@ -53,6 +53,7 @@ export default function SaldosFecha() {
       ) : (
         <div className="mt-3">
           <AvisoConteoCiego aviso={lista.data?.blind_count} />
+          <AvisoTotalParcial parcial={lista.data?.partial_total} />
           <QueryState query={lista}>
             {(d) => (lista.items.length === 0 ? (
               <Vacio icon={History} title="Sin existencias a esa fecha" description="Ningún lote tenía saldo al cierre de ese día con los filtros elegidos." />
