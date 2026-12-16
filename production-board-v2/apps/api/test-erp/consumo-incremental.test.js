@@ -5,7 +5,7 @@ import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {owner,config,nuevaApp,cliente,sesion,capturarOrden,USERS} from './helpers.js';
-import {estadisticasConsumoIncremental} from '../src/dominio/consumo-incremental.js';
+import {estadisticasConsumoIncremental,unidadesConsumoIncrementales} from '../src/dominio/consumo-incremental.js';
 
 process.env.ERP_CONSUMO_VERIFICAR='1';
 const lab=config.labId;
@@ -70,14 +70,27 @@ test('una UP entregada sale de la ventana por el paso del tiempo sin marca y la 
   const unidad=randomUUID();
   try{
     const orden=await capturarOrden(http,recepcion,{patient:'Consumo sale de la ventana · SINTÉTICO'});
-    // Entregada hace 30 días menos 10 s: dentro de la ventana al tomar la base, fuera diez segundos después.
-    await insertarUnidad(unidad,orden.orderId,orden.workIds[0],{entregadaHace:'30 days -10 seconds'});
-    const base=await consumo(admin,'');
-    assert.ok(base.items.some(u=>u.id===unidad),'dentro de la ventana al tomar la base');
-    await new Promise(r=>setTimeout(r,10_500));
+    // Las terminadas salen a la medianoche del laboratorio (días completos): una zona cuya medianoche llega en 10 a 11 s (el
+    // desfase es de segundos enteros). Entregada hace 30 días y 12 h: dentro de la ventana hasta esa medianoche. Con
+    // ERP_CONSUMO_VERIFICAR=1 cada lectura se compara además con la completa.
+    const {zona}=(await owner.query(`SELECT '<X>-'||to_char(interval '24 hours'-((now()+interval '10 seconds') AT TIME ZONE 'UTC')::time,'HH24:MI:SS') AS zona`)).rows[0];
+    const cfg={...config,laboratoryTimezone:zona};
+    const leer=async dias=>{
+      const c=await owner.connect();
+      try{
+        await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+        return (await unidadesConsumoIncrementales(c,cfg,{parametros:[lab,'activas',dias,null,zona],proyeccionD20:false,catalogo:'fija',
+          medir:(_n,sql,params)=>c.query(sql,params)})).rows;
+      }finally{await c.query('ROLLBACK');c.release();}
+    };
+    await insertarUnidad(unidad,orden.orderId,orden.workIds[0],{entregadaHace:'30 days 12 hours'});
+    const base=await leer(30);
+    assert.ok(base.some(u=>u.id===unidad),'dentro de la ventana al tomar la base');
+    assert.ok((await leer(0)).every(u=>['en_flujo','lista'].includes(u.status)),'con cero días no entra ninguna terminada');
+    await new Promise(r=>setTimeout(r,11_500));
     const e0=estadisticasConsumoIncremental();
-    const despues=await consumo(admin,'');
-    assert.ok(!despues.items.some(u=>u.id===unidad),'salió de la ventana');
+    const despues=await leer(30);
+    assert.ok(!despues.some(u=>u.id===unidad),'salió de la ventana');
     assert.deepEqual(delta(e0,estadisticasConsumoIncremental()),{completas:0,incrementales:1,motivos:{}});
   }finally{await owner.query('DELETE FROM production_units WHERE laboratory_id=$1 AND id=$2',[lab,unidad]);}
 });

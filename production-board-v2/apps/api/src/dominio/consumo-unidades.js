@@ -11,19 +11,21 @@
 // La paridad fila a fila se comprueba en el clon anual (dev/erp/volumen/explicar-consumo.mjs) y en las pruebas.
 import {isoText} from '../comun.js';
 import {estadoMaterialesSql,RESERVA_SATISFECHA_SQL} from './inventarios.js';
+import {inicioVentanaSql} from './unidades-elegibles.js';
 
+// La ventana de terminadas es de días completos del laboratorio, como la de Producción (unidades-elegibles.js).
 const DESDE=`FROM production_units pu JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
       JOIN works w ON (w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
       JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
       JOIN catalog_items ci ON (ci.laboratory_id,ci.id)=(wv.laboratory_id,wv.catalog_item_id)
       JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
       JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
-      WHERE pu.laboratory_id=$1 AND ($2='todas' OR pu.status IN ('en_flujo','lista') OR coalesce(pu.delivered_at,pu.cancelled_at)>transaction_timestamp()-make_interval(days=>$3))
+      WHERE pu.laboratory_id=$1 AND ($2='todas' OR pu.status IN ('en_flujo','lista') OR ($3::int>0 AND coalesce(pu.delivered_at,pu.cancelled_at)>=${inicioVentanaSql('$3','$5')}))
         AND ($4::text IS NULL OR pu.code ILIKE $4 OR oa.folio ILIKE $4 OR cv.display_name ILIKE $4)`;
-// Lectura incremental (dominio/consumo-incremental.js): solo las UP dadas ($5) y el número de UP para ordenar la base.
-const POR_IDS=' AND pu.id=ANY($5::uuid[])';
+// Lectura incremental (dominio/consumo-incremental.js): solo las UP dadas ($6) y el número de UP para ordenar la base.
+const POR_IDS=' AND pu.id=ANY($6::uuid[])';
 
-// Parámetros: [$1 laboratorio, $2 'activas'|'todas', $3 días de entregadas, $4 patrón ILIKE o null; $5 UP con `porIds`].
+// Parámetros: [$1 laboratorio, $2 'activas'|'todas', $3 días de entregadas, $4 patrón ILIKE o null, $5 zona del laboratorio; $6 UP con `porIds`].
 // `numero` agrega `__unit_number` (orden de la lista) para la lectura incremental, que lo quita antes de publicar.
 export function unidadesConsumoSql({proyeccionD20=false,porConjuntos=true,porIds=false,numero=false}={}) {
   if((porIds||numero)&&!porConjuntos)throw new Error('La lectura incremental usa la forma por conjuntos');

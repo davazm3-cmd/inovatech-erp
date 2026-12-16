@@ -11,9 +11,9 @@
 //  · Se apaga con el mismo interruptor que el refrescador del tablero (options.refrescador); si falla, los lectores
 //    producen como siempre.
 //  · Fronteras temporales (puerta diurna, 2026-10-15; extensión de D-A5c): cada caché avisa el vencimiento de sus claves
-//    recientes; al llegar el menor, el refrescador reconstruye solo las cachés vencidas, como si hubiera una marca. De día
-//    la lista de consumo vence cada vez que una UP entregada sale de su ventana de N días y, sin esto, el primer lector
-//    después de la frontera calculaba dentro de su petición.
+//    recientes; al llegar el menor, el refrescador reconstruye solo las cachés vencidas, como si hubiera una marca. Sin
+//    esto, el primer lector después de la frontera calculaba dentro de su petición. Desde el 2026-12-15 la lista de
+//    consumo solo vence a medianoche: su ventana de N días es de días completos.
 import pg from 'pg';
 import {vigilarConexiones,dbConLaboratorio} from './conexiones.js';
 

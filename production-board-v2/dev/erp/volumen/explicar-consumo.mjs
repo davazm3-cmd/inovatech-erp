@@ -27,7 +27,7 @@ try{
     report.proyeccion_valida=await proyeccionMaterialValida(c,config.labId);
     for(const proyeccionD20 of [...new Set([report.proyeccion_valida,false])]){
       for(const [nombre,[estado,dias,patron]] of Object.entries(casos)){
-        const clave=`${nombre}${proyeccionD20?'_d20':'_directo'}`,params=[config.labId,estado,dias,patron];
+        const clave=`${nombre}${proyeccionD20?'_d20':'_directo'}`,params=[config.labId,estado,dias,patron,config.laboratoryTimezone];
         const vieja=(await c.query(unidadesConsumoSql({proyeccionD20,porConjuntos:false}),params)).rows;
         const nueva=(await c.query(unidadesConsumoSql({proyeccionD20,porConjuntos:true}),params)).rows;
         let diferencias=0,primera=null;

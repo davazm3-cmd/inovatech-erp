@@ -45,10 +45,12 @@ export async function registrar({app,pool,config}) {
   // 1 minuto. Depende del reloj (SLA, hora, día), así que cada foto vale como mucho ese minuto aunque nada cambie, y nunca
   // más allá de la vigencia de la preparación del tablero de la que salió; el refrescador de lecturas la renueva antes.
   // El tablero y sus cortes siguen exactos.
+  // Como mucho 1 minuto aunque la foto se configure más larga (David, 2026-12-15).
+  const toleranciaMs=Math.min(config.frescura.panelMs,60_000);
   const leerResumen=crearCacheLectura({nombre:'resumen_produccion',limite:8,recientesMax:8,frescuraMs:config.frescura.panelMs,
     vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms,refrescables:app.lecturasRefrescables??null,
     calcular:async(c,{facetas})=>{
-      const {resumen,vence_ms,desde_ms}=await calcularTablero.resumenFacetas(c,facetas,{conVigencia:true});
+      const {resumen,vence_ms,desde_ms}=await calcularTablero.resumenFacetas(c,facetas,{conVigencia:true,toleranciaMs});
       const {ahora}=(await c.query('SELECT (extract(epoch FROM clock_timestamp())*1000)::text AS ahora')).rows[0];
       return congelarLectura({resumen,vence_ms:Math.min(vence_ms,Math.floor(Number(ahora))+config.frescura.panelMs),desde_ms});
     }});
@@ -61,7 +63,7 @@ export async function registrar({app,pool,config}) {
     const trace=crearTrazaFases('production_summary');
     try {
       const meta={};
-      const {resumen}=await leerResumen(c,{lab:config.labId,facetas:facetasDe(auth)},undefined,{exacta:q.actualizar==='1',esperarReserva:false,meta});
+      const {resumen}=await leerResumen(c,{lab:config.labId,facetas:facetasDe(auth)},undefined,{exacta:q.actualizar==='1',esperarReserva:false,toleranciaMs,meta});
       trace?.mark('resumen_tablero');
       return {...resumen,calculado_en:meta.calculado_en??new Date().toISOString()};
     } finally { trace?.finish(); }

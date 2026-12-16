@@ -17,6 +17,7 @@
 // ERP_CONSUMO_VERIFICAR=1 compara cada producción con la lectura completa (pruebas).
 import {UNIDADES_DISPONIBLE_SQL} from './salud-cache.js';
 import {unidadesConsumoSql} from './consumo-unidades.js';
+import {inicioVentanaSql} from './unidades-elegibles.js';
 import {trazaIncremental} from './p7-phase-trace.js';
 
 const DELTA_MAXIMO=2000,BASES_MAXIMAS=4;
@@ -70,15 +71,15 @@ async function leerDelta(c,config,parametros,proyeccionD20,base,catalogo,estado,
   for(const [tipo,id] of delta.marcas)porTipo[tipo].push(id);
   if(porTipo.global.length)return 'marca_global';
   // Salen por tiempo las UP terminadas cuya entrega o cancelación cruzó la frontera de la ventana desde la base.
-  const [lab,estadoFiltro,dias]=parametros;
+  const [lab,estadoFiltro,dias,,zona]=parametros;
   const {ids,salen}=(await c.query(`SELECT
     coalesce((SELECT array_agg(DISTINCT pu.id) FROM production_units pu WHERE pu.laboratory_id=$1
       AND (pu.id=ANY($2::uuid[]) OR pu.order_id=ANY($3::uuid[]) OR pu.work_id=ANY($4::uuid[]))),'{}') AS ids,
     CASE WHEN $7='todas' THEN '{}'::uuid[] ELSE coalesce((SELECT array_agg(pu.id) FROM production_units pu WHERE pu.laboratory_id=$1
       AND pu.status NOT IN ('en_flujo','lista')
-      AND coalesce(pu.delivered_at,pu.cancelled_at)>$5::timestamptz-make_interval(days=>$6)
-      AND coalesce(pu.delivered_at,pu.cancelled_at)<=transaction_timestamp()-make_interval(days=>$6)),'{}') END AS salen`,
-    [lab,porTipo.unit,porTipo.order,porTipo.work,base.ahora,dias,estadoFiltro])).rows[0];
+      AND coalesce(pu.delivered_at,pu.cancelled_at)>=${inicioVentanaSql('$6','$8','$5::timestamptz')}
+      AND coalesce(pu.delivered_at,pu.cancelled_at)<${inicioVentanaSql('$6','$8')}),'{}') END AS salen`,
+    [lab,porTipo.unit,porTipo.order,porTipo.work,base.ahora,dias,estadoFiltro,zona])).rows[0];
   const releer=[...new Set([...ids,...porTipo.unit])];
   if(releer.length>DELTA_MAXIMO)return 'delta_grande';
   const filas=new Map(base.filas),numeros=new Map(base.numeros);
@@ -91,7 +92,7 @@ async function leerDelta(c,config,parametros,proyeccionD20,base,catalogo,estado,
   return {filas,numeros,releidas:releer.length,trabajos};
 }
 
-// `parametros`: [$1 laboratorio, $2 'activas'|'todas', $3 días, $4 patrón ILIKE o null], los de `unidadesConsumoSql`.
+// `parametros`: [$1 laboratorio, $2 'activas'|'todas', $3 días, $4 patrón ILIKE o null, $5 zona], los de `unidadesConsumoSql`.
 // `catalogo`: la huella de catálogo que la caché de lectura pasa al productor. `medir(nombre,sql,params)` hace la consulta.
 // `materiales` (opcional): {metodo, leer(workIds)→Map(work_id→entrada)}. Los materiales de cada trabajo quedan en la misma base
 // que la lista (misma instantánea) y se reutilizan si el trabajo no tiene marcas desde ella y el método de costeo es el mismo.

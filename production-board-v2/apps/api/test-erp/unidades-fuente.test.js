@@ -263,6 +263,45 @@ test('fuente específica conserva intervalo temporal: frontera exacta y lector c
  }finally{await c.query('ROLLBACK');c.release();}
 });
 
+// LIS-30 (David, 2026-12-15): con `toleranciaMs`, el lector que cruza la frontera mientras espera o calcula recibe ese resultado.
+test('tolerancia de frontera: el lector que la cruza no calcula por su cuenta, y la entrada vencida no se alarga',async()=>{
+ const c=await runtime.connect();let producers=0,reloj;
+ const boundary=30*86400000;
+ const cache=crearCacheLectura({fuente:'unidades',vigencia:x=>x.hasta,vigenciaDesde:x=>x.desde,calcular:async()=>{
+  producers++;return congelarLectura(reloj<boundary?{incluida:true,desde:-Infinity,hasta:boundary}:{incluida:false,desde:boundary,hasta:Infinity});
+ }});
+ const leer=(ahora,opciones)=>{reloj=ahora;return cache(c,{lab,ahora},undefined,opciones);};
+ try{await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  assert.equal((await leer(boundary-1)).incluida,true);
+  assert.equal((await leer(boundary,{toleranciaMs:1000})).incluida,false,'la entrada ya vencida al llegar se vuelve a calcular');
+  assert.equal(producers,2);
+  assert.equal((await leer(boundary-500,{toleranciaMs:1000})).incluida,false,'el lector que empezó antes recibe la nueva');
+  assert.equal(producers,2,'sin calcular');
+  assert.equal((await leer(boundary-5000,{toleranciaMs:1000})).incluida,true,'fuera de la tolerancia calcula su ventana');
+  assert.equal((await leer(boundary-500)).incluida,true,'sin la opción, todo sigue exacto');
+  assert.equal(producers,4);
+ }finally{await c.query('ROLLBACK');c.release();}
+});
+
+test('tolerancia de frontera con un cálculo en vuelo: quien ya esperaba lo recibe; quien llegó después comparte uno nuevo',async()=>{
+ const cs=await Promise.all(Array.from({length:4},()=>runtime.connect()));let producers=0,boundary;
+ const reloj=async c=>Number((await c.query('SELECT (extract(epoch FROM clock_timestamp())*1000)::text AS t')).rows[0].t);
+ const cache=crearCacheLectura({fuente:'unidades',vigencia:x=>x.hasta,vigenciaDesde:x=>x.desde,calcular:async c=>{
+  producers++;const t=await reloj(c);await new Promise(r=>setTimeout(r,1500));
+  return congelarLectura(t<boundary?{hora:1,desde:-Infinity,hasta:boundary}:{hora:2,desde:boundary,hasta:Infinity});
+ }});
+ const leer=c=>cache(c,{lab},undefined,{toleranciaMs:60_000});
+ try{for(const c of cs)await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  boundary=await reloj(cs[0])+700;
+  const antes=[leer(cs[0]),leer(cs[1])];
+  await new Promise(r=>setTimeout(r,1000));
+  const despues=[leer(cs[2]),leer(cs[3])];
+  assert.deepEqual((await Promise.all(antes)).map(x=>x.hora),[1,1],'los que esperaban cuando cruzó');
+  assert.deepEqual((await Promise.all(despues)).map(x=>x.hora),[2,2],'los que llegaron después, nunca la hora anterior');
+  assert.equal(producers,2,'uno por hora: los que llegaron después comparten');
+ }finally{for(const c of cs){await c.query('ROLLBACK');c.release();}}
+});
+
 test('SAVEPOINT registra xid principal y rollback elimina la marca; ventanas 30/3650 se enlazan sin mezclar fuentes',async()=>{
  const c=await owner.connect();
  try{

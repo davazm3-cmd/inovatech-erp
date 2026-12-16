@@ -57,14 +57,16 @@ const insertarUnidad=(id,ordenId,trabajoId,{entregadaHace=null}={})=>owner.query
   FROM production_units WHERE laboratory_id=$1 AND status='en_flujo' LIMIT 1`,[lab,id,ordenId,trabajoId,entregadaHace]);
 
 test('una UP entregada sale de la ventana por el paso del tiempo sin marca y la lista incremental la quita',async()=>{
-  const cfg={...config},app=await nuevaApp(),http=cliente(app),recepcion=await sesion('recepcion'),unidad=randomUUID();
+  const app=await nuevaApp(),http=cliente(app),recepcion=await sesion('recepcion'),unidad=randomUUID();
   try{
     const orden=await capturarOrden(http,recepcion,{patient:'UP sale de la ventana · SINTÉTICO'});
-    // Entregada hace 30 días menos 10 s: dentro de la ventana al tomar la base, fuera diez segundos después (margen holgado con el
-    // equipo cargado).
-    await insertarUnidad(unidad,orden.orderId,orden.workIds[0],{entregadaHace:'30 days -10 seconds'});
+    // Las entregadas salen a la medianoche del laboratorio (días completos): una zona cuya medianoche llega en 10 a 11 s
+    // (el desfase es de segundos enteros; margen holgado con el equipo cargado). Entregada hace 30 días y 12 h: dentro de la ventana hasta esa medianoche.
+    const {zona}=(await owner.query(`SELECT '<X>-'||to_char(interval '24 hours'-((now()+interval '10 seconds') AT TIME ZONE 'UTC')::time,'HH24:MI:SS') AS zona`)).rows[0];
+    const cfg={...config,laboratoryTimezone:zona};
+    await insertarUnidad(unidad,orden.orderId,orden.workIds[0],{entregadaHace:'30 days 12 hours'});
     const base=await leer(cfg);assert.ok(base.some(r=>r.unit_id===unidad),'dentro de la ventana al tomar la base');
-    await new Promise(r=>setTimeout(r,10_500));
+    await new Promise(r=>setTimeout(r,11_500));
     const e0=estadisticasUnidadesIncrementales();
     const despues=await leer(cfg);
     assert.ok(!despues.some(r=>r.unit_id===unidad),'salió de la ventana');

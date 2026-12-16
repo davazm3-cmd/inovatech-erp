@@ -218,9 +218,8 @@ async function leerDatosTablero(c,config,auth,{detalleEntregadas=false}={},trace
 }
 
 // Reutiliza fuentes SQL, nunca el motor ni el reloj de la presentación. La
-// vigencia termina al salir de la ventana de 30 días la primera entregada, en la
-// hora en punto o al cambiar la fecha civil (el historial que lleva dentro es de
-// días completos). No se usa una edad arbitraria como garantía.
+// vigencia termina en la hora en punto o al cambiar la fecha civil (las entregadas
+// y el historial que lleva dentro son de días completos). No se usa una edad arbitraria como garantía.
 // Una lectura del tablero por configuración: la caché de la preparación única (sin facetas en la clave) y la memo del
 // resumen por generación, facetas y segundo de reloj.
 const lecturasTablero=new WeakMap();
@@ -326,21 +325,17 @@ export function crearLecturaTablero(config) {
     const t=await medirAsync(trace,'reloj',()=>reloj(c));
     const ctx={lab:config.labId,tz:config.laboratoryTimezone,hoy:t.hoy,ahora:t.instante};
     // D-A5c: quien produce una versión (lector o refrescador) avisa su vigencia en cuanto conoce sus límites, para que
-    // el refrescador programe la reconstrucción en la frontera (hora en punto, día civil, ventana de 30 días) y no la
+    // el refrescador programe la reconstrucción en la frontera (hora en punto, día civil) y no la
     // pague un lector. El aviso sale del productor, no del registro: la entrada se registra antes de calcularse.
     const avisarVigencia=v=>{for(const f of compartido.vigencias)try{f(v);}catch{/* el aviso nunca afecta al productor */}};
     const raw=await medirAsync(trace,'espera_cache',()=>cache(c,ctx,async client=>{
-        // Vigencia: medianoche, hora en punto y la ventana de 30 días de las entregadas. El historial que lleva dentro ya es de
-        // días completos (leerHistorial), así que la salida de un evento de hace 30 días ya no la vence (2026-12-07).
+        // Vigencia: medianoche y hora en punto. El historial y las entregadas que lleva dentro son de días completos, así que
+        // un evento (2026-12-07) o una entrega (2026-12-15) que cumple 30 días ya no la vence.
         const bounds=await medirAsync(trace,'limites_vigencia',async()=>(await client.query(`SELECT (extract(epoch FROM least(
-          (($2::date+1)::timestamp AT TIME ZONE $3),
-          ((date_trunc('hour',transaction_timestamp() AT TIME ZONE $3)+interval '1 hour') AT TIME ZONE $3),
-          (SELECT min(delivered_at)+interval '30 days' FROM production_units WHERE laboratory_id=$1 AND status='entregada'
-            AND delivered_at>transaction_timestamp()-interval '30 days')))*1000)::text AS vence,
-          (extract(epoch FROM greatest(($2::date::timestamp AT TIME ZONE $3),
-            (date_trunc('hour',transaction_timestamp() AT TIME ZONE $3) AT TIME ZONE $3),
-            (SELECT max(delivered_at)+interval '30 days' FROM production_units WHERE laboratory_id=$1 AND status='entregada'
-              AND delivered_at<=transaction_timestamp()-interval '30 days')))*1000)::text AS desde`,[config.labId,t.hoy,config.laboratoryTimezone])).rows[0]);
+          (($1::date+1)::timestamp AT TIME ZONE $2),
+          ((date_trunc('hour',transaction_timestamp() AT TIME ZONE $2)+interval '1 hour') AT TIME ZONE $2)))*1000)::text AS vence,
+          (extract(epoch FROM greatest(($1::date::timestamp AT TIME ZONE $2),
+            (date_trunc('hour',transaction_timestamp() AT TIME ZONE $2) AT TIME ZONE $2)))*1000)::text AS desde`,[t.hoy,config.laboratoryTimezone])).rows[0]);
         const source=await medirAsync(trace,'leer_datos_tablero',()=>leerDatosTablero(client,config,autorizacionProductorTablero(),{detalleEntregadas:true},trace,
           opciones.paralelo===true?compartido.auxiliar:null));
         const vigencia={vence_ms:Math.floor(Number(bounds.vence))-1,desde_ms:Math.ceil(Number(bounds.desde))+1};
@@ -401,10 +396,14 @@ export function crearLecturaTablero(config) {
   // hilo 20 construcciones del modelo (B0: 530–740 ms de p95 con la caché acertando).
   calcular.resumen=(c,auth)=>calcular.resumenFacetas(c,facetasDe(auth));
   // conVigencia: devuelve también la vigencia de la preparación usada, para quien guarde el resumen más allá de la petición.
-  calcular.resumenFacetas=async(c,facetas,{conVigencia=false}={})=>{
+  // toleranciaMs: si la hora en punto pasa mientras este lector espera la preparación, usa la nueva en vez de preparar otra.
+  calcular.resumenFacetas=async(c,facetas,{conVigencia=false,toleranciaMs=0}={})=>{
     const trace=crearTrazaDominioProduccion();
     try {
-      const {t,raw}=await leer(c,trace);
+      const leido=await leer(c,trace,{toleranciaMs}),{raw}=leido;
+      // Una preparación posterior al reloj de esta transacción se resume con la hora en que empieza a valer (mismo día: va en
+      // la clave), no con un reloj anterior a sus datos.
+      const t=Number(leido.t.instante)<raw.desde_ms?{...leido.t,instante:String(raw.desde_ms),ahora:new Date(raw.desde_ms).toISOString().replace('Z','000Z')}:leido.t;
       const preparacion=raw.preparacion;
       const segundo=Math.floor(Number(t.instante)/1000),clave=`${claveFacetas(facetas)}:${segundo}`;
       let porClave=resumenes.get(preparacion);

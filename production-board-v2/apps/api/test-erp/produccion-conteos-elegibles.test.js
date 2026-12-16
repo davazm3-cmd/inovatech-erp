@@ -56,12 +56,14 @@ for(const projected of [true,false])test(`conteos por UP, cero registros y front
   await adornar(c,clean[0]);await adornar(c,delivered);
   assert.deepEqual(await oraculo(c,clean[0].id),{reworks_total:2,reworks_open:1,ncs_total:2,ncs_open:1,evidence_count:1});
   assert.deepEqual(await oraculo(c,clean[1].id),{reworks_total:0,reworks_open:0,ncs_total:0,ncs_open:0,evidence_count:0});
-  for(const [age,eligible] of [["interval '30 days'-interval '1 microsecond'",true],["interval '30 days'",false],["interval '31 days'",false]]){
+  // Ventana de días completos del laboratorio (David, 2026-12-15): entra desde la medianoche local de hace 30 días.
+  const inicio="((transaction_timestamp() AT TIME ZONE $3)::date-30)::timestamp AT TIME ZONE $3";
+  for(const [momento,eligible] of [[inicio,true],[`(${inicio})-interval '1 microsecond'`,false],[`(${inicio})-interval '1 day'`,false]]){
    // Solo retrodatar la entrega sintética cerrada, siguiendo las fixtures de
    // lecturas-historia: replica LOCAL, origin restaurado antes de verificar;
    // sin DDL ni permisos alterados y ROLLBACK incluso ante fallo.
    await c.query('SET LOCAL session_replication_role=replica');
-   await c.query(`UPDATE production_units SET delivered_at=transaction_timestamp()-(${age}) WHERE laboratory_id=$1 AND id=$2`,[config.labId,delivered.id]);
+   await c.query(`UPDATE production_units SET delivered_at=${momento} WHERE laboratory_id=$1 AND id=$2`,[config.labId,delivered.id,config.laboratoryTimezone]);
    await c.query('SET LOCAL session_replication_role=origin');
    await c.query('SELECT health_material_rebuild()');
    if(!projected)await c.query('DELETE FROM health_material_state WHERE laboratory_id=$1',[config.labId]);
@@ -71,7 +73,7 @@ for(const projected of [true,false])test(`conteos por UP, cero registros y front
     // de configuración nueva evita reutilizar un productor previo de esa TX;
     // el contrato normal de caché exige productores sin escrituras de negocio.
     const rows=(await listaUnidades(c,{...config},30,{detalleEntregadas})).rows;
-    assert.equal(rows.some(r=>r.unit_id===delivered.id),eligible,`frontera ${age}, detalle ${detalleEntregadas}`);
+    assert.equal(rows.some(r=>r.unit_id===delivered.id),eligible,`frontera ${momento}, detalle ${detalleEntregadas}`);
     for(const unit of [...clean,...(eligible?[delivered]:[])]){
      const row=rows.find(r=>r.unit_id===unit.id);assert.ok(row);
      const expected=await oraculo(c,unit.id);

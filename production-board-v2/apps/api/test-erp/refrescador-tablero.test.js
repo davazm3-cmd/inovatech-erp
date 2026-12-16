@@ -99,8 +99,8 @@ test('sin refrescador, el primer lector tras la marca sigue siendo el único pro
 });
 
 // D-A5c: la caducidad de la versión en una frontera temporal la reconstruye el refrescador, no el primer lector. La frontera
-// que queda es la de las entregadas a 30 días (y medianoche y hora en punto): desde el 2026-12-07 el historial del tablero
-// es de días completos y un evento que sale de la ventana ya no vence la preparación.
+// que queda es la hora en punto (y medianoche): el historial (2026-12-07) y las entregadas (David, 2026-12-15) son de días
+// completos, así que un evento o una entrega que cumple 30 días ya no vence la preparación.
 const moverEntrega=async(id,expresion,params=[])=>{
   const c=await owner.connect();
   try{
@@ -109,7 +109,7 @@ const moverEntrega=async(id,expresion,params=[])=>{
     await c.query('ALTER TABLE public.production_units ENABLE TRIGGER guard_production_unit');await c.query('COMMIT');
   }catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}
 };
-test('frontera de la ventana de 30 días: el refrescador reconstruye al vencer y los lectores siguientes aciertan',async()=>{
+test('una entrega o un evento que cumple 30 días no es frontera; la hora en punto sí, y el refrescador la atiende',async()=>{
   // Cuenta aciertos exactos de la preparación; la foto de lista (LIS-30) los contaría aparte: listas sin atraso (helpers.js).
   const app=await nuevaAppListasSinAtraso({refrescador:true}),http=cliente(app),admin=await sesion('admin');
   const entregada=(await owner.query("SELECT id,delivered_at FROM production_units WHERE laboratory_id=$1 AND status='entregada' AND delivered_at IS NOT NULL ORDER BY unit_number LIMIT 1",[config.labId])).rows[0];
@@ -130,23 +130,35 @@ test('frontera de la ventana de 30 días: el refrescador reconstruye al vencer y
     await new Promise(r=>setTimeout(r,2500));await app.refrescador.esperar();
     const e1=app.refrescador.contadores;
     assert.equal(e1.fronteras_programadas-e0.fronteras_programadas,0,'la salida de un evento de la ventana no dispara frontera');
-    // Una entrega que sale de la ventana de 30 días dentro de ~1,5 s: la versión que la incluya vence entonces.
+    // Tampoco una entrega que cumple 30 días en ~1,5 s: sigue en el tablero hasta que termina el día.
     await moverEntrega(entregada.id,"now()-interval '30 days'+interval '1500 milliseconds'");
-    // La escritura directa deja marca sin aviso en proceso: este lector produce la versión que vence en ~1,5 s.
+    // La escritura directa deja marca sin aviso en proceso: este lector produce la versión nueva.
     assert.equal((await corte()).status,201);
     const r0=app.refrescador.contadores;
     await new Promise(r=>setTimeout(r,2500));await app.refrescador.esperar();
     const r1=app.refrescador.contadores;
-    assert.equal(r1.fronteras_programadas-r0.fronteras_programadas,1,'un disparo en la frontera');
-    assert.equal(r1.refrescos-r0.refrescos,1,'un refresco por la frontera');
+    assert.equal(r1.fronteras_programadas-r0.fronteras_programadas,0,'la entrega que cumple 30 días no dispara frontera');
+    assert.equal(r1.refrescos-r0.refrescos,0,'ni refresco');
     const antes=tablero();
     // Cortes del tablero (exacto): cada uno lee la preparación; el resumen del panel la compartiría en una sola foto. Uno tras
     // otro: cinco cortes simultáneos del mismo actor chocan al recortar sus tres cortes guardados (40001) y se repiten, y cada
     // repetición volvería a leer la preparación.
     for(let i=0;i<5;i++){const r=await corte();assert.equal(r.status,201,JSON.stringify(r.body));}
     const d=delta(antes,tablero());
-    assert.equal(d.productores,0,'ningún lector produce tras la frontera');
+    assert.equal(d.productores,0,'ningún lector produce: la preparación sigue vigente');
     assert.equal(d.hit,5,JSON.stringify(d));
+    // La hora en punto sí: con el reloj de Node a 1 s de ella al producir, el temporizador dispara y el refrescador la atiende.
+    const real=Date.now,{falta}=(await owner.query(`SELECT (extract(epoch FROM date_trunc('hour',now())+interval '1 hour'-now())*1000)::float8 AS falta`)).rows[0];
+    const f0=app.refrescador.contadores;
+    try{
+      Date.now=()=>real()+falta-1000;
+      await owner.query('UPDATE order_admin SET revision=revision+1 WHERE laboratory_id=$1 AND order_id=(SELECT order_id FROM production_units WHERE laboratory_id=$1 AND id=$2)',[config.labId,unit.id]);
+      assert.equal((await corte()).status,201);
+    }finally{Date.now=real;}
+    await new Promise(r=>setTimeout(r,1500));await app.refrescador.esperar();
+    const f1=app.refrescador.contadores;
+    assert.ok(f1.fronteras_programadas-f0.fronteras_programadas>=1,'la hora en punto dispara la frontera');
+    assert.ok(f1.refrescos-f0.refrescos>=1,'y el refrescador la atiende');
   } finally { await moverEntrega(entregada.id,'$3',[entregada.delivered_at]);await app.close(); }
 });
 

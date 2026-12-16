@@ -168,8 +168,9 @@ test('arranque: los cortes por defecto de Órdenes y Consumo quedan calientes y 
   }finally{await app.close();}
 });
 
-// Puerta diurna (2026-10-15, extensión de D-A5c a las lecturas): la lista de consumo vence cuando una UP entregada sale
-// de la ventana de N días. El refrescador de lecturas la reconstruye en esa frontera y el lector siguiente no produce.
+// Puerta diurna (2026-10-15, extensión de D-A5c a las lecturas): la lista de consumo vence a medianoche, cuando salen las
+// UP que cumplieron N días (días completos; David, 2026-12-15). El refrescador de lecturas atiende esa frontera y el lector
+// siguiente no produce; una entrega que cumple 30 días a media jornada no es frontera.
 // Una UP entregada está cerrada (guard_production_unit); la prueba mueve su entrega con el guardián suspendido solo
 // dentro de esa transacción del propietario.
 const moverEntrega=async(id,expresion,params=[])=>{
@@ -180,21 +181,34 @@ const moverEntrega=async(id,expresion,params=[])=>{
     await c.query('ALTER TABLE public.production_units ENABLE TRIGGER guard_production_unit');await c.query('COMMIT');
   }catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}
 };
-test('frontera de la ventana de entregadas: el refrescador reconstruye consumo al vencer y el lector siguiente acierta',async()=>{
+test('consumo: una entrega que cumple 30 días no es frontera; la medianoche sí, y el refrescador la atiende',async()=>{
   const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin');
   const unit=(await owner.query("SELECT id,delivered_at FROM production_units WHERE laboratory_id=$1 AND status='entregada' AND delivered_at IS NOT NULL ORDER BY unit_number LIMIT 1",[config.labId])).rows[0];
   assert.ok(unit,'hay una UP entregada en las semillas');
   try{
-    // Sale de la ventana de 30 días dentro de ~1,5 s; la escritura directa deja marca sin aviso en proceso.
+    // Cumple 30 días dentro de ~1,5 s; la escritura directa deja marca sin aviso en proceso.
     await moverEntrega(unit.id,"now()-interval '30 days'+interval '1500 milliseconds'");
     ok(await http.get(admin,'/api/v1/inventario/consumo-up'));
     await app.refrescadorLecturas.esperar();
     const r0=app.refrescadorLecturas.contadores;
     await new Promise(r=>setTimeout(r,2500));await app.refrescadorLecturas.esperar();
     const r1=app.refrescadorLecturas.contadores;
-    assert.ok(r1.fronteras_programadas-r0.fronteras_programadas>=1,'disparó en la frontera');
-    assert.equal(r1.fronteras-r0.fronteras,1,'un refresco de frontera');
-    assert.equal(r1.fallidos,r0.fallidos,'sin refrescos fallidos');
+    assert.equal(r1.fronteras_programadas-r0.fronteras_programadas,0,'la entrega que cumple 30 días no dispara frontera');
+    const lista=ok(await http.get(admin,'/api/v1/inventario/consumo-up'));
+    assert.ok(lista.items.some(u=>u.id===unit.id),'sigue en la lista hasta que termina el día');
+    // La medianoche sí: con el reloj de Node a 1 s de ella al leer, el temporizador dispara y el refrescador la atiende.
+    const real=Date.now,{falta}=(await owner.query(`SELECT (extract(epoch FROM ((now() AT TIME ZONE $1)::date+1)::timestamp AT TIME ZONE $1)*1000
+      -extract(epoch FROM clock_timestamp())*1000)::float8 AS falta`,[config.laboratoryTimezone])).rows[0];
+    try{
+      Date.now=()=>real()+falta-1000;
+      await moverEntrega(unit.id,"now()-interval '29 days'");
+      ok(await http.get(admin,'/api/v1/inventario/consumo-up'));
+      await new Promise(r=>setTimeout(r,2000));await app.refrescadorLecturas.esperar();
+    }finally{Date.now=real;}
+    const r2=app.refrescadorLecturas.contadores;
+    assert.ok(r2.fronteras_programadas-r1.fronteras_programadas>=1,'disparó en la medianoche');
+    assert.ok(r2.fronteras-r1.fronteras>=1,'con su refresco de frontera');
+    assert.equal(r2.fallidos,r0.fallidos,'sin refrescos fallidos');
     const c0=de('consumo');
     ok(await http.get(admin,'/api/v1/inventario/consumo-up'));
     assert.equal(delta(c0,de('consumo')).productores,0,'el lector tras la frontera no produce');

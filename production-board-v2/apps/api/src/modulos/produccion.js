@@ -8,7 +8,7 @@ import {unidadParaActualizar, avanzarUnidad, adelantarUnidad, regresarUnidad, in
 import {ambito} from '../ajustes/index.js';
 import {estadoMaterialesSql} from '../dominio/inventarios.js';
 import {crearCacheLectura,congelarLectura,UNIDADES_DISPONIBLE_SQL} from '../dominio/salud-cache.js';
-import {filtroUnidadesSql} from '../dominio/unidades-elegibles.js';
+import {filtroUnidadesSql,inicioVentanaSql} from '../dominio/unidades-elegibles.js';
 import {trazaIncremental} from '../dominio/p7-phase-trace.js';
 import {leerTiempos, aplicarTiempos} from '../dominio/tiempos.js';
 
@@ -98,7 +98,7 @@ async function receiptOf(c, config, unitId, key, extra = {}) {
   return {operation_id: key, unit_id: unitId, unit_code: u.code, station: u.station, status: u.status, revision: u.revision, rework_code: null, ...extra};
 }
 
-// La lista de Producción › Unidades: las UP en flujo o listas y las entregadas en los últimos `dias` días.
+// La lista de Producción › Unidades: las UP en flujo o listas y las entregadas en los últimos `dias` días (días completos del laboratorio).
 // §13.17 (ajuste técnico, sin decisión): planificar esta consulta cuesta unos 15 ms en cada petición con una conexión caliente
 // (y unos 40 ms en frío), casi tanto como ejecutarla, y PostgreSQL elige siempre un plan a la medida en modo `auto`. Va como
 // sentencia preparada con nombre y con el plan genérico forzado SOLO para ella (SET LOCAL, que se devuelve a su valor
@@ -213,8 +213,8 @@ async function leerBaseUnidades(c,config,dias,detalleEntregadas,base,catalogo,sa
     coalesce((SELECT array_agg(DISTINCT pu.id) FROM production_units pu WHERE pu.laboratory_id=$1
       AND (pu.id=ANY($2::uuid[]) OR pu.order_id=ANY($3::uuid[]) OR pu.work_id=ANY($4::uuid[]))),'{}') AS ids,
     coalesce((SELECT array_agg(pu.id) FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.status='entregada'
-      AND pu.delivered_at>$5::timestamptz-make_interval(days=>$6) AND pu.delivered_at<=transaction_timestamp()-make_interval(days=>$6)),'{}') AS salen`,
-    [config.labId,porTipo.unit,porTipo.order,porTipo.work,base.ahora,dias])).rows[0];
+      AND pu.delivered_at>=${inicioVentanaSql('$6','$7','$5::timestamptz')} AND pu.delivered_at<${inicioVentanaSql('$6','$7')}),'{}') AS salen`,
+    [config.labId,porTipo.unit,porTipo.order,porTipo.work,base.ahora,dias,config.laboratoryTimezone])).rows[0];
   const releer=[...new Set([...ids,...porTipo.unit])];
   if(releer.length>DELTA_MAXIMO)return fallar('delta_grande');
   const filas=new Map(base.filas),numeros=new Map(base.numeros);
@@ -249,11 +249,10 @@ export async function listaUnidades(c,config,dias,{detalleEntregadas=true}={}) {
   const claveBase=`${dias}:${detalleEntregadas}`;
   const result=await cache(c,{lab:config.labId,tz:config.laboratoryTimezone,dias,detalleEntregadas,ahora},async(client,_ctx,info)=>{
     const catalogo=info?.catalogo??null;
+    // Por el paso del tiempo la lista solo cambia a medianoche (ventana de días completos, unidades-elegibles.js).
     const bounds=(await client.query(`SELECT
-      (extract(epoch FROM (SELECT min(delivered_at)+make_interval(days=>$2) FROM production_units WHERE laboratory_id=$1 AND status='entregada'
-        AND delivered_at>transaction_timestamp()-make_interval(days=>$2)))*1000)::text AS vence,
-      (extract(epoch FROM (SELECT max(delivered_at)+make_interval(days=>$2) FROM production_units WHERE laboratory_id=$1 AND status='entregada'
-        AND delivered_at<=transaction_timestamp()-make_interval(days=>$2)))*1000)::text AS desde`,[config.labId,dias])).rows[0];
+      (extract(epoch FROM ((transaction_timestamp() AT TIME ZONE $1)::date+1)::timestamp AT TIME ZONE $1)*1000)::text AS vence,
+      (extract(epoch FROM (transaction_timestamp() AT TIME ZONE $1)::date::timestamp AT TIME ZONE $1)*1000)::text AS desde`,[config.laboratoryTimezone])).rows[0];
     const {ahora:ahoraTexto}=(await client.query('SELECT transaction_timestamp()::text AS ahora')).rows[0];
     const salida={};
     let base=await leerBaseUnidades(client,config,dias,detalleEntregadas,bases.get(claveBase),catalogo,salida);
@@ -286,7 +285,7 @@ export async function listaUnidades(c,config,dias,{detalleEntregadas=true}={}) {
         {bases.delete(claveBase);bases.set(claveBase,{...base,ahora:ahoraTexto,catalogo});}
     }
     return congelarLectura({rows,
-      vence_ms:bounds.vence===null?Infinity:Math.floor(Number(bounds.vence))-1,desde_ms:bounds.desde===null?-Infinity:Math.ceil(Number(bounds.desde))+1});
+      vence_ms:Math.floor(Number(bounds.vence)),desde_ms:Math.ceil(Number(bounds.desde))});
   });
   return {rows:result.rows};
 }

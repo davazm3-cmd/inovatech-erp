@@ -246,7 +246,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
   };
   // Fronteras de las lecturas refrescables (puerta diurna, 2026-10-15; extensión de D-A5c): cada clave reciente recuerda
   // el vencimiento de la entrada que la sirvió, para que el refrescador de lecturas la reconstruya al vencer en vez de
-  // dejarla al primer lector (p. ej. consumo, cuando una UP entregada sale de la ventana de N días).
+  // dejarla al primer lector (p. ej. consumo a medianoche, cuando salen las UP que cumplieron N días).
   const anotarVencimiento=(clave,vence)=>{
     const r=clave===null?undefined:recientes.get(clave);
     if(!r||r.vence===vence)return;
@@ -261,8 +261,11 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
   // aún; solo con un productor fijo (`calcular`) que dependa del cliente y del contexto.
   if(refrescables&&typeof calcular==='function')for(const ctx of semillas)recordar(ctx,calcular);
   // `meta` (opcional): recibe `calculado_en`, la hora (ISO) a la que la respuesta estaba comprobada contra la base.
+  // `toleranciaMs` (solo el resumen de Producción; David, 2026-12-15): si la frontera se cruza mientras este lector espera o
+  // calcula, recibe ese resultado en vez de calcular otro por su cuenta. No alarga la foto: una entrada ya vencida al llegar
+  // se vuelve a calcular.
   // `foto` (solo cachés de lista): este lector acepta la foto de hasta `frescuraMs`.
-  const resolver=async (c,ctx,calcularActual=calcular,{esperarReserva=true,trasReserva=false,alRegistrar=null,refresco=false,clave,exacta=false,meta=null,foto=false}={})=>{
+  const resolver=async (c,ctx,calcularActual=calcular,{esperarReserva=true,trasReserva=false,alRegistrar=null,refresco=false,clave,exacta=false,meta=null,foto=false,toleranciaMs=0,tardio=false}={})=>{
     if(meta)meta.calculado_en=null;
     if(refrescables&&!refresco&&!trasReserva)recordar(ctx,calcularActual);
     if(clave===undefined)clave=refrescables?claveReciente(ctx):null;
@@ -273,7 +276,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
     }
     // Una huella de catálogo por transacción: dentro de una misma lectura (misma instantánea) todas las cachés de la
     // misma fuente y parámetros comparten la consulta; `ahora_ms` se corrige con el tiempo transcurrido desde que se leyó.
-    const parametros=fuente==='unidades'?[ctx.lab,ctx.dias??30]:[ctx.lab];
+    const parametros=fuente==='unidades'?[ctx.lab,ctx.dias??30,ctx.tz??'UTC']:[ctx.lab];
     const transaccion=(c.cliente??c).transaccion,claveHuella=transaccion?.huellas instanceof Map?`${fuente}:${JSON.stringify(parametros)}`:null;
     const leerRevision=async()=>{
       if(claveHuella===null)return (await consultarFuente(versionSql,parametros)).rows[0];
@@ -318,7 +321,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
     let entrada;
     while((entrada=entradas.get(key))){
       const instante=ctx.ahora===undefined?Number(ahora_ms):Number(ctx.ahora);
-      if(entrada.desde!==undefined&&instante<entrada.desde){traza?.cache('fallback','time_boundary');propio(cuenta,'time_boundary');return calcularActual(c,ctx,infoProductor);}
+      if(entrada.desde!==undefined&&instante<entrada.desde-toleranciaMs){traza?.cache('fallback','time_boundary');propio(cuenta,'time_boundary');return calcularActual(c,ctx,infoProductor);}
       if(entrada.vence!==undefined&&instante>=entrada.vence){entradas.delete(key);entrada=null;motivoMiss='expired';break;}
       // La misma clave ya demuestra catálogo y horizonte iguales. Interpretar
       // las instantáneas xid8 evita SQL cuando ningún commit tardío es posible.
@@ -360,7 +363,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
         await Promise.race([...entradas.values()].map(value=>value.promise.then(()=>{},()=>{})));
         // Una entrada compatible pudo aparecer o la fuente pudo invalidarse
         // mientras esperábamos: repetir todas las comprobaciones MVCC.
-        return resolver(c,ctx,calcularActual,{esperarReserva,trasReserva,alRegistrar,refresco,clave,exacta,meta,foto});
+        return resolver(c,ctx,calcularActual,{esperarReserva,trasReserva,alRegistrar,refresco,clave,exacta,meta,foto,toleranciaMs});
       }
       if(reservas>0&&esperarReserva&&!trasReserva){
         cuenta.esperas_reserva++;
@@ -372,7 +375,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
         }
         if(reservas>0)cuenta.esperas_agotadas++;
         // El refresco pudo poblar la clave de este lector: repetir todas las comprobaciones una sola vez.
-        return resolver(c,ctx,calcularActual,{esperarReserva:false,trasReserva:true,alRegistrar,refresco,clave,exacta,meta,foto});
+        return resolver(c,ctx,calcularActual,{esperarReserva:false,trasReserva:true,alRegistrar,refresco,clave,exacta,meta,foto,toleranciaMs});
       }
       traza?.cache('miss',motivoMiss);sumar(cuenta.miss,motivoMiss);cuenta.productores++;
       entrada={snapshot,ultima_transaccion,comprobado:Number(ahora_ms)};const nueva=entrada;
@@ -392,7 +395,14 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
       const instante=ctx.ahora===undefined
         ? Number((await c.query('SELECT (extract(epoch FROM clock_timestamp())*1000)::text AS ahora_ms')).rows[0].ahora_ms)
         : Number(ctx.ahora);
-      if(instante<entrada.desde||instante>=entrada.vence){traza?.cache('fallback','time_boundary');propio(cuenta,'time_boundary');return calcularActual(c,ctx,infoProductor);}
+      // La tolerancia es para quien ya esperaba. Quien llegó después de la frontera y se unió a un cálculo empezado antes
+      // busca (o produce, una vez para todos) la entrada nueva; si volviera a pasarle, calcula la suya.
+      const llegada=ctx.ahora===undefined?Number(ahora_ms):Number(ctx.ahora);
+      if(toleranciaMs>0&&llegada>=entrada.vence&&!tardio){
+        if(entradas.get(key)===entrada)entradas.delete(key);
+        return resolver(c,ctx,calcularActual,{esperarReserva:false,trasReserva:true,alRegistrar,refresco,clave,exacta,meta,foto,toleranciaMs,tardio:true});
+      }
+      if(instante<entrada.desde-toleranciaMs||llegada>=entrada.vence||instante>=entrada.vence+toleranciaMs){traza?.cache('fallback','time_boundary');propio(cuenta,'time_boundary');return calcularActual(c,ctx,infoProductor);}
     }
     // La instantánea de este lector incluye los datos de la entrada y ningún cambio posterior: sigue vigente a su hora.
     comprobar(base,entrada,Number(ahora_ms));

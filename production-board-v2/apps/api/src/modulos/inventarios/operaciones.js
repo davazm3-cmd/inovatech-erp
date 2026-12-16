@@ -578,13 +578,13 @@ export function registrarOperaciones({read, command, config, app}) {
     // El productor usa el cliente que le da la caché (el de la petición, o el del refrescador de lecturas).
     const queryMeasured=(name,sql,params)=>trace ? trace.measure(name,()=>c.query(sql,params)) : c.query(sql,params);
     const proyeccionD20 = await proyeccionMaterialValida(c, config.labId);
+    // Por el paso del tiempo la lista solo cambia a medianoche (ventana de días completos, dominio/unidades-elegibles.js).
     const bounds=q.estado==='todas'?null:(await c.query(`SELECT
-        (extract(epoch FROM min(coalesce(delivered_at,cancelled_at)+make_interval(days=>$2)) FILTER(WHERE coalesce(delivered_at,cancelled_at)>transaction_timestamp()-make_interval(days=>$2)))*1000)::text AS vence,
-        (extract(epoch FROM max(coalesce(delivered_at,cancelled_at)+make_interval(days=>$2)) FILTER(WHERE coalesce(delivered_at,cancelled_at)<=transaction_timestamp()-make_interval(days=>$2)))*1000)::text AS desde
-      FROM production_units WHERE laboratory_id=$1 AND status NOT IN ('en_flujo','lista')
-      `,[config.labId,q.dias_entregadas])).rows[0];
+        (extract(epoch FROM ((transaction_timestamp() AT TIME ZONE $1)::date+1)::timestamp AT TIME ZONE $1)*1000)::text AS vence,
+        (extract(epoch FROM (transaction_timestamp() AT TIME ZONE $1)::date::timestamp AT TIME ZONE $1)*1000)::text AS desde`,
+    [config.laboratoryTimezone])).rows[0];
     // Por conjuntos (sprint 4a de P7): mismo resultado fila a fila que las subconsultas por UP (dominio/consumo-unidades.js).
-    const parametros=[config.labId, q.estado, q.dias_entregadas, q.q ? `%${q.q}%` : null];
+    const parametros=[config.labId, q.estado, q.dias_entregadas, q.q ? `%${q.q}%` : null, config.laboratoryTimezone];
     // Incremental (sprint 3): los materiales de cada trabajo sin marcas desde la base se reutilizan; los demás se leen por trabajo.
     const leerMateriales=async ids=>new Map((await queryMeasured('materiales_trabajo_sql',materialesPorTrabajoSql(metodo),[config.labId,ids,metodo])).rows
       .map(r=>[r.work_id,{mats:r.mats,costo:r.costo,suma:r.suma,retrabajo:r.retrabajo,cargos:r.cargos,lotes:r.lotes}]));
@@ -659,8 +659,8 @@ export function registrarOperaciones({read, command, config, app}) {
         costo_retrabajo: kpi?.retrabajo ?? (metodo ? '0.00' : null), ups_con_material: kpi?.ups_con_material ?? null,
         retrabajos: units.reduce((a, u) => a + u.reworks, 0)},
       by_station: porEstacion, items};
-    const prepararBloques=()=>empaquetarConsumo(datos,bounds?.vence==null?Infinity:Math.floor(Number(bounds.vence))-1,
-      bounds?.desde==null?-Infinity:Math.ceil(Number(bounds.desde))+1);
+    const prepararBloques=()=>empaquetarConsumo(datos,bounds?Math.floor(Number(bounds.vence)):Infinity,
+      bounds?Math.ceil(Number(bounds.desde)):-Infinity);
     const value=trace ? await trace.measure('preparar_bloques',prepararBloques) : prepararBloques();
     // ERP_CONSUMO_VERIFICAR=1 (pruebas): en la misma instantánea, la lectura sin costos derivada debe ser idéntica al
     // cálculo directo de quien no ve costos (método nulo, lectura completa).

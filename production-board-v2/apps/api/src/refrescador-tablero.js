@@ -11,9 +11,8 @@
 //    lector (crearLecturaTablero → preparar), así la entrada nace con la instantánea posterior al COMMIT.
 //  · Si un refresco falla, libera la reserva y los lectores producen como siempre; nada depende de él para ser correcto.
 //  · Fronteras temporales (D-A5c): cada versión producida (por un lector o por el refrescador) avisa su vigencia; al
-//    vencer (hora en punto, día civil o un evento que sale de la ventana de 30 días) el refrescador reserva y
-//    reconstruye como si hubiera una marca. En la copia anual la ventana de 30 días se cruza cada ≈12 s en horario
-//    activo, así que sin esto el primer lector de cada oleada volvía a producir («expired»).
+//    vencer (hora en punto o día civil) el refrescador reserva y reconstruye como si hubiera una marca, en vez de
+//    dejárselo al primer lector. Desde el 2026-12-15 una entrega que cumple 30 días ya no es frontera (días completos).
 import pg from 'pg';
 import {vigilarConexiones,dbConLaboratorio} from './conexiones.js';
 import {crearLecturaTablero} from './dominio/tablero-produccion.js';
@@ -60,7 +59,7 @@ export function crearRefrescadorTablero(config,{cambios,registrar=registrarError
       if(vigente&&!pendiente&&lectura.cortesRecientes()){await lectura.precalcularVersion(c);contadores.versiones_precalculadas=(contadores.versiones_precalculadas??0)+1;}
       await c.query('COMMIT');
       contadores.refrescos++;
-      // Frontera cruzada durante el refresco (hora en punto, día, ventana de 30 días): la entrada nació vencida.
+      // Frontera cruzada durante el refresco (hora en punto o día): la entrada nació vencida.
       if(!vigente){contadores.fronteras++;pendiente=true;}
     } catch(e) {
       contadores.fallidos++;registrar('refrescador-tablero',e);
