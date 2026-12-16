@@ -27,6 +27,8 @@ const NOTAS = ['dentistas.notas'];
 const ECONOMIA = ['ordenes.economia', 'finanzas.leer'];
 const verEconomia = auth => ECONOMIA.some(p => labScope(auth, p));
 const idParam = z.strictObject({id: uuid});
+// Órdenes que lista la vista previa del portal; los conteos por estado siempre son de todas.
+const LISTA_PORTAL = 500;
 const busqueda = z.string().trim().max(100).optional();
 
 // Avance (0–100) de una orden (alias o, oa) a partir de la posición de sus UP en la ruta. Solo vista previa interna.
@@ -94,7 +96,7 @@ export async function registrar({app, pool, config}) {
   }
   // Perfil bloqueado con revisión esperada; sin perfil la revisión vigente es '0'.
   async function perfilCliente(c, id, expected) {
-    const p = (await c.query('SELECT status,revision::text AS revision FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2 FOR UPDATE', [lab, id])).rows[0] ?? null;
+    const p = (await c.query('SELECT status,revision::text AS revision,site_id,zone_code,price_list_id FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2 FOR UPDATE', [lab, id])).rows[0] ?? null;
     const actual = p?.revision ?? '0';
     if (expected !== undefined && actual !== expected) fail(409, 'REVISION_CAMBIO', `el cliente cambió (revisión vigente ${actual})`);
     return p;
@@ -115,6 +117,10 @@ export async function registrar({app, pool, config}) {
     }
   }
   async function transiciones(c) {return (await requireSettings(c, config, 'clientes.transiciones')).payload;}
+  async function exigirCupoContactos(c, customerId) {
+    const n = (await c.query('SELECT count(*)::int AS n FROM customer_contacts WHERE laboratory_id=$1 AND customer_id=$2 AND active', [lab, customerId])).rows[0].n;
+    if (n >= 50) fail(409, 'LIMITE_CONTACTOS', 'máximo 50 contactos activos por cliente');
+  }
   async function insertarContacto(c, customerId, ct) {
     const id = randomUUID();
     await c.query(`INSERT INTO customer_contacts(laboratory_id,id,customer_id,name,role_label,phone,email,is_billing,is_primary) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
@@ -126,6 +132,7 @@ export async function registrar({app, pool, config}) {
     if (!indep.permitir_independientes) throw new ApiError(422, 'OPCION_NO_DISPONIBLE', TEXTO_INDEPENDIENTES_NO_PERMITIDOS);
     const cfg = await transiciones(c);
     if (!cfg.estados_iniciales.includes(cuenta.estado)) fail(422, 'ESTADO_INICIAL_NO_PERMITIDO', `estado inicial ${cuenta.estado} no admitido por la configuración`);
+    await rechazarRepetido(c, cuenta); // la misma regla que las clínicas: repetida, después no se podría editar ninguna de las dos fichas
     const cid = randomUUID();
     // CX-09 (David, 2026-11-28): el tipo «laboratorio» solo segmenta (odontólogos con fresadora que piden solo el diseño); es una
     // cuenta propia como la independiente, sin lista de precios ni segmento de precio propios.
@@ -172,8 +179,8 @@ export async function registrar({app, pool, config}) {
           FROM payments p WHERE p.laboratory_id=$1 AND p.customer_id=$2 AND p.reversed_at IS NOT NULL
         UNION ALL SELECT 'nota_credito',${fecha('x.created_at')}::text,x.created_at,x.folio,'Nota de crédito · '||x.reason,(-x.amount)::text,ch.folio
           FROM charge_credits x JOIN charges ch ON (ch.laboratory_id,ch.id)=(x.laboratory_id,x.charge_id) WHERE x.laboratory_id=$1 AND ch.customer_id=$2
-      ) m ORDER BY fecha DESC,orden DESC LIMIT $3`, [lab, customerId, movimientos])).rows;
-    return {...r, estado_cobro: estadoCobro(r), ultimo_pago: pago, movimientos: movs};
+      ) m ORDER BY fecha DESC,orden DESC LIMIT $3`, [lab, customerId, movimientos + 1])).rows;
+    return {...r, estado_cobro: estadoCobro(r), ultimo_pago: pago, movimientos: movs.slice(0, movimientos), movimientos_recortados: movs.length > movimientos};
   }
   // Economía de todo el laboratorio (Resumen y Estado de cuenta): saldos de CxC; facturado del año e histórico con el cálculo
   // único de ingreso (AUD-25) y las canceladas del año aparte (antes y en producción, AUD-37). AUD-73: el vencido y los clientes
@@ -397,7 +404,8 @@ export async function registrar({app, pool, config}) {
     // «Órdenes» = trabajos en curso; «Historial» = trabajos entregados. Lo no habilitado no sale del servidor.
     // AUD-106: `estado_externo` separa «Devuelta», «Aceptada» y «En revisión» (estadoParaClinica, R-188), como la captura.
     // AUD-73: `saldo_en_revision` marca la orden cuyo saldo está por decidir (cancelada antes de producción, sin «se cobra»; POR_DECIDIR_SQL).
-    const filas = (ve.ordenes || ve.historial) ? (await c.query(`SELECT o.id AS order_id,oa.folio,h.patient_reference,d.id AS dentist_id,d.display_name AS dentist_name,
+    // Se listan hasta LISTA_PORTAL: primero las que siguen en el laboratorio. Los conteos por estado cuentan todas.
+    const filas = (ve.ordenes || ve.historial) ? (await c.query(`SELECT x.* FROM (SELECT o.submitted_at AS recibida,o.id AS order_id,oa.folio,h.patient_reference,d.id AS dentist_id,d.display_name AS dentist_name,
         ${ESTADO_GENERAL_SQL} AS estado_general,oa.review_status,${fecha('o.submitted_at')}::text AS ingreso,${fecha('oa.delivered_at')}::text AS entrega,
         ${CATEGORIAS_SQL} AS categorias,${TRABAJO_SQL} AS trabajo,${AVANCE_SQL} AS avance,oa.amount::text AS monto,cx.balance::text AS saldo,cx.due_date::text AS vence,
         ${POR_DECIDIR_SQL} AS saldo_en_revision
@@ -405,12 +413,25 @@ export async function registrar({app, pool, config}) {
       JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
       JOIN dentists d ON (d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id)
       ${UNIDADES_LATERAL} ${COBRO_LATERAL}
-      WHERE o.laboratory_id=$1 AND o.customer_id=$2 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL ORDER BY o.submitted_at DESC,o.id LIMIT 500`, [lab, id])).rows : [];
+      WHERE o.laboratory_id=$1 AND o.customer_id=$2 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL ORDER BY (oa.delivered_at IS NULL) DESC,o.submitted_at DESC,o.id LIMIT ${LISTA_PORTAL}) x
+      ORDER BY x.recibida DESC,x.order_id`, [lab, id])).rows : [];
     const ordenes = filas.filter(r => (['entregada', 'cancelada'].includes(r.estado_general) ? ve.historial : ve.ordenes))
-      .map(({patient_reference, monto, saldo, vence, saldo_en_revision: enRevision, review_status, ...r}) => ({
+      .map(({recibida: _, patient_reference, monto, saldo, vence, saldo_en_revision: enRevision, review_status, ...r}) => ({
         ...r, paciente: pacientes ? patient_reference : null, estado_externo: estadoParaClinica(r.estado_general, review_status),
         requiere_correccion: review_status === 'requiere_correccion',
         ...(verCuenta ? {monto, saldo, vence, saldo_en_revision: enRevision} : {})}));
+    const conteos = {por_estado: {}, correcciones: 0, total: 0};
+    if (ve.ordenes || ve.historial) {
+      for (const g of (await c.query(`SELECT ${ESTADO_GENERAL_SQL} AS estado_general,oa.review_status,count(*)::int AS n
+        FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id) ${UNIDADES_LATERAL}
+        WHERE o.laboratory_id=$1 AND o.customer_id=$2 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL GROUP BY 1,2`, [lab, id])).rows) {
+        if (!(g.estado_general === 'entregada' ? ve.historial : ve.ordenes)) continue;
+        const k = estadoParaClinica(g.estado_general, g.review_status);
+        conteos.por_estado[k] = (conteos.por_estado[k] ?? 0) + g.n;
+        conteos.total += g.n;
+        if (g.review_status === 'requiere_correccion') conteos.correcciones += g.n;
+      }
+    }
     let tipos = null;
     if (ve.tipos_trabajo) {
       // AUD-39 (David, 2026-10-07): sin las órdenes canceladas (ni sus trabajos ni su importe de lista). Las no aprobadas siguen.
@@ -451,7 +472,7 @@ export async function registrar({app, pool, config}) {
           alertas.push({nivel: 'ok', tipo: 'entregada', order_id: o.order_id, titulo: `Trabajo entregado · ${o.folio}`, detalle: `${o.dentist_name} · ${o.entrega}`});
         }
       }
-      const enRevision = ordenes.filter(o => o.estado_externo === 'en_revision' && !o.requiere_correccion).length;
+      const enRevision = conteos.por_estado.en_revision ?? 0;
       if (enRevision) alertas.push({nivel: 'info', tipo: 'revision', titulo: `${enRevision} ${enRevision === 1 ? 'orden' : 'órdenes'} en revisión del laboratorio`, detalle: 'Pendientes de aprobación por el laboratorio'});
       if (cuenta && Number(cuenta.vencido) > 0) alertas.unshift({nivel: 'critica', tipo: 'vencido', titulo: 'Saldo vencido con el laboratorio', detalle: `${cuenta.cargos_vencidos} cargo(s) vencido(s)`, importe: cuenta.vencido});
       else if (cuenta && Number(cuenta.saldo) > 0) {
@@ -461,7 +482,7 @@ export async function registrar({app, pool, config}) {
     }
     return {today, cliente: {id: cli.id, codigo: cli.codigo, nombre: cli.nombre, estado: cli.estado}, configurado: !!cfg,
       configuracion: cfg ? {...cfg, responsable} : null, ve, economia_interna: eco, pacientes_visibles: pacientes, cuenta_visible: verCuenta,
-      doctores, ordenes, tipos, cuenta, saldos_por_doctor: saldosDoctor, saldos_en_revision_por_doctor: enRevisionDoctor, alertas,
+      doctores, ordenes, conteos, ordenes_recortadas: ordenes.length < conteos.total, tipos, cuenta, saldos_por_doctor: saldosDoctor, saldos_en_revision_por_doctor: enRevisionDoctor, alertas,
       puede: {gestionar: labScope(auth, 'dentistas.gestionar')}};
   });
 
@@ -731,17 +752,18 @@ export async function registrar({app, pool, config}) {
     const cargos = (await c.query(`WITH x AS (${CARGOS_SQL} AND ch.customer_id=$2) SELECT x.id,x.folio,x.concept AS concepto,x.issued_on::text AS emitido,
         x.due_date::text AS vence,x.amount::text AS monto,x.credited::numeric(14,2)::text AS notas_credito,x.balance::numeric(14,2)::text AS saldo,oa.folio AS orden_folio,
         CASE WHEN x.balance<=0 THEN 'pagado' WHEN x.por_decidir THEN 'por_decidir' WHEN x.due_date<$3::date THEN 'vencido' ELSE 'pendiente' END AS estado
-      FROM x LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,x.order_id) ORDER BY x.issued_on DESC,x.created_at DESC LIMIT 200`, [lab, id, today])).rows;
+      FROM x LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,x.order_id) ORDER BY x.issued_on DESC,x.created_at DESC LIMIT 201`, [lab, id, today])).rows;
     // Doctores que ordenaron para este cliente, con la facturación de esas órdenes (cálculo único de ingreso, AUD-25).
     const doctores = (await c.query(`WITH ord AS (SELECT o.id,h.requesting_dentist_id AS dentist_id,o.submitted_at FROM orders o
         JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) WHERE o.laboratory_id=$1 AND o.customer_id=$2 AND o.submitted_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM order_admin oa WHERE (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id) AND oa.cancelled_at IS NOT NULL)),
+      -- También los doctores que solo tienen canceladas: si una se facturó, está en el facturado del cliente.
       fac AS (SELECT dentist_id,sum(importe) FILTER (WHERE fecha>=${inicioAnio('$3')}) AS anio,sum(importe) AS total FROM (${ingresoDoctor(ingreso('$4', 'NULL', '$3'))}) f
         WHERE f.customer_id=$2 GROUP BY dentist_id)
       SELECT d.id,d.display_name AS nombre,count(*) FILTER (WHERE ${fecha('ord.submitted_at')}>=${inicioAnio('$3')})::int AS ordenes_anio,
         ${dinero('max(fac.anio)')} AS facturado_anio,${dinero('max(fac.total)')} AS facturado_total
-      FROM ord JOIN dentists d ON (d.laboratory_id,d.id)=($1,ord.dentist_id) LEFT JOIN fac ON fac.dentist_id=ord.dentist_id
+      FROM ord FULL JOIN fac ON fac.dentist_id=ord.dentist_id JOIN dentists d ON (d.laboratory_id,d.id)=($1,coalesce(ord.dentist_id,fac.dentist_id))
       GROUP BY d.id,d.display_name ORDER BY coalesce(max(fac.total),0) DESC,lower(d.display_name)`, [lab, id, today, tz])).rows;
-    return {today, cliente: cli, resumen: (({movimientos, ...r}) => r)(cuenta), movimientos: cuenta.movimientos, cargos, doctores};
+    return {today, cliente: cli, resumen: (({movimientos, ...r}) => r)(cuenta), movimientos: cuenta.movimientos, cargos: cargos.slice(0, 200), cargos_recortados: cargos.length > 200, doctores};
   });
 
   // ── Notas internas y alertas CRM (append-only; nunca visibles en el portal) ──────────────────────────────
@@ -899,7 +921,9 @@ export async function registrar({app, pool, config}) {
       const cu = await clienteBase(c, params.id, {lock: true});
       const perfil = await perfilCliente(c, params.id, body.expected_revision);
       const cond = body.condiciones;
-      await validarReferencias(c, {sede_id: body.sede_id, zona: body.zona, lista_precios_id: cond?.lista_precios_id});
+      // Solo se valida lo que cambia: una sede, zona o lista ya asignada que después se desactivó no impide corregir el resto de la ficha.
+      const nueva = (valor, actual) => (valor && valor !== actual ? valor : null);
+      await validarReferencias(c, {sede_id: nueva(body.sede_id, perfil?.site_id), zona: nueva(body.zona, perfil?.zone_code), lista_precios_id: nueva(cond?.lista_precios_id, perfil?.price_list_id)});
       await rechazarRepetido(c, body, params.id);
       if (cu.display_name !== body.nombre) await sql(c, 'SELECT created FROM public.crm_upsert_customer($1,$2,$3,$4,$5,$6)', [auth.user_id, key, params.id, cu.kind, body.nombre, cu.active]);
       const values = [lab, params.id, body.codigo ?? null, body.razon_social ?? null, body.direccion ?? null, body.telefono ?? null, body.email ?? null, body.horario ?? null,
@@ -945,8 +969,7 @@ export async function registrar({app, pool, config}) {
     receipt: receiptFrom({operation_id: z.string(), customer_id: z.string(), contact_id: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       await clienteBase(c, params.id, {lock: true});
-      const n = (await c.query('SELECT count(*)::int AS n FROM customer_contacts WHERE laboratory_id=$1 AND customer_id=$2 AND active', [lab, params.id])).rows[0].n;
-      if (n >= 50) fail(409, 'LIMITE_CONTACTOS', 'máximo 50 contactos activos por cliente');
+      await exigirCupoContactos(c, params.id);
       const id = await insertarContacto(c, params.id, body);
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'dentistas', entity: 'cliente', entityId: params.id, action: 'contacto_agregado', data: {contact_id: id}});
       return {status: 201, result: {operation_id: key, customer_id: params.id, contact_id: id, revision: '1'}};
@@ -963,6 +986,7 @@ export async function registrar({app, pool, config}) {
         [lab, params.contactId, params.id])).rows[0];
       if (!cur) fail(404, 'NO_ENCONTRADO', 'contacto inexistente');
       if (cur.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `el contacto cambió (revisión vigente ${cur.revision})`);
+      if (body.activo && !cur.active) await exigirCupoContactos(c, params.id);
       if (!body.activo) {
         const resp = (await c.query('SELECT 1 FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2 AND billing_contact_id=$3', [lab, params.id, params.contactId])).rowCount;
         if (resp) fail(409, 'CONTACTO_RESPONSABLE', 'es el responsable financiero del portal; asigna otro antes de desactivarlo');

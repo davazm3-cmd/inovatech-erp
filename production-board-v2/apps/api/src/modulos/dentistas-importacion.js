@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {ApiError, authFor, csrf} from '../security.js';
 import {parse} from '../contracts.js';
 import {readOnly, requireAny, receiptFrom, commandRoute, fail, audit, requireSettings} from '../comun.js';
-import {ESPECIALIDADES, correo, telefono, codigo, foldText, sql} from '../dominio/crm.js';
+import {ESPECIALIDADES, correo, telefono, codigo, foldText, sql, clientesExistentes} from '../dominio/crm.js';
 import {leerLibroSeguro, construirPlantilla, RechazoArchivo, LIMITES} from '../dominio/xlsx-seguro.js';
 
 // ARR-06 y DP30 (docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md §2): importación de dentistas desde Excel. DP30: un dentista pide por UNA sola clínica o por su cuenta independiente (disparador
@@ -113,6 +113,7 @@ export async function registrar({app, pool, config}) {
     }
     const nombresExistentes = new Set((await c.query('SELECT display_name FROM dentists WHERE laboratory_id=$1', [lab])).rows.map(r => foldText(r.display_name)));
     const codigosExistentes = new Set((await c.query('SELECT code FROM dentist_profiles WHERE laboratory_id=$1 AND code IS NOT NULL', [lab])).rows.map(r => r.code));
+    const clientes = await clientesExistentes(c, lab);
     const vistosCodigo = new Set(), vistosNombre = new Set();
     const lineas = datos.map(({n, f}) => {
       const l = {line: n, nombre: val(f, 'nombre'), clinicas: [], independiente: false, errors: [], warnings: []};
@@ -157,6 +158,7 @@ export async function registrar({app, pool, config}) {
         const nf = foldText(d.nombre);
         if (nombresExistentes.has(nf)) l.errors.push(`Ya existe un dentista con el nombre «${d.nombre}».`);
         else if (vistosNombre.has(nf)) l.errors.push(`El nombre «${d.nombre}» se repite en el archivo.`);
+        else if (l.independiente && clientes.nombreRepetido(d.nombre)) l.errors.push(`Ya existe un cliente con el nombre «${d.nombre}»: la cuenta propia del dentista no puede repetirlo.`);
         vistosNombre.add(nf);
       }
       l.datos = {nombre: d.nombre, codigo: d.codigo ?? null, especialidad, telefono: d.telefono ?? null, email: d.email ?? null, canal: canalPref, clinicas: ids};
@@ -211,6 +213,7 @@ export async function registrar({app, pool, config}) {
     },
     execute: async ({client: c, auth, key, body}) => {
       await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`importarDentistas:${lab}`]);
+      await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`importarClientes:${lab}`]); // crea cuentas propias: la misma cola que las altas de clientes
       const r = await validar(c, leerArchivo(body));
       if (r.general_errors.length) fail(422, 'CARGA_INVALIDA', r.general_errors.join(' '));
       const malas = r._datos.filter(l => l.errors.length);

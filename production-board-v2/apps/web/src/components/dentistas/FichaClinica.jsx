@@ -20,7 +20,7 @@ import { fecha as fechaLab } from '@/lib/fechas';
 // economía. Dos presentaciones del mismo registro (Paneles Fase 4, David 2026-12-05): panel angosto con lo esencial (datos generales,
 // saldo y contacto principal) y, con `pagina`, página completa con pestañas (`FichaRegistro`). Las acciones son las mismas en ambas.
 const FichaClinica = ({ clienteId, onClose, onInvalido, onDetalle, pagina = false, perms, opciones, onOpenPortal, onOpenOrdenes, onOpenProduccion, onNavigateModule, onOpenDoctor, onChanged }) => {
-  const q = useApiQuery(clienteId ? `/dentistas/clientes/${clienteId}` : null, { keepPrevious: false });
+  const q = useApiQuery(clienteId ? `/dentistas/clientes/${clienteId}` : null, { keepPrevious: 'misma-ruta' });
   const [editar, setEditar] = useState(false);
   const [estado, setEstado] = useState(false);
   const [contacto, setContacto] = useState(undefined); // undefined: cerrado · null: nuevo · objeto: editar

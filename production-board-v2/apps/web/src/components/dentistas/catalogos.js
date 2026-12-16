@@ -64,7 +64,8 @@ export const ESTADO_GENERAL = {
   entregada: { label: 'Entregada', cls: 'border-[#50dda0] bg-[#c1f5da] text-[#12663d]' },
   cancelada: { label: 'Cancelada', cls: 'border-slate-300 bg-slate-100 text-slate-600' },
 };
-export const ESTADO_GENERAL_ORDER = ['en-revision', 'aprobada', 'en-proceso', 'terminada', 'entregada', 'cancelada'];
+// Sin «cancelada»: el historial y las estadísticas de Dentistas no incluyen órdenes canceladas (CA-002); lo cancelado se informa aparte.
+export const ESTADO_GENERAL_ORDER = ['en-revision', 'aprobada', 'en-proceso', 'terminada', 'entregada'];
 
 // Estado que vería la clínica (vista previa del portal). D2 (a), 2026-10-04: Coordinación puede cancelar una orden.
 // AUD-106 (David, 2026-10-08; R-188): «Devuelta» y «Aceptada» (aprobada, sin producción) separadas de «Por aceptar».
