@@ -94,8 +94,11 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   y con el Mac sin otras pruebas (turno de `test:api`): `npm run verificar`, `npm run test:api -- --seguir` (todos los
   grupos aunque uno falle), `npm run test:db-isolation` y `npm run test:navegador-completo` (las 4 partes de navegador y
   las suites de instalación de `ci.yml`, una tras otra en el arnés). Si algo entra a `dev` después, se cubre lo que trajo
-  (sus suites o herramientas) y se vuelve a correr `npm run verificar` sobre la punta. El PR a `main` lleva la tabla de
-  resultados con su commit y la lista de lo que entró después. El CI completo en GitHub
+  (sus suites o herramientas) y se vuelve a correr `npm run verificar` sobre la punta; salvo
+  que `git diff --name-only <commit probado> origin/dev` muestre solo archivos `.md` o de `production-board-v2/apps/web/`,
+  se repiten además `npm run test:db-isolation` y `npm run test:api -- --seguir` sobre la punta. El PR
+  a `main` lleva la tabla con lo aprobado, fallido y omitido de cada comando, el commit probado, que el árbol estaba
+  limpio (`git status --porcelain` vacío) y la lista de lo que entró después. El CI completo en GitHub
   (`gh workflow run ci.yml --ref dev -f navegador=true`) queda como alternativa, con las reglas de evidencia que siguen. Una corrida completa en verde sobre la rama de un PR vale como «CI completo sobre
   `dev`» si, después de fusionarlo, `git rev-parse origin/dev^{tree}` es igual al árbol del commit probado. También vale
   si entre el commit probado y `origin/dev` solo cambiaron archivos `.md` (`git diff --name-only <commit probado>

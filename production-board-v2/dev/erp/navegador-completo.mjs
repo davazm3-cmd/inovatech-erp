@@ -11,14 +11,14 @@
 // Uso, desde production-board-v2 con Node 22 y la pila local arriba (npm run erp:up):
 //   npm run build && APP_ENV=desarrollo npm run test:navegador-completo -- [--suites "a b"] [--solo x] [--registros <dir>] [--web 3022] [--api 3122]
 import {spawnSync} from 'node:child_process';
-import {existsSync, mkdirSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const arg = (nombre, defecto) => {const i = process.argv.indexOf(nombre); return i > 0 ? (process.argv[i + 1] ?? '') : defecto;};
-const registros = arg('--registros', join(tmpdir(), `erp-navegador-${Date.now()}`));
+const arg = (nombre, defecto) => {const i = process.argv.indexOf(nombre); const v = process.argv[i + 1] ?? ''; return i > 0 ? (v.startsWith('--') ? '' : v) : defecto;};
+const registros = arg('--registros', '') || mkdtempSync(join(tmpdir(), 'erp-navegador-'));
 const web = arg('--web', '3022'), api = arg('--api', '3122'), solo = arg('--solo', ''), pedidas = arg('--suites', '');
 // erp-cabeceras prueba la web compilada, como en ci.yml (npm run build antes de las suites).
 // --suites sin lista (un plan vacío) no corre todo: el navegador completo se pide sin --suites.
@@ -50,6 +50,9 @@ let suites = pedidas
   : [...readdirSync(join(root, 'tests')).filter(f => /^erp-.*\.e2e\.mjs$/.test(f)).sort().map(f => f.replace(/\.e2e\.mjs$/, '')),
       'instalacion', 'instalacion-navegacion', 'instalacion-aprobacion', 'instalacion-avisos'];
 if (solo) suites = suites.filter(s => s.includes(solo));
+// Un nombre de suite solo decide rutas si es un nombre simple (sin barras ni puntos): los demás no se corren.
+const raras = suites.filter(s => !/^[a-z0-9][a-z0-9-]*$/.test(s));
+if (raras.length) {console.error(`Nombres de suite no válidos: ${raras.join(', ')}`); process.exit(2);}
 mkdirSync(registros, {recursive: true});
 
 const resultados = [];
@@ -59,7 +62,7 @@ for (const suite of suites) {
   let ok = Boolean(lista), salida = lista ? '' : `No existe la suite ${suite} en tests/.\n`;
   if (lista) {
     // Varios comandos (logística) corren en la misma base: un solo arnés que los encadena con sh, como ci.yml.
-    const cmd = lista.length === 1 ? lista[0] : ['sh', '-c', lista.map(c => c.map(p => `'${p}'`).join(' ')).join(' && ')];
+    const cmd = lista.length === 1 ? lista[0] : ['sh', '-c', lista.map(c => c.map(p => `'${p.replaceAll("'", "'\\''")}'`).join(' ')).join(' && ')];
     const r = spawnSync(node, ['dev/erp/entorno-prueba.mjs', '--caso', caso, ...opciones(suite), '--', ...cmd],
       {cwd: root, env: process.env, encoding: 'utf8', maxBuffer: 1 << 30});
     ok = r.status === 0;
