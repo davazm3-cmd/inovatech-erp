@@ -15,7 +15,7 @@ import {customerContext} from '../customer-access.js';
 import {bloquearCuenta, avanzarCuenta, eventoOrden} from './ordenes.js';
 import {CARGOS_SQL} from './crm.js';
 import {ETIQUETA_PAGO_ANTICIPADO, textoMotivoPagoAnticipado, textoAnticipoNoCubre, textoAnticipoExistente, textoCotizacionCambio,
-  textoAnticipoYaRevisado, textoAnticipoEfectivoConciliado, textoAnticipoPagoReversado,
+  textoAnticipoDeOrden, textoAnticipoYaRevisado, textoAnticipoEfectivoConciliado, textoAnticipoPagoReversado,
   textoMotivoRechazoPorReverso, textoCargoConservaDescuento} from '../../../../shared/pago-anticipado-textos.mjs';
 
 const fail = (status, code, message = code) => { throw new ApiError(status, code, message); };
@@ -41,6 +41,7 @@ async function calcular(c, total, pct) {
 }
 const ANTICIPO_SQL = `SELECT a.id,a.status,a.pct::text AS pct,a.quote_revision::text AS quote_revision,a.quote_total::text AS quote_total,
   a.discount_amount::text AS descuento,a.total::text AS total,a.payment_id,p.folio AS pago_folio,p.method AS metodo,p.amount::text AS pago_monto,
+  (p.amount-coalesce((SELECT sum(x.amount) FROM payment_applications x WHERE x.laboratory_id=p.laboratory_id AND x.payment_id=p.id),0))::text AS pago_disponible,
   p.reversed_at IS NOT NULL AS pago_reversado,a.registered_at,a.reviewed_at,a.review_reason AS motivo_revision
   FROM order_prepayments a JOIN payments p ON (p.laboratory_id,p.id)=(a.laboratory_id,a.payment_id)
   WHERE a.laboratory_id=$1 AND a.order_id=$2`;
@@ -176,13 +177,24 @@ export async function revisarAnticipo(c, config, {auth, key, prepaymentId, decis
 }
 
 // Al pasar a producción: el cargo lleva el descuento si hay un anticipo vigente (por validar o validado) que cubre la orden
-// completa con su porcentaje. El pago del anticipo se aplica primero a este cargo.
+// completa con su porcentaje. El pago del anticipo se aplica primero a este cargo. Cuenta lo que le queda sin aplicar, no su importe:
+// lo que ya se aplicó a otro cargo no paga esta orden (COB-04 (b)).
 export async function cargoConAnticipo(c, config, {orderId, quoteTotal}) {
   const a = await anticipoVigente(c, config, orderId, {lock: true});
   if (!a || a.pago_reversado) return null;
   const r = await calcular(c, quoteTotal, a.pct);
-  if ((await c.query('SELECT $1::numeric<$2::numeric AS corto', [a.pago_monto, r.total])).rows[0].corto) return null;
+  if ((await c.query('SELECT $1::numeric<$2::numeric AS corto', [a.pago_disponible, r.total])).rows[0].corto) return null;
   return {amount: r.total, descuento: r.descuento, pct: a.pct, paymentId: a.payment_id, prepaymentId: a.id};
+}
+
+// N2 («El anticipo se aplica a la orden que lo paga»): el pago sigue apartado para su orden hasta que pase a producción (ahí se aplica
+// solo) o se cancele (vuelve a ser saldo a favor). ORDEN_DEL_ANTICIPO_SQL: folio de esa orden, o NULL si el pago `p` está libre.
+export const ORDEN_DEL_ANTICIPO_SQL = `(SELECT oa.folio FROM order_prepayments op JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(op.laboratory_id,op.order_id)
+  WHERE op.laboratory_id=$1 AND op.payment_id=p.id AND op.status<>'rechazado' AND oa.frozen_at IS NULL AND oa.cancelled_at IS NULL)`;
+// Se llama con la cuenta del cliente ya bloqueada: el paso a producción la bloquea antes de aplicar, así que no se cruzan.
+export async function exigirPagoLibre(c, config, paymentId) {
+  const p = (await c.query(`SELECT p.folio,${ORDEN_DEL_ANTICIPO_SQL} AS orden FROM payments p WHERE p.laboratory_id=$1 AND p.id=$2`, [config.labId, paymentId])).rows[0];
+  if (p?.orden) fail(409, 'ANTICIPO_DE_ORDEN', textoAnticipoDeOrden(p));
 }
 
 // A1 (David, 2026-11-27, C11 en los dos sentidos): al reversar a mano en Finanzas un pago que es anticipo de una orden, el

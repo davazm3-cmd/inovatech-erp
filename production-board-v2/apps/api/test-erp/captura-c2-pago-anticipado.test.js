@@ -64,6 +64,36 @@ test('cliente técnico sin saldo paga completo: 10 %, cargo con descuento, el an
  const aviso=(await owner.query("SELECT count(*)::int n FROM notifications WHERE laboratory_id=$1 AND kind='finanzas.anticipo_por_validar' AND entity_id=$2",[config.labId,ra.body.payment_id])).rows[0].n;assert.equal(aviso,1);
 });
 
+// N2 («El anticipo se aplica a la orden que lo paga») y COB-04 (b): mientras su orden no pasa a producción, el anticipo no se
+// gasta en otro cargo; si ya se gastó (dato anterior a esta regla), la orden pasa sin el 10 % porque ya no cubre la orden completa.
+test('el anticipo de una orden no se aplica a mano a otro cargo mientras su orden no pasa a producción; cancelada, vuelve a ser aplicable',async()=>{
+ const a=await create({count:1}),b=await create({count:1});
+ const ra=await anticipo(a,{amount:'90.00'}),rb=await anticipo(b,{amount:'90.00'});assert.equal(ra.status,201,JSON.stringify(ra.body));assert.equal(rb.status,201,JSON.stringify(rb.body));
+ await notaCargo('40.00',30);
+ const cuenta=async()=>{const r=await http.get(admin,`/api/v1/finanzas/cuentas/${customer}`);assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};
+ const nota=(await cuenta()).cargos_abiertos.find(x=>x.kind==='nota_cargo'&&x.balance==='40.00');assert.ok(nota);
+ const aplicar=async id=>post(`/api/v1/finanzas/pagos/${id}/aplicacion`,{expected_account_revision:(await cuenta()).revision,applications:[{charge_id:nota.id,amount:'40.00'}]});
+ const folio=(await owner.query('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,a.id])).rows[0].folio;
+ assert.equal((await cuenta()).pagos_con_remanente.find(x=>x.id===ra.body.payment_id).anticipo_de,folio,'la cuenta dice de qué orden es');
+ const no=await aplicar(ra.body.payment_id);assert.equal(no.status,409,JSON.stringify(no.body));assert.equal(no.body.code,'ANTICIPO_DE_ORDEN');assert.ok(no.body.message.includes(folio));
+ assert.equal(await aplicado(ra.body.payment_id),'0.00');
+ const cargo=await incorporar(a);assert.equal(cargo.amount,'90.00');assert.equal(cargo.balance,'0.00');
+ // Dato anterior a la regla: parte del anticipo de B ya está en otro cargo.
+ const op=randomUUID();await owner.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,status,http_status,result)VALUES($1,$2,$3,'guardarConfiguracion','aplicacion-previa-SINTETICA','confirmed',200,'{}')",[config.labId,USERS.admin,op]);
+ await owner.query('INSERT INTO payment_applications(laboratory_id,id,payment_id,charge_id,amount,applied_by,operation_id)VALUES($1,$2,$3,$4,40.00,$5,$6)',[config.labId,randomUUID(),rb.body.payment_id,nota.id,USERS.admin,op]);
+ const cargoB=await incorporar(b);assert.equal(cargoB.amount,'100.00','el anticipo ya no cubre la orden completa: sin descuento');assert.equal(cargoB.balance,'50.00');
+ await liquidar(cargoB);
+ // Orden cancelada antes de producción: el anticipo es saldo a favor y se puede aplicar.
+ const d=await create({count:1}),rd=await anticipo(d,{amount:'90.00'});assert.equal(rd.status,201,JSON.stringify(rd.body));
+ await notaCargo('40.00',30);
+ await owner.query(`INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'motivos_cancelacion','cancela-anticipo','Cancelación SINTÉTICA','{"exige_orden_relacionada":false}')ON CONFLICT DO NOTHING`,[config.labId,randomUUID()]);
+ const baja=await post(`/api/v1/captura/ordenes/${d.id}/cancelacion`,{context_id:context,expected_revision:(await dto(d.id)).admin_revision,reason_code:'cancela-anticipo',reason_text:'Cancelación del anticipo SINTÉTICA',related_order_id:null});assert.equal(baja.status,200,JSON.stringify(baja.body));
+ const otra=(await cuenta()).cargos_abiertos.find(x=>x.kind==='nota_cargo'&&x.balance==='40.00');assert.ok(otra);
+ assert.equal((await cuenta()).pagos_con_remanente.find(x=>x.id===rd.body.payment_id).anticipo_de,null);
+ const si=await post(`/api/v1/finanzas/pagos/${rd.body.payment_id}/aplicacion`,{expected_account_revision:(await cuenta()).revision,applications:[{charge_id:otra.id,amount:'40.00'}]});
+ assert.equal(si.status,200,JSON.stringify(si.body));
+});
+
 test('anticipo parcial, cotización cambiada o fecha futura: se rechaza sin pago',async()=>{
  const f=await create({count:1}),antes=(await owner.query('SELECT count(*)::int n FROM payments WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer])).rows[0].n;
  const parcial=await anticipo(f,{amount:'50.00'});assert.equal(parcial.status,422);assert.equal(parcial.body.code,'ANTICIPO_NO_CUBRE');assert.match(parcial.body.message,/\$90\.00/);

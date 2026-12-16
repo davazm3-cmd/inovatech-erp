@@ -16,6 +16,7 @@ import { useApiQuery, useCommand } from '@/lib/useApi';
 import { money, Badge, ApiEstado, EstadoPagoBadge, EmptyState, ConflictState, METODO_PAGO, ESTADO_PAGO, useAlCambiarFinanzas, avisarCambioFinanzas, mensajeServidor } from './shared';
 import { aCentavos, deCentavos, esMonto, distribuirFifo } from './dinero';
 import { useComando } from './useComando';
+import { textoAnticipoDeOrden } from '../../../../../shared/pago-anticipado-textos.mjs';
 import { fechaHora, fecha as fechaLab } from '@/lib/fechas';
 
 const ETIQUETA_CONTEXTO = { lab_admin: 'Administración del laboratorio', lab_staff: 'Personal del laboratorio', technician: 'Técnico' };
@@ -313,11 +314,12 @@ function AplicarPagoSheet({ pago, onClose }) {
         </SheetHeader>
         <div className="grid min-w-0 grid-cols-1 gap-3 px-4 py-4">
           {cuenta.data && !actual && <p className="text-xs text-amber-700">Este pago ya no tiene remanente disponible.</p>}
+          {actual?.anticipo_de && <p className="text-xs text-amber-700" role="status" data-testid="fin-anticipo-de-orden">{textoAnticipoDeOrden({ folio: actual.folio, orden: actual.anticipo_de })}</p>}
           <TablaAplicacion cargos={cuenta.data?.cargos_abiertos} a={a} montoTexto={actual?.unapplied || '0'} loading={cuenta.loading} vacioTexto="El cliente no tiene cargos con saldo." />
           {a.excedido && <p className="text-xs text-red-700">La suma aplicada excede el remanente del pago.</p>}
         </div>
         <SheetFooter className="px-4 pb-6">
-          <Button onClick={confirmar} disabled={!actual || !a.lista.length || a.excedido || a.hayErrores || busy}>Confirmar aplicación</Button>
+          <Button onClick={confirmar} disabled={!actual || Boolean(actual.anticipo_de) || !a.lista.length || a.excedido || a.hayErrores || busy}>Confirmar aplicación</Button>
         </SheetFooter>
       </SheetContent>
     </Sheet>

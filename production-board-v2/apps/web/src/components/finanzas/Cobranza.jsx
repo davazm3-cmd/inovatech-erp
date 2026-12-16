@@ -9,23 +9,34 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetFo
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
 import {
-  money, ApiEstado, PrioridadBadge, EstadoCobranzaBadge, EstadoPromesaBadge, VencimientoSemaforo, EmptyState, Badge,
+  money, ApiEstado, AvisoLectura, PrioridadBadge, EstadoCobranzaBadge, EstadoPromesaBadge, VencimientoSemaforo, EmptyState, Badge,
   PRIORIDAD, ESTADO_COBRANZA, RESULTADO_GESTION, useAlCambiarFinanzas,
 } from './shared';
 import { esMonto } from './dinero';
 import { useComando } from './useComando';
 
 import { fecha as fechaLab } from '@/lib/fechas';
+// Otra persona movió el caso con el diálogo abierto: la lista ya se volvió a leer (revisión vigente) y se confirma otra vez.
+const CasoCambio = () => (
+  <p className="rounded-md border border-orange-200 bg-orange-50 px-3 py-2 text-xs text-orange-800" role="status" data-testid="fin-cobranza-cambio">Otra persona cambió este caso; ya se actualizó. Revisa y confirma de nuevo.</p>
+);
+
 // Alta o cambio del caso de cobranza de un cliente (prioridad y responsable).
-function CasoSheet({ item, onClose, responsables }) {
+function CasoSheet({ item, onClose, responsables, onCambio }) {
   const open = Boolean(item);
   const [prioridad, setPrioridad] = useState('media');
   const [responsable, setResponsable] = useState('');
+  const [cambio, setCambio] = useState(false);
   const { run, busy } = useComando();
-  useEffect(() => { if (item) { setPrioridad(item.priority || 'media'); setResponsable(item.responsible_id || ''); } }, [item]);
+  useEffect(() => { setCambio(false); }, [item?.customer_id]);
+  // Al abrir, y cuando el caso cambió en el servidor, el formulario parte de lo vigente.
+  useEffect(() => { if (item) { setPrioridad(item.priority || 'media'); setResponsable(item.responsible_id || ''); } }, [item?.customer_id, item?.case_revision]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Quien ya no puede ser responsable no está en la lista: el servidor lo rechazaría.
+  const elegible = (responsables.data?.items || []).some((u) => u.id === responsable);
   const guardar = async () => {
     const res = await run('/finanzas/cobranza/casos', { customer_id: item.customer_id, priority: prioridad, responsible_id: responsable, expected_revision: item.case_revision || '0' }, {
       exito: (r) => (r.created ? `Caso ${r.folio} abierto` : `Caso ${r.folio} actualizado`),
+      onError: (e) => { if (e.code === 'REVISION_CAMBIO') { setCambio(true); onCambio(); } },
     });
     if (res.ok) onClose();
   };
@@ -48,13 +59,16 @@ function CasoSheet({ item, onClose, responsables }) {
             <Label className="text-xs">Responsable</Label>
             <Select value={responsable} onValueChange={setResponsable}>
               <SelectTrigger className="h-9 text-xs" aria-label="Responsable del caso"><SelectValue placeholder="Selecciona a la persona responsable" /></SelectTrigger>
-              <SelectContent>{(responsables || []).map((u) => <SelectItem key={u.id} value={u.id}>{u.display_name}</SelectItem>)}</SelectContent>
+              <SelectContent>{(responsables.data?.items || []).map((u) => <SelectItem key={u.id} value={u.id}>{u.display_name}</SelectItem>)}</SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">Solo usuarios activos con permiso de cobranza.</p>
+            {responsable && responsables.data && !elegible && <p className="text-xs text-amber-700">{item?.responsible_name || 'La persona asignada'} ya no puede llevar cobranza: elige a otra persona.</p>}
           </div>
+          {responsables.error && <AvisoLectura query={responsables}>No se pudo leer la lista de responsables.</AvisoLectura>}
+          {cambio && <CasoCambio />}
         </div>
         <SheetFooter className="px-4 pb-6">
-          <Button className="gap-1.5" onClick={guardar} disabled={!responsable || busy}><CheckCircle2 className="h-4 w-4" /> {item?.case_id ? 'Guardar caso' : 'Abrir caso'}</Button>
+          <Button className="gap-1.5" onClick={guardar} disabled={!elegible || busy}><CheckCircle2 className="h-4 w-4" /> {item?.case_id ? 'Guardar caso' : 'Abrir caso'}</Button>
         </SheetFooter>
       </SheetContent>
     </Sheet>
@@ -62,7 +76,7 @@ function CasoSheet({ item, onClose, responsables }) {
 }
 
 // Registrar una gestión (solo alta): tipo del catálogo técnico, resultado, compromiso y próxima acción.
-function GestionSheet({ item, onClose, tipos, hoy }) {
+function GestionSheet({ item, onClose, tipos, hoy, onCambio }) {
   const open = Boolean(item);
   const [tipo, setTipo] = useState('');
   const [resultado, setResultado] = useState('pendiente');
@@ -71,11 +85,12 @@ function GestionSheet({ item, onClose, tipos, hoy }) {
   const [accion, setAccion] = useState('');
   const [accionFecha, setAccionFecha] = useState('');
   const [nota, setNota] = useState('');
+  const [cambio, setCambio] = useState(false);
   const { run, busy } = useComando();
   useEffect(() => {
-    if (!item) return;
+    setCambio(false);
     setTipo(''); setResultado('pendiente'); setPromesaFecha(''); setPromesaImporte(''); setAccion(''); setAccionFecha(''); setNota('');
-  }, [item]);
+  }, [item?.customer_id]);
   const esPromesa = resultado === 'promesa';
   const accionIncompleta = Boolean(accion.trim()) !== Boolean(accionFecha);
   const valido = tipo && nota.trim() && !accionIncompleta && (!esPromesa || (promesaFecha && esMonto(promesaImporte)))
@@ -84,7 +99,10 @@ function GestionSheet({ item, onClose, tipos, hoy }) {
     const body = { expected_revision: item.case_revision, kind: tipo, outcome: resultado, note: nota.trim(),
       ...(esPromesa ? { promise_date: promesaFecha, promise_amount: promesaImporte.trim() } : {}),
       ...(accion.trim() ? { next_action: accion.trim(), next_action_date: accionFecha } : {}) };
-    const res = await run(`/finanzas/cobranza/casos/${item.case_id}/gestiones`, body, { exito: `Seguimiento de ${item.case_folio} registrado` });
+    const res = await run(`/finanzas/cobranza/casos/${item.case_id}/gestiones`, body, {
+      exito: `Seguimiento de ${item.case_folio} registrado`,
+      onError: (e) => { if (e.code === 'REVISION_CAMBIO') { setCambio(true); onCambio(); } },
+    });
     if (res.ok) onClose();
   };
   return (
@@ -100,7 +118,7 @@ function GestionSheet({ item, onClose, tipos, hoy }) {
             <Label className="text-xs">Tipo de gestión</Label>
             <Select value={tipo} onValueChange={setTipo}>
               <SelectTrigger className="h-9 text-xs" aria-label="Tipo de gestión"><SelectValue placeholder="Selecciona el tipo (catálogo del laboratorio)" /></SelectTrigger>
-              <SelectContent>{(tipos || []).map((t) => <SelectItem key={t.code} value={t.code}>{t.label}</SelectItem>)}</SelectContent>
+              <SelectContent>{(tipos.data?.items || []).map((t) => <SelectItem key={t.code} value={t.code}>{t.label}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <div className="grid gap-1.5">
@@ -136,6 +154,8 @@ function GestionSheet({ item, onClose, tipos, hoy }) {
             <Label className="text-xs" htmlFor="ges-nota">Nota del contacto</Label>
             <Textarea id="ges-nota" value={nota} onChange={(e) => setNota(e.target.value)} maxLength={2000} placeholder="Resumen de la gestión (obligatorio)" className="min-h-[60px] text-xs" />
           </div>
+          {tipos.error && <AvisoLectura query={tipos}>No se pudieron leer los tipos de gestión.</AvisoLectura>}
+          {cambio && <CasoCambio />}
         </div>
         <SheetFooter className="px-4 pb-6">
           <Button className="gap-1.5" onClick={guardar} disabled={!valido || busy}><CheckCircle2 className="h-4 w-4" /> Guardar seguimiento</Button>
@@ -170,6 +190,7 @@ function HistorialSheet({ item, onClose }) {
                     {g.next_action && <p className="mt-0.5 text-muted-foreground">Siguiente acción: {g.next_action} · {fechaLab(g.next_action_date)}</p>}
                   </li>
                 ))}
+                {d.truncated && <li className="text-xs text-muted-foreground">Se muestran las {d.items.length} gestiones más recientes.</li>}
               </ol>
             ))}
           </ApiEstado>
@@ -193,6 +214,8 @@ const Cobranza = ({ puede }) => {
   const responsables = useApiQuery(puede?.cobranza ? '/finanzas/cobranza/responsables' : null);
   useAlCambiarFinanzas(lista.reload);
   const hoy = lista.data?.hoy;
+  // El diálogo abierto sigue a la fila vigente de la lista: tras un cambio ajeno, el reintento lleva la revisión nueva.
+  const vigente = (x) => (x ? (lista.data?.items || []).find((c) => c.customer_id === x.customer_id) ?? x : null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -300,8 +323,8 @@ const Cobranza = ({ puede }) => {
         <p className="mt-4 text-center text-xs text-muted-foreground">Mostrando {filtered.length} de {lista.data?.items?.length ?? filtered.length} cuenta(s)</p>
       </div>
 
-      <CasoSheet item={caso} onClose={() => setCaso(null)} responsables={responsables.data?.items} />
-      <GestionSheet item={gestion} onClose={() => setGestion(null)} tipos={tipos.data?.items} hoy={hoy} />
+      <CasoSheet item={vigente(caso)} onClose={() => setCaso(null)} responsables={responsables} onCambio={lista.reload} />
+      <GestionSheet item={vigente(gestion)} onClose={() => setGestion(null)} tipos={tipos} hoy={hoy} onCambio={lista.reload} />
       <HistorialSheet item={historial} onClose={() => setHistorial(null)} />
     </div>
   );
