@@ -94,9 +94,10 @@ y luego cada 3 meses. Requiere el entorno, así que lo autoriza David.
 
 ## 6. Alertas (fila 22, decide David)
 
-Hoy nadie se entera de una caída hasta que alguien en el laboratorio la reporta. Lo mínimo:
-- un monitor externo que pida `GET https://<portal>/api/v1/salud` cada 1–5 minutos y avise por correo o mensaje
-  después de 2 fallos seguidos;
-- más adelante, alertas sobre el registro por 503 repetidos y por `proveedor_identidad_no_disponible`.
+Desde el 2026-12-15, UptimeRobot (plan gratuito, elegido por David) consulta `GET https://<portal>/api/v1/salud` cada
+5 minutos y le avisa por correo a David:
+- si el portal o la base no responden bien;
+- si la respuesta contiene `no_disponible`, es decir, si el proveedor de identidad está caído.
 
-El servicio que se use (gratuito o de pago) y a quién avisa lo decide David. No hay nada configurado.
+El aviso se probó con una falla provocada y el correo llegó. Falta, más adelante, alertar sobre el registro por 503
+repetidos en otras rutas. Si cambia el dominio del portal, hay que cambiar la dirección en los dos monitores.

@@ -31,7 +31,8 @@ La rama o el worktree, la lista de archivos cambiados y el módulo tocado.
    toca. Si cambió la API del módulo, localiza sus pruebas en `production-board-v2/apps/api/test-erp/` y lee
    `dev/erp/test-api.mjs` para correr solo esos archivos de la misma forma que él; la suite `test:api` completa no es
    tuya (una sesión a la vez y con aviso de David).
-4. Si salen más de 12 suites o calculas más de 15 minutos, no las corras: devuelve la lista y deja que David decida.
+4. Si salen más de 12 suites o calculas más de 15 minutos, no las corras: devuelve la lista; quien te invocó la corre con
+   `npm run test:navegador-completo -- --suites "<lista>"` (AGENTS.md, Infraestructura).
 5. Corre cada suite sola, en un solo carril, desde `production-board-v2` y con Node 22:
    `node --env-file-if-exists=.env dev/erp/entorno-prueba.mjs --caso <caso> --web 302X --api 312X -- node --test --test-concurrency=1 tests/<suite>`
    - `<caso>`: propio y corto, solo `a-z0-9_`, 30 caracteres como máximo.

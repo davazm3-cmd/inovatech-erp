@@ -1,0 +1,1244 @@
+{
+ "version": 1,
+ "origen": "117 arreglos de producto entre 2026-10-11 y 2026-12-14 (SPEC-AUDITORIA §3.1)",
+ "redes": {
+  "1": "reglas",
+  "2": "pruebas sistemáticas",
+  "3": "lector y verificador"
+ },
+ "clases": [
+  {
+   "id": "simultaneo-comprobacion",
+   "nombre": "Dos operaciones a la vez pasan la misma comprobación",
+   "red": 2,
+   "como": "Lanzar a la vez dos veces el mismo comando, y cada comando con el que invalida su condición: solo uno tiene efecto.",
+   "casos": [
+    {
+     "commit": "fe060a5e",
+     "gravedad": "importante",
+     "modulo": "produccion/historial",
+     "fallo": "Historial podía servir desde caché datos de entregas a tiempo desactualizados: una corrección de fecha compromiso confirmada después de una entrega concurrente no marcaba cambio."
+    },
+    {
+     "commit": "d26cdf6e",
+     "gravedad": "importante",
+     "modulo": "produccion",
+     "fallo": "Dos lecturas simultáneas de la misma UP en la tablet pasaban las dos el filtro de duplicada y avanzaban la UP dos veces."
+    },
+    {
+     "commit": "d26cdf6e",
+     "gravedad": "importante",
+     "modulo": "inventarios",
+     "fallo": "Un consumo o una atribución podía registrarse en una UP que se entregaba o cancelaba en ese mismo momento."
+    },
+    {
+     "commit": "d26cdf6e",
+     "gravedad": "importante",
+     "modulo": "inventarios",
+     "fallo": "Dos retenciones manuales simultáneas del mismo lote, tipo y almacén podían quedar activas a la vez."
+    },
+    {
+     "commit": "d26cdf6e",
+     "gravedad": "importante",
+     "modulo": "ordenes",
+     "fallo": "Aprobar una orden, registrar efectivo o registrar el uso de un equipo podía decidir con un estado que cambiaba a la vez (cliente bloqueado, orden cancelada, equipo dado de baja)."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "simultaneo-orden-bloqueos",
+   "nombre": "Dos comandos bloquean las mismas tablas en distinto orden y se traban",
+   "red": 1,
+   "como": "Extraer el orden de bloqueo de cada comando y compararlo con un orden único declarado; confirmar con pares a la vez.",
+   "casos": [
+    {
+     "commit": "2400af92",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "Cambiar la vigencia de un trabajo a la vez que un consumo o una atribución de la misma UP podía terminar en un interbloqueo (40P01)."
+    },
+    {
+     "commit": "e001e389",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "Cancelar un trabajo con UP a la vez que un consumo o una atribución de esa UP provocaba un interbloqueo (40P01)."
+    },
+    {
+     "commit": "3a2f872f",
+     "gravedad": "importante",
+     "modulo": "inventarios",
+     "fallo": "La retención por material podía interbloquearse con el consumo o la cancelación de una unidad."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "simultaneo-cortes",
+   "nombre": "Lecturas o trabajos simultáneos chocan, se repiten o se esperan",
+   "red": 2,
+   "como": "Lanzar N cortes a la vez con cortes vencidos sembrados: cero errores 40001 y ninguna espera larga.",
+   "casos": [
+    {
+     "commit": "2eb6a9e4",
+     "gravedad": "menor",
+     "modulo": "cache/salud",
+     "fallo": "Con el cupo de la caché de lectura lleno, lectores equivalentes calculaban dos veces el mismo resultado de Salud o Producción, con más carga y latencia."
+    },
+    {
+     "commit": "424029bb",
+     "gravedad": "importante",
+     "modulo": "produccion/tablero",
+     "fallo": "Con cortes del tablero simultáneos, varios intentaban persistir la misma versión compartida; chocaban (40001) y se reintentaban, con más latencia."
+    },
+    {
+     "commit": "424029bb",
+     "gravedad": "importante",
+     "modulo": "produccion/tablero",
+     "fallo": "Con escrituras continuas, el refrescador precalculaba una versión del tablero en cada refresco (95 versiones en 120 s, transitorio de 755 MB y RSS de 559 MiB)."
+    },
+    {
+     "commit": "9a9bb6e1",
+     "gravedad": "menor",
+     "modulo": "consultas",
+     "fallo": "Con 20 cortes de consulta simultáneos, los comandos chocaban con error 40001 y se reintentaban, con más latencia."
+    },
+    {
+     "commit": "f8c19fe8",
+     "gravedad": "importante",
+     "modulo": "tablero",
+     "fallo": "Los cortes simultáneos de Producción y Órdenes fallaban con 40001 y se reintentaban completos (19 reintentos en el CI)."
+    },
+    {
+     "commit": "6eea3e2e",
+     "gravedad": "importante",
+     "modulo": "lecturas",
+     "fallo": "Con muchos usuarios, crear un corte de lectura fallaba con 40001 o se quedaba esperando hasta el statement_timeout (Consumo: 10,9 s en Railway)."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "simultaneo-crear-si-falta",
+   "nombre": "«Crear si no existe» falla cuando dos lo piden a la vez",
+   "red": 2,
+   "como": "Lanzar dos llamadas simultáneas a cada función que crea si falta: las dos responden bien y queda un solo registro.",
+   "casos": [
+    {
+     "commit": "a5023a5c",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "Si dos peticiones creaban a la vez la recepción por rol, la segunda respondía 503."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "automatico-registro-ocupado",
+   "nombre": "Un trabajo automático encuentra ocupado un registro y no lo retoma",
+   "red": 2,
+   "como": "Bloquear el registro en otra conexión mientras corre el trabajo automático, soltarlo y exigir que el efecto llegue.",
+   "casos": [
+    {
+     "commit": "56b610b2",
+     "gravedad": "importante",
+     "modulo": "inventarios",
+     "fallo": "Si una unidad estaba ocupada por otra transacción, el consumidor de reservas lanzaba error y el evento entraba en cuarentena: se perdía la reserva por una retención secundaria."
+    },
+    {
+     "commit": "56b610b2",
+     "gravedad": "importante",
+     "modulo": "inventarios",
+     "fallo": "Una unidad omitida al retener por estar ocupada seguía trabajando aunque a su trabajo le faltara material."
+    },
+    {
+     "commit": "fb2870f2",
+     "gravedad": "importante",
+     "modulo": "inventarios",
+     "fallo": "Una unidad que el sistema retuvo por material podía quedarse retenida para siempre aunque el material ya hubiera llegado."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "automatico-contra-persona",
+   "nombre": "El sistema deshace lo que hizo una persona, o firma a su nombre",
+   "red": 3,
+   "como": "¿El sistema reconoce lo suyo por su autor, respeta la intervención manual y falla si le falta su cuenta?",
+   "casos": [
+    {
+     "commit": "3a2f872f",
+     "gravedad": "importante",
+     "modulo": "inventarios",
+     "fallo": "La liberación automática soltaba cualquier espera con el texto «Falta de material», también las que puso una persona, y para toda la orden aunque solo a otro trabajo le faltara material."
+    },
+    {
+     "commit": "3a2f872f",
+     "gravedad": "importante",
+     "modulo": "inventarios",
+     "fallo": "Sin cuenta del sistema, la retención y la liberación por material quedaban registradas a nombre de la persona que hizo el comando."
+    },
+    {
+     "commit": "3a2f872f",
+     "gravedad": "importante",
+     "modulo": "inventarios",
+     "fallo": "El sistema volvía a retener unidades que una persona ya había liberado a mano."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "dato-protegido",
+   "nombre": "Un importe, paciente o nota interna llega a quien no tiene permiso",
+   "red": 2,
+   "como": "Sembrar textos señuelo y recorrer cada ruta, también sus errores, con cada rol que no debe verlos.",
+   "casos": [
+    {
+     "commit": "4d90ac80",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "GET /cotizacion devolvía al portal los campos internos manual_charges y order_prices (vacíos), y leía asientos comerciales aunque no hubiera cotización vigente."
+    },
+    {
+     "commit": "10da7e14",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "Las vistas previas del portal (nuevo pedido, costo de envío, edición y referencia de cotización) devolvían a la clínica el motivo, el autor y los ids de los ajustes."
+    },
+    {
+     "commit": "0fee5e8f",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "La vista previa de cotización del portal (GET /cotizacion/preview) entregaba a la clínica el motivo, el autor y el cargo_id de los ajustes."
+    },
+    {
+     "commit": "f9e2febf",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "El portal de la clínica recibía el motivo, el autor, las claves y la lista de asientos de los cargos y precios internos del laboratorio."
+    },
+    {
+     "commit": "88c07552",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "Un usuario sin permiso de importes recibía cifras (importe, trato, ajuste) en el mensaje de error del cálculo de la cotización automática."
+    },
+    {
+     "commit": "0d11095d",
+     "gravedad": "importante",
+     "modulo": "inventarios",
+     "fallo": "Quien no tiene ordenes.leer veía en el recall de un lote cuántos pacientes estaban afectados, aunque el paciente de cada orden se le ocultaba."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "efecto-sin-permiso",
+   "nombre": "Un comando o rol permite un efecto que pide otro permiso",
+   "red": 2,
+   "como": "Ejecutar cada comando con cada rol y con registros ajenos; revisar qué tablas de otro módulo cambiaron.",
+   "casos": [
+    {
+     "commit": "43fff3cd",
+     "gravedad": "importante",
+     "modulo": "roles/finanzas",
+     "fallo": "El rol de fábrica Dirección traía «Política de pagos manuales» aunque aprueba y paga, y podía apagar los cuatro ojos."
+    },
+    {
+     "commit": "35975bc8",
+     "gravedad": "importante",
+     "modulo": "produccion",
+     "fallo": "Un técnico con produccion.operar podía regresar a una estación anterior una unidad en flujo, aunque el levantamiento dice «retorno solo con supervisor»."
+    },
+    {
+     "commit": "c25793c0",
+     "gravedad": "importante",
+     "modulo": "archivos",
+     "fallo": "Un mensajero podía subir hasta 70 MiB a un envío ajeno o que no estaba en su ruta, y el servidor recibía y guardaba en memoria todo el cuerpo antes de rechazarlo."
+    },
+    {
+     "commit": "88c07552",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "El disparador de la 260 dejaba guardar la cotización automática con una operación de otro contexto, y a lab_admin o técnico sin cliente."
+    },
+    {
+     "commit": "35611ff7",
+     "gravedad": "importante",
+     "modulo": "finanzas",
+     "fallo": "Al cancelar una orden antes de producción, el sistema emitía sola la nota de crédito aunque quien cancelaba (Recepción, Coordinación, el portal) no tuviera permisos de Finanzas."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "pantalla-contra-api",
+   "nombre": "La pantalla ofrece o habilita algo que el servidor rechaza, o al revés",
+   "red": 2,
+   "como": "Para cada rol, comparar lo que la pantalla habilita con lo que la API acepta; el permiso de cada vista es el de su ruta.",
+   "casos": [
+    {
+     "commit": "21422198",
+     "gravedad": "menor",
+     "modulo": "produccion/calidad",
+     "fallo": "Una persona con calidad.leer pero sin calidad.inspeccionar veía en la tarjeta de UP el botón «Inspeccionar», que no podía usar."
+    },
+    {
+     "commit": "1af7bf64",
+     "gravedad": "importante",
+     "modulo": "dentistas",
+     "fallo": "«Nuevo doctor» dejaba marcar varias clínicas además de la cuenta propia, y al guardar el servidor respondía 409."
+    },
+    {
+     "commit": "1af7bf64",
+     "gravedad": "menor",
+     "modulo": "dentistas",
+     "fallo": "El alta de clínica y «Asociar doctor» ofrecían doctores que ya tenían clínica, y el vínculo fallaba al guardar."
+    },
+    {
+     "commit": "f50c2f0f",
+     "gravedad": "menor",
+     "modulo": "ordenes",
+     "fallo": "«Duplicar orden» aparecía en órdenes que no salieron de la Captura, y la API respondía 403 al usarlo."
+    },
+    {
+     "commit": "50fe7ae7",
+     "gravedad": "menor",
+     "modulo": "produccion/calidad/web",
+     "fallo": "Quien no supervisa producción podía abrir «Crear retrabajo» con origen inspección o solicitud clínica sobre una unidad no completada, y el servidor respondía 403."
+    },
+    {
+     "commit": "15249e2f",
+     "gravedad": "menor",
+     "modulo": "produccion/web",
+     "fallo": "El técnico sin produccion.supervisar veía los botones de regresar unidad y crear retrabajo, y al usarlos recibía 403."
+    },
+    {
+     "commit": "cb6585d2",
+     "gravedad": "importante",
+     "modulo": "logistica",
+     "fallo": "En Recepción el botón «Registrar devolución» se habilitaba y Mensajero mostraba «N evidencia(s) desde la carga» aunque esas fotos ya se hubieran usado en otra marca; el servidor respondía 409."
+    },
+    {
+     "commit": "8568f1b7",
+     "gravedad": "menor",
+     "modulo": "configuracion",
+     "fallo": "Con el rol Logística, Configuración › Catálogos técnicos mostraba «Conectores mayores del removible» y «Guías y tonos de captura», que al abrirse daban 403."
+    },
+    {
+     "commit": "0e0eeea1",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "«+ Nuevo dentista» ofrecía «Independiente» aunque la configuración del laboratorio no permite independientes, y el alta fallaba después en el servidor."
+    },
+    {
+     "commit": "ee19abdc",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "«Guardar borrador» y «Registrar orden» de un borrador guardado seguían habilitados con una guía de color elegida y sin tono, aunque la regla nueva lo bloquea."
+    },
+    {
+     "commit": "864364f7",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "Con «Registrar orden» habilitado, la lista «Revisa antes de guardar» seguía mostrando «Marca lo que envía el dentista» como si fuera una falta."
+    },
+    {
+     "commit": "9e9ac078",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "«Registrar orden», «Publicar presupuesto» y «Enviar pedido» se habilitaban sin tipo ni material y fallaban solo al pulsarlos."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "regla-solo-en-pantalla",
+   "nombre": "Una decisión se aplica en la pantalla y no en el servidor o la base",
+   "red": 3,
+   "como": "Para cada decisión que limita una entrada: ¿el servidor rechaza todo lo que ella excluye, aunque la pantalla no lo mande?",
+   "casos": [
+    {
+     "commit": "66e957a7",
+     "gravedad": "menor",
+     "modulo": "configuracion/accesos",
+     "fallo": "Se podía invitar al portal a un cliente de tipo «laboratorio», que por decisión no tiene portal."
+    },
+    {
+     "commit": "4de8e9d0",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "«Aceptar y pasar a producción» aceptaba en el servidor una lista parcial de trabajos y producía solo una parte de la orden, contra CAP-03 (la orden pasa completa)."
+    },
+    {
+     "commit": "37f70e12",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "Las dudas del dentista se guardaban en cualquier trabajo, no solo en los de Barras, si alguien las mandaba directo a la API."
+    },
+    {
+     "commit": "f9e2febf",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "El precio escrito al aceptar también se aplicaba a rubros que ya tenían precio de lista, así que funcionaba como una rebaja por línea."
+    },
+    {
+     "commit": "7a7e7874",
+     "gravedad": "importante",
+     "modulo": "compras",
+     "fallo": "La base permitía cancelar una OC enviada que ya tenía recepciones registradas; solo la API lo impedía."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "camino-gemelo",
+   "nombre": "Una regla se aplica en un camino y falta en su gemelo",
+   "red": 3,
+   "como": "Con las operaciones hermanas a la vista: ¿qué comprobación, aviso o preparación tiene una y no las otras?",
+   "casos": [
+    {
+     "commit": "5d710b46",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "Con la casilla «Mis dentistas ven los precios» encendida, el dentista y el personal de la clínica seguían sin poder leer la cotización de sus órdenes, y la confirmación de archivos no respetaba la casilla."
+    },
+    {
+     "commit": "a5023a5c",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "En la primera visita a Captura, la recepción por rol podía no aparecer."
+    },
+    {
+     "commit": "63473e14",
+     "gravedad": "importante",
+     "modulo": "lecturas",
+     "fallo": "Tras recibir un 409, la pantalla releía y volvía a mostrar la misma foto vieja de la lista, sin el cambio que causó el conflicto."
+    },
+    {
+     "commit": "4c0c7747",
+     "gravedad": "menor",
+     "modulo": "finanzas",
+     "fallo": "Cuando Caja rechazaba un anticipo cuyo cargo ya había salido con el descuento, el aviso a Dirección no decía que el cargo conservaba el descuento. El reverso de Finanzas, en el mismo caso, sí lo decía."
+    },
+    {
+     "commit": "d96c7fdf",
+     "gravedad": "menor",
+     "modulo": "plataforma/web",
+     "fallo": "Con la sesión ya vencida y el CSRF viejo, «Salir» mostraba «No se pudo cerrar la sesión» en lugar de ir a la pantalla de cierre del proveedor."
+    },
+    {
+     "commit": "10da7e14",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "El historial de cotizaciones y la aprobación del tablero no mostraban los cargos manuales, así que el total no cuadraba con la suma de los trabajos."
+    },
+    {
+     "commit": "10da7e14",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "Una cotización de tipo legado podía guardar cargos manuales sin pasar por la comprobación de totales."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "pieza-entera",
+   "nombre": "Un camino de inventario acepta fracciones de un artículo de pieza entera",
+   "red": 1,
+   "como": "Toda función que inserta un movimiento pasa por exigirPiezaEntera sobre la misma cantidad.",
+   "casos": [
+    {
+     "commit": "d29bd0c4",
+     "gravedad": "importante",
+     "modulo": "inventarios",
+     "fallo": "La baja de lo no apto y el cierre de un recall aceptaban fracciones en artículos de pieza entera; solo la merma manual las rechazaba."
+    },
+    {
+     "commit": "d29bd0c4",
+     "gravedad": "importante",
+     "modulo": "inventarios",
+     "fallo": "Al evaluar cuarentena como no apto se podía medir una cantidad fraccionaria de un artículo de pieza entera."
+    },
+    {
+     "commit": "3f2996f1",
+     "gravedad": "importante",
+     "modulo": "inventarios",
+     "fallo": "Los conteos, la devolución de custodia y la liberación apta aceptaban cantidades fraccionarias en artículos de pieza entera."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "valor-de-lista",
+   "nombre": "Se agrega o retira un valor de una lista y quedan comparaciones sin actualizar",
+   "red": 1,
+   "como": "Cruzar los valores de cada CHECK y catálogo con las cadenas con que el código los compara.",
+   "casos": [
+    {
+     "commit": "cdbfc589",
+     "gravedad": "menor",
+     "modulo": "rutas",
+     "fallo": "En Rutas, la línea Implante no quedaba antes que Barras: salía al final."
+    },
+    {
+     "commit": "947ecd73",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "Después de retirar los segmentos, recotizar o guardar una orden cuya línea había conservado un precio de segmento fallaba con DATOS_INVALIDOS. No quedaba sin precio con un aviso."
+    },
+    {
+     "commit": "c227f4e3",
+     "gravedad": "menor",
+     "modulo": "ordenes/web",
+     "fallo": "Las órdenes de un cliente de tipo «laboratorio» aparecían en Órdenes como «Dentista independiente» (origen y etiqueta)."
+    },
+    {
+     "commit": "66e957a7",
+     "gravedad": "menor",
+     "modulo": "produccion",
+     "fallo": "En el tablero de Producción, el filtro «independiente» seguía mostrando las unidades de clientes «laboratorio»."
+    },
+    {
+     "commit": "5c9bed4c",
+     "gravedad": "menor",
+     "modulo": "ordenes",
+     "fallo": "El filtro «independiente» de Órdenes incluía a los clientes de tipo «laboratorio»."
+    },
+    {
+     "commit": "35975bc8",
+     "gravedad": "menor",
+     "modulo": "inteligencia",
+     "fallo": "Inteligencia seguía mostrando el KPI «Lotes por caducar» y su ajuste, aunque se había decidido que el material no caduca (INV-12 a)."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "columna-abandonada",
+   "nombre": "El código deja de leer un dato que sigue teniendo valores y cambia un cálculo",
+   "red": 3,
+   "como": "Si se deja de leer una columna: ¿hay filas con valores y qué cálculo cambia sin avisar?",
+   "casos": [
+    {
+     "commit": "5c9bed4c",
+     "gravedad": "importante",
+     "modulo": "nomina/destajo",
+     "fallo": "Una participación de destajo con colaboradores en una versión anterior se pagaba en silencio al 100 % a una sola persona."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "respuesta-recortada",
+   "nombre": "Una respuesta se pagina o se recorta y alguien la sigue leyendo como completa",
+   "red": 3,
+   "como": "¿Quién cuenta, suma o busca sobre esta respuesta como si trajera todo?",
+   "casos": [
+    {
+     "commit": "43fff3cd",
+     "gravedad": "importante",
+     "modulo": "finanzas",
+     "fallo": "Finanzas › Economía de flujo mostraba 0 UP desde que se paginó el tablero de Producción."
+    },
+    {
+     "commit": "1af7bf64",
+     "gravedad": "importante",
+     "modulo": "inteligencia",
+     "fallo": "Inteligencia › Operacional mostraba 0 UP en riesgo y «0 UP en flujo» en el simulador y las recomendaciones aunque sí había UP."
+    },
+    {
+     "commit": "2001bd15",
+     "gravedad": "menor",
+     "modulo": "ordenes",
+     "fallo": "Un folio que no salía entre los primeros 50 resultados de la búsqueda se daba por inexistente y la orden no se abría."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "dato-en-lugar-ajeno",
+   "nombre": "Un dato se guarda donde no le toca y cada lectura debe compensarlo",
+   "red": 3,
+   "como": "¿El dato vive en el nivel que dice la decisión (orden, trabajo o renglón)?",
+   "casos": [
+    {
+     "commit": "0fee5e8f",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "El cargo manual de la orden se metía como ajuste en el primer renglón cotizable, así que había que restarlo en cada lectura y una orden sin renglones cotizables no aceptaba cargos."
+    },
+    {
+     "commit": "f9e2febf",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "El cargo manual de la orden aparecía sumado al importe del primer renglón y al subtotal de su trabajo, como si fuera de esa línea."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "precio-no-visto",
+   "nombre": "Se acepta o congela algo distinto de lo que la persona vio",
+   "red": 3,
+   "como": "En una acción irreversible: ¿se compara lo vigente con lo que la persona vio, también al reintentar y en el segundo paso?",
+   "casos": [
+    {
+     "commit": "9d63a435",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "Después del 409 COTIZACION_CAMBIO, el segundo «Aceptar» mandaba quote_revision nulo y aceptaba cualquier precio vigente, incluso uno más nuevo que el que mostró el aviso."
+    },
+    {
+     "commit": "9d63a435",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "El 409 de cotización cambiada llegaba al navegador sin quote_changes, así que el panel no conocía el total nuevo."
+    },
+    {
+     "commit": "88c07552",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "Al aceptar, quien ve importes podía congelar sin saberlo un precio nuevo que la recotización automática acababa de crear."
+    },
+    {
+     "commit": "88c07552",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "«Aceptar y producir» congelaba la revisión de cotización releída de order_admin y no la que la aceptación acababa de validar."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "marca-de-cambio",
+   "nombre": "Una tabla o función queda fuera del registro de cambios, o su certificado queda viejo",
+   "red": 1,
+   "como": "En la base migrada: toda tabla con laboratorio tiene su disparador de Salud y todo certificado es válido.",
+   "casos": [
+    {
+     "commit": "5d710b46",
+     "gravedad": "importante",
+     "modulo": "captura/salud",
+     "fallo": "Tras la migración 206, la tabla customer_price_visibility_versions no registraba cambios en Salud, y la reutilización de cachés de lectura se apagaba en silencio."
+    },
+    {
+     "commit": "28dd4c9d",
+     "gravedad": "importante",
+     "modulo": "logistica/salud",
+     "fallo": "Con la migración 202, la reutilización de cachés de lectura se desactivaba y fallaban 34 pruebas de caché y versión del tablero."
+    },
+    {
+     "commit": "f9e2febf",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "La vista previa de montos, que se deshace, dejaba marca de cambio en health_changes y anunciaba versiones de tablero como si se hubieran guardado."
+    },
+    {
+     "commit": "3e65ede8",
+     "gravedad": "importante",
+     "modulo": "salud",
+     "fallo": "Después de la 261, «Diferencias» de inventario tomó el camino lento: pasó de 2,6 a 4,1 s por producción."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "funcion-de-base",
+   "nombre": "Una función de base no fija search_path o pierde su forma rápida",
+   "red": 1,
+   "como": "Consultar pg_proc: search_path fijo, salvo la lista de funciones en línea, que no lo llevan.",
+   "casos": [
+    {
+     "commit": "e37cc83f",
+     "gravedad": "importante",
+     "modulo": "db/inventarios",
+     "fallo": "Las lecturas con historia (H-10) dejaron de expandir en línea inventory_material_line y aparecía un Function Scan, así que las consultas iban más lentas."
+    },
+    {
+     "commit": "bbde31c5",
+     "gravedad": "importante",
+     "modulo": "db",
+     "fallo": "Once funciones SECURITY INVOKER redefinidas en las migraciones 246 y 247 usaban el search_path de la sesión, y un esquema o una tabla temporal con el mismo nombre podía tapar un objeto de public."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "respaldo-anulado",
+   "nombre": "Un registro sigue vigente cuando el que lo respalda se anuló, o se reescribe la anulación",
+   "red": 1,
+   "como": "Consultas tras las suites: ninguna fila vigente con respaldo anulado; ningún UPDATE pisa una anulación previa.",
+   "casos": [
+    {
+     "commit": "0a74eef1",
+     "gravedad": "importante",
+     "modulo": "finanzas/captura",
+     "fallo": "Con una orden incorporada a producción en parte, rechazar después su anticipo (reverso de Finanzas o rechazo de Caja) impedía incorporar el resto: daba CARGO_INCOMPATIBLE y luego 503."
+    },
+    {
+     "commit": "e07c2cb9",
+     "gravedad": "importante",
+     "modulo": "finanzas",
+     "fallo": "Al reversar a mano el pago de un anticipo ya validado, el anticipo seguía «validado»: la cotización mostraba el descuento sin dinero detrás y no se podía registrar otro anticipo."
+    },
+    {
+     "commit": "b7a29680",
+     "gravedad": "importante",
+     "modulo": "finanzas",
+     "fallo": "Finanzas podía reversar el pago de un anticipo por validar y Caja podía validarlo después, lo que dejaba un anticipo «validado» con su pago reversado (descuento sin dinero)."
+    },
+    {
+     "commit": "b7a29680",
+     "gravedad": "menor",
+     "modulo": "finanzas",
+     "fallo": "Rechazar en Caja un anticipo cuyo pago ya estaba reversado sobrescribía quién, cuándo y por qué se había reversado el pago."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "rechazo-como-error",
+   "nombre": "Un rechazo previsible sale como error del sistema",
+   "red": 1,
+   "como": "Toda restricción tiene su mensaje; las conversiones de texto se validan antes; llaves obligatorias en los condicionales.",
+   "casos": [
+    {
+     "commit": "e599c86e",
+     "gravedad": "importante",
+     "modulo": "inventarios/diferencias",
+     "fallo": "GET /inventario/diferencias respondía 500 a todo el laboratorio en cuanto existía un evento malformado (en cuarentena) con un sku_id que no es uuid."
+    },
+    {
+     "commit": "43fff3cd",
+     "gravedad": "importante",
+     "modulo": "crm/dentistas",
+     "fallo": "Al dar de alta un doctor con dos clínicas activas, la API respondía 503 en vez de 409 DENTISTA_CON_CLIENTE_ACTIVO."
+    },
+    {
+     "commit": "3017d82d",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "Los conflictos de Captura › Clientes (revisión cambiada, no encontrado, sucursal inválida) respondían 503 SERVICIO_NO_DISPONIBLE en vez de 409, 404 o 422."
+    },
+    {
+     "commit": "d59ff032",
+     "gravedad": "menor",
+     "modulo": "captura/web",
+     "fallo": "Cuando el proxy respondía 413 o 429 en HTML a una subida de Captura, la web mostraba el archivo como «incierto» o «sin conexión» en lugar de explicar el límite."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "instalacion-real",
+   "nombre": "La instalación real no tiene lo que la de desarrollo sí",
+   "red": 1,
+   "como": "Todo ajuste que el código exige está en los de fábrica; las migraciones largas no heredan el límite de las consultas.",
+   "casos": [
+    {
+     "commit": "c6d9f747",
+     "gravedad": "importante",
+     "modulo": "migrador",
+     "fallo": "La instalación o la actualización podía quedar a medias: una migración que reconstruye un año de datos se cortaba por el límite de 10 s de las consultas."
+    },
+    {
+     "commit": "0af26c12",
+     "gravedad": "importante",
+     "modulo": "instalacion/dentistas",
+     "fallo": "Un laboratorio instalado con npm run instalar (sin la semilla) no tenía estados de clientes, transiciones ni política de crédito, que el alta y la baja de clientes necesitan para operar."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "almacenamiento",
+   "nombre": "Los archivos se comportan distinto según dónde se guardan",
+   "red": 2,
+   "como": "Correr las mismas pruebas de subida, rechazo y repetición con cada almacenamiento.",
+   "casos": [
+    {
+     "commit": "815e1f9e",
+     "gravedad": "importante",
+     "modulo": "archivos",
+     "fallo": "Con S3 como almacenamiento, subir un archivo a una orden abierta fallaba: la comprobación previa abortaba antes de transferir el objeto."
+    },
+    {
+     "commit": "5d1a9705",
+     "gravedad": "importante",
+     "modulo": "archivos",
+     "fallo": "Con S3, un rechazo de negocio (firma de contenido incorrecta) respondía 422 sin dejar recibo terminal: el replay con la misma llave no devolvía el mismo resultado y una llave reutilizada con otro cuerpo no se rechazaba, a diferencia de bytea."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "proxy-contra-api",
+   "nombre": "El proxy rechaza o deja sin límite lo que la API admite",
+   "red": 1,
+   "como": "Cruzar métodos, tamaños y límites de la plantilla del proxy con las rutas registradas.",
+   "casos": [
+    {
+     "commit": "d96c7fdf",
+     "gravedad": "importante",
+     "modulo": "plataforma/proxy",
+     "fallo": "Tras la ronda 1, el listado de archivos (GET /api/v1/archivos) quedó negado con 403 en el proxy."
+    },
+    {
+     "commit": "76fc34bb",
+     "gravedad": "importante",
+     "modulo": "plataforma/proxy/captura",
+     "fallo": "En producción, las subidas de archivos de Captura de más de 256 KB daban 413 en el proxy, aunque la API admite 70 MiB, y no tenían límite de subidas por IP."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "lectura-que-escribe",
+   "nombre": "Una consulta GET cambia datos, sin protección contra peticiones ajenas",
+   "red": 1,
+   "como": "Ningún manejador GET llama a algo que escribe, salvo excepciones con motivo.",
+   "casos": [
+    {
+     "commit": "76fc34bb",
+     "gravedad": "importante",
+     "modulo": "plataforma/auth",
+     "fallo": "GET /auth/salir revocaba la sesión sin CSRF: cualquier página o imagen podía cerrar la sesión de un usuario del ERP."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "dependencia-vulnerable",
+   "nombre": "Una biblioteca tiene una vulnerabilidad publicada",
+   "red": 1,
+   "como": "npm audit de producción en cada auditoría.",
+   "casos": [
+    {
+     "commit": "cd4e98ca",
+     "gravedad": "importante",
+     "modulo": "web/dependencias",
+     "fallo": "La web dependía de react-router 7.18.2, con vulnerabilidades altas publicadas, y el gancho pre-push bloqueaba los envíos."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "parametro-sin-validar",
+   "nombre": "Un ajuste o condición técnica admite un valor que lo deja sin sentido",
+   "red": 3,
+   "como": "¿Qué pasa con cero, negativo, nulo, o con una opción de prueba encendida en producción?",
+   "casos": [
+    {
+     "commit": "2eb6a9e4",
+     "gravedad": "menor",
+     "modulo": "cache/salud",
+     "fallo": "Un límite de caché no válido (0, negativo o no entero) se aceptaba sin error y dejaba la caché sin sentido."
+    },
+    {
+     "commit": "88c011b8",
+     "gravedad": "menor",
+     "modulo": "salud",
+     "fallo": "La migración 262 habría renovado el certificado de Demanda original con una huella nula, dando por válida una proyección con productores incompletos."
+    },
+    {
+     "commit": "063b88b0",
+     "gravedad": "menor",
+     "modulo": "inventarios",
+     "fallo": "Con ERP_CONSUMO_VERIFICAR=1 en producción, cada consulta de Consumo leería dos veces y una diferencia respondería 503."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "borde-de-comando",
+   "nombre": "Un comando falla o se equivoca con fracción, repetición o campo omitido",
+   "red": 2,
+   "como": "Para cada comando: cero, vacío, fracción, todo el saldo, repetido y cuerpo mínimo.",
+   "casos": [
+    {
+     "commit": "7c52ab76",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "Un extra que se cobra por cantidad o por aparato nacía sin cantidad, y ese campo no estaba en la tarjeta del trabajo: el usuario recibía CANTIDAD_INVALIDA sin ver qué corregir. El retiro de «Conjuntos de producción» es decisión de David."
+    },
+    {
+     "commit": "035a8759",
+     "gravedad": "importante",
+     "modulo": "inventarios",
+     "fallo": "No se podía cerrar un recall ni dar de baja todo el saldo de un lote de pieza entera cuando ese saldo tenía la fracción que quedaba de una unidad abierta."
+    },
+    {
+     "commit": "3f2996f1",
+     "gravedad": "importante",
+     "modulo": "inventarios",
+     "fallo": "Editar un artículo sin mandar el campo whole_units le quitaba la marca de pieza entera."
+    },
+    {
+     "commit": "28a3af2a",
+     "gravedad": "importante",
+     "modulo": "inventarios",
+     "fallo": "El mismo resto fraccionario de una unidad abierta podía darse de baja dos veces, y una merma fuera de la unidad no descontaba ese resto."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "cifra-vieja",
+   "nombre": "La pantalla muestra como vigente una cifra vieja o de otro registro",
+   "red": 3,
+   "como": "¿La cifra lleva la clave de lo que la produjo y se marca mientras carga, falla o cambia el registro?",
+   "casos": [
+    {
+     "commit": "1cad0f3b",
+     "gravedad": "importante",
+     "modulo": "finanzas",
+     "fallo": "El diálogo de revertir una decisión de cobranza, y «Se acredita» en el de decisión, mostraban como vigente el saldo de la lista, que puede estar viejo, antes de leer la cuenta."
+    },
+    {
+     "commit": "f2f9e8ee",
+     "gravedad": "importante",
+     "modulo": "finanzas",
+     "fallo": "El diálogo de decisión de cobranza mostraba un saldo vigente tomado de la línea, que puede estar viejo, antes de leer la cuenta."
+    },
+    {
+     "commit": "9d63a435",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "Al cambiar de orden, el formulario de aceptación conservaba el estado «acepta la nueva» de la orden anterior."
+    },
+    {
+     "commit": "9e9ac078",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "La cotización mostraba como vigentes cifras de un estado anterior de la orden mientras se recalculaba."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "calculo-dependencias",
+   "nombre": "Un cálculo en pantalla se borra o repite por campos que no lo afectan, o ignora los que sí",
+   "red": 2,
+   "como": "Cambiar cada campo del formulario y comprobar si el cálculo cambia solo cuando el servidor lo usa.",
+   "casos": [
+    {
+     "commit": "ee19abdc",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "Con planes de prueba, pruebas simples o choques de boca inválidos, la cotización se pedía igual y los montos no se ocultaban, aunque el servidor iba a rechazar esos datos."
+    },
+    {
+     "commit": "d9ec7d0b",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "El total y los montos de la cotización desaparecían por faltas que no cambian el precio (tono, paciente, fechas, textos)."
+    },
+    {
+     "commit": "9e9ac078",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "Los montos se recalculaban al cambiar campos que no influyen en el precio (color, notas, paciente, fechas)."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "pierde-lo-escrito",
+   "nombre": "Se pierde lo escrito o se cae la pantalla al cerrar, guardar o cambiar de vista",
+   "red": 3,
+   "como": "¿Qué se monta, desmonta o vacía al guardar, cerrar y cambiar de módulo? ¿Toda salida pasa por la guarda?",
+   "casos": [
+    {
+     "commit": "43fff3cd",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "La pantalla de Captura ignoraba clics y repetía «Estado de cuenta» para un administrador de clínica."
+    },
+    {
+     "commit": "5ac184e6",
+     "gravedad": "importante",
+     "modulo": "dentistas",
+     "fallo": "Al cerrar «Permisos del portal de la clínica» (Esc, clic fuera, Cancelar o Guardar) se caía el portal; al reabrir salían los datos de la vez anterior."
+    },
+    {
+     "commit": "6854fa0a",
+     "gravedad": "importante",
+     "modulo": "navegacion",
+     "fallo": "Los indicadores de arriba, «← Órdenes» y los atajos salían de Configuración con borradores sin preguntar, y se perdían los cambios."
+    },
+    {
+     "commit": "6854fa0a",
+     "gravedad": "menor",
+     "modulo": "navegacion",
+     "fallo": "Mi cuenta no se sostenía al cambiar de módulo: se desmontaba la pantalla anterior."
+    },
+    {
+     "commit": "60fdf200",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "Al guardar una orden nueva, a veces se desmontaba el panel de archivos y se perdía lo escrito y el clic en «Agregar enlace de escaneo»."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "registro-abierto",
+   "nombre": "Un registro abierto desde la dirección o la lista se cierra o no abre",
+   "red": 2,
+   "como": "Por cada página con detalle: simular 503 y falta de red, y abrir un registro fuera de la primera página.",
+   "casos": [
+    {
+     "commit": "2001bd15",
+     "gravedad": "importante",
+     "modulo": "ordenes",
+     "fallo": "La página de una orden se cerraba y perdía el folio de la dirección ante un error de red o un 503, como si la orden no existiera."
+    },
+    {
+     "commit": "5acfa91a",
+     "gravedad": "importante",
+     "modulo": "ordenes",
+     "fallo": "La orden abierta se cerraba cuando una acción la sacaba de la lista filtrada o cuando el enlace traía un folio de otra página."
+    },
+    {
+     "commit": "63dc7e38",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "El folio de la bandeja «Por aceptar» abría Captura pidiendo elegir contexto, sin mostrar la orden ni la «Revisión del laboratorio»."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "modo-de-componente",
+   "nombre": "Un componente funciona en un modo de uso y no en el otro",
+   "red": 3,
+   "como": "Si un componente recibe el registro de dos formas: ¿produce lo mismo en ambas?",
+   "casos": [
+    {
+     "commit": "21422198",
+     "gravedad": "importante",
+     "modulo": "ordenes",
+     "fallo": "En el detalle completo de Órdenes no aparecían las acciones de la orden."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "sesion-y-navegador",
+   "nombre": "El acceso o una ventana falla por cómo se comporta el navegador",
+   "red": 3,
+   "como": "¿Qué ve la persona si la petición falla, vuelve con Atrás, no hay almacenamiento o se bloquea la ventana?",
+   "casos": [
+    {
+     "commit": "208dd5ba",
+     "gravedad": "menor",
+     "modulo": "sesion",
+     "fallo": "Al cerrar sesión con una captura abierta, el navegador preguntaba «¿Salir del sitio?»."
+    },
+    {
+     "commit": "d59ff032",
+     "gravedad": "importante",
+     "modulo": "plataforma/web",
+     "fallo": "Si POST /auth/salir fallaba (403 por CSRF viejo, 5xx o red), la web daba la sesión por cerrada y navegaba al inicio aunque la sesión seguía viva en el servidor. En Recepción el fallo se ignoraba sin aviso."
+    },
+    {
+     "commit": "671fa9b1",
+     "gravedad": "importante",
+     "modulo": "captura",
+     "fallo": "«Imprimir orden» podía quedar bloqueado por el bloqueador de ventanas emergentes y aun así registrar la impresión."
+    },
+    {
+     "commit": "4853746a",
+     "gravedad": "importante",
+     "modulo": "acceso",
+     "fallo": "Sin sessionStorage disponible (modo privado o bloqueado), la puerta de acceso redirigía sola sin freno y podía quedar en un ciclo de idas al proveedor."
+    },
+    {
+     "commit": "a154a50d",
+     "gravedad": "importante",
+     "modulo": "acceso",
+     "fallo": "Al volver con Atrás desde la página de acceso, la puerta quedaba en blanco para siempre."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "texto-y-espacio",
+   "nombre": "Algo queda cortado, encimado, fuera de su caja, o salta",
+   "red": 2,
+   "como": "En las capturas por pantalla y ancho: textos cortados, cajas que se cruzan y posición antes y después de cada acción.",
+   "casos": [
+    {
+     "commit": "953a0f99",
+     "gravedad": "menor",
+     "modulo": "ordenes",
+     "fallo": "En el detalle completo de Órdenes, el botón de refrescar quedaba encimado con la ✕ que cierra el panel."
+    },
+    {
+     "commit": "78ca106a",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "La tabla de implantes de Barras se salía de la tarjeta de captura."
+    },
+    {
+     "commit": "69b4f882",
+     "gravedad": "menor",
+     "modulo": "ux",
+     "fallo": "Al subir la letra mínima a 12 px, varios textos del portal quedaron cortados o encimados: filtros, selectores, columnas de Usuarios y Reservas."
+    },
+    {
+     "commit": "fe581fc1",
+     "gravedad": "menor",
+     "modulo": "produccion/ordenes",
+     "fallo": "Con letra de 12 px se encimaban las fechas del eje de Analítica y las etiquetas (Badge) se partían en dos líneas."
+    },
+    {
+     "commit": "4c894a81",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "Al descartar o guardar la edición, el foco no volvía al botón «Terminar orden para aprobar», y los campos con foco quedaban tapados por la barra fija de arriba."
+    },
+    {
+     "commit": "c915820f",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "Al elegir doctor, la pantalla de nueva orden saltaba: los avisos de arriba desaparecían y volvían mientras se recargaban las referencias, y aparecía «Cargando…»."
+    },
+    {
+     "commit": "9e9ac078",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "La pantalla de nueva orden saltaba al elegir doctor o marcar piezas, porque los mensajes que aparecían empujaban el contenido de abajo."
+    },
+    {
+     "commit": "7dd92e92",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "En el aviso «Salir de captura» los botones se salían del diálogo, y además se mostraba «Guardar borrador y salir» deshabilitado sin forma de activarlo."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "codigo-crudo",
+   "nombre": "La pantalla o un archivo muestra un código interno",
+   "red": 1,
+   "como": "Toda propiedad de estado que se muestra o exporta pasa por su mapa de etiquetas.",
+   "casos": [
+    {
+     "commit": "953a0f99",
+     "gravedad": "menor",
+     "modulo": "logistica",
+     "fallo": "El encabezado de la ruta del mensajero mostraba el código crudo «en_ruta» en lugar de su etiqueta."
+    },
+    {
+     "commit": "21422198",
+     "gravedad": "menor",
+     "modulo": "logistica",
+     "fallo": "El CSV del manifiesto de Logística mostraba los códigos de estado crudos (abierta, en_ruta, entregada) en lugar de las palabras de la web."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "aviso-confuso",
+   "nombre": "Un aviso falta, sobra, se repite o no dice qué hacer",
+   "red": 3,
+   "como": "Con cada falta por separado: ¿sale un solo aviso, dice qué hacer y la opción que sugiere existe?",
+   "casos": [
+    {
+     "commit": "21422198",
+     "gravedad": "menor",
+     "modulo": "configuracion",
+     "fallo": "En Configuración, «Guardar cambios» quedaba deshabilitado sin decir que faltaba el motivo."
+    },
+    {
+     "commit": "a5023a5c",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "A una persona sin ningún contexto que capture, el aviso le pedía elegir otra recepción que no existía."
+    },
+    {
+     "commit": "222a8f31",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "El botón «Deshacer cambio de tipo» aparecía al elegir el primer tipo, cuando no había nada que recuperar, y quedaba suelto en la rejilla."
+    },
+    {
+     "commit": "1af7bf64",
+     "gravedad": "menor",
+     "modulo": "configuracion",
+     "fallo": "Configuración lanzaba un aviso de React por un atributo title booleano en «Sin efecto todavía»."
+    },
+    {
+     "commit": "ee19abdc",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "En trabajos de Barras salían dos avisos por la misma falta de color («elige el color en el colorímetro» y «elige un tono de la guía»)."
+    },
+    {
+     "commit": "e3b87075",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "«Revisa antes de guardar» mostraba la misma falta dos veces con distinta redacción («marca sus piezas» y «marca al menos un diente»)."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "decision-de-pantalla",
+   "nombre": "La pantalla no sigue un texto, orden o contenido que David ya decidió",
+   "red": 3,
+   "como": "¿Los pasos, columnas y textos coinciden con la maqueta o decisión citada?",
+   "casos": [
+    {
+     "commit": "c54b9508",
+     "gravedad": "menor",
+     "modulo": "ordenes",
+     "fallo": "El Resumen de la orden no mostraba el material que dejó la clínica ni su destino, aunque Logística sí lo veía."
+    },
+    {
+     "commit": "63473e14",
+     "gravedad": "menor",
+     "modulo": "inventarios",
+     "fallo": "El aviso «La lista cambió y se actualizó» salía en cualquier 409 de Inventarios, incluso en comandos que no salen de una lista con foto."
+    },
+    {
+     "commit": "fd247487",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "La tarjeta de Barras no seguía la maqueta aprobada: las instrucciones iban antes que los implantes, la tabla no se veía hasta tocar implantes y columnas y textos tenían otro nombre."
+    },
+    {
+     "commit": "496249db",
+     "gravedad": "menor",
+     "modulo": "produccion",
+     "fallo": "En Destajo desapareció «La estimación es solo referencia», una frase que David pidió conservar."
+    }
+   ],
+   "medicion": null
+  },
+  {
+   "id": "lista-incompleta",
+   "nombre": "Una lista u orden alfabético no muestra todo, o lo muestra fuera de lugar",
+   "red": 3,
+   "como": "¿La lista parte de los padres aunque no tengan hijos? ¿Ordena igual en el servidor y en la pantalla?",
+   "casos": [
+    {
+     "commit": "671fa9b1",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "La cotización no mostraba los trabajos sin líneas (p. ej. «Sin cotizar»), así que parecía que faltaban trabajos."
+    },
+    {
+     "commit": "0e0eeea1",
+     "gravedad": "menor",
+     "modulo": "captura",
+     "fallo": "En la lista de doctores, los nombres con «ñ» quedaban mezclados con los de «n», en vez de ir después."
+    }
+   ],
+   "medicion": null
+  }
+ ]
+}

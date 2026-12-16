@@ -248,10 +248,12 @@ Quien despliega necesita la autorización de David para ese paso a main y ese de
 Railway no se cambian sin otra autorización.
 
 **Antes de fusionar en main**
-1. CI completo a mano sobre `dev`, con API y navegador (`workflow_dispatch`), o la evidencia combinada tras un rojo,
-   según la regla de AGENTS.md (Infraestructura, PR de `dev` a `main`), y verificación local con el arnés aislado
-   (AGENTS §Verificación). El PR de `dev` a `main` lleva las dos: la descripción con la verificación local y el enlace a
-   las corridas.
+1. Verificación completa en local sobre el commit de `dev` que pasa (David, 2026-12-15): `npm run verificar`,
+   `npm run test:api -- --seguir`, `npm run test:db-isolation` y `npm run test:navegador-completo`, según AGENTS.md
+   (Infraestructura, PR de `dev` a `main`), incluida la repetición de `test:db-isolation` y `test:api` si después
+   entró algo que no sea solo `.md` o `apps/web/`. El PR de `dev` a
+   `main` lleva su tabla con el commit y el árbol limpio. El CI completo en
+   GitHub (`workflow_dispatch`) queda como alternativa.
 2. Migraciones: `git diff --name-only origin/main origin/dev -- production-board-v2/apps/api/migrations`. Si `dev` trae
    alguna, la base de Railway se migra aparte, con OK de David, antes de desplegar la API (`erp:sincronizar` no
    despliega la API si la base de Railway no está en la misma migración que main).
@@ -978,7 +980,7 @@ David para Railway (AGENTS.md, Infraestructura).
 | P-8 | Memoria y CPU | **Sin tope de memoria ni de CPU (David, 2026-11-18).** La aplicación usa lo que necesite; solo se vigila con una alerta para dimensionar. Comprobado el 2026-11-18: el contenedor de la API ya tiene 8 GB y 8 vCPU de tope, el máximo del plan, y Railway cobra lo que se usa. En 7 días usó 159 MB de media y 429 MB de máximo. Los «512 MiB» de `ERP-RAILWAY-PRUEBAS.md` eran el presupuesto del arnés (D-A3, ya retirado), no un límite de Railway; los servicios de Railway no tienen recorte propio. En carga, con 40 usuarios, el heap llegó a 989 MB en local | — |
 | P-9 | Una sola réplica de la API | Las lecturas compartidas y sus refrescadores viven en el proceso: dos réplicas no comparten caché | Regla de operación |
 | P-10 | Aviso de privacidad | David decidió crearlo (2026-10-29). Se le pidió al laboratorio con apoyo de LABDEN (ARR-09). Se conserva todo, sin anonimizar (PLA-08). Lo emite el laboratorio | Laboratorio |
-| P-11 | Alerta mínima | Nada avisa si el portal cae o hay errores 5xx. Basta un chequeo externo de `/api/v1/salud` y las alertas de Railway | David (servicio externo) |
+| P-11 | Alerta mínima | **En parte (2026-12-15):** UptimeRobot avisa a David por correo si `/api/v1/salud` falla o el proveedor de identidad cae (`ERP-OPERACION-PILOTO.md` §6). Faltan los 5xx de otras rutas | David (servicio externo) |
 | P-12 | Prueba del límite por IP (§5, H-32) | Configurado en el nginx del portal y sin prueba | Construir |
 | P-13 | Bloqueo por intentos en el Keycloak de Railway (§4.4) | Por confirmar en su realm | Hace la operación |
 

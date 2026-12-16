@@ -55,6 +55,8 @@ export async function autorizarEdicionNativa(c,config,auth,{orderId,contextId,bo
 export async function editarOrdenCapturaNativa(c,config,{auth,key,orderId,body,expectedAdminRevision,reenviar=false,quoteReference=null,cotizarEdicion=null,actualizarAceptacion=null,avisarContraparte=null,acceptanceCommitments=[]}){
  const {dto,lab}=await autorizarEdicionNativa(c,config,auth,{orderId,contextId:body.context_id,body,lock:true});
  if(dto.admin_revision!==expectedAdminRevision||dto.revision!==body.expected_revision)fail('REVISION_CAMBIO');
+ // R-123: la recepción ya registrada solo se corrige con el ajuste administrativo con motivo; editar el pedido no la cambia ni la borra.
+ if(lab&&dto.header.received_at)body={...body,header:{...body.header,received_at:dto.header.received_at}};
  if(reenviar&&dto.cycle.review_status!=='requiere_correccion')fail('TRANSICION_INVALIDA');
  const requiresQuote=dto.header.requesting_dentist_id!==body.header.requesting_dentist_id||body.works.length!==dto.works.length||body.works.some(w=>{const old=dto.works.find(x=>x.work_id===w.work_id);return !old||!mismoContenidoCotizable(old,w);});
  const quoteNeeded=requiresQuote||reenviar&&dto.commercial_access&&!lab;

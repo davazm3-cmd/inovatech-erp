@@ -62,7 +62,10 @@ const aceptarCon=async(who,ctx,f)=>{const s=await dto(f.id),day=(await owner.que
  return http.post(who,`${base}/${f.id}/aceptacion`,{context_id:ctx,expected_revision:s.admin_revision,expected_order_revision:s.revision,quote_revision:f.quoteRevision,priority:'normal',site_id:null,observations:null,commitments:s.works.map(w=>({work_id:w.work_id,committed_due_date:day,requested_due_date_response:null,reason_code:'otro',reason:'Compromiso SINTÉTICO'}))},{extraHeaders:{'x-order-context':ctx}});};
 const errores=r=>r.body.acceptance_errors??[r.body];
 test('CA-113 R-113 (antes V-252): sin economía y con la revisión vieja, la aceptación procede con la cotización vigente y no trae importes',async()=>{
- const f=await crear({prices:['100.00']});await desactualizar(f);sinEconomia=await usuarioSinEconomia();const{who,ctx}=sinEconomia;
+ // La edición conserva la recepción (R-123) y una orden recibida exige el calendario para proponer la fecha (V-060).
+ await calendario();const f=await crear({prices:['100.00']}),recibida=(await dto(f.id)).header.received_at;assert.ok(recibida);
+ await desactualizar(f);assert.equal((await dto(f.id)).header.received_at,recibida,'la edición conserva la recepción');
+ sinEconomia=await usuarioSinEconomia();const{who,ctx}=sinEconomia;
  const vigente=(await owner.query('SELECT current_quote_revision::text r FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0].r;
  assert.notEqual(vigente,String(f.quoteRevision),'la revisión que mandará el cliente es vieja');
  const r=await aceptarCon(who,ctx,f);assert.equal(r.status,200,JSON.stringify(r.body));assert.doesNotMatch(JSON.stringify(r.body),importes);
