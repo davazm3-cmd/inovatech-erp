@@ -179,6 +179,9 @@ La API que arranca lleva las listas de Órdenes, Tablero de producción, Consumo
 API, y esperan verlos al instante; con la foto de hasta 30 s de producción (LIS-30) fallarían según qué termine primero. La
 suite `erp-lis30-listas` ejercita el atraso real y exige `--frescura-listas 30`. Producción no admite 0.
 
+Donde esta guía dice «el CI» se refiere al flujo de `ci.yml`, que ya no corre en GitHub (David, 2026-12-15): todo se corre
+en local.
+
 Para correr muchas suites seguidas (David, 2026-12-15; AGENTS.md, Infraestructura), desde `production-board-v2` con la
 pila arriba y la web compilada (`npm run build`):
 

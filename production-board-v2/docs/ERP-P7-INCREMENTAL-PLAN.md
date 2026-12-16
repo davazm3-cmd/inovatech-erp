@@ -378,7 +378,7 @@ se cumplen, la del autor por poco.
 | Páginas del tablero (lector) | 110 | 254 |
 | `/produccion/resumen` | 546 | 357 |
 
-## Sprint 9: el resumen de Producción no espera al refrescador (hecho; meta cumplida en local; David 2026-12-15, opción A)
+## Sprint 9: el resumen de Producción no espera al refrescador (hecho; en Railway mejora, pero no cumple toda la meta; David 2026-12-15, opción A)
 
 - **Problema.** El resumen tenía llamadas de más de 3 s: 12, 11 y 19 de unas 1 400 en rep14, rep15 y rep16, con un
   máximo de 16 s. Ya ocurría antes del hilo del sprint 8.
@@ -404,8 +404,26 @@ del sprint 8. Una corrida por columna (vol26k_base, 60 usuarios, 900 s, n=985):
 | Esperas de reserva | 10 | 0 |
 
 - **No construido:** poner el resumen primero en el refrescador (opción B). No hizo falta para la meta.
-- **Falta** confirmarlo en Railway, donde la espera sí aparece con el hilo encendido. Es una corrida pagada y necesita el OK
-  de David.
+
+**Resultado en Railway (rep17, 2026-12-16 01:30–02:32 UTC, `main` 1c349049).** Misma jornada y carga que rep16: 339/339
+escrituras, 0 errores y certificado válido al inicio y al final.
+
+| | rep16 | rep17 | Meta |
+|---|---:|---:|---|
+| Resumen: llamadas de más de 3 s (n=1 404) | 19 | 6 | 0 ✗ |
+| Resumen: p99 (ms) | 4 081 | 904 | < 1 500 ✓ |
+| Resumen: p95 (ms) | 357 | 276 | – |
+| Resumen: máximo (ms) | 16 014 | 9 117 | – |
+| Esperas de reserva de `resumen_produccion` | 24 | 0 | – |
+| Autor del tablero: p95 (ms) | 1 590 | 1 475 | < 1 600 ✓ |
+| `/tablero/ordenes/consultas`: p95 (ms) | 924 | 1 004 | < 600 ✗ |
+
+- **Lo que queda.** Las 6 llamadas cayeron en dos momentos: 5 en el minuto 28 y 1 en el 36. Son los únicos minutos con
+  esperas de la reserva del tablero (2 y 1), y en cada uno se programaron 12 fronteras.
+- **Causa probable, sin reproducir todavía.** La preparación del tablero vence cuando una entrega cumple 30 días. Si varias
+  los cumplen casi juntas, vence una y otra vez: el resumen espera a que se rehaga y, si vuelve a vencer mientras tanto,
+  calcula todo por su cuenta (`time_boundary`). Hubo otros minutos con 12 fronteras y sin llamadas de más de 3 s (el 21).
+- **Siguiente:** reproducirlo en una prueba y presentar a David las opciones antes de cambiar código.
 
 ## Otros candidatos (después del tablero)
 Candidatos:
