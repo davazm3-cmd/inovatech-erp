@@ -297,7 +297,7 @@ test('AUD-22 · carga inicial: Almacén descarga la plantilla sin costo, un arch
     await abrirCarga(alm.page);
     assert.equal(await alm.page.getByTestId('inv-carga-sin-costos').count(), 0);
     assert.equal((await plantilla(alm.page)).replace(/^\uFEFF/, '').split(/\r?\n/)[0], 'articulo,almacen,lote,caducidad,cantidad,costo_unitario,documento');
-    await validar(alm.page, `articulo,almacen,lote,caducidad,cantidad,costo_unitario\r\n${codigos[0]},PRODUCCION,L-${tag}-3,${vence},1,\r\n${codigos[1]},PRODUCCION,L-${tag}-4,${vence},1,7.5\r\n`);
+    await validar(alm.page, `articulo,almacen,lote,caducidad,cantidad,costo_unitario\r\n${codigos[0]},ALMACEN-PRINCIPAL,L-${tag}-3,${vence},1,\r\n${codigos[1]},ALMACEN-PRINCIPAL,L-${tag}-4,${vence},1,7.5\r\n`);
     await alm.page.getByTestId('inv-carga-resumen').waitFor();
     assert.deepEqual(await alm.page.getByTestId('inv-carga-linea-costo').allInnerTexts(), ['$40.26 · de referencia', '$7.50 · capturado']);
   });

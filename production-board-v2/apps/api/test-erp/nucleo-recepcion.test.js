@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {pagosYCostos, owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config, USERS, ALMACEN_PRINCIPAL, esperarBloqueadas, afirmarEsperaEn} from './helpers.js';
+import {pagosYCostos, owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config, USERS, ALMACEN_PRINCIPAL, esperarBloqueadas, afirmarEsperaEn, almacenHeredado} from './helpers.js';
 import {poolRuntime} from '../src/conexiones.js';
 
 // Núcleo de la recepción de materiales (fase 3.3) en el perfil erp, sobre PostgreSQL real. Reúne las suites heredadas
@@ -143,11 +143,11 @@ async function articulo({active = true} = {}) {
   assert.equal(r.status, 201, JSON.stringify(r.body));
   return {skuId: r.body.sku_id, code};
 }
-// Almacén propio por el comando real.
+// Bodega única: la API ya no crea almacenes; el fixture es un almacén heredado (como los que deja una instalación anterior).
 async function almacen({active = true} = {}) {
-  const r = await http.post(S.rec, '/api/v1/inventario/almacenes', {code: codigo('ALM-RC'), name: `Almacén fixture recepción ${sufijo} · SINTÉTICO`, kind: 'otro', active});
-  assert.equal(r.status, 201, JSON.stringify(r.body));
-  return r.body.warehouse_id;
+  const id = await almacenHeredado(codigo('ALM-RC'));
+  if (!active) await owner.query('UPDATE warehouses SET active=false WHERE laboratory_id=$1 AND id=$2', [lab, id]);
+  return id;
 }
 // Lote existente SIN existencia: solo la fila del lote (fixture del propietario, sin movimientos, no toca el libro mayor). La
 // recepción real siempre crea el lote con su movimiento y nunca sin fecha.

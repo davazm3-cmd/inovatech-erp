@@ -364,12 +364,53 @@ Medido en local como A/B: misma corrida que s6consumo60d (vol26k_base reanclada,
   hilo, pero siguen por debajo de 150 ms.
 - **Comparabilidad.** La ruta ya no marca las fases `filtrar_ordenar` ni `posiciones`: su costo cae dentro de
   `calcular_tablero`. Por eso esa fase no se compara con la del sprint 7.
-- **Falta** la confirmación en Railway (David, 2026-12-15, OK): autor p95 < 1 600 ms y `guardar_consulta` p95 < 50 ms.
+
+## Resultado del sprint 8 en Railway (2026-12-15, INFORME-RAILWAY-20261215-HILO)
+
+Código a1fb442, misma jornada y carga que rep15: 339/339 escrituras y certificado ✓ al inicio y al final. Las dos metas
+se cumplen, la del autor por poco.
+
+| p95 (ms) | rep15 | rep16 |
+|---|---:|---:|
+| Autor del tablero (meta < 1 600) | 1 707 | 1 590 |
+| `guardar_consulta` del tablero (meta < 50) | 340 | 26 |
+| Lector del tablero | 744 | 481 |
+| Páginas del tablero (lector) | 110 | 254 |
+| `/produccion/resumen` | 546 | 357 |
+
+## Sprint 9: el resumen de Producción no espera al refrescador (hecho; meta cumplida en local; David 2026-12-15, opción A)
+
+- **Problema.** El resumen tenía llamadas de más de 3 s: 12, 11 y 19 de unas 1 400 en rep14, rep15 y rep16, con un
+  máximo de 16 s. Ya ocurría antes del hilo del sprint 8.
+- **Causa.** Con la foto vencida y un COMMIT sin cubrir, el lector esperaba la reserva del refrescador de lecturas (hasta
+  10 s). El refrescador rehace las cachés en serie y el resumen de Producción es la última, detrás de Consumo y
+  Diferencias. `esperas_reserva` de `resumen_produccion`: 19, 15 y 24; agotadas: 0, 1 y 3.
+- **Cambio.** La ruta pide el resumen con `esperarReserva:false`: el primer lector calcula y los simultáneos comparten ese
+  cálculo. El atraso máximo sigue en 1 minuto (David, 2026-10-17).
+- **Lo que no cambia.** Para calcular, el resumen lee la preparación del tablero, que sí espera su propia reserva: la del
+  refrescador del tablero, que solo rehace esa preparación (sprint 1 de la opción A). En rep14, rep15 y rep16 hubo entre
+  3 y 5 de esas esperas, ninguna agotada.
+- **Meta:** ninguna llamada de más de 3 s y p99 < 1 500 ms.
+
+Medido en local con `ERP_TABLERO_HILO=0`, porque con el hilo encendido la espera no apareció en las dos corridas locales
+del sprint 8. Una corrida por columna (vol26k_base, 60 usuarios, 900 s, n=985):
+
+| `/produccion/resumen` | s8rep-hilo0 | resumen-hilo0 |
+|---|---:|---:|
+| Llamadas de más de 3 s | 3 | 0 |
+| p95 (ms) | 178 | 185 |
+| p99 (ms) | 2 387 | 705 |
+| Máximo (ms) | 5 391 | 1 366 |
+| Esperas de reserva | 10 | 0 |
+
+- **No construido:** poner el resumen primero en el refrescador (opción B). No hizo falta para la meta.
+- **Falta** confirmarlo en Railway, donde la espera sí aparece con el hilo encendido. Es una corrida pagada y necesita el OK
+  de David.
 
 ## Otros candidatos (después del tablero)
 Candidatos:
 - Diferencias: la consulta de demanda original y las dos validaciones de su certificado;
 - preparación del tablero en el proceso (`build_flow_model` y `construir_preparado`, ≈330 ms p95 cada una);
 - el corte de Órdenes (`proyectarComprimir`) y Salud, los mayores consumidores de CPU en el perfil local;
-- retención de `history_change_days` (2,6 M filas en la copia anual, sobre todo del reanclaje);
+- ~~retención de `history_change_days`~~: hecha en la 269 (2026-12-12, David: «termina el sprint»): `history_change_purge` borra una vez al día, por tandas y con al menos 50 000 sobrantes, las marcas de Historial de otra instancia o anteriores al xmin; cada tanda deja su marca (`retencion-historial.js`);
 - la fuente del corte de Órdenes (`ordenes-corte`), con el mismo patrón.

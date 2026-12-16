@@ -73,6 +73,31 @@ test('panel: el resumen de Producción vence con el reloj aunque nada cambie y e
   }finally{await app.close();}
 });
 
+// LIS-30: con la foto vencida y el refrescador de lecturas ocupado en otras cachés (reserva tomada), el lector calcula en vez de
+// esperar hasta 10 s, y los lectores simultáneos comparten ese cálculo.
+test('panel: con la foto vencida y una reserva pendiente, el resumen de Producción se calcula una vez sin esperar',async()=>{
+  // Sin refrescador de lecturas nadie renueva la foto ni libera la reserva: es el refrescador ocupado, a voluntad.
+  const app=await createApp({...config,frescura:{...config.frescura,panelMs:1000}},{refrescador:true,refrescadorLecturas:false});
+  const http=cliente(app),admin=await sesion('admin'),recepcion=await sesion('recepcion');
+  const lectura=app.lecturasRefrescables.find(l=>l.nombre==='resumen_produccion');
+  try{
+    assert.ok(lectura,'el resumen es una lectura refrescable');
+    const antes=ok(await http.get(admin,'/api/v1/produccion/resumen'));
+    await capturarOrden(http,recepcion,{patient:'Panel sin espera · SINTÉTICO'});
+    await app.refrescador.esperar();
+    await new Promise(r=>setTimeout(r,1100));
+    lectura.reservar();
+    const c0=estadisticasCache().resumen_produccion;
+    const leidos=(await Promise.all(Array.from({length:5},()=>http.get(admin,'/api/v1/produccion/resumen')))).map(r=>ok(r));
+    const c1=estadisticasCache().resumen_produccion;
+    assert.equal(c1.esperas_reserva-c0.esperas_reserva,0,'ningún lector espera la reserva');
+    assert.equal(c1.productores-c0.productores,1,'los cinco comparten un cálculo');
+    assert.equal(c1.calculos_propios-c0.calculos_propios,0);
+    for(const r of leidos)assert.ok(r.calculado_en>antes.calculado_en,'la respuesta no es la foto vencida');
+    assert.equal(lectura.reservas,1,'la reserva seguía tomada');
+  }finally{lectura?.liberarReserva(Infinity);await app.close();}
+});
+
 // Reportes (15 min): Rentabilidad sirve la foto tras una escritura; «Actualizar» devuelve lo mismo que otra aplicación.
 test('reportes: Rentabilidad sirve la misma foto tras una captura; «Actualizar» calcula lo mismo que otra aplicación',async()=>{
   const app=await nuevaApp(),http=cliente(app),admin=await sesion('admin'),recepcion=await sesion('recepcion'),otra=await nuevaApp(),http2=cliente(otra);

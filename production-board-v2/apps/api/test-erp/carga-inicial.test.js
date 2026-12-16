@@ -119,7 +119,7 @@ test('D17: un archivo válido entra todo: lotes, entradas «carga inicial», cos
     const la = codigo('L'), lb = codigo('L'), lv = codigo('LV');
     // Punto y coma como separador y BOM, como lo guarda Excel en algunas configuraciones.
     const csv = `﻿${CABECERA.replaceAll(',', ';')}\r\n${a};ALMACEN-PRINCIPAL;${la};${await fecha(300)};10;100.5;FAC-1\r\n${b};ALMACEN-PRINCIPAL;${lb};;3;;\r\n`
-      + `${a};PRODUCCION;${lv};${await fecha(-10)};2;5;"Remisión 7, caja 2"\r\n`;
+      + `${a};ALMACEN-PRINCIPAL;${lv};${await fecha(-10)};2;5;"Remisión 7, caja 2"\r\n`;
     // AUD-22: los costos explícitos los captura quien tiene el permiso de costos (Almacén con «Pagos y costos» en esta prueba).
     await conPagosYCostos(async () => {
       const v = (await validar(csv)).body;
@@ -144,7 +144,7 @@ test('D17: un archivo válido entra todo: lotes, entradas «carga inicial», cos
       assert.deepEqual(filas.map(f => [f.sku, f.lote, f.alm, f.t, f.q, f.costo, f.prom, f.fuente, f.cl, f.fl]), [
         [a, la, 'ALMACEN-PRINCIPAL', 'recepcion', '10.0000', '100.5000', '100.5000', 'carga_inicial', '100.5000', 'carga_inicial'],
         [b, lb, 'ALMACEN-PRINCIPAL', 'recepcion', '3.0000', null, null, 'sin_costo', null, 'sin_costo'],
-        [a, lv, 'PRODUCCION', 'recepcion', '2.0000', '5.0000', '5.0000', 'carga_inicial', '5.0000', 'carga_inicial']]);
+        [a, lv, 'ALMACEN-PRINCIPAL', 'recepcion', '2.0000', '5.0000', '5.0000', 'carga_inicial', '5.0000', 'carga_inicial']]);
       assert.deepEqual(filas.map(f => f.e === 'infinity'), [false, true, false], '«no caduca» solo en aleaciones');
       assert.equal(filas[2].document, 'Remisión 7, caja 2');
       // Kardex: tipo visible «carga inicial» con su folio; el lote vencido queda caducado (no elegible).
@@ -177,7 +177,7 @@ test('AUD-22: sin el permiso de costos, un costo en el archivo rechaza la valida
   const lote = codigo('L'), vence = await fecha(300);
   const antes = await tablas();
   // Basta un costo en una línea: la petición completa se rechaza (también con punto y coma y la columna escrita de otra forma).
-  for (const csv of [`${CABECERA}\r\n${a},ALMACEN-PRINCIPAL,${lote},${vence},4,,\r\n${a},PRODUCCION,${lote},${vence},2,9.5,`,
+  for (const csv of [`${CABECERA}\r\n${a},ALMACEN-PRINCIPAL,${lote},${vence},4,,\r\n${a},ALMACEN-PRINCIPAL,${codigo('L')},${vence},2,9.5,`,
     `articulo;almacen;lote;caducidad;cantidad;Costo Unitario\r\n${a};ALMACEN-PRINCIPAL;${lote};${vence};4;0`]) {
     let r = await validar(csv);
     assert.deepEqual([r.status, r.body.code], [403, 'NO_AUTORIZADO'], JSON.stringify(r.body));
@@ -259,7 +259,7 @@ test('AUD-22: quien tiene el permiso de costos (Almacén con el rol real «Pagos
     const conRef = await articulo('acrilicos', '12.5'), libre = await articulo('acrilicos');
     const vence = await fecha(300);
     const csv = `${CABECERA}\r\n${libre},ALMACEN-PRINCIPAL,${codigo('L')},${vence},4,7.75,FAC-${sufijo}\r\n${conRef},ALMACEN-PRINCIPAL,${codigo('L')},${vence},2,,\r\n`
-      + `${conRef},PRODUCCION,${codigo('L')},${vence},1,13.1,`;
+      + `${conRef},ALMACEN-PRINCIPAL,${codigo('L')},${vence},1,13.1,`;
     const v = (await validar(csv)).body;
     assert.equal(v.summary.with_errors, 0, JSON.stringify(v.lines));
     assert.deepEqual([v.costs_visible, v.lines.map(l => [l.cost_origin, l.unit_cost])],
@@ -283,7 +283,7 @@ test('AUD-22 (revisión): un costo capturado de más de 10 enteros es un error d
     const vence = await fecha(300);
     // La segunda línea (10 enteros, el máximo de la columna) es válida: solo se valida, para no dejar en la base compartida
     // de la suite un lote con un costo así.
-    const grande = `${CABECERA}\r\n${a},ALMACEN-PRINCIPAL,${codigo('L')},${vence},1,12345678901,\r\n${a},PRODUCCION,${codigo('L')},${vence},1,9999999999.9999,`;
+    const grande = `${CABECERA}\r\n${a},ALMACEN-PRINCIPAL,${codigo('L')},${vence},1,12345678901,\r\n${a},ALMACEN-PRINCIPAL,${codigo('L')},${vence},1,9999999999.9999,`;
     const v = (await validar(grande)).body;
     assert.deepEqual(v.lines.map(l => [l.errors.length > 0, l.cost_origin, l.unit_cost]), [[true, null, null], [false, 'capturado', '9999999999.9999']],
       JSON.stringify(v.lines));

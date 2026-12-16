@@ -4,8 +4,8 @@
 //    Cobranza; «Columnas» muestra las demás y la elección se recuerda; sin economía no hay columnas de dinero; a 1500 px, todas.
 //  · AUD-123: un rechazo del servidor se lee sin el código técnico (el código sigue en la respuesta).
 //  · H-109: el texto gris de Órdenes, Inventarios y Finanzas llega a 4.5:1 y no hay letra de menos de 10 px.
-//  · H-111: Configuración › Almacenes: un 409 conserva lo escrito, adopta la versión vigente y dice qué cambió; al volver a guardar
-//    quedan los dos cambios.
+//  · H-111: Configuración › Estaciones (antes Almacenes, que se quitó con la bodega única del 2026-12-15): un 409 conserva lo
+//    escrito, adopta la versión vigente y dice qué cambió; al volver a guardar quedan los dos cambios.
 //  · H-45: Producción restaura desde la dirección también Inspección, No conformidades, Historial y Detalle de orden.
 //  · H-113: el Tablero de Flujo vacío dice por qué (filtros, sin órdenes, sin unidades).
 //  · H-114: en el teléfono la barra ejecutiva no ocupa Inventarios; Mensajero y Despacho caben sin cortes.
@@ -192,38 +192,41 @@ test('H-109 · Órdenes, Inventarios y Finanzas: texto con 4.5:1 o más y sin le
 
 // ── AUD-123, H-51 y H-111 en Configuración ──────────────────────────────────────────────────────────────────────────────────
 
-test('H-111 · Almacenes: un 409 conserva lo escrito, adopta la versión vigente y al volver a guardar quedan los dos cambios', async () => {
+// Bodega única (David, 2026-12-15): la pantalla Almacenes se quitó; H-111 se comprueba en Estaciones, que usa el mismo aviso.
+test('H-111 · Estaciones: un 409 conserva lo escrito, adopta la versión vigente y al volver a guardar quedan los dos cambios', async () => {
   const s = await login('admin-lab');
   const otra = await login('admin-lab');
   try {
-    const alm = (await lectura(s.page, '/inventario/almacenes?estado=todos')).body.items.find((a) => a.active && a.kind);
-    assert.ok(alm, 'la semilla tiene almacenes con perfil');
-    await s.page.goto(`${BASE}/?modulo=configuracion&pestana=inventarios`);
-    await s.page.getByRole('button', {name: `Acciones de ${alm.name}`}).click();
+    const est = (await lectura(s.page, '/produccion/estaciones')).body.stations.find((x) => x.active && x.kind === 'operativa');
+    assert.ok(est, 'la semilla tiene estaciones operativas activas');
+    await s.page.goto(`${BASE}/?modulo=configuracion&pestana=estaciones`);
+    await s.page.getByRole('button', {name: `Acciones de ${est.label}`}).click();
     await s.page.getByRole('menuitem', {name: 'Editar…'}).click();
-    const dialogo = s.page.getByRole('dialog', {name: `Editar almacén ${alm.code}`});
+    const dialogo = s.page.getByRole('dialog', {name: `Editar estación ${est.code}`});
     await dialogo.waitFor();
-    const nombre = `${alm.name.replace(/ · editado.*$/, '')} · editado ${tag} · SINTÉTICO`.slice(0, 120);
+    const nombre = `${est.label.replace(/ · ed\..*$/, '')} · ed. ${tag}`.slice(0, 80);
     await dialogo.getByLabel('Nombre').fill(nombre);
     // Negativo: sin conflicto no hay aviso.
     assert.equal(await dialogo.getByTestId('conflicto-version-vigente').count(), 0);
-    // Otra persona cambia la descripción del mismo almacén (comando real).
+    // Otra persona cambia la descripción de la misma estación (comando real).
     const descripcion = `Descripción de la otra persona ${tag} · SINTÉTICO`;
-    const r = await comando(otra.page, `/inventario/almacenes/${alm.id}`, {expected_revision: alm.revision, name: alm.name, kind: alm.kind, site_id: alm.site_id ?? null,
-      address: alm.address ?? null, description: descripcion});
+    const r = await comando(otra.page, `/produccion/estaciones/${est.id}`, {expected_revision: est.revision, description: descripcion});
     assert.equal(r.status, 200, JSON.stringify(r.body));
-    await dialogo.getByRole('button', {name: 'Guardar almacén'}).click();
+    await dialogo.getByRole('button', {name: 'Guardar estación'}).click();
     const aviso = dialogo.getByTestId('conflicto-version-vigente');
     await aviso.waitFor({timeout: 15000});
     assert.match(await aviso.innerText(), /Descripción → «Descripción de la otra persona/);
     assert.doesNotMatch(await aviso.innerText(), /Cierra y vuelve a abrir|REVISION_CAMBIO/);
     assert.equal(await dialogo.getByLabel('Nombre').inputValue(), nombre, 'lo escrito se conserva');
     assert.equal(await dialogo.getByLabel('Descripción (opcional)').inputValue(), descripcion, 'el campo no tocado toma el valor vigente');
-    await dialogo.getByRole('button', {name: 'Guardar almacén'}).click();
+    await dialogo.getByRole('button', {name: 'Guardar estación'}).click();
     await dialogo.waitFor({state: 'detached', timeout: 15000});
-    const [fila] = await q('SELECT w.display_name AS name, p.description FROM warehouses w LEFT JOIN inventory_warehouse_profiles p ON (p.laboratory_id,p.warehouse_id)=(w.laboratory_id,w.id) WHERE w.id=$1', [alm.id]);
+    const [fila] = await q('SELECT label AS name, description FROM stations WHERE id=$1', [est.id]);
     assert.deepEqual(fila, {name: nombre, description: descripcion}, 'quedan los dos cambios');
     assert.deepEqual(s.errores, []);
+    // Deja la estación como estaba para las demás pruebas.
+    const [{revision}] = await q('SELECT revision::text FROM stations WHERE id=$1', [est.id]);
+    assert.equal((await comando(otra.page, `/produccion/estaciones/${est.id}`, {expected_revision: revision, label: est.label, description: est.description ?? null})).status, 200);
   } finally { await s.context.close(); await otra.context.close(); }
 });
 

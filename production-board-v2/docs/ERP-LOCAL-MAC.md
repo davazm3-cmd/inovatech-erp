@@ -120,15 +120,15 @@ Empezar de cero sin tocar lo existente: use otro `ERP_COMPOSE_PROJECT` en `.env`
 
 ### Evaluación de material: almacén de cuarentena y permiso de Calidad
 
-Una base sembrada desde cero ya tiene el almacén CUARENTENA y el permiso del rol Calidad. Para una base que no los tenga,
+Una base sembrada desde cero ya tiene el permiso del rol Calidad (con la Bodega única, 270, no hay almacén de cuarentena: lo que
+espera evaluación queda en su lote «en revisión»). Para una base que no lo tenga,
 con la API y la web de trabajo levantadas:
 
 ```sh
 node --env-file-if-exists=.env dev/erp/configurar-evaluacion.mjs     # inicia sesión como admin-lab
 ```
 
-El script usa los comandos reales de la API, no SQL. Crea el almacén de cuarentena si no existe uno equivalente (por tipo,
-código o nombre) y agrega `calidad.liberar_material` al rol Calidad si aún no lo tiene. Repetirlo no cambia nada. Asignar
+El script usa los comandos reales de la API, no SQL. Agrega `calidad.liberar_material` al rol Calidad si aún no lo tiene. Repetirlo no cambia nada. Asignar
 el permiso a otro responsable se hace después en Configuración → Roles y permisos.
 
 ### Comprobar que los datos persisten

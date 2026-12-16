@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config, ALMACEN_PRINCIPAL} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config, ALMACEN_PRINCIPAL, almacenHeredado} from './helpers.js';
 import {materialPorFaltarSql} from '../src/modulos/inventarios/abastecimiento-sql.js';
 import {fechaLaboratorio} from '../src/dominio/inventarios.js';
 import {poolRuntime} from '../src/conexiones.js';
@@ -124,7 +124,8 @@ test('lo aceptado como diferencia antes de aprobar ya no cuenta como necesidad',
 });
 
 test('filtros por almacén y por texto, y sin permiso de leer Inventarios no hay lectura', async () => {
-  const otro = (await owner.query("SELECT id FROM warehouses WHERE laboratory_id=$1 AND id<>$2 ORDER BY code LIMIT 1", [lab, PRINCIPAL])).rows[0].id;
+  // Bodega única (270): la semilla ya no trae otro almacén; el filtro se prueba con uno heredado sin demanda.
+  const otro = await almacenHeredado('HEREDADO-MPF');
   // Vuelve a dejar el disco por faltar con una orden sin aprobar más grande que lo disponible.
   const da = await demandaDe((await capturarOrden(http, S.recepcion, {variant: ZIRCONIO, quantity: '1', patient: paciente('Paciente por faltar E')})).orderId, DISCO);
   const x = await fila(DISCO);
@@ -136,7 +137,8 @@ test('filtros por almacén y por texto, y sin permiso de leer Inventarios no hay
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.ok(r.body.items.length > 0 && r.body.items.every(i => i.warehouse_id === PRINCIPAL && `${i.sku_code} ${i.sku_name}`.toLowerCase().includes('zir-disco')), JSON.stringify(r.body.items));
   r = await lista(S.almacen, `?warehouse_id=${otro}`);
-  assert.ok(r.body.items.every(i => i.warehouse_id === otro));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.items, [], 'el almacén heredado no tiene demanda: el filtro no trae lo de la Bodega');
   assert.equal(r.body.items.some(i => i.sku_code === DISCO), false, 'la demanda está en el almacén principal');
   assert.equal((await lista(S.almacen, '?warehouse_id=no-es-uuid')).status, 400);
   assert.equal((await lista(S.recepcion)).status, 403, 'Atención a clientes no lee Inventarios');

@@ -23,7 +23,7 @@ export const COMANDOS_INVENTARIO = Object.freeze([
   'devolverMaterial', 'editarOrdenCompra', 'enviarConteo', 'enviarOrdenCompra', 'evaluarMaterial', 'fijarCostoReferencia', 'guardarAlmacen', 'guardarArticulo', 'guardarProveedor',
   'guardarPuntoReorden', 'guardarUbicacion', 'iniciarRecall', 'inutilizarConsumo', 'liberarLote', 'protegerReservas', 'recibirDevolucion',
   'recibirOrdenCompra', 'registrarConteo', 'registrarCotizacion', 'registrarMerma', 'registrarRemanente', 'resolverMaterialEntregado', 'revisarReservas', 'retenerLote', 'revisarDiferencia',
-  'seleccionarCotizacion', 'transferirMaterial',
+  'seleccionarCotizacion',
 ]);
 
 // Referencias legibles reutilizadas.
@@ -69,12 +69,13 @@ const CHECKS = [
       e AS (SELECT delivery_movement_id,devuelto_up AS devuelto FROM public.health_custody_delivery_ledger($1))
     SELECT ${entrega('k')} AS ref,k.delivery_movement_id FROM inventory_delivery_custody k LEFT JOIN r USING(delivery_movement_id) LEFT JOIN e USING(delivery_movement_id)
     WHERE k.laboratory_id=$1 AND (k.in_return<>coalesce(r.en_curso,0) OR k.returned<>coalesce(r.recibida,0)+coalesce(e.devuelto,0))`],
+  // Bodega única (270): lo que pide evaluación entra al lote «en revisión» de la entrega; cuenta como el mismo lote.
   ['DEVOLUCION_ORIGEN', 'Cada devolución al almacén viene de exactamente una entrega (devolución recibida o devuelta por UP) y la refleja', `
     SELECT ${posicion('m.sku_id', 'm.lot_id', 'm.warehouse_id')}||' · '||${fecha('m.created_at')} AS ref,m.id AS movement_id
     FROM stock_movements m WHERE m.laboratory_id=$1 AND m.movement_type='devolucion'
-      AND ((SELECT count(*) FROM inventory_delivery_returns r WHERE r.laboratory_id=m.laboratory_id AND r.movement_id=m.id AND r.received_quantity=m.quantity AND r.lot_id=m.lot_id)
+      AND ((SELECT count(*) FROM inventory_delivery_returns r WHERE r.laboratory_id=m.laboratory_id AND r.movement_id=m.id AND r.received_quantity=m.quantity AND r.lot_id IN (m.lot_id,(SELECT x.review_of_lot_id FROM stock_lots x WHERE x.laboratory_id=m.laboratory_id AND x.id=m.lot_id)))
         +(SELECT count(*) FROM inventory_custody_entries e JOIN inventory_delivery_custody k ON (k.laboratory_id,k.delivery_movement_id)=(e.laboratory_id,e.delivery_movement_id)
-          WHERE e.laboratory_id=m.laboratory_id AND e.movement_id=m.id AND e.quantity=m.quantity AND k.lot_id=m.lot_id))<>1`],
+          WHERE e.laboratory_id=m.laboratory_id AND e.movement_id=m.id AND e.quantity=m.quantity AND k.lot_id IN (m.lot_id,(SELECT x.review_of_lot_id FROM stock_lots x WHERE x.laboratory_id=m.laboratory_id AND x.id=m.lot_id))))<>1`],
   ['CONSUMO_DIRECTO', 'Cada salida por consumo tiene su registro de consumo (misma cantidad, lote y trabajo) y viceversa', `
     SELECT ${posicion('m.sku_id', 'm.lot_id', 'm.warehouse_id')}||' · '||${fecha('m.created_at')} AS ref,m.id AS movement_id
     FROM stock_movements m LEFT JOIN inventory_consumptions co ON (co.laboratory_id,co.movement_id)=(m.laboratory_id,m.id)
@@ -138,11 +139,13 @@ const CHECKS = [
     SELECT ${posicion('min(q.sku_id::text)::uuid', 'q.lot_id', 'q.warehouse_id')}||': retenido '||sum(q.pending+q.rejected)::text AS ref,q.lot_id,q.warehouse_id
     FROM inventory_quarantine_items q WHERE q.laboratory_id=$1 GROUP BY q.lot_id,q.warehouse_id
     HAVING sum(q.pending+q.rejected)>coalesce((SELECT b.on_hand FROM stock_balances b WHERE b.laboratory_id=$1 AND b.lot_id=q.lot_id AND b.warehouse_id=q.warehouse_id),0)`],
-  ['UNIDAD_ABIERTA', 'Lo atribuido y la merma de una unidad abierta no exceden la unidad; cerrada, la completan', `
+  // D5 (David, 2026-12-13): el resto de una unidad puede salir por merma, baja o conteo del lote antes del cierre, y el cierre acota su
+  // remanente al saldo; por eso una unidad cerrada puede sumar menos de 1. Lo que no puede es pasar de la unidad.
+  ['UNIDAD_ABIERTA', 'Lo atribuido y la merma de una unidad abierta no exceden la unidad', `
     SELECT ${folio('UA', 'ou.number')}||' ('||ou.status||'): usado '||x.u::text AS ref,ou.id AS open_unit_id FROM inventory_open_units ou CROSS JOIN LATERAL (SELECT
         coalesce((SELECT sum(quantity) FROM inventory_consumptions_net WHERE laboratory_id=ou.laboratory_id AND open_unit_id=ou.id),0)
         +coalesce((SELECT sum(quantity) FROM inventory_losses WHERE laboratory_id=ou.laboratory_id AND open_unit_id=ou.id),0) AS u) x
-    WHERE ou.laboratory_id=$1 AND (x.u>1 OR (ou.status='cerrada' AND x.u<>1))`],
+    WHERE ou.laboratory_id=$1 AND x.u>1`],
   // D15 (051): lo recibido de cada línea de OC es lo que siguen diciendo sus recepciones (recibido − corregido), y el estado de
   // la OC lo refleja (una cerrada conserva su cierre).
   ['OC_RECIBIDO', 'Lo recibido de cada línea de OC es la suma neta de sus recepciones y el estado de la OC lo refleja', `

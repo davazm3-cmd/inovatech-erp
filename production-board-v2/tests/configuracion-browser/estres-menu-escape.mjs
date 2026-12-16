@@ -13,8 +13,8 @@ try {
   const { page } = await abrir(browser, 'admin-lab');
   await abrirModulo(page, 'Configuración');
   await irA(page, 'Inventarios y almacenes');
-  const alm = page.getByRole('region', { name: 'Almacenes y ubicaciones' });
-  const boton = alm.getByRole('button', { name: 'Acciones de Almacén principal · SINTÉTICO' });
+  // Desde la bodega única (2026-12-15) no hay lista de almacenes: se usa el menú de la primera categoría de inventario, el mismo RowMenu.
+  const boton = page.getByRole('region', { name: 'Categorías de inventario' }).getByRole('button', { name: /^Acciones de / }).first();
   await boton.waitFor();
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: lento });

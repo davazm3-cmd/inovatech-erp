@@ -14,7 +14,7 @@ import {recalcularExcedentes} from '../finanzas-cxp.js';
 // parte equivocada, con motivo y responsable; si mueve existencia, lleva su contramovimiento 'ajuste' al costo del movimiento
 // que deshace. Solo sobre lo que queda: si una parte de lo recibido ya salió, se corrige el resto. El dato correcto se captura
 // después por la vía normal.
-//  · Desde Movimientos: recepción general, recepción contra OC, carga inicial, merma y traspaso (no los de apertura de unidad),
+//  · Desde Movimientos: recepción general, recepción contra OC, carga inicial y merma (los traspasos anteriores, solo consulta),
 //    fuera de almacenes de cuarentena (lo que está ahí lo resuelve la evaluación de Calidad). La recepción contra OC además baja
 //    lo recibido de su línea (la OC vuelve a parcial o enviada) y, si una factura vigente la ampara, avisa a Finanzas: la
 //    factura no cambia y su conciliación muestra la diferencia.
@@ -27,7 +27,7 @@ const idParam = z.strictObject({id: uuid});
 // Captura a la que pertenece un movimiento y si se puede corregir (con el motivo si no).
 async function captura(c, config, movementId) {
   const m = (await c.query(`SELECT m.id,m.movement_type,m.sku_id,m.lot_id,m.warehouse_id,m.quantity::text AS quantity,m.unit,s.code AS sku_code,
-      l.code AS lot_code,w.code AS warehouse_code,wp.kind AS warehouse_kind,${isoText('m.created_at')} AS at,
+      l.code AS lot_code,(l.review_of_lot_id IS NOT NULL) AS en_revision,w.code AS warehouse_code,wp.kind AS warehouse_kind,${isoText('m.created_at')} AS at,
       EXISTS(SELECT 1 FROM stock_receptions sr WHERE m.movement_type='recepcion' AND (sr.laboratory_id,sr.actor_id,sr.operation_id)=(m.laboratory_id,m.actor_id,m.operation_id)) AS recepcion,
       (SELECT json_build_object('purchase_order_id',po.id,'folio',${folio('OC', 'po.number')},'status',po.status,'po_line',rl.po_line,'ordered',pl.quantity::text,
           'received',pl.received_qty::text,'supplier',sup.name,
@@ -66,12 +66,12 @@ async function captura(c, config, movementId) {
   if (m.conteo) return no('Un ajuste por conteo se corrige con otro conteo.');
   if (t) {
     if (t.purpose === 'apertura_unidad') return no('La apertura de una unidad se resuelve en «Unidades y rendimiento».', 'traspaso');
-    if (t.from_kind === 'cuarentena' || t.to_kind === 'cuarentena') return no('Un traspaso de o hacia cuarentena lo resuelve la evaluación de Calidad.', 'traspaso');
-    return {...base, kind: 'traspaso', correctable: true, quantity: t.quantity, original_movement_id: t.out_movement_id, entry_movement_id: t.in_movement_id,
-      exit_movement_id: t.out_movement_id, entry_warehouse_id: t.to_warehouse_id, exit_warehouse_id: t.from_warehouse_id, document: t.folio,
-      warehouse_code: `${t.from_code} → ${t.to_code}`};
+    // Bodega única (David, 2026-12-15): los traspasos anteriores quedan solo para consulta; no se corrigen.
+    return no('Los traspasos entre almacenes ya no existen: este queda solo para consulta.', 'traspaso');
   }
   if (m.warehouse_kind === 'cuarentena') return no('Lo que está en cuarentena lo resuelve la evaluación de Calidad.');
+  // Bodega única (270): lo del lote «en revisión» también lo resuelve Calidad.
+  if (m.en_revision) return no('Lo que está en revisión lo resuelve la evaluación de Calidad.');
   if (m.perdida === 'baja') return no('La baja es el dictamen de una evaluación, no un error de captura.', 'baja');
   // La merma de una unidad abierta (remanente al cerrar o merma de la unidad) no salió como existencia normal: corregirla aquí
   // devolvería al almacén una fracción de unidad.

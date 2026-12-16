@@ -160,9 +160,9 @@ test('bitácora: una operación confirmada de un comando de Inventarios sin su e
     };
     const sinBitacora = await operacion('registrarMerma', {});
     await operacion('registrarMerma', {semilla: true});
-    const conBitacora = await operacion('transferirMaterial', {});
+    const conBitacora = await operacion('retenerLote', {});
     await c.query(`INSERT INTO audit_entries(laboratory_id,id,actor_id,operation_id,module,entity,entity_id,action,data)
-      VALUES($1,$2,$3,$4,'inventarios','transferencia',NULL,'transferencia_registrada','{}')`, [lab, randomUUID(), usuario, conBitacora]);
+      VALUES($1,$2,$3,$4,'inventarios','lote',NULL,'lote_retenido','{}')`, [lab, randomUUID(), usuario, conBitacora]);
     const r = await auditarInventario(c, config, {costos: false});
     const x = r.checks.find(k => k.code === 'OPERACION_SIN_BITACORA');
     assert.equal(x.failures, 1, 'ni la historia sembrada ni la operación con bitácora cuentan');

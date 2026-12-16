@@ -53,12 +53,15 @@ export async function registrar({app,pool,config}) {
       return congelarLectura({resumen,vence_ms:Math.min(vence_ms,Math.floor(Number(ahora))+config.frescura.panelMs),desde_ms});
     }});
   // actualizar=1 (recarga manual del panel): lectura exacta al momento, como la de Órdenes.
+  // Con la foto vencida, el lector calcula aunque haya un COMMIT sin cubrir: no espera la reserva del refrescador de
+  // lecturas (hasta 10 s), que no rehace esta foto por un COMMIT y, cuando vence, la renueva al final, detrás de Consumo y
+  // Diferencias (LIS-30; David, 2026-12-15). Los lectores simultáneos comparten el cálculo.
   read('/api/v1/produccion/resumen',LEER,async(c,req,auth)=>{
     const q=parse(z.strictObject({actualizar:z.literal('1').optional()}),req.query ?? {});
     const trace=crearTrazaFases('production_summary');
     try {
       const meta={};
-      const {resumen}=await leerResumen(c,{lab:config.labId,facetas:facetasDe(auth)},undefined,{exacta:q.actualizar==='1',meta});
+      const {resumen}=await leerResumen(c,{lab:config.labId,facetas:facetasDe(auth)},undefined,{exacta:q.actualizar==='1',esperarReserva:false,meta});
       trace?.mark('resumen_tablero');
       return {...resumen,calculado_en:meta.calculado_en??new Date().toISOString()};
     } finally { trace?.finish(); }

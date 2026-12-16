@@ -38,8 +38,8 @@ const COORDINACION = 'a0000000-0000-4000-8000-000000000002';
 const D20 = {
   'o25|SKU-PORC-OPACA': {tipo: 'menor', sobrante: '2', motivo: 'Capas más delgadas que lo estimado; sobraron 2 g que volvieron al almacén (ejemplo).'},
   'o19|SKU-PORC-OPACA': {tipo: 'mayor', extra: '2', motivo: 'capa_adicional', nota: 'Se aplicó una capa adicional de opaco (ejemplo).'},
-  'o22|SKU-TORNILLO': {tipo: 'cero', causa: 'no_necesario', almacen: 'CUARENTENA',
-    motivo: 'El tornillo entregado no se usó en el caso; vuelve a cuarentena para que Calidad lo evalúe (ejemplo).',
+  'o22|SKU-TORNILLO': {tipo: 'cero', causa: 'no_necesario', enRevision: true,
+    motivo: 'El tornillo entregado no se usó en el caso; vuelve en revisión para que Calidad lo evalúe (ejemplo).',
     revision: 'Verificado con el técnico: el caso no requirió el tornillo entregado (ejemplo).'},
   'o16|SKU-COLORANTE': {tipo: 'cero', causa: 'no_necesario', motivo: 'El color se logró sin caracterización adicional (ejemplo).'},
   // Cobertura duplicada: después de aceptar el menor consumo se registra 1 g más con la constancia de quien consume (la
@@ -61,23 +61,13 @@ export async function sembrar(c, config) {
   const hoy = await fechaDe(iso(now));
   const vence = async dias => (await c.query('SELECT ($1::date+$2::int)::text AS d', [hoy, dias])).rows[0].d;
 
-  // 1. Almacenes: perfil del principal heredado, producción, salida y cuarentena (UUID determinista) y ubicaciones.
-  const PRODUCCION = sid('almacen:PRODUCCION'), SALIDA = sid('almacen:SALIDA'), CUARENTENA = sid('almacen:CUARENTENA');
-  await c.query(`INSERT INTO warehouses(laboratory_id,id,code,display_name) VALUES($1,$2,'PRODUCCION','Almacén de producción · unidades abiertas · SINTÉTICO'),
-    ($1,$3,'SALIDA','Almacén de salida · producto terminado · SINTÉTICO'),($1,$4,'CUARENTENA','Cuarentena · material en evaluación de Calidad · SINTÉTICO')`,
-  [lab, PRODUCCION, SALIDA, CUARENTENA]);
-  for (const [wh, kind, sede, address, desc] of [
-    [PRINCIPAL, 'materiales', 'centro', 'Planta baja · materiales y repuestos (dirección de ensayo)', 'Recibe compras, guarda lo reservado y surte a producción.'],
-    [PRODUCCION, 'produccion', 'centro', 'Área de trabajo · fresadora (ensayo)', 'Unidades físicas abiertas (discos) de las que se atribuyen piezas.'],
-    [SALIDA, 'salida', 'centro', 'Logística · listo para entrega (ensayo)', null],
-    [CUARENTENA, 'cuarentena', 'centro', 'Jaula de cuarentena (ensayo)', 'Material devuelto, recibido o trasladado que espera la evaluación de Calidad; fuera del disponible.']]) {
-    await c.query('INSERT INTO inventory_warehouse_profiles(laboratory_id,warehouse_id,kind,site_id,address,description) VALUES($1,$2,$3,$4,$5,$6)',
-      [lab, wh, kind, sid(`sede:${sede}`), address, desc]);
-  }
+  // 1. Bodega única (David, 2026-12-15): solo el almacén principal heredado, con su perfil y ubicaciones.
+  await c.query('INSERT INTO inventory_warehouse_profiles(laboratory_id,warehouse_id,kind,site_id,address,description) VALUES($1,$2,$3,$4,$5,$6)',
+    [lab, PRINCIPAL, 'materiales', sid('sede:centro'), 'Planta baja · materiales y repuestos (dirección de ensayo)', 'Recibe compras, guarda lo reservado y surte a producción.']);
   const ubic = {};
   for (const [wh, code, label] of [[PRINCIPAL, 'A-01-03', 'Estante A-01 · nivel 3'], [PRINCIPAL, 'A-01-05', 'Estante A-01 · nivel 5'], [PRINCIPAL, 'A-02-04', 'Estante A-02 · nivel 4'],
     [PRINCIPAL, 'A-03-01', 'Estante A-03 · nivel 1'], [PRINCIPAL, 'A-04-02', 'Estante A-04 · nivel 2'], [PRINCIPAL, 'REF-01', 'Refrigerador 2–8 °C'],
-    [PRODUCCION, 'P-01-01', 'Pasillo 1 · celda 1'], [PRODUCCION, 'P-01-02', 'Pasillo 1 · celda 2'], [PRODUCCION, 'P-02-01', 'Pasillo 2 · celda 1'], [SALIDA, 'S-01-01', 'Salida 1 · banda 1']]) {
+    [PRINCIPAL, 'P-01-01', 'Fresadora · celda 1']]) {
     const id = sid(`ubicacion:${wh}:${code}`);
     ubic[code] = id;
     await c.query('INSERT INTO inventory_locations(laboratory_id,id,warehouse_id,code,label) VALUES($1,$2,$3,$4,$5)', [lab, id, wh, code, label]);
@@ -175,18 +165,6 @@ export async function sembrar(c, config) {
     const movs = [];
     for (const l of lines) movs.push(await mov({type: 'recepcion', sku: l.sku, lot: lotes[l.code].id, wh, qty: l.qty, ms, operation, reason: `recepción ${reference}`}));
     return {reception, operation, movs};
-  };
-  // Traspaso (par de movimientos 'ajuste' ligados), como transferir.
-  const transferir = async (ms, {lot, from, to, qty, purpose = 'traspaso', reason, operation}) => {
-    const {sku, id} = lot;
-    const fromCode = from === PRINCIPAL ? 'ALMACEN-PRINCIPAL' : 'PRODUCCION', toCode = to === PRODUCCION ? 'PRODUCCION' : 'ALMACEN-PRINCIPAL';
-    const out = await mov({type: 'ajuste', sku, lot: id, wh: from, qty: `-${qty}`, ms, operation, reason: `transferencia a ${toCode}: ${reason}`});
-    const inn = await mov({type: 'ajuste', sku, lot: id, wh: to, qty, ms, operation, reason: `transferencia desde ${fromCode}: ${reason}`});
-    const t = randomUUID();
-    await c.query(`INSERT INTO inventory_transfers(laboratory_id,id,sku_id,lot_id,unit,from_warehouse_id,to_warehouse_id,quantity,out_movement_id,in_movement_id,purpose,reason,created_by,
-      operation_id,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9,$10,$11,$12,$13,$14,$15)`,
-    [lab, t, skus[sku].id, id, skus[sku].unit, from, to, qty, out, inn, purpose, reason, ALMACEN, operation, iso(ms)]);
-    return t;
   };
   // Merma de almacén con motivo del catálogo (registrarMerma).
   const merma = async (ms, {lot, wh, qty, motivo, station = null, staff = null, note}) => {
@@ -381,7 +359,7 @@ export async function sembrar(c, config) {
     await cerrarLinea(ms, {up, sku, folioDif: dif.folio, causa, actor: CALIDAD, operation});
   }
 
-  // ── Atribución de una unidad abierta (atribuirUnidad): consumo directo desde PRODUCCION, por piezas ────────────────────
+  // ── Atribución de una unidad abierta (atribuirUnidad): consumo directo desde la Bodega, por piezas ────────────────────
   let unidadAbierta = null;
   async function atribuir(ms, {up, station, staff, pieces = 1}) {
     const operation = await op(TECNICO, 'atribuirUnidad', ms);
@@ -392,12 +370,12 @@ export async function sembrar(c, config) {
     // Aplica a la reserva pendiente del trabajo, si la hay (aplicarConsumo); surtida, no aplica nada.
     const r = reservas.get(`${up.work_id}|${skus['SKU-ZIR-DISCO'].id}`);
     const aplicado = r && ['reservada', 'faltante'].includes(r.status) ? Math.min(q, r.quantity - r.fulfilled) : 0;
-    const m = await mov({type: 'consumo', sku: 'SKU-ZIR-DISCO', lot: ou.lot.id, wh: PRODUCCION, qty: `-${t4(q)}`, ms, actor: TECNICO, operation,
+    const m = await mov({type: 'consumo', sku: 'SKU-ZIR-DISCO', lot: ou.lot.id, wh: PRINCIPAL, qty: `-${t4(q)}`, ms, actor: TECNICO, operation,
       reason: `consumo ${up.code} · ${ou.folio}`, order: up.order_id, work: up.work_id});
     await c.query(`INSERT INTO inventory_consumptions(laboratory_id,id,movement_id,order_id,work_id,production_unit_id,sku_id,lot_id,warehouse_id,unit,quantity,reservation_id,
         applied_to_reservation,station_id,staff_id,open_unit_id,pieces,note,created_by,operation_id,created_at)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'disco',$10::numeric,$11,$12::numeric,$13,$14,$15,$16::numeric,$17,$18,$19,$20)`,
-    [lab, randomUUID(), m, up.order_id, up.work_id, up.id, skus['SKU-ZIR-DISCO'].id, ou.lot.id, PRODUCCION, t4(q), aplicado ? r.id : null, t4(aplicado), station, staff, ou.id, String(pieces),
+    [lab, randomUUID(), m, up.order_id, up.work_id, up.id, skus['SKU-ZIR-DISCO'].id, ou.lot.id, PRINCIPAL, t4(q), aplicado ? r.id : null, t4(aplicado), station, staff, ou.id, String(pieces),
       'Restauración fresada del disco abierto (ejemplo).', TECNICO, operation, iso(ms)]);
     if (aplicado) {
       r.fulfilled += aplicado;
@@ -408,15 +386,23 @@ export async function sembrar(c, config) {
   }
 
   // ── Devolución por UP (devolverMaterial): lo asignado vuelve al almacén, por entrega y al costo de esa entrega ─────────
-  async function devolverUp(ms, {up, sku, quantity, wh, whCode, motivo, note}) {
+  // Con `revision`, lo devuelto entra al lote «en revisión» de su lote (270): retenido y en evaluación de Calidad.
+  async function loteRevision(lotId) {
+    await c.query(`INSERT INTO stock_lots(laboratory_id,id,sku_id,code,expires_at,review_of_lot_id)
+      SELECT laboratory_id,$3,sku_id,code||' (en revisión)',expires_at,id FROM stock_lots WHERE laboratory_id=$1 AND id=$2
+      ON CONFLICT (laboratory_id,review_of_lot_id) WHERE review_of_lot_id IS NOT NULL DO NOTHING`, [lab, lotId, sid(`lote-revision:${lotId}`)]);
+    return (await c.query('SELECT id FROM stock_lots WHERE laboratory_id=$1 AND review_of_lot_id=$2', [lab, lotId])).rows[0].id;
+  }
+  async function devolverUp(ms, {up, sku, quantity, wh, whCode, motivo, note, revision = false}) {
     const operation = await op(ALMACEN, 'devolverMaterial', ms);
     let resta = n4(quantity);
     for (const k of await asignadas(up.work_id, sku)) {
       if (resta <= 0) break;
       const x = Math.min(resta, n4(k.assigned));
-      const m = await mov({type: 'devolucion', sku, lot: k.lot_id, wh, qty: t4(x), ms, operation, reason: `devolución ${up.code}`, order: up.order_id, work: up.work_id});
+      const m = await mov({type: 'devolucion', sku, lot: revision ? await loteRevision(k.lot_id) : k.lot_id, wh, qty: t4(x), ms, operation,
+        reason: `devolución ${up.code}${revision ? ' (en revisión)' : ''}`, order: up.order_id, work: up.work_id});
       await entrada(ms, {delivery: k.delivery_movement_id, kind: 'devuelto_up', quantity: t4(x), actor: ALMACEN, operation, movementId: m,
-        note: `${motivo === 'sustitucion' ? 'Para sustituir' : 'Sobrante'}: devuelto por ${up.code} a ${whCode} · ${note}`});
+        note: `${motivo === 'sustitucion' ? 'Para sustituir' : 'Sobrante'}: devuelto por ${up.code} a ${whCode}${revision ? ' (en revisión de Calidad)' : ''} · ${note}`});
       await moverCustodia(ms, k.delivery_movement_id, {assigned: `-${t4(x)}`, returned: t4(x)});
       resta -= x;
     }
@@ -524,14 +510,13 @@ export async function sembrar(c, config) {
   plan(at(20), 'bloqueo de tornillos', ms => retener(new Date(ms).getTime(), {lot: lotes['SKU-TORNILLO:LOTE-SINTETICO-001'], kind: 'bloqueo',
     reason: 'El proveedor reporta posible defecto de rosca en este lote; en espera de su dictamen (ejemplo).'}));
 
-  // Unidad abierta: un disco de ZR-2026-0841 pasa a PRODUCCION para fresar restauraciones unitarias (abrirUnidad).
+  // Unidad abierta: un disco de ZR-2026-0841 se abre en la Bodega para fresar restauraciones unitarias (abrirUnidad, sin traspaso).
   plan(at(16), 'apertura de unidad', async ms => {
     const t = new Date(ms).getTime(), operation = await op(ALMACEN, 'abrirUnidad', t);
-    const transfer = await transferir(t, {lot: lotes['ZR-2026-0841'], from: PRINCIPAL, to: PRODUCCION, qty: '1', purpose: 'apertura_unidad', reason: 'apertura de unidad física', operation});
     const id = sid('unidad-abierta:1');
     const f = (await c.query(`INSERT INTO inventory_open_units(laboratory_id,id,sku_id,lot_id,unit,warehouse_id,transfer_id,capacity,yield_label,machine,note,opened_by,operation_id,opened_at)
       VALUES($1,$2,$3,$4,'disco',$5,$6,8,'restauraciones','Fresadora CAD/CAM · EJEMPLO','Disco abierto para coronas unitarias (ejemplo).',$7,$8,$9) RETURNING ${folio('UA', 'number')} AS folio`,
-    [lab, id, skus['SKU-ZIR-DISCO'].id, lotes['ZR-2026-0841'].id, PRODUCCION, transfer, ALMACEN, operation, ms])).rows[0].folio;
+    [lab, id, skus['SKU-ZIR-DISCO'].id, lotes['ZR-2026-0841'].id, PRINCIPAL, null, ALMACEN, operation, ms])).rows[0].folio;
     unidadAbierta = {id, folio: f, lot: lotes['ZR-2026-0841'], capacidad: 8, piezas: 0};
   });
 
@@ -701,9 +686,9 @@ export async function sembrar(c, config) {
         continue;
       }
       if (l.sku === 'SKU-TORNILLO' && key === 'o27') {
-        // El tornillo entregado llegó con el blíster abierto: vuelve a cuarentena para que Calidad lo evalúe y se surte otro.
+        // El tornillo entregado llegó con el blíster abierto: vuelve en revisión para que Calidad lo evalúe y se surte otro.
         const tSub = tSurtido + 10 * MIN;
-        plan(tSub, `sustitución ${key}`, ms => devolverUp(new Date(ms).getTime(), {up: l.up, sku: l.sku, quantity: '1', wh: CUARENTENA, whCode: 'CUARENTENA', motivo: 'sustitucion',
+        plan(tSub, `sustitución ${key}`, ms => devolverUp(new Date(ms).getTime(), {up: l.up, sku: l.sku, quantity: '1', wh: PRINCIPAL, whCode: 'ALMACEN-PRINCIPAL', revision: true, motivo: 'sustitucion',
           note: 'Blíster abierto: se duda de su esterilidad (ejemplo).'}));
         plan(tSub + 20 * MIN, `surtido adicional ${key}`, ms => surtir(new Date(ms).getTime(), {orderId: e.order_id, lineas: [l]}));
       }
@@ -724,7 +709,7 @@ export async function sembrar(c, config) {
       }
       if (d20?.tipo === 'cero') {
         plan(enNodo(0.2), `sin consumo ${key} ${l.sku}`, ms => devolverUp(new Date(ms).getTime(), {up: l.up, sku: l.sku, quantity: l.quantity,
-          wh: d20.almacen === 'CUARENTENA' ? CUARENTENA : PRINCIPAL, whCode: d20.almacen ?? 'ALMACEN-PRINCIPAL', motivo: 'excedente', note: d20.motivo}));
+          wh: PRINCIPAL, whCode: 'ALMACEN-PRINCIPAL', revision: Boolean(d20.enRevision), motivo: 'excedente', note: d20.motivo}));
         plan(enNodo(0.4), `diferencia ${key} ${l.sku}`, async ms => {
           const dif = await diferencia(new Date(ms).getTime(), {up: l.up, sku: l.sku, causa: d20.causa, motivo: d20.motivo});
           if (d20.revision) plan(enNodo(0.7), `revisión ${key} ${l.sku}`, ms2 => revisar(new Date(ms2).getTime(), {up: l.up, sku: l.sku, dif, causa: d20.causa, nota: d20.revision}));
@@ -802,8 +787,6 @@ export async function sembrar(c, config) {
     ['PO-2026-0950', 'A-02-04']]) {
     await c.query('INSERT INTO inventory_lot_locations(laboratory_id,lot_id,warehouse_id,location_id,updated_by) VALUES($1,$2,$3,$4,$5)', [lab, lotes[code].id, PRINCIPAL, ubic[loc], ALMACEN]);
   }
-  await c.query('INSERT INTO inventory_lot_locations(laboratory_id,lot_id,warehouse_id,location_id,updated_by) VALUES($1,$2,$3,$4,$5)', [lab, lotes['ZR-2026-0841'].id, PRODUCCION,
-    ubic['P-01-01'], ALMACEN]);
 
   // 7. Configuración de EJEMPLO SINTÉTICA (el laboratorio la confirma o cambia en Configuración).
   const motivo = 'Valores de EJEMPLO SINTÉTICOS; decisión pendiente del laboratorio (ver informe del módulo Inventarios)';

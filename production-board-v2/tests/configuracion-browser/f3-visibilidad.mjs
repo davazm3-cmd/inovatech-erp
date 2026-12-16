@@ -114,7 +114,9 @@ try {
     const { page, context, nav } = await entrar('almacen');
     console.log('almacén ve:', nav.join(' | '));
     await irA(page, 'Inventarios y almacenes');
-    assert.equal(await page.getByRole('region', { name: 'Almacenes y ubicaciones' }).getByRole('button', { name: 'Agregar almacén' }).isEnabled(), true);
+    // Bodega única (2026-12-15): ya no hay almacenes que administrar; Almacén edita las políticas de Inventarios.
+    assert.equal(await page.getByRole('region', { name: 'Almacenes y ubicaciones' }).count(), 0);
+    assert.equal(await page.getByRole('region', { name: 'Reorden' }).getByLabel('Historial de consumo (días)').isEnabled(), true);
     // AUD-09 (David, 2026-10-06; H-42, 074): la política de conteos la administra solo inventario.politica_conteos, fuera de
     // Almacén: la ve en solo lectura, como la de compras (043).
     await page.getByRole('region', { name: 'Conteos cíclicos' }).locator('[data-scope]').waitFor();
@@ -122,7 +124,7 @@ try {
     // La política de compras la administra solo inventario.politica_compras (043): Almacén compra, pero la ve en solo lectura.
     await page.getByRole('region', { name: 'Compras' }).locator('[data-scope]').waitFor();
     assert.ok(await page.getByRole('region', { name: 'Compras' }).getByLabel('Solo lectura').count() > 0);
-    ok('almacén: administra almacenes y edita las políticas de Inventarios, salvo la de conteos y la de compras (solo lectura)');
+    ok('almacén: edita las políticas de Inventarios, salvo la de conteos y la de compras (solo lectura); sin pantalla de almacenes');
     await context.close();
   }
   // 4. Dirección = Administración (respuesta 42, 2026-10-22): todas las categorías (18) y edita.

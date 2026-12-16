@@ -39,7 +39,7 @@ const costo = async movementId => (await owner.query('SELECT cost_promedio::text
   [lab, movementId])).rows[0];
 const medicion = (quantity, unit = 'disco') => ({quantity, unit, method: 'conteo'});
 const evaluarCuarentena = (id, revision, result, measurement, justification = 'Dictamen SINTÉTICO (prueba de la semilla)') =>
-  http.post(S.calidad, `/api/v1/inventario/cuarentena/${id}/evaluacion`, {expected_revision: revision, result, measurement, justification, warehouse_id: null}, {key: randomUUID()});
+  http.post(S.calidad, `/api/v1/inventario/cuarentena/${id}/evaluacion`, {expected_revision: revision, result, measurement, justification}, {key: randomUUID()});
 const auditar = async () => {
   const c = await owner.connect();
   try {return await auditarInventario(c, config);} finally {c.release();}
@@ -53,7 +53,10 @@ test('recall (OT-0009): la devolución registrada de los discos se recibe a cuar
   let r = await http.post(S.almacen, `/api/v1/inventario/material-entregado/devoluciones/${dev.id}/recepcion`, {measurement: medicion('2'), note: 'Discos del lote en recall (prueba)'},
     {key: randomUUID()});
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.deepEqual([r.body.status, r.body.warehouse_code, r.body.retained, r.body.shortfall], ['recibida', 'CUARENTENA', true, '0.0000']);
+  // Bodega única (270): se retiene en el lote «en revisión» de su lote, dentro de la Bodega.
+  assert.deepEqual([r.body.status, r.body.warehouse_code, r.body.retained, r.body.shortfall], ['recibida', 'ALMACEN-PRINCIPAL', true, '0.0000']);
+  assert.equal((await owner.query('SELECT l.review_of_lot_id IS NOT NULL AS rev FROM stock_movements m JOIN stock_lots l ON (l.laboratory_id,l.id)=(m.laboratory_id,m.lot_id) WHERE m.laboratory_id=$1 AND m.id=$2',
+    [lab, r.body.movement_id])).rows[0].rev, true, 'entra al lote en revisión');
   assert.deepEqual(await costo(r.body.movement_id), {c: (await costo(dev.delivery_movement_id)).c, s: 'entrega'}, 'vuelve al costo de su entrega');
   const it = await itemDe(r.body.movement_id);
   assert.equal(it.pending, '2.0000');
@@ -96,7 +99,9 @@ test('sobrante de un trabajo entregado (OT-0024): Almacén lo devuelve, se recib
   assert.deepEqual([r.status, r.body.status], [200, 'sin_cuantificar']);
   r = await http.post(S.almacen, `/api/v1/inventario/material-entregado/devoluciones/${id}/cuantificacion`, {measurement: medicion('1')}, {key: randomUUID()});
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.deepEqual([r.body.status, r.body.warehouse_code, r.body.shortfall], ['recibida', 'CUARENTENA', '0.0000']);
+  assert.deepEqual([r.body.status, r.body.warehouse_code, r.body.shortfall], ['recibida', 'ALMACEN-PRINCIPAL', '0.0000']);
+  assert.equal((await owner.query('SELECT l.review_of_lot_id IS NOT NULL AS rev FROM stock_movements m JOIN stock_lots l ON (l.laboratory_id,l.id)=(m.laboratory_id,m.lot_id) WHERE m.laboratory_id=$1 AND m.id=$2',
+    [lab, r.body.movement_id])).rows[0].rev, true, 'entra al lote en revisión');
   const [k2] = await custodias(u.work_id, 'SKU-ZIR-DISCO');
   assert.deepEqual([k2.assigned, k2.in_return, k2.returned], ['0.0000', '0.0000', '1.0000']);
 });

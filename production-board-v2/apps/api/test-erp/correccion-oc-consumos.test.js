@@ -1,7 +1,7 @@
 import {test, before, after, afterEach} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos, ALMACEN_PRINCIPAL, almacenHeredado} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 import {poolRuntime} from '../src/conexiones.js';
@@ -151,7 +151,9 @@ test('D15 · recepción contra OC: baja lo recibido de la línea, la OC vuelve a
     lines: [{line: 1, lot_id: rec.lot_id, quantity: '15'}]});
   assert.deepEqual([r.status, r.body.status], [201, 'recibida'], JSON.stringify(r.body));
   // Costo por lote: el mismo lote con 10 de carga inicial a 50 en otro almacén. Promedia lo que quedó: (40 × 92 + 10 × 50) ÷ 50.
-  const csv = `articulo,almacen,lote,caducidad,cantidad,costo_unitario,documento\r\nSKU-TORNILLO,PRODUCCION,${lote},${await hoyMas(500)},10,50,`;
+  // Bodega única: la carga inicial no aplica donde el artículo ya tiene movimientos; va a un almacén heredado (fixture), como antes a PRODUCCION.
+  await almacenHeredado('HEREDADO-D15');
+  const csv = `articulo,almacen,lote,caducidad,cantidad,costo_unitario,documento\r\nSKU-TORNILLO,HEREDADO-D15,${lote},${await hoyMas(500)},10,50,`;
   // AUD-22: el costo capturado en la carga exige el permiso de costos; Almacén lo recibe solo para esta carga (comando real).
   await pagosYCostos(http, S.admin, ['almacen']);
   let carga;

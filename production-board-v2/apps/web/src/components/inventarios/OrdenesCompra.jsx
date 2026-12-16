@@ -184,41 +184,35 @@ function CapturarPrecios({ orden, onOpenChange }) {
   );
 }
 
-// D21: diferencias al recibir. Lo dañado que se acepta va a cuarentena; lo rechazado y lo que no llegó siguen pendientes en la OC.
+// D21: diferencias al recibir. Lo dañado que se acepta entra como lote «en revisión» para Calidad; lo rechazado y lo que no llegó siguen pendientes en la OC.
 const DIFERENCIAS = [
-  { campo: 'damaged_accepted', q: 'dq', r: 'dr', label: 'Llegó dañado (se acepta a cuarentena)', testid: 'danado', ayuda: 'Qué daño trae' },
+  { campo: 'damaged_accepted', q: 'dq', r: 'dr', label: 'Llegó dañado (se acepta en revisión)', testid: 'danado', ayuda: 'Qué daño trae' },
   { campo: 'rejected', q: 'rq', r: 'rr', label: 'Rechazado', testid: 'rechazado', ayuda: 'Por qué se rechaza' },
   { campo: 'missing', q: 'mq', r: 'mr', label: 'No llegó', testid: 'faltante', ayuda: 'Qué dice la remisión' },
 ];
-const DIF_KIND = { danado_aceptado: 'Dañado, aceptado a cuarentena', rechazado: 'Rechazado', faltante: 'No llegó' };
+const DIF_KIND = { danado_aceptado: 'Dañado, aceptado en revisión', rechazado: 'Rechazado', faltante: 'No llegó' };
 
 // Recepción contra OC: por línea pendiente, lote existente del artículo o lote nuevo (código + vencimiento) y cantidad.
 function RecibirOC({ orden, onOpenChange }) {
   const open = !!orden;
   const [referencia, setReferencia] = useState('');
   const [capturas, setCapturas] = useState({});
-  const [cuarentena, setCuarentena] = useState('');
   const { run, busy } = useInvCommand();
-  // D21: si el laboratorio tiene varios almacenes de cuarentena activos, quien recibe elige a cuál va lo dañado
-  // (vienen en el detalle de la OC, que también lee quien solo recibe).
-  const cuarentenas = orden?.quarantine_warehouses ?? [];
-  useEffect(() => { if (open) { setReferencia(''); setCapturas({}); setCuarentena(''); } }, [open, orden?.id]);
+  useEffect(() => { if (open) { setReferencia(''); setCapturas({}); } }, [open, orden?.id]);
   const set = (line, patch) => setCapturas((c) => ({ ...c, [line]: { modo: 'nuevo', ...c[line], ...patch } }));
   const pendientes = (orden?.lines_list ?? []).filter((l) => Number(l.pending) > 0);
   const hay = (v, k) => Boolean(v[k]?.trim?.());
-  // D21: cada línea puede traer lo bueno, lo dañado que se acepta (a cuarentena), lo rechazado y lo que no llegó; cada diferencia con su motivo.
+  // D21: cada línea puede traer lo bueno, lo dañado que se acepta (en revisión), lo rechazado y lo que no llegó; cada diferencia con su motivo.
   const lineas = Object.entries(capturas).filter(([, v]) => v.quantity || DIFERENCIAS.some((d) => hay(v, d.q)));
   const entra = (v) => Boolean(v.quantity) || hay(v, 'dq');
   const difValida = (v) => DIFERENCIAS.every((d) => !hay(v, d.q) || (isQty(v[d.q]) && hay(v, d.r)));
   const sinCaducidad = new Set(pendientes.filter((l) => l.no_expiry).map((l) => String(l.line)));
   const caducidadValida = (line, v) => (v.no_caduca && sinCaducidad.has(line)) || FECHA_RE.test(v.expires_at ?? '');
   const loteValido = (line, v) => !entra(v) || (v.modo === 'existente' ? v.lot_id : (LOTE_RE.test(v.code ?? '') && caducidadValida(line, v)));
-  const pideCuarentena = lineas.some(([, v]) => hay(v, 'dq')) && cuarentenas.length > 1;
-  const validas = lineas.length > 0 && (!pideCuarentena || Boolean(cuarentena)) && lineas.every(([line, v]) => (!v.quantity || isQty(v.quantity)) && difValida(v) && loteValido(line, v));
+  const validas = lineas.length > 0 && lineas.every(([line, v]) => (!v.quantity || isQty(v.quantity)) && difValida(v) && loteValido(line, v));
   const enviar = async () => {
     const r = await run(`/inventario/compras/ordenes/${orden.id}/recepcion`, {
       expected_revision: orden.revision, reference: referencia.trim() || undefined,
-      ...(pideCuarentena ? { quarantine_warehouse_id: cuarentena } : {}),
       lines: lineas.map(([line, v]) => ({
         line: Number(line),
         ...(!entra(v) ? {} : v.modo === 'existente' ? { lot_id: v.lot_id }
@@ -240,10 +234,6 @@ function RecibirOC({ orden, onOpenChange }) {
         </SheetHeader>
         <div className="grid gap-3 px-4 py-4">
           <CampoTexto label="Referencia (remisión / factura del proveedor)" value={referencia} onChange={setReferencia} placeholder={orden?.folio} />
-          {pideCuarentena && (
-            <CampoSelect label="Almacén de cuarentena para lo dañado" value={cuarentena} onChange={setCuarentena}
-              options={cuarentenas.map((w) => ({ value: w.id, label: w.name }))} testId="inv-oc-cuarentena" />
-          )}
           {pendientes.length === 0 && <p className="text-xs text-muted-foreground">No hay líneas pendientes.</p>}
           {pendientes.map((l) => {
             const c = capturas[l.line] ?? { modo: 'nuevo' };
