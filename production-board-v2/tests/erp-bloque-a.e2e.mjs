@@ -177,6 +177,9 @@ test('A2 · unidad abierta: con remanente solo cierra quien ajusta inventario (c
   await tec.page.waitForSelector(`text=${u1.body.folio} cerrada`);
   const cerrada = await huella(u1.body.open_unit_id);
   assert.deepEqual([cerrada.status, cerrada.mermas], ['cerrada', 0]);
+  // D13: la UP usa 0.4 de la segunda unidad; al cerrarla con remanente, la merma (0.6) se reparte a su trabajo.
+  const atr2 = await comando(tec.page, `/inventario/unidades-abiertas/${u2.body.open_unit_id}/atribucion`, {unit_id: up.id, quantity: '0.4'});
+  assert.equal(atr2.status, 201, JSON.stringify(atr2.body));
   assert.deepEqual(tec.errores, []);
   await tec.context.close();
 
@@ -187,9 +190,12 @@ test('A2 · unidad abierta: con remanente solo cierra quien ajusta inventario (c
   await d2.getByText(/se registra como merma/).waitFor();
   await d2.getByPlaceholder('Describe el motivo…').fill('Remanente no aprovechable (e2e)');
   await d2.getByRole('button', {name: 'Cerrar unidad'}).click();
-  await alm.page.waitForSelector(`text=${u2.body.folio} cerrada`);
+  await alm.page.getByText(new RegExp(`${u2.body.folio} cerrada.*repartida entre`)).first().waitFor();
   const conMerma = await huella(u2.body.open_unit_id);
   assert.deepEqual([conMerma.status, conMerma.mermas], ['cerrada', 1]);
+  const reparto = await q(`SELECT a.quantity::text AS quantity FROM inventory_loss_allocations a JOIN production_units pu ON pu.work_id=a.work_id
+    WHERE a.open_unit_id=$1 AND pu.id=$2`, [u2.body.open_unit_id, up.id]);
+  assert.deepEqual(reparto.map(x => x.quantity), ['0.6000'], 'la merma se carga al trabajo que usó la unidad');
   assert.deepEqual(alm.errores, []);
   await alm.context.close();
 });

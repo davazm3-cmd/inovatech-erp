@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, config, ALMACEN_PRINCIPAL} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 
 // D13 (David, 2026-10-30, opción B, y 2026-12-16: «por lo que usó cada uno»; solo la merma, no el remanente reutilizable;
@@ -24,8 +24,9 @@ before(async () => {
     yield_per_unit: '10', yield_label: 'coronas'});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   disco = {id: r.body.sku_id, code: r.body.sku_code};
+  await pagosYCostos(http, S.admin, ['admin']);
 });
-after(async () => {await app.close(); await owner.end();});
+after(async () => {await pagosYCostos(http, S.admin, ['admin'], false); await app.close(); await owner.end();});
 
 const fecha = async () => (await owner.query("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+365)::text AS d")).rows[0].d;
 async function recibir(quantity) {
@@ -75,9 +76,16 @@ test('D13 · al cerrar, la merma se reparte por lo que usó cada trabajo (2:1), 
   const u = await unidad(ua);
   assert.equal((await http.post(S.tecnico, `/api/v1/inventario/unidades-abiertas/${ua}/remanente`,
     {expected_revision: u.revision, pieces: '1', basis: 'estimacion', note: null})).status, 200);
+  const linea = async o => (await owner.query('SELECT consumed::text AS c FROM inventory_material_line($1,$2,$3)', [lab, o.workId, disco.id])).rows[0]?.c ?? null;
+  const consumidoAntes = await linea(a);
+  const marcas = async o => (await owner.query("SELECT count(*)::int AS n FROM unit_changes WHERE laboratory_id=$1 AND scope_kind='work' AND scope_id=$2",
+    [lab, o.workId])).rows[0].n;
+  const marcasAntes = [await marcas(a), await marcas(b)];
   const r = await cerrar(ua);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.waste, '0.1000');
+  // El reparto deja marca por trabajo: Consumo por UP vuelve a leer los materiales de esos trabajos (263).
+  assert.deepEqual([await marcas(a) - marcasAntes[0] > 0, await marcas(b) - marcasAntes[1] > 0], [true, true], 'el cierre marca los trabajos repartidos');
   const partes = Object.fromEntries(r.body.allocations.map(x => [x.work_id, [x.attributed, x.quantity]]));
   assert.deepEqual(partes, {[a.workId]: ['0.6000', '0.0667'], [b.workId]: ['0.3000', '0.0333']});
   // Cada orden lleva su parte como cargo de material, al costo del movimiento de la merma.
@@ -95,8 +103,13 @@ test('D13 · al cerrar, la merma se reparte por lo que usó cada trabajo (2:1), 
   const rep = (await http.get(S.almacen, '/api/v1/inventario/reportes')).body;
   assert.ok(rep.merma_repartida.registros >= 1, JSON.stringify(rep.merma_repartida));
   // La línea de material (D20) no lo cuenta como consumo.
-  const real = (await owner.query('SELECT consumed::text AS c FROM inventory_material_line($1,$2,$3)', [lab, a.workId, disco.id])).rows[0]?.c ?? '0.0000';
-  assert.ok(['0.6000', '0.0000'].includes(real), real);
+  assert.equal(await linea(a), consumidoAntes, 'el cierre no cambia lo consumido de la línea de material');
+  // El desglose de Rentabilidad de la orden trae el cargo, con su id de movimiento y trabajo.
+  const det = await http.get(S.admin, `/api/v1/finanzas/rentabilidad/ordenes/${a.orderId}`);
+  assert.equal(det.status, 200, JSON.stringify(det.body));
+  const fila = det.body.materiales.find(x => x.movement_type === 'merma_repartida');
+  assert.ok(fila, JSON.stringify(det.body.materiales));
+  assert.deepEqual([fila.id, fila.quantity], [`${merma}:${a.workId}`, '0.0667']);
   assert.deepEqual(await errores(), []);
 });
 
@@ -114,10 +127,12 @@ test('D13 · sin atribuciones la merma no se reparte; la base no deja repartir m
   const lo = (await owner.query('SELECT id,lot_id FROM inventory_losses WHERE laboratory_id=$1 AND open_unit_id=$2', [lab, ua2])).rows[0];
   const otra = (await owner.query('SELECT id FROM inventory_losses WHERE laboratory_id=$1 AND open_unit_id=$2', [lab, ua])).rows[0];
   const op = (await owner.query('SELECT created_by,operation_id,order_id,work_revision FROM inventory_loss_allocations WHERE laboratory_id=$1 AND loss_id=$2', [lab, lo.id])).rows[0];
+  const p = await enProduccion();
+  const pw = (await owner.query('SELECT work_revision FROM works WHERE laboratory_id=$1 AND id=$2', [lab, p.workId])).rows[0].work_revision;
   const insertar = (lossId, unit, q) => owner.query(`INSERT INTO inventory_loss_allocations(laboratory_id,id,loss_id,open_unit_id,order_id,work_id,work_revision,sku_id,lot_id,attributed,
-    quantity,created_by,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,0.1,$10,$11,$12)`, [lab, randomUUID(), lossId, unit, op.order_id, randomUUID(), op.work_revision, disco.id,
+    quantity,created_by,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,0.1,$10,$11,$12)`, [lab, randomUUID(), lossId, unit, p.orderId, p.workId, pw, disco.id,
     lo.lot_id, q, op.created_by, op.operation_id]);
-  await assert.rejects(insertar(lo.id, ua2, '0.0001'), /pasa de la merma|violates foreign key/);
-  await assert.rejects(insertar(otra.id, ua2, '0.0001'), /de la merma de su unidad|violates foreign key/);
+  await assert.rejects(insertar(lo.id, ua2, '0.0001'), /pasa de la merma/);
+  await assert.rejects(insertar(otra.id, ua2, '0.0001'), /de la merma de su unidad/);
   assert.deepEqual(await errores(), []);
 });

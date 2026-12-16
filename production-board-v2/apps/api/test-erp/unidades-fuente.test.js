@@ -93,7 +93,7 @@ test('cambio de orden anterior a incorporación con commit invertido invalida RA
 });
 
 test('las 39 dependencias y sus productores completos se certifican; cualquier disable incluso reversible falla cerrado',async()=>{
- const sources=(await owner.query("SELECT DISTINCT tgrelid::regclass::text AS name FROM pg_trigger WHERE tgname='unit_record_change'")).rows;assert.equal(sources.length,39);
+ const sources=(await owner.query("SELECT DISTINCT tgrelid::regclass::text AS name FROM pg_trigger WHERE tgname='unit_record_change'")).rows;assert.equal(sources.length,40);
  const c=await owner.connect();
  try{for(const {name}of sources){assert.match(name,/^[a-z0-9_]+$/);await c.query('BEGIN');
    try{await c.query(`ALTER TABLE public.${name} DISABLE TRIGGER unit_record_change`);assert.equal((await c.query('SELECT public.unit_change_valid() AS valid')).rows[0].valid,false);
