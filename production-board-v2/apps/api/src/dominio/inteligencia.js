@@ -1044,15 +1044,16 @@ export async function cargadoCobradoMensual(c, ctx, meses = 6) {
 
 // ── Inventario (heredado) ─────────────────────────────────────────────────────────────────────────
 export async function kpisInventario(c, ctx, w = null) {
-  const x = await fila(c, `WITH lot AS (SELECT b.lot_id,sum(b.on_hand) AS existencia FROM stock_balances b WHERE b.laboratory_id=$1 GROUP BY b.lot_id HAVING sum(b.on_hand)>0)
+  const x = await fila(c, `WITH lot AS (SELECT b.lot_id,sum(b.on_hand) AS existencia FROM stock_balances b WHERE b.laboratory_id=$1 AND b.sku_id<>ALL($3::uuid[])
+      GROUP BY b.lot_id HAVING sum(b.on_hand)>0)
     SELECT (SELECT count(*) FROM skus WHERE laboratory_id=$1 AND active)::text AS articulos,(SELECT count(*) FROM lot)::text AS lotes,
       (SELECT count(*) FROM lot JOIN stock_lots l ON (l.laboratory_id,l.id)=($1,lot.lot_id) WHERE l.expires_at<$2::date)::text AS caducados,
       (SELECT count(DISTINCT sr.order_id) FROM stock_reservations sr JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(sr.laboratory_id,sr.order_id)
-        WHERE sr.laboratory_id=$1 AND sr.status IN ('reservada','faltante') AND oa.delivered_at IS NULL)::text AS ot_pendiente,
+        WHERE sr.laboratory_id=$1 AND sr.status IN ('reservada','faltante') AND oa.delivered_at IS NULL AND sr.sku_id<>ALL($3::uuid[]))::text AS ot_pendiente,
       (SELECT count(*) FROM stock_reservations sr JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(sr.laboratory_id,sr.order_id)
-        WHERE sr.laboratory_id=$1 AND sr.status='faltante' AND oa.delivered_at IS NULL)::text AS faltantes,
-      (SELECT count(*) FROM stock_reservations sr WHERE sr.laboratory_id=$1 AND sr.status IN ('reservada','faltante'))::int AS reservas_abiertas`,
-  [ctx.lab, ctx.hoy]);
+        WHERE sr.laboratory_id=$1 AND sr.status='faltante' AND oa.delivered_at IS NULL AND sr.sku_id<>ALL($3::uuid[]))::text AS faltantes,
+      (SELECT count(*) FROM stock_reservations sr WHERE sr.laboratory_id=$1 AND sr.status IN ('reservada','faltante') AND sr.sku_id<>ALL($3::uuid[]))::int AS reservas_abiertas`,
+  [ctx.lab, ctx.hoy, ctx.ocultos ?? []]);
   const ahora = {periodo: 'Al corte'};
   return [
     r('inventario.articulos', x.articulos, undefined, {...ahora, cobertura: 'Catálogo de SKUs del inventario'}),
@@ -1101,8 +1102,8 @@ async function kpisInventarioExt(c, ctx, w) {
 export async function existenciasPorAlmacen(c, ctx) {
   return filas(c, `SELECT wh.code,wh.display_name AS almacen,count(DISTINCT b.sku_id) FILTER (WHERE b.on_hand>0)::int AS skus,
     count(DISTINCT b.lot_id) FILTER (WHERE b.on_hand>0)::int AS lotes,wh.active
-    FROM warehouses wh LEFT JOIN stock_balances b ON (b.laboratory_id,b.warehouse_id)=(wh.laboratory_id,wh.id) WHERE wh.laboratory_id=$1
-    GROUP BY wh.id,wh.code,wh.display_name,wh.active ORDER BY wh.code`, [ctx.lab]);
+    FROM warehouses wh LEFT JOIN stock_balances b ON (b.laboratory_id,b.warehouse_id)=(wh.laboratory_id,wh.id) AND b.sku_id<>ALL($2::uuid[]) WHERE wh.laboratory_id=$1
+    GROUP BY wh.id,wh.code,wh.display_name,wh.active ORDER BY wh.code`, [ctx.lab, ctx.ocultos ?? []]);
 }
 
 // ── Logística (fase 1: entregas registradas y cumplimiento de la fecha compromiso) ───────────────

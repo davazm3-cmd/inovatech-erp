@@ -74,9 +74,9 @@ async function lotes(c, ctx, modo) {
   return {modulo: 'Inventarios', columnas: [col('sku', 'SKU'), col('material', 'Material'), col('lote', 'Lote'), col('vence', 'Vence', 'fecha'), col('existencia', 'Existencia', 'numero'), col('unidad', 'Unidad')],
     filas: await filas(c, `SELECT sk.code AS sku,sk.display_name AS material,l.code AS lote,l.expires_at::text AS vence,sum(b.on_hand)::text AS existencia,sk.unit AS unidad
       FROM stock_balances b JOIN stock_lots l ON (l.laboratory_id,l.id)=(b.laboratory_id,b.lot_id) JOIN skus sk ON (sk.laboratory_id,sk.id)=(b.laboratory_id,b.sku_id)
-      WHERE b.laboratory_id=$1 GROUP BY sk.code,sk.display_name,l.code,l.expires_at,sk.unit HAVING sum(b.on_hand)>0
+      WHERE b.laboratory_id=$1 AND b.sku_id<>ALL($4::uuid[]) GROUP BY sk.code,sk.display_name,l.code,l.expires_at,sk.unit HAVING sum(b.on_hand)>0
         AND ($2::text='todos' OR ($2::text='caducados' AND l.expires_at<$3::date))
-      ORDER BY l.expires_at NULLS LAST,sk.code,l.code LIMIT ${TOPE}`, [ctx.lab, modo, ctx.hoy])};
+      ORDER BY l.expires_at NULLS LAST,sk.code,l.code LIMIT ${TOPE}`, [ctx.lab, modo, ctx.hoy, ctx.ocultos ?? []])};
 }
 
 // Cada indicador: función (c, ctx, w, filtros) → {modulo, columnas, filas, nota?}.
@@ -216,8 +216,8 @@ const HECHOS = {
   },
   'inventario.articulos': async (c, ctx) => ({modulo: 'Inventarios', columnas: [col('sku', 'SKU'), col('material', 'Material'), col('unidad', 'Unidad'), col('existencia', 'Existencia', 'numero')],
     filas: await filas(c, `SELECT sk.code AS sku,sk.display_name AS material,sk.unit AS unidad,coalesce(sum(b.on_hand),0)::text AS existencia FROM skus sk
-      LEFT JOIN stock_balances b ON (b.laboratory_id,b.sku_id)=(sk.laboratory_id,sk.id) WHERE sk.laboratory_id=$1 AND sk.active GROUP BY sk.id,sk.code,sk.display_name,sk.unit
-      ORDER BY sk.code LIMIT ${TOPE}`, [ctx.lab])}),
+      LEFT JOIN stock_balances b ON (b.laboratory_id,b.sku_id)=(sk.laboratory_id,sk.id) WHERE sk.laboratory_id=$1 AND sk.active AND sk.id<>ALL($2::uuid[])
+      GROUP BY sk.id,sk.code,sk.display_name,sk.unit ORDER BY sk.code LIMIT ${TOPE}`, [ctx.lab, ctx.ocultos ?? []])}),
   'inventario.lotes': (c, ctx) => lotes(c, ctx, 'todos'),
   'inventario.caducados': (c, ctx) => lotes(c, ctx, 'caducados'),
   'inventario.ot_consumo_pendiente': async (c, ctx) => ({modulo: 'Inventarios', columnas: [col('folio', 'Orden'), col('pendientes', 'Reservas por surtir', 'numero'),

@@ -1,0 +1,112 @@
+import {test, before, after} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {owner, sesion, nuevaApp, cliente, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
+
+// D-9 (David, 2026-12-16): mientras una persona tenga artículos por contar a ciegas, los totales de Inventarios que ve
+// (posiciones, lotes, valor, movimientos, reorden y reportes) dejan fuera esos artículos, con el aviso de total parcial. Los
+// demás ven el total completo; al enviar el conteo, ella también. Sobre PostgreSQL real con los comandos reales.
+let app, http;
+const S = {};
+const sufijo = randomUUID().slice(0, 6).toUpperCase();
+const CON_PAGOS = ['admin', 'almacen', 'coordinador'];
+
+before(async () => {
+  app = await nuevaApp();
+  http = cliente(app);
+  for (const u of ['admin', 'almacen', 'coordinador']) S[u] = await sesion(u);
+  await pagosYCostos(http, S.admin, CON_PAGOS);
+});
+after(async () => {await pagosYCostos(http, S.admin, CON_PAGOS, false); await app.close(); await owner.end();});
+
+const fecha = async d => (await owner.query("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+$1::int)::text AS d", [d])).rows[0].d;
+async function ajuste(scope, payload) {
+  const cur = (await http.get(S.admin, `/api/v1/configuracion/ajustes/${scope}`)).body;
+  const r = await http.post(S.admin, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: cur.revision, payload: {...cur.payload, ...payload},
+    reason: 'Prueba automatizada D-9 (sintético)'});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return cur.payload;
+}
+const get = async (s, url) => {
+  const r = await http.get(s, url);
+  assert.equal(r.status, 200, `${url}: ${JSON.stringify(r.body)}`);
+  return r.body;
+};
+// Lecturas de otros módulos (Finanzas, Inteligencia, Configuración): si el rol no las ve, la cifra no aplica (null).
+const opcional = async (s, url) => {
+  const r = await http.get(s, url);
+  if (r.status === 403) return null;
+  assert.equal(r.status, 200, `${url}: ${JSON.stringify(r.body)}`);
+  return r.body;
+};
+// Lo que una sesión ve en los totales: resumen, reportes del día, reorden y, si hay método de costeo, valor.
+async function totales(s) {
+  const hoy = await fecha(0);
+  const res = await get(s, '/api/v1/inventario/resumen?dias=1');
+  const rep = await get(s, `/api/v1/inventario/reportes?dia_desde=${hoy}&dia_hasta=${hoy}`);
+  const reo = await get(s, '/api/v1/inventario/reorden');
+  const val = await get(s, '/api/v1/inventario/valor');
+  const fin = await opcional(s, '/api/v1/finanzas/inventario/valuacion');
+  const intel = await opcional(s, '/api/v1/inteligencia/inventario');
+  const alm = await opcional(s, '/api/v1/inventario/almacenes');
+  const kpi = id => intel ? Number(intel.kpis.find(k => k.id === id)?.valor ?? NaN) : null;
+  return {
+    posiciones: res.totals.posiciones, lotes: res.totals.lotes, movimientos: res.movimientos.periodo,
+    disponibles: res.by_state.find(x => x.state === 'disponible').posiciones,
+    movimientos_reporte: rep.movimientos_por_tipo.reduce((n, x) => n + x.movimientos, 0),
+    reorden: reo.counts.critico + reo.counts.reorden + reo.counts.ok, puntos_resumen: res.reorden.puntos,
+    valor_posiciones: val.by_warehouse.reduce((n, x) => n + x.posiciones, 0), valor_sin_costo: val.totals.posiciones_sin_costo,
+    finanzas_posiciones: fin?.totals.posiciones ?? null, finanzas_skus: fin?.totals.skus ?? null,
+    inteligencia_lotes: kpi('inventario.lotes'), almacen_skus: alm ? alm.items.reduce((n, x) => n + x.skus, 0) : null,
+    parcial: [res.partial_total, rep.partial_total, reo.partial_total, val.partial_total, fin?.partial_total ?? null, intel?.partial_total ?? null],
+  };
+}
+
+test('D-9 · quien cuenta a ciegas ve los totales sin los artículos que cuenta y el aviso de total parcial; los demás, el total completo', async () => {
+  const a = await http.post(S.almacen, '/api/v1/inventario/articulos', {code: `D9-${sufijo}`, name: `Artículo D-9 ${sufijo} · SINTÉTICO`, unit: 'unidad'});
+  assert.equal(a.status, 201, JSON.stringify(a.body));
+  const rec = await http.post(S.almacen, '/api/v1/inventario/recepciones', {contract_version: '1', warehouse_id: ALMACEN_PRINCIPAL, reference: `PRUEBA D-9 ${sufijo}`,
+    lines: [{sku_id: a.body.sku_id, new_lot: {code: `L-D9-${sufijo}`, expires_at: await fecha(365)}, quantity: '7'}]});
+  assert.equal(rec.status, 201, JSON.stringify(rec.body));
+  const lot = rec.body.lines[0].lot_id;
+  // Punto de reorden por encima de la existencia: el artículo cuenta en reorden.
+  const rp = await http.post(S.almacen, '/api/v1/inventario/reorden', {sku_id: a.body.sku_id, warehouse_id: ALMACEN_PRINCIPAL, min_qty: '10', max_qty: '45', expected_revision: '0'});
+  assert.ok([200, 201].includes(rp.status), JSON.stringify(rp.body));
+  const completo = await totales(S.almacen);
+  assert.ok(completo.parcial.every(x => x === false || x === null), 'sin conteo, nada es parcial');
+  // Conteo ciego del lote abierto por Almacén.
+  const previo = await ajuste('inventario.conteos', {conteo_ciego: true});
+  let k;
+  try {
+    k = await http.post(S.almacen, '/api/v1/inventario/conteos', {warehouse_id: ALMACEN_PRINCIPAL, scope: 'lote', lot_id: lot, notes: 'D-9 totales'});
+    assert.equal(k.status, 201, JSON.stringify(k.body));
+  } finally {await ajuste('inventario.conteos', previo);}
+  let enviado = false;
+  const enviar = async () => {
+    const det = (await http.get(S.almacen, `/api/v1/inventario/conteos/${k.body.count_id}`)).body;
+    const envio = await http.post(S.almacen, `/api/v1/inventario/conteos/${k.body.count_id}/envio`, {expected_revision: det.revision});
+    assert.equal(envio.status, 200, JSON.stringify(envio.body));
+    enviado = true;
+  };
+  try {
+    // Mismo momento, dos personas: quien cuenta y quien no. La diferencia es exactamente el artículo contado.
+    const ciego = await totales(S.almacen);
+    const otro = await totales(S.coordinador);
+    // Solo las cifras que ambas personas pueden consultar; las de Inventarios, siempre.
+    const comunes = Object.keys(ciego).filter(x => x !== 'parcial' && ciego[x] !== null && otro[x] !== null);
+    for (const x of ['posiciones', 'lotes', 'movimientos', 'disponibles', 'movimientos_reporte', 'reorden', 'puntos_resumen', 'valor_posiciones', 'valor_sin_costo']) {
+      assert.ok(comunes.includes(x), `${x} se compara`);
+    }
+    const menos = Object.fromEntries(comunes.map(x => [x, otro[x] - ciego[x]]));
+    assert.deepEqual(menos, Object.fromEntries(comunes.map(x => [x, 1])), JSON.stringify({ciego, otro}));
+    assert.ok(ciego.parcial.every(x => x === true || x === null) && ciego.parcial.slice(0, 4).every(Boolean), 'quien cuenta recibe la marca de total parcial');
+    assert.ok(otro.parcial.every(x => x === false || x === null), 'los demás ven el total completo');
+    // El aviso no dice cuántos ni cuáles: la respuesta solo trae la marca.
+    assert.equal(typeof (await get(S.almacen, '/api/v1/inventario/resumen?dias=1')).partial_total, 'boolean');
+    // Al enviar el conteo vuelve a ver el total completo.
+    await enviar();
+    const despues = await totales(S.almacen), otroDespues = await totales(S.coordinador);
+    for (const x of comunes) assert.equal(despues[x], otroDespues[x], x);
+    assert.ok(despues.parcial.every(x => x === false || x === null));
+  } finally {if (!enviado) await enviar().catch(() => {});}
+});

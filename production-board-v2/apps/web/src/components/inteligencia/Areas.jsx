@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { useSession } from '@/lib/session';
 import { puedeAbrir } from '@/lib/orderConfig';
 import { useApiQuery } from '@/lib/useApi';
+import { AvisoTotalParcial } from '@/components/inventarios/ui';
 import { KpiGrid, Section, VistaConsulta, AvisoSinDatos, periodoTexto, useConsultaEconomica } from './shared.jsx';
 
 // Áreas: una tarjeta por área (Finanzas, Inventario, Logística, Equipos) con solo sus cifras; el detalle de cada una vive en su módulo.
@@ -42,7 +43,7 @@ const Areas = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
       <Tarjeta id="inventario" titulo="Inventario" descripcion="Existencias, reorden y compras" modulo="inventarios" etiquetaIr="Ir a Inventarios" onNavigateModule={onNavigateModule}>
         <Estado consulta={inventario}>
           {(d) => (d.kpis?.length
-            ? <KpiGrid kpis={d.kpis} onDrilldown={onDrilldown} fuentes={d.fuentes} columns={4} />
+            ? <><AvisoTotalParcial parcial={d.partial_total} /><KpiGrid kpis={d.kpis} onDrilldown={onDrilldown} fuentes={d.fuentes} columns={4} /></>
             : <AvisoSinDatos>Sin datos en {periodoTexto(d.periodo)}.</AvisoSinDatos>)}
         </Estado>
       </Tarjeta>

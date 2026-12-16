@@ -19,7 +19,7 @@ import {
 import { cn } from '@/lib/utils';
 import { fmtQty, fmtMoney, fmtDateTime } from './meta';
 import { toneBadge } from './shared';
-import { QueryState, Vacio, CargarMas } from './ui';
+import { AvisoTotalParcial, QueryState, Vacio, CargarMas } from './ui';
 import { useInvQuery, usePaginado, usePermisos } from './useInventario';
 import MovimientoSheet from './MovimientoSheet';
 import Evidencias from './Evidencias';
@@ -112,6 +112,7 @@ const Merma = ({ onSelectLot, onNavigate }) => {
         {() => (
           <>
             <div className="shrink-0 space-y-3 border-b bg-muted/20 px-4 py-3 sm:px-5">
+              <AvisoTotalParcial parcial={d?.partial_total} />
               <div className="flex items-center gap-2">
                 <TrendingDown className="h-4 w-4 text-amber-700" />
                 <span className="text-sm font-semibold text-foreground">{costos ? 'Merma valorizada (filtro)' : 'Registros de merma (filtro)'}</span>

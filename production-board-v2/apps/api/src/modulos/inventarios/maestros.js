@@ -28,25 +28,26 @@ const articuloReceipt = receiptFrom({operation_id: z.string(), sku_id: z.string(
 
 const ALMACENES_SQL = `SELECT w.id,w.code,w.display_name AS name,w.active,wp.kind,wp.site_id,si.display_name AS site_name,wp.address,wp.description,
   coalesce(wp.revision,0)::text AS revision,${isoText('wp.updated_at')} AS updated_at,w.is_default,
-  (SELECT count(*) FROM stock_balances b WHERE b.laboratory_id=w.laboratory_id AND b.warehouse_id=w.id AND b.on_hand>0)::int AS positions,
-  (SELECT count(DISTINCT b.sku_id) FROM stock_balances b WHERE b.laboratory_id=w.laboratory_id AND b.warehouse_id=w.id AND b.on_hand>0)::int AS skus,
-  (SELECT count(*) FROM stock_reservations r WHERE r.laboratory_id=w.laboratory_id AND r.warehouse_id=w.id AND r.status IN ('reservada','faltante'))::int AS open_reservations,
+  (SELECT count(*) FROM stock_balances b WHERE b.laboratory_id=w.laboratory_id AND b.warehouse_id=w.id AND b.on_hand>0 AND b.sku_id<>ALL($3::uuid[]))::int AS positions,
+  (SELECT count(DISTINCT b.sku_id) FROM stock_balances b WHERE b.laboratory_id=w.laboratory_id AND b.warehouse_id=w.id AND b.on_hand>0 AND b.sku_id<>ALL($3::uuid[]))::int AS skus,
+  (SELECT count(*) FROM stock_reservations r WHERE r.laboratory_id=w.laboratory_id AND r.warehouse_id=w.id AND r.status IN ('reservada','faltante') AND r.sku_id<>ALL($3::uuid[]))::int AS open_reservations,
   (SELECT count(*) FROM inventory_locations l WHERE l.laboratory_id=w.laboratory_id AND l.warehouse_id=w.id AND l.active)::int AS locations
  FROM warehouses w LEFT JOIN inventory_warehouse_profiles wp ON (wp.laboratory_id,wp.warehouse_id)=(w.laboratory_id,w.id)
  LEFT JOIN sites si ON (si.laboratory_id,si.id)=(wp.laboratory_id,wp.site_id)`;
 
 export function registrarMaestros({read, command, config}) {
   // ── Almacenes (contrato para Configuración → Almacenes) ──────────────────────────────────────────────────────────
-  read('/api/v1/inventario/almacenes', LEER_ALMACENES, async (c, req) => {
+  // D-9 (David, 2026-12-16): los conteos de posiciones, artículos y reservas dejan fuera lo que la persona cuenta a ciegas.
+  read('/api/v1/inventario/almacenes', LEER_ALMACENES, async (c, req, auth) => {
     const q = parse(z.strictObject({estado: z.enum(['activos', 'inactivos', 'todos']).optional().default('todos')}), req.query ?? {});
     const items = (await c.query(`${ALMACENES_SQL} WHERE w.laboratory_id=$1 AND ($2='todos' OR ($2='activos')=w.active) ORDER BY w.active DESC,w.code`,
-      [config.labId, q.estado])).rows;
+      [config.labId, q.estado, (await ocultosPorConteo(c, config, auth)).lista])).rows;
     return {items, kinds: KINDS};
   });
 
-  read('/api/v1/inventario/almacenes/:id', LEER_ALMACENES, async (c, req) => {
+  read('/api/v1/inventario/almacenes/:id', LEER_ALMACENES, async (c, req, auth) => {
     const {id} = parse(idParam, req.params);
-    const w = (await c.query(`${ALMACENES_SQL} WHERE w.laboratory_id=$1 AND w.id=$2`, [config.labId, id])).rows[0];
+    const w = (await c.query(`${ALMACENES_SQL} WHERE w.laboratory_id=$1 AND w.id=$2`, [config.labId, id, (await ocultosPorConteo(c, config, auth)).lista])).rows[0];
     if (!w) throw new ApiError(404, 'NO_ENCONTRADO');
     w.locations_list = (await c.query(`SELECT id,code,label,active,revision::text AS revision FROM inventory_locations WHERE laboratory_id=$1 AND warehouse_id=$2
       ORDER BY active DESC,code`, [config.labId, id])).rows;
@@ -64,13 +65,14 @@ export function registrarMaestros({read, command, config}) {
     receipt: almacenReceipt, execute: almacenUnico});
 
   // ── Ubicaciones internas ─────────────────────────────────────────────────────────────────────────────────────────
-  read('/api/v1/inventario/almacenes/:id/ubicaciones', LEER_ALMACENES, async (c, req) => {
+  read('/api/v1/inventario/almacenes/:id/ubicaciones', LEER_ALMACENES, async (c, req, auth) => {
     const {id} = parse(idParam, req.params);
     if (!(await c.query('SELECT 1 FROM warehouses WHERE laboratory_id=$1 AND id=$2', [config.labId, id])).rowCount) throw new ApiError(404, 'NO_ENCONTRADO');
     const items = (await c.query(`SELECT l.id,l.code,l.label,l.active,l.revision::text AS revision,
       (SELECT count(*) FROM inventory_lot_locations x JOIN stock_balances b ON (b.laboratory_id,b.lot_id,b.warehouse_id)=(x.laboratory_id,x.lot_id,x.warehouse_id)
-        WHERE x.laboratory_id=l.laboratory_id AND x.location_id=l.id AND b.on_hand>0)::int AS positions
-      FROM inventory_locations l WHERE l.laboratory_id=$1 AND l.warehouse_id=$2 ORDER BY l.active DESC,l.code`, [config.labId, id])).rows;
+        WHERE x.laboratory_id=l.laboratory_id AND x.location_id=l.id AND b.on_hand>0 AND b.sku_id<>ALL($3::uuid[]))::int AS positions
+      FROM inventory_locations l WHERE l.laboratory_id=$1 AND l.warehouse_id=$2 ORDER BY l.active DESC,l.code`,
+    [config.labId, id, (await ocultosPorConteo(c, config, auth)).lista])).rows;
     return {items};
   });
 

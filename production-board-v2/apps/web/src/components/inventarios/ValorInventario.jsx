@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
 import { STOCK_STATES, STOCK_STATE_ORDER, TONE_BAR, WAREHOUSE_KINDS, fmtMoney, fmtQty } from './meta';
 import { SkuPhoto, toneDot } from './shared';
-import { AvisoConteoCiego, QueryState, MotivoDialog, CampoSelect, ExportarCsv } from './ui';
+import { AvisoConteoCiego, AvisoTotalParcial, QueryState, MotivoDialog, CampoSelect, ExportarCsv } from './ui';
 import ValorPorCategoria from './ValorPorCategoria';
 import { useInvCommand, useInvQuery, usePermisos } from './useInventario';
 import { fecha as fechaLab } from '@/lib/fechas';
@@ -49,6 +49,7 @@ const ValorInventario = ({ onSelectSku }) => {
         )}
       </div>
       <AvisoConteoCiego aviso={query.data?.blind_count} />
+      <AvisoTotalParcial parcial={query.data?.partial_total} />
       <QueryState query={query} restrictedText="El valor de inventario solo lo ve quien tiene «Pagos y costos» (lo asigna el administrador del laboratorio en Configuración).">
         {(d) => {
           const total = Number(d.totals.total) || 0;

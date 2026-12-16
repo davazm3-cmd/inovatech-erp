@@ -52,6 +52,17 @@ export function AvisoConteoCiego({ aviso }) {
   );
 }
 
+// D-9 (David, 2026-12-16): mientras la sesión cuenta artículos a ciegas, los totales que ve los dejan fuera. El aviso no dice
+// cuántos ni cuáles faltan, ni su valor.
+export function AvisoTotalParcial({ parcial }) {
+  if (!parcial) return null;
+  return (
+    <p className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900" data-testid="inv-aviso-total-parcial">
+      Total parcial: no incluye los artículos que estás contando
+    </p>
+  );
+}
+
 export const Kpi = ({ label, value, tone = 'slate', sub }) => (
   <div className="rounded-lg border bg-card p-3">
     <p className={cn('text-lg font-bold tabular-nums', TONE_TEXT[tone] || 'text-foreground')}>{value}</p>

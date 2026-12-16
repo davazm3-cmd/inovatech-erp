@@ -7,7 +7,7 @@ import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, iso
   quantity, positiveQuantity, labScope} from '../../comun.js';
 import {MODULO, LEER, verCostos, verPacientes, folio, fechaLaboratorio, metodoCosteo, bloquearClaves, disponibilidad, loteEnAlmacen, almacenActivo,
   compara, calcula, insertarMovimiento, existeActivo, codigoCatalogo, unidadProduccion, avisarReorden, avisarMaterialPorFaltar, heldSql, enCuarentenaSql, estadoSql,
-  ESTADOS_PERDIDA, proyeccionMaterialValida, exigirPiezaEntera, loteEnRevision} from '../../dominio/inventarios.js';
+  ESTADOS_PERDIDA, proyeccionMaterialValida, exigirPiezaEntera, loteEnRevision, ocultosPorConteo} from '../../dominio/inventarios.js';
 import {anotar, moverCustodia, reponerNecesidad, diferenciaPorExcedente, consumoDeCustodia, exigirSinRestricciones, NECESIDAD_SQL} from '../../dominio/custodia.js';
 import {excesoDeConsumo, motivoDeExceso, constanciaDeCobertura} from '../../dominio/diferencias.js';
 import {degradarReservas} from '../../dominio/reservas.js';
@@ -367,8 +367,11 @@ export function registrarOperaciones({read, command, config, app}) {
     const cur = codec.decode(q.cursor, [AT, ID]);
     const filtro = `lo.laboratory_id=$1 AND ($2::text IS NULL OR lo.reason_code=$2) AND ($3::uuid IS NULL OR lo.station_id=$3) AND ($4::uuid IS NULL OR lo.staff_id=$4)
       AND ($5::text IS NULL OR lo.kind=$5) AND ($6::date IS NULL OR lo.created_at>=($6::date::timestamp AT TIME ZONE $8))
-      AND ($7::date IS NULL OR lo.created_at<(($7::date+1)::timestamp AT TIME ZONE $8))`;
-    const base = [config.labId, q.motivo ?? null, q.station_id ?? null, q.staff_id ?? null, q.kind ?? null, q.dia_desde ?? null, q.dia_hasta ?? null, config.laboratoryTimezone, metodo];
+      AND ($7::date IS NULL OR lo.created_at<(($7::date+1)::timestamp AT TIME ZONE $8)) AND lo.sku_id<>ALL($10::uuid[])`;
+    // D-9 (David, 2026-12-16): quien cuenta a ciegas no ve las mermas de los artículos que cuenta, ni en filas ni en totales.
+    const ocultos = await ocultosPorConteo(c, config, auth);
+    const base = [config.labId, q.motivo ?? null, q.station_id ?? null, q.staff_id ?? null, q.kind ?? null, q.dia_desde ?? null, q.dia_hasta ?? null, config.laboratoryTimezone, metodo,
+      ocultos.lista];
     const costoJoin = 'LEFT JOIN inventory_movement_costs($1,$9::text) mc ON mc.movement_id=lo.movement_id';
     const rows = (await c.query(`SELECT lo.id,${folio('MER', 'lo.number')} AS folio,lo.kind,${isoText('lo.created_at')} AS at,${atText('lo.created_at')} AS at_key,
         s.code AS sku_code,s.display_name AS sku_name,lo.unit,lo.quantity::text AS quantity,l.id AS lot_id,l.code AS lot_code,w.code AS warehouse_code,
@@ -382,8 +385,8 @@ export function registrarOperaciones({read, command, config, app}) {
       LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(lo.laboratory_id,lo.order_id) LEFT JOIN production_units pu ON (pu.laboratory_id,pu.id)=(lo.laboratory_id,lo.production_unit_id)
       LEFT JOIN inventory_recalls rc ON (rc.laboratory_id,rc.id)=(lo.laboratory_id,lo.recall_id) LEFT JOIN inventory_open_units ou ON (ou.laboratory_id,ou.id)=(lo.laboratory_id,lo.open_unit_id)
       JOIN users u ON (u.laboratory_id,u.id)=(lo.laboratory_id,lo.created_by) ${metodo ? costoJoin : ''}
-      WHERE ${filtro} ${metodo ? '' : 'AND $9::text IS NULL'} AND ($10::timestamptz IS NULL OR (lo.created_at,lo.id)<($10::timestamptz,$11::uuid))
-      ORDER BY lo.created_at DESC,lo.id DESC LIMIT $12`, [...base, cur?.[0] ?? null, cur?.[1] ?? null, q.limit + 1])).rows;
+      WHERE ${filtro} ${metodo ? '' : 'AND $9::text IS NULL'} AND ($11::timestamptz IS NULL OR (lo.created_at,lo.id)<($11::timestamptz,$12::uuid))
+      ORDER BY lo.created_at DESC,lo.id DESC LIMIT $13`, [...base, cur?.[0] ?? null, cur?.[1] ?? null, q.limit + 1])).rows;
     const agrupa = async (expr, label) => (await c.query(`SELECT ${expr} AS key,${label} AS label,count(*)::int AS registros,
         ${metodo ? 'round(sum(lo.quantity*mc.unit_cost),2)::text' : 'NULL::text'} AS valor
       FROM inventory_losses lo JOIN tech_catalog_items t ON (t.laboratory_id,t.catalog_key,t.code)=(lo.laboratory_id,lo.reason_catalog,lo.reason_code)
@@ -396,7 +399,7 @@ export function registrarOperaciones({read, command, config, app}) {
     return {costs: {visible: verCostos(auth), method: metodo, pending: verCostos(auth) && !metodo}, total,
       by_reason: await agrupa('lo.reason_code', 't.label'), by_station: await agrupa("coalesce(st.code,'sin-etapa')", "coalesce(st.label,'Sin etapa')"),
       by_staff: await agrupa("coalesce(sm.employee_code,'sin-responsable')", "coalesce(sm.display_name,'Sin responsable')"),
-      items: out.items, next_cursor: out.next_cursor};
+      items: out.items, next_cursor: out.next_cursor, partial_total: ocultos.lista.length > 0};
   });
 
   // ── Consumo y devolución por unidad de producción ────────────────────────────────────────────────────────────────

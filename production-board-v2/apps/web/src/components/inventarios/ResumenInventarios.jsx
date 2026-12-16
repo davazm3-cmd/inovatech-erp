@@ -9,6 +9,7 @@ import { puedeAbrir } from '@/lib/orderConfig';
 import { todayLabel } from '@/components/layout/summaries/shared';
 import { fmtMoney, fmtMoneyCorto } from './meta';
 import { mensajeError, usePermisos } from './useInventario';
+import { AvisoTotalParcial } from './ui';
 
 // Resumen de Inventarios (SPEC-INVENTARIOS RI-10): lo que antes era el panel lateral y la pestaña «Resumen» se abre desde el
 // botón «Resumen». Mismos datos (GET /inventario/resumen, que la página pide y recarga) más los equipos no operativos
@@ -65,6 +66,7 @@ export default function ResumenInventarios({ resumen, onElegir }) {
           </p>
         ) : (
           <>
+            <AvisoTotalParcial parcial={r.partial_total} />
             <div className="grid grid-cols-2 gap-2" role="group" aria-label="Cifras de inventarios">
               {conValor && puede('valor') && <Cifra valor={fmtMoneyCorto(r.totals.valor_apto)} etiqueta="Valor apto" onClick={() => elegir('valor')} />}
               {conValor && puede('valor') && <Cifra valor={fmtMoneyCorto(r.totals.valor_perdida)} etiqueta="Pérdida potencial" onClick={() => elegir('valor')} />}
