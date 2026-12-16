@@ -195,11 +195,19 @@ export const ConfigPendienteState = ({ ambito, onConfigurar }) => (
     {onConfigurar && <Button variant="outline" size="sm" className="mt-4 bg-card" onClick={onConfigurar}>Ir a Configuración financiera</Button>}
   </div>
 );
+// Aviso de una lectura fallida que no tapa la vista, con su reintento.
+export const AvisoLectura = ({ query, children }) => (
+  <div className="m-3 flex shrink-0 flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="alert">
+    <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> <span>{children}</span>
+    <Button variant="outline" size="sm" className="h-7 bg-card text-xs" onClick={query.reload} disabled={query.loading}>Reintentar</Button>
+  </div>
+);
 // Envoltorio de una consulta: carga, error (con reintento), 403 restringido y 409 de configuración pendiente.
-// `children(data)` se llama solo con datos.
+// `children(data)` se llama solo con datos. Si la lectura falla con datos en pantalla, se avisa encima de ellos; si esos datos son de
+// otra consulta (el filtro anterior) o ya no hay permiso, no se muestran.
 export function ApiEstado({ query, loadingLabel, restrictedTitle, restrictedDescription, onConfigurar, children }) {
   if (query.loading && !query.data) return <LoadingState label={loadingLabel} />;
-  if (query.error && !query.data) {
+  if (query.error && (!query.data || query.deOtraConsulta || query.error.status === 403)) {
     if (query.error.status === 403) return <RestrictedState title={restrictedTitle} description={restrictedDescription} />;
     if (query.error.code === 'CONFIGURACION_PENDIENTE') {
       const ambito = /configurado ([a-z0-9_.]+)/.exec(query.error.message || '')?.[1] || 'esta política';
@@ -208,6 +216,14 @@ export function ApiEstado({ query, loadingLabel, restrictedTitle, restrictedDesc
     return <ErrorState description={describeError(query.error)} onRetry={query.reload} />;
   }
   if (!query.data) return null;
+  if (query.error) {
+    return (
+      <>
+        <AvisoLectura query={query}>No se pudo actualizar: lo que ves es la última lectura.</AvisoLectura>
+        {children(query.data)}
+      </>
+    );
+  }
   return children(query.data);
 }
 

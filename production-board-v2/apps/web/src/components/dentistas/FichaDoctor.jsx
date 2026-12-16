@@ -10,6 +10,7 @@ import { FichaRegistro } from '@/components/ui/ficha-registro';
 import { PiePanel, BotonDetalleCompleto } from '@/components/ui/pie-panel';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useApiQuery } from '@/lib/useApi';
+import { describeError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { ESPECIALIDADES, DOCTOR_SEGMENTO, CANALES } from './catalogos';
 import {
@@ -23,7 +24,7 @@ import { fecha as fechaLab } from '@/lib/fechas';
 // solicitante), estadísticas derivadas, alertas, notas y archivos. Importes solo con permiso de economía. Dos presentaciones del
 // mismo registro (Paneles Fase 4, David 2026-12-05): panel angosto con lo esencial y, con `pagina`, página completa con pestañas.
 const FichaDoctor = ({ doctorId, onClose, onInvalido, onDetalle, pagina = false, perms, opciones, onOpenOrdenes, onOpenProduccion, onNavigateModule, onNavigateTab, onOpenClinica, onChanged }) => {
-  const q = useApiQuery(doctorId ? `/dentistas/doctores/${doctorId}` : null, { keepPrevious: false });
+  const q = useApiQuery(doctorId ? `/dentistas/doctores/${doctorId}` : null, { keepPrevious: 'misma-ruta' });
   const [editar, setEditar] = useState(false);
   const [prefs, setPrefs] = useState(false);
   const [vincular, setVincular] = useState(false);
@@ -57,6 +58,9 @@ const FichaDoctor = ({ doctorId, onClose, onInvalido, onDetalle, pagina = false,
             // vínculos activos (clínicas y cuenta propia), cada uno un cliente con su estado de cuenta. Con varios, primero la lista para
             // elegir uno; sin ninguno no hay qué abrir y el botón no aparece. Solo se muestra si la sesión abre esa pestaña
             // (perms.finanzas = puedeAbrir('finanzas', 'estados'), AUD-65).
+            // Un doctor pide por una sola clínica o por su cuenta propia: solo sin ninguna activa se le asocia otra.
+            const puedeAsociar = perms.gestionar && d.activo && activos.length === 0;
+            const propiaInactiva = d.vinculos.find((v) => !v.activo && v.tipo !== 'clinic');
             const cuentas = activos;
             const verEstadoCuenta = (clienteId) => onNavigateModule?.('finanzas', 'estados', { customerId: clienteId });
             const insignias = (
@@ -142,12 +146,13 @@ const FichaDoctor = ({ doctorId, onClose, onInvalido, onDetalle, pagina = false,
               clinicas: (
                 <Plegable plano={plano} titulo="Clínicas y cuenta propia" icono={Building2} testId="ficha-seccion-clinicas"
                     resumen={d.vinculos.length === 0 ? 'Sin vínculos' : `${clinicas.length} ${clinicas.length === 1 ? 'clínica' : 'clínicas'}${d.cuenta_independiente ? ' · cuenta propia' : ''}`}
-                    acciones={perms.gestionar && (
+                    acciones={puedeAsociar && (
                       <>
                         <button type="button" onClick={() => setVincular(true)} className="inline-flex items-center gap-1 text-xs text-primary hover:underline"><Plus className="h-3 w-3" /> Asociar a clínica</button>
-                        {!d.cuenta_independiente && <button type="button" onClick={() => setCuenta(true)} className="inline-flex items-center gap-1 text-xs text-primary hover:underline"><UserPlus className="h-3 w-3" /> Cuenta independiente</button>}
+                        {!propiaInactiva && opciones?.independientes?.permitir_independientes && <button type="button" onClick={() => setCuenta(true)} className="inline-flex items-center gap-1 text-xs text-primary hover:underline"><UserPlus className="h-3 w-3" /> Cuenta independiente</button>}
                       </>
                     )}>
+                    {envio.error && !desvincular && <p role="alert" className="mt-2 text-xs text-red-700">{describeError(envio.error)}</p>}
                     {d.vinculos.length === 0 ? (
                       <p className="mt-2 text-xs text-muted-foreground">Sin vínculos: el doctor no puede ser solicitante de órdenes hasta asociarse a una clínica o tener cuenta propia.</p>
                     ) : (
@@ -159,6 +164,12 @@ const FichaDoctor = ({ doctorId, onClose, onInvalido, onDetalle, pagina = false,
                               <p className="text-xs text-muted-foreground">{v.tipo === 'clinic' ? 'Clínica' : v.tipo === 'laboratorio' ? 'Cuenta de laboratorio' : 'Cuenta independiente'}{v.activo ? '' : ' · vínculo inactivo'}</p>
                             </button>
                             <ClinicaEstadoBadge estado={v.estado} />
+                            {puedeAsociar && v.cliente_id === propiaInactiva?.cliente_id && (
+                              <Button variant="outline" size="sm" className="h-7 shrink-0 text-xs" disabled={envio.busy} data-testid="doctor-reactivar-cuenta" onClick={async () => {
+                                const r = await envio.enviar('/dentistas/vinculos', { cliente_id: v.cliente_id, dentista_id: d.id, activo: true });
+                                if (r) { toast.success('Cuenta propia activa de nuevo'); refrescar(); }
+                              }}>Volver a usar</Button>
+                            )}
                             {perms.gestionar && v.activo && v.tipo === 'clinic' && (
                               <Button variant="ghost" size="sm" className="h-7 shrink-0 px-1.5 text-xs text-red-700" onClick={() => { envio.setError(null); setDesvincular(v); }} aria-label={`Desvincular de ${v.nombre}`}><Unlink className="h-3 w-3" /></Button>
                             )}

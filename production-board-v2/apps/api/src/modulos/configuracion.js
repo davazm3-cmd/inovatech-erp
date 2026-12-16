@@ -156,12 +156,17 @@ const unicos = arr => new Set(arr).size === arr.length;
 const permisoCodigo = z.string().regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/).max(80);
 // Precio de lista: numeric(14,2) ≥ 0 (restricción de 021). Texto con hasta 12 enteros y 2 decimales, sin signo.
 const precio = z.string().max(15).regex(/^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/);
+// Clave de precio (R-100): «unico», el papel del puente o la celda del removible; qué claves admite cada concepto lo exige la base.
+const clavePrecio = z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,79}$/).default('unico');
+const llavePrecio = x => `${x.price_list_id}:${x.catalog_item_id}:${x.price_key}`;
 const like = v => (v ? `%${v.replace(/[\\%_]/g, m => `\\${m}`)}%` : null);
 const DB = {
   '23505': [409, 'CODIGO_DUPLICADO', 'ya existe un registro con ese código'],
   '23503': [422, 'REFERENCIA_INEXISTENTE', 'la referencia indicada no existe'],
   '23514': [422, 'DATOS_INVALIDOS', 'valor fuera de las reglas del registro'],
 };
+const DB_PRECIO = {...DB, CLAVE_PRECIO_INVALIDA: [422, 'CLAVE_PRECIO_INVALIDA', 'ese precio no corresponde a cómo se cobra el concepto; recarga la lista'],
+  PRECIO_NO_PERMITIDO: [422, 'PRECIO_NO_PERMITIDO', 'el concepto está marcado como incluido: no lleva precio']};
 
 // Errores de las funciones controladas de 020 (RAISE EXCEPTION con el código al inicio del mensaje).
 const CODIGOS_BD = {NO_AUTORIZADO: 403, AUTOMODIFICACION_NO_PERMITIDA: 403, PERMISO_PROTEGIDO: 403, ROL_NO_ADMINISTRABLE: 403,
@@ -277,9 +282,9 @@ export async function registrar({app, pool, config}) {
       FROM user_invitations i JOIN users inv ON (inv.laboratory_id,inv.id)=(i.laboratory_id,i.invited_by)
       LEFT JOIN users can ON (can.laboratory_id,can.id)=(i.laboratory_id,i.cancelled_by)
       LEFT JOIN users lu ON (lu.laboratory_id,lu.id)=(i.laboratory_id,i.linked_user_id)
-      WHERE i.laboratory_id=$1 AND ($2::text='todas' OR i.status=$2) ORDER BY i.created_at DESC,i.id LIMIT 200`, [lab, q.estado])).rows;
+      WHERE i.laboratory_id=$1 AND ($2::text='todas' OR i.status=$2) ORDER BY i.created_at DESC,i.id LIMIT 201`, [lab, q.estado])).rows;
     const politica = (await currentSettings(c, config, 'accesos.politica'))?.payload ?? null;
-    return {items, politica: {configurada: Boolean(politica), invitar_usuarios: politica?.invitar_usuarios ?? null}, puede_gestionar: puede(auth, ACCESOS),
+    return {items: items.slice(0, 200), truncated: items.length > 200, politica: {configurada: Boolean(politica), invitar_usuarios: politica?.invitar_usuarios ?? null}, puede_gestionar: puede(auth, ACCESOS),
       vigencia_codigo_horas: '72'};
   });
 
@@ -762,22 +767,38 @@ export async function registrar({app, pool, config}) {
   });
 
   // Matriz de precios (variante de catálogo × lista). Importes: solo con economía.
+  // R-100: un concepto tiene un precio («unico»), uno por papel (puente por papel) o uno por celda (removible): una fila por cada
+  // uno, con su `price_key`. Las celdas inactivas también salen: activarlas exige que ya tengan precio.
+  const EXTENSION = {unilateral: 'Unilateral', bilateral: 'Bilateral', sin_separar: 'Todas'};
+  const filasDePrecio = (v, celdas) => {
+    const {charge_unit: unidad, ...base} = v;
+    const fila = (price_key, detalle = null) => ({...base, id: `${v.catalog_item_id}:${price_key}`, price_key, detalle, incluido: unidad === 'incluido', precios: {}, retirados: {}});
+    if (unidad === 'papel_puente') return [fila('pilar_puente', 'Pilar de puente'), fila('pontico', 'Póntico')];
+    if (unidad !== 'celda') return [fila('unico')];
+    return (celdas.get(v.catalog_item_id) ?? []).map(c => fila(c.price_key, `${EXTENSION[c.extension]} · ${c.to_pieces === null ? `${c.from_pieces} o más piezas`
+      : c.from_pieces === c.to_pieces ? `${c.from_pieces} ${c.from_pieces === 1 ? 'pieza' : 'piezas'}` : `${c.from_pieces} a ${c.to_pieces} piezas`}${c.active ? '' : ' · inactiva'}`));
+  };
   read('/api/v1/configuracion/precios', ECONOMIA, async (c, req, auth) => {
     const listas = (await c.query('SELECT id,code,name,is_default,active,revision::text AS revision FROM price_lists WHERE laboratory_id=$1 ORDER BY is_default DESC,active DESC,name', [lab])).rows;
-    const variantes = (await c.query(`SELECT i.id AS catalog_item_id,v.display_name,i.category,v.unit,v.enabled,
+    const variantes = (await c.query(`SELECT i.id AS catalog_item_id,v.display_name,i.category,v.unit,v.enabled,v.charge_unit,
         r.id IS NOT NULL AS por_revisar,r.from_unit AS por_revisar_de,r.to_unit AS por_revisar_a
       FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)
       LEFT JOIN catalog_price_reviews r ON (r.laboratory_id,r.item_id)=(i.laboratory_id,i.id) AND r.resolved_at IS NULL
       WHERE i.laboratory_id=$1 ORDER BY i.category,v.display_name`, [lab])).rows;
-    const precios = (await c.query(`SELECT price_list_id,catalog_item_id,price::text AS price,revision::text AS revision,retire_reason,${isoText('retired_at')} AS retired_at
-      FROM price_list_items WHERE laboratory_id=$1 AND price_key='unico'`, [lab])).rows;
+    const celdas = new Map();
+    for (const k of (await c.query(`SELECT k.item_id,k.extension,k.from_pieces,k.to_pieces,k.active,k.price_key FROM removable_size_cells k
+      JOIN catalog_items i ON (i.laboratory_id,i.id,i.current_version)=(k.laboratory_id,k.item_id,k.version) WHERE k.laboratory_id=$1 ORDER BY k.extension,k.from_pieces`, [lab])).rows) {
+      celdas.set(k.item_id, [...(celdas.get(k.item_id) ?? []), k]);
+    }
+    const precios = (await c.query(`SELECT price_list_id,catalog_item_id,price_key,price::text AS price,zero_declared AS sin_cargo,revision::text AS revision,retire_reason,${isoText('retired_at')} AS retired_at
+      FROM price_list_items WHERE laboratory_id=$1`, [lab])).rows;
     // Un precio retirado (037) no cotiza: va aparte, con su motivo y la revisión con la que se vuelve a capturar.
-    const porVariante = new Map(variantes.map(v => [v.catalog_item_id, {...v, precios: {}, retirados: {}}]));
+    const porVariante = new Map(variantes.flatMap(v => filasDePrecio(v, celdas)).map(f => [f.id, f]));
     for (const p of precios) {
-      const v = porVariante.get(p.catalog_item_id);
+      const v = porVariante.get(`${p.catalog_item_id}:${p.price_key}`);
       if (!v) continue;
       if (p.retired_at) v.retirados[p.price_list_id] = {price: p.price, revision: p.revision, reason: p.retire_reason, at: p.retired_at};
-      else v.precios[p.price_list_id] = {price: p.price, revision: p.revision};
+      else v.precios[p.price_list_id] = {price: p.price, revision: p.revision, sin_cargo: p.sin_cargo};
     }
     return {listas, variantes: [...porVariante.values()], puede_editar: puede(auth, GESTIONAR)};
   });
@@ -786,40 +807,45 @@ export async function registrar({app, pool, config}) {
     name: 'guardarPrecio', permissions: GESTIONAR,
     // Además de gestionar, quien cambia importes debe poder verlos (economía).
     authorize: async ({auth}) => {if (!puede(auth, ECONOMIA)) throw new ApiError(403, 'NO_AUTORIZADO');},
-    schema: z.strictObject({reason: shortText(500), cambios: z.array(z.strictObject({price_list_id: uuid, catalog_item_id: uuid, expected_revision: revision, price: precio}))
-      .min(1).max(200)}).refine(v => unicos(v.cambios.map(x => `${x.price_list_id}:${x.catalog_item_id}`)), 'cambios repetidos'),
+    schema: z.strictObject({reason: shortText(500), cambios: z.array(z.strictObject({price_list_id: uuid, catalog_item_id: uuid, price_key: clavePrecio, expected_revision: revision, price: precio, sin_cargo: z.boolean().default(false)}))
+      .min(1).max(200)}).refine(v => unicos(v.cambios.map(llavePrecio)), 'cambios repetidos'),
     receipt: receiptFrom({operation_id: z.string(), aplicados: z.string()}),
     execute: async ({client: c, auth, key, body}) => {
       const listas = new Map((await c.query('SELECT id,code,active FROM price_lists WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',
         [lab, [...new Set(body.cambios.map(x => x.price_list_id))]])).rows.map(l => [l.id, l]));
       // Orden estable: dos lotes concurrentes bloquean las filas en el mismo orden (sin interbloqueos).
-      const cambios = [...body.cambios].sort((a, b) => `${a.price_list_id}${a.catalog_item_id}`.localeCompare(`${b.price_list_id}${b.catalog_item_id}`));
+      const cambios = [...body.cambios].sort((a, b) => llavePrecio(a).localeCompare(llavePrecio(b)));
       let aplicados = 0;
       for (const x of cambios) {
         const lista = listas.get(x.price_list_id);
         if (!lista) fail(422, 'REFERENCIA_INEXISTENTE', 'la lista de precios no existe');
         if (!lista.active) fail(409, 'LISTA_INACTIVA', `la lista ${lista.code} está dada de baja`);
+        // R-103: un precio 0 existe solo si se declara «sin cargo» a propósito, con su motivo.
+        const cero = /^0(\.0{1,2})?$/.test(x.price);
+        if (cero !== x.sin_cargo) fail(422, 'DECLARACION_CERO_INVALIDA', cero ? 'un precio de 0 se guarda solo si confirmas que va sin cargo' : '«sin cargo» es solo para un precio de 0');
+        const fila = [lab, x.price_list_id, x.catalog_item_id, x.price_key];
         const cur = (await c.query(`SELECT price::text AS price,revision::text AS revision,(retired_at IS NOT NULL) AS retirado FROM price_list_items
-          WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key='unico' FOR UPDATE`, [lab, x.price_list_id, x.catalog_item_id])).rows[0];
+          WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key=$4 FOR UPDATE`, fila)).rows[0];
         const actual = cur?.revision ?? '0';
         if (actual !== x.expected_revision) fail(409, 'REVISION_CAMBIO', `un precio de la lista ${lista.code} cambió (revisión vigente ${actual}); recarga`);
         let changed;
         if (!cur) {
-          await guarded({...DB, '23503': [422, 'REFERENCIA_INEXISTENTE', 'la variante de catálogo no existe']},
-            () => c.query('INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price) VALUES($1,$2,$3,$4::numeric)', [lab, x.price_list_id, x.catalog_item_id, x.price]));
+          await guarded({...DB_PRECIO, '23503': [422, 'REFERENCIA_INEXISTENTE', 'la variante de catálogo no existe']},
+            () => c.query('INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price,zero_declared,zero_reason) VALUES($1,$2,$3,$4,$5::numeric,$6,$7)',
+              [...fila, x.price, cero, cero ? body.reason : null]));
           changed = true;
         } else {
           // Capturar un precio retirado lo reactiva (como volver a agregarlo), aunque el importe sea el mismo.
-          changed = (await c.query(`UPDATE price_list_items SET price=$4::numeric,retired_at=NULL,retired_by=NULL,retire_reason=NULL,retire_operation_id=NULL,
-            revision=revision+1 WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key='unico' AND (price IS DISTINCT FROM $4::numeric OR retired_at IS NOT NULL)`,
-          [lab, x.price_list_id, x.catalog_item_id, x.price])).rowCount === 1;
+          changed = (await guarded(DB_PRECIO, () => c.query(`UPDATE price_list_items SET price=$5::numeric,zero_declared=$6,zero_reason=$7,retired_at=NULL,retired_by=NULL,retire_reason=NULL,retire_operation_id=NULL,
+            revision=revision+1 WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key=$4 AND (price IS DISTINCT FROM $5::numeric OR retired_at IS NOT NULL)`,
+          [...fila, x.price, cero, cero ? body.reason : null]))).rowCount === 1;
         }
         // R-91: capturar o confirmar un precio del concepto resuelve su marca «por revisar».
         await c.query('UPDATE catalog_price_reviews SET resolved_at=clock_timestamp() WHERE laboratory_id=$1 AND item_id=$2 AND resolved_at IS NULL', [lab, x.catalog_item_id]);
         if (!changed) continue;
         aplicados += 1;
         await audit(c, config, {actor: auth.user_id, operation: key, module: 'configuracion', entity: 'lista_precios', entityId: x.price_list_id,
-          action: !cur ? 'precio_alta' : cur.retirado ? 'precio_reactivado' : 'precio_actualizado', data: {lista: lista.code, catalog_item_id: x.catalog_item_id,
+          action: !cur ? 'precio_alta' : cur.retirado ? 'precio_reactivado' : 'precio_actualizado', data: {lista: lista.code, catalog_item_id: x.catalog_item_id, price_key: x.price_key,
             antes: cur && !cur.retirado ? cur.price : null,
             despues: x.price, motivo: body.reason}});
       }
@@ -859,8 +885,8 @@ export async function registrar({app, pool, config}) {
           + 'que asigna Administración en Configuración › Roles y permisos; encender la regla no lo exige');
       }
       const next = String(Number(actual) + 1);
-      await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)',
-        [lab, REGLA_AUTOCONCESION.scope, next, {[REGLA_AUTOCONCESION.clave]: body.activa}, auth.user_id, key, body.reason]);
+      await guarded({'23505': [409, 'REVISION_CAMBIO', 'otra persona guardó la regla al mismo tiempo; recarga']}, () => c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)',
+        [lab, REGLA_AUTOCONCESION.scope, next, {[REGLA_AUTOCONCESION.clave]: body.activa}, auth.user_id, key, body.reason]));
       if (cur) await c.query('UPDATE settings_current SET revision=$3 WHERE laboratory_id=$1 AND scope=$2', [lab, REGLA_AUTOCONCESION.scope, next]);
       else await c.query('INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,$2,$3)', [lab, REGLA_AUTOCONCESION.scope, next]);
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'configuracion', entity: 'configuracion', action: 'configuracion_guardada',
@@ -874,26 +900,26 @@ export async function registrar({app, pool, config}) {
   command('/api/v1/configuracion/precios/retiro', {
     name: 'retirarPrecio', permissions: GESTIONAR,
     authorize: async ({auth}) => {if (!puede(auth, ECONOMIA)) throw new ApiError(403, 'NO_AUTORIZADO');},
-    schema: z.strictObject({reason: shortText(500), retiros: z.array(z.strictObject({price_list_id: uuid, catalog_item_id: uuid, expected_revision: revision}))
-      .min(1).max(200)}).refine(v => unicos(v.retiros.map(x => `${x.price_list_id}:${x.catalog_item_id}`)), 'retiros repetidos'),
+    schema: z.strictObject({reason: shortText(500), retiros: z.array(z.strictObject({price_list_id: uuid, catalog_item_id: uuid, price_key: clavePrecio, expected_revision: revision}))
+      .min(1).max(200)}).refine(v => unicos(v.retiros.map(llavePrecio)), 'retiros repetidos'),
     receipt: receiptFrom({operation_id: z.string(), retirados: z.string()}),
     execute: async ({client: c, auth, key, body}) => {
       const listas = new Map((await c.query('SELECT id,code,active FROM price_lists WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',
         [lab, [...new Set(body.retiros.map(x => x.price_list_id))]])).rows.map(l => [l.id, l]));
-      const retiros = [...body.retiros].sort((a, b) => `${a.price_list_id}${a.catalog_item_id}`.localeCompare(`${b.price_list_id}${b.catalog_item_id}`));
+      const retiros = [...body.retiros].sort((a, b) => llavePrecio(a).localeCompare(llavePrecio(b)));
       for (const x of retiros) {
         const lista = listas.get(x.price_list_id);
         if (!lista) fail(422, 'REFERENCIA_INEXISTENTE', 'la lista de precios no existe');
         if (!lista.active) fail(409, 'LISTA_INACTIVA', `la lista ${lista.code} está dada de baja`);
         const cur = (await c.query(`SELECT price::text AS price,revision::text AS revision,(retired_at IS NOT NULL) AS retirado FROM price_list_items
-          WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key='unico' FOR UPDATE`, [lab, x.price_list_id, x.catalog_item_id])).rows[0];
+          WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key=$4 FOR UPDATE`, [lab, x.price_list_id, x.catalog_item_id, x.price_key])).rows[0];
         if (!cur) fail(404, 'NO_ENCONTRADO', `la variante no tiene precio en la lista ${lista.code}`);
         if (cur.revision !== x.expected_revision) fail(409, 'REVISION_CAMBIO', `un precio de la lista ${lista.code} cambió (revisión vigente ${cur.revision}); recarga`);
         if (cur.retirado) fail(409, 'PRECIO_RETIRADO', `el precio ya está retirado de la lista ${lista.code}`);
-        await c.query(`UPDATE price_list_items SET retired_at=clock_timestamp(),retired_by=$4,retire_reason=$5,retire_operation_id=$6,revision=revision+1
-          WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key='unico'`, [lab, x.price_list_id, x.catalog_item_id, auth.user_id, body.reason, key]);
+        await c.query(`UPDATE price_list_items SET retired_at=clock_timestamp(),retired_by=$5,retire_reason=$6,retire_operation_id=$7,revision=revision+1
+          WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key=$4`, [lab, x.price_list_id, x.catalog_item_id, x.price_key, auth.user_id, body.reason, key]);
         await audit(c, config, {actor: auth.user_id, operation: key, module: 'configuracion', entity: 'lista_precios', entityId: x.price_list_id,
-          action: 'precio_retirado', data: {lista: lista.code, catalog_item_id: x.catalog_item_id, antes: cur.price, motivo: body.reason}});
+          action: 'precio_retirado', data: {lista: lista.code, catalog_item_id: x.catalog_item_id, price_key: x.price_key, antes: cur.price, motivo: body.reason}});
       }
       return {status: 200, result: {operation_id: key, retirados: String(retiros.length)}};
     },

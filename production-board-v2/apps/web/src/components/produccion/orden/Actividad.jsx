@@ -34,6 +34,7 @@ const Actividad = ({ ordenId }) => {
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar…" className="h-8 pl-8 text-xs" />
         </div>
       </div>
+      {eventos.data?.truncated && <p role="status" className="mt-2 text-xs text-amber-900">Se muestran los 500 eventos más recientes.</p>}
       {lista.length === 0 ? (
         <EmptyState icon={Activity} title="Sin actividad" description="Los eventos de la orden aparecerán aquí." />
       ) : (

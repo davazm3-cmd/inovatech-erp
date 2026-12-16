@@ -54,3 +54,12 @@ test('R173/233 sesión y cuerpo exactos; personal sin economía no puede consult
  const changed={...o,edit:{...o.edit,header:{...o.edit.header,instructions:'Instrucción distinta SINTÉTICA127'}}};const bad=await editPost(changed,p.body.quote_reference);assert.equal(bad.status,409,JSON.stringify(bad.body));assert.equal(bad.body.code,'COTIZACION_CAMBIO');
  const staff=await http.post(portal,`${create}/${o.id}/edicion/vista-previa`,{edit:{...o.edit,context_id:staffCtx}},{extraHeaders:{'x-order-context':staffCtx}});assert.equal(staff.status,403,JSON.stringify(staff.body));
 });
+test('R-123: la clínica con la pantalla anterior a la recepción recibe «el laboratorio actualizó la orden» (409); con la orden al día, cambiarla es 403',async()=>{
+ const o=await publicOrder(),con=revision=>editPost({...o,edit:{...o.edit,expected_revision:revision,header:{...o.edit.header,received_at:new Date().toISOString()}}},null);
+ const vieja=await con(String(Number(o.edit.expected_revision)-1));assert.equal(vieja.status,409,JSON.stringify(vieja.body));assert.equal(vieja.body.code,'REVISION_CAMBIO');assert.match(vieja.body.message,/Vuelve a abrirla/);
+ const alDia=await con(o.edit.expected_revision);assert.equal(alDia.status,403,JSON.stringify(alDia.body));
+});
+test('La orden trae el concepto con el que se guardó, aunque el catálogo ya tenga otra versión',async()=>{
+ const o=await publicOrder(),r=await http.raw(portal,{url:`${create}/${o.id}`,headers:{'x-order-context':ctx}});assert.equal(r.status,200,JSON.stringify(r.body));
+ const w=r.body.works[0];assert.deepEqual(r.body.saved_concepts.map(x=>[x.id,x.revision,x.display_name]),[[w.catalog_item_id,w.catalog_item_version,w.display_name]]);
+});

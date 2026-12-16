@@ -4,23 +4,27 @@ import { api, command, describeError, upload } from '@/lib/api';
 import { crearIntentos, enviarConIntentos, firmaArchivo } from '@/lib/intentos';
 
 // Consulta GET con estados reales de carga/error (sustituyen a los simuladores de estado del prototipo).
-// `path` null desactiva la consulta. `reload()` vuelve a pedir los datos sin desmontar la vista.
+// `path` null desactiva la consulta. `reload()` vuelve a pedir los datos sin desmontar la vista. `deOtraConsulta`: los datos que
+// quedan en pantalla son de otra ruta (p. ej. el filtro anterior), no de la que se pidió. `keepPrevious: 'misma-ruta'`: releer la
+// misma ruta conserva lo que está en pantalla (una ficha que se guarda no se vacía ni se vuelve a montar); otra ruta empieza vacía.
 export function useApiQuery(path, { keepPrevious = true } = {}) {
-  const [state, setState] = useState({ data: null, error: null, loading: Boolean(path) });
+  const [state, setState] = useState({ data: null, ruta: null, error: null, loading: Boolean(path) });
   const seq = useRef(0);
   const load = useCallback(async () => {
-    if (!path) { setState({ data: null, error: null, loading: false }); return; }
+    if (!path) { setState({ data: null, ruta: null, error: null, loading: false }); return; }
     const id = ++seq.current;
-    setState((prev) => ({ data: keepPrevious ? prev.data : null, error: null, loading: true }));
+    const conservar = (prev) => (keepPrevious === 'misma-ruta' ? prev.ruta === path : keepPrevious) ? prev.data : null;
+    setState((prev) => ({ data: conservar(prev), ruta: prev.ruta, error: null, loading: true }));
     try {
       const data = await api(path);
-      if (id === seq.current) setState({ data, error: null, loading: false });
+      if (id === seq.current) setState({ data, ruta: path, error: null, loading: false });
     } catch (error) {
-      if (id === seq.current) setState((prev) => ({ data: keepPrevious ? prev.data : null, error, loading: false }));
+      if (id === seq.current) setState((prev) => ({ data: conservar(prev), ruta: prev.ruta, error, loading: false }));
     }
   }, [path, keepPrevious]);
   useEffect(() => { load(); }, [load]);
-  return { ...state, reload: load };
+  const { ruta, ...visible } = state;
+  return { ...visible, deOtraConsulta: Boolean(state.data) && ruta !== path, reload: load };
 }
 
 // Reportes con foto compartida (P7 frescura): la primera carga recibe la foto del servidor (hasta 15 min de atraso);

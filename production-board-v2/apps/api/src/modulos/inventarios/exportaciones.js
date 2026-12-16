@@ -54,12 +54,12 @@ const SALDOS_SQL = `SELECT * FROM (SELECT m.sku_id,s.code AS sku_code,s.display_
   JOIN warehouses w ON (w.laboratory_id,w.id)=(m.laboratory_id,m.warehouse_id)
   WHERE m.laboratory_id=$1 AND m.created_at<(($2::date+1)::timestamp AT TIME ZONE $3)
     AND ($4::uuid IS NULL OR m.warehouse_id=$4) AND ($5::uuid IS NULL OR m.sku_id=$5) AND ($6::uuid IS NULL OR m.lot_id=$6)
-    AND ($7::text IS NULL OR s.code ILIKE $7 OR s.display_name ILIKE $7 OR l.code ILIKE $7 OR w.code ILIKE $7)
+    AND ($7::text IS NULL OR s.code ILIKE $7 OR s.display_name ILIKE $7 OR l.code ILIKE $7 OR w.code ILIKE $7) AND m.sku_id<>ALL($8::uuid[])
   GROUP BY m.sku_id,s.code,s.display_name,s.unit,m.lot_id,l.code,l.expires_at,m.warehouse_id,w.code,w.display_name HAVING sum(m.quantity)<>0) x`;
-async function saldosConsulta(c, config, q) {
+async function saldosConsulta(c, config, q, ocultos) {
   const hoy = await fechaLaboratorio(c, config);
   if (q.fecha > hoy) fail(400, 'DATOS_INVALIDOS', `la fecha no puede ser posterior a hoy (${fechaDiaTexto(hoy)})`);
-  return {hoy, args: [config.labId, q.fecha, config.laboratoryTimezone, q.warehouse_id ?? null, q.sku_id ?? null, q.lot_id ?? null, q.q ? `%${q.q}%` : null]};
+  return {hoy, args: [config.labId, q.fecha, config.laboratoryTimezone, q.warehouse_id ?? null, q.sku_id ?? null, q.lot_id ?? null, q.q ? `%${q.q}%` : null, ocultos.lista]};
 }
 
 export function registrarExportaciones({read, config}) {
@@ -90,12 +90,11 @@ export function registrarExportaciones({read, config}) {
   read('/api/v1/inventario/kardex.csv', LEER, async (c, req, auth, reply) => {
     const q = parse(z.strictObject(KARDEX_FILTROS), req.query ?? {});
     const costeo = await costeoDe(c, config, auth);
-    const k = kardexConsulta(config, q);
-    const ocultos = await ocultosPorConteo(c, config, auth);
+    const k = kardexConsulta(config, q, (await ocultosPorConteo(c, config, auth)).lista);
     const n = k.args.length;
     const rows = (await c.query(`SELECT k.*,mc.unit_cost::text AS unit_cost,mc.cost_source,round(k.quantity::numeric*mc.unit_cost,2)::text AS importe
       FROM (${k.sql}) k LEFT JOIN inventory_movement_costs($1,$${n + 1}::text) mc ON mc.movement_id=k.id ORDER BY k.ts,k.id LIMIT ${MAX_FILAS + 1}`,
-    [...k.args, costeo.metodo])).rows.filter(r => ocultos.visible(r.sku_id));
+    [...k.args, costeo.metodo])).rows;
     const costos = !!costeo.metodo;
     const fecha = await fechaLaboratorio(c, config);
     const fechaHora = formateadorFechaHora();
@@ -130,7 +129,8 @@ export function registrarExportaciones({read, config}) {
   // Saldo por posición a una fecha (cantidades).
   read('/api/v1/inventario/saldos', LEER, async (c, req, auth) => {
     const q = parse(z.strictObject({...SALDOS_FILTROS, limit: limitParam(500, 200), cursor: cursorParam}), req.query ?? {});
-    const {hoy, args} = await saldosConsulta(c, config, q);
+    const ocultos = await ocultosPorConteo(c, config, auth);
+    const {hoy, args} = await saldosConsulta(c, config, q, ocultos);
     const codec = cursorFor({route: 'saldos', ...q, limit: undefined, cursor: undefined});
     const cur = codec.decode(q.cursor, [KEY, KEY, KEY]);
     const n = args.length;
@@ -138,8 +138,6 @@ export function registrarExportaciones({read, config}) {
       ORDER BY x.sku_code,x.lot_code,x.warehouse_code LIMIT $${n + 4}`, [...args, cur?.[0] ?? null, cur?.[1] ?? null, cur?.[2] ?? null, q.limit + 1])).rows;
     const total = (await c.query(`SELECT count(*)::int AS n FROM (${SALDOS_SQL}) t`, args)).rows[0].n;
     const out = page(rows, q.limit, codec, r => [r.sku_code, r.lot_code, r.warehouse_code]);
-    const ocultos = await ocultosPorConteo(c, config, auth);
-    out.items = out.items.filter(r => ocultos.visible(r.sku_id));
     const corte = (await c.query(`SELECT ${isoText('(($1::date+1)::timestamp AT TIME ZONE $2)')} AS t`, [q.fecha, config.laboratoryTimezone])).rows[0].t;
     return {fecha: q.fecha, lab_date: hoy, cut_at: corte, timezone: config.laboratoryTimezone, total,
       items: out.items.map(r => ({sku: {id: r.sku_id, code: r.sku_code, name: r.sku_name, unit: r.unit}, lot: {id: r.lot_id, code: r.lot_code, expires_at: r.expires_at},
@@ -148,9 +146,8 @@ export function registrarExportaciones({read, config}) {
   });
   read('/api/v1/inventario/saldos.csv', LEER, async (c, req, auth, reply) => {
     const q = parse(z.strictObject(SALDOS_FILTROS), req.query ?? {});
-    const {args} = await saldosConsulta(c, config, q);
-    const ocultos = await ocultosPorConteo(c, config, auth);
-    const rows = (await c.query(`${SALDOS_SQL} ORDER BY x.sku_code,x.lot_code,x.warehouse_code LIMIT ${MAX_FILAS + 1}`, args)).rows.filter(r => ocultos.visible(r.sku_id));
+    const {args} = await saldosConsulta(c, config, q, await ocultosPorConteo(c, config, auth));
+    const rows = (await c.query(`${SALDOS_SQL} ORDER BY x.sku_code,x.lot_code,x.warehouse_code LIMIT ${MAX_FILAS + 1}`, args)).rows;
     const fechaHora = formateadorFechaHora();
     return enviarCsv(reply, `saldos-al-${q.fecha}.csv`, ['Saldo al cierre del día', 'Código', 'Artículo', 'Unidad', 'Lote', 'Vence', 'Almacén', 'Existencia', 'Último movimiento'],
       rows.map(r => [q.fecha, r.sku_code, r.sku_name, r.unit, r.lot_code, caducidadCsv(r.expires_at), r.warehouse_code, String(r.q), fechaHora(r.ultimo)]));

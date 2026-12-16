@@ -29,6 +29,7 @@ import {chromium} from 'playwright';
 
 import {abrirModulo, abrirVistaFinanzas, esperarVistaFinanzas} from './_modulos.mjs';
 import {darPagosYCostos, quitarPagosYCostos} from './_pagos-costos.mjs';
+import {asegurarTrabajoEnPeriodoAbierto} from './_destajo-hoy.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -211,6 +212,7 @@ test('AUD-23 en Configuración: sin «Política de nómina» una regla de cuatro
 
 test('AUD-23 en Nómina productiva: con ajustes de otra persona se solicita la cancelación (periodo en pausa), quien la pidió la retira, otra persona la autoriza y quien registró ajustes recibe el aviso dirigido', async () => {
   const coord = await login('coordinador');
+  await asegurarTrabajoEnPeriodoAbierto(db, {page: coord.page, comando, lectura});
   const rec = await login('recepcion');
   try {
     const abierto = (await lectura(rec.page, '/nomina/periodos')).body.items.find(x => x.estado === 'abierto');

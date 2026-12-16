@@ -81,6 +81,21 @@ test('R33: sucursal fija servidor, política requerida y alcance del personal',a
  const empty=await http.post(admin,`/api/v1/captura/personal/${staffContext}/alcance`,{restrict_dentists:true,restrict_branches:true,dentist_ids:[],branch_ids:[],reason:'Alcance cerrado SINTÉTICO'});assert.equal(empty.status,200);
  await assert.rejects(autorizarActorCaptura(owner,config,staffAuth,args()),e=>e.status===403);
 });
+test('R33: el alcance del personal rechaza listas que no limitan, referencias dadas de baja y las de otra clínica, sin tocar lo guardado',async()=>{
+ const enviar=b=>http.post(admin,`/api/v1/captura/personal/${staffContext}/alcance`,{restrict_dentists:true,restrict_branches:false,dentist_ids:[dentist],branch_ids:[],reason:'Alcance SINTÉTICO',...b});
+ const guardado=async()=>(await owner.query(`SELECT dentist_scope_restricted d,branch_scope_restricted b,
+  (SELECT array_agg(dentist_id::text ORDER BY dentist_id) FROM order_context_dentist_scope s WHERE (s.laboratory_id,s.context_id)=(c.laboratory_id,c.id)) ds,
+  (SELECT count(*)::int FROM order_context_branch_scope s WHERE (s.laboratory_id,s.context_id)=(c.laboratory_id,c.id)) bs FROM order_contexts c WHERE c.id=$1`,[staffContext])).rows[0];
+ const ok=await enviar({});assert.equal(ok.status,200,JSON.stringify(ok.body));
+ const antes=await guardado();assert.deepEqual(antes,{d:true,b:false,ds:[dentist],bs:0});
+ const ajeno=(await owner.query('SELECT d.id FROM dentists d WHERE d.laboratory_id=$1 AND NOT EXISTS(SELECT 1 FROM customer_dentists cd WHERE cd.laboratory_id=d.laboratory_id AND cd.dentist_id=d.id AND cd.customer_id=$2) LIMIT 1',[config.labId,customer])).rows[0].id;
+ const baja=await http.post(admin,`/api/v1/captura/clientes/${customer}/sucursales`,{name:'Sucursal de baja SINTÉTICA',address:null,phone:null,email:null,active:false,expected_revision:'0',reason:'Prueba SINTÉTICA'});
+ assert.equal(baja.status,200,JSON.stringify(baja.body));
+ for(const [b,texto] of [[{restrict_dentists:false},/sin limitar el alcance/],[{dentist_ids:[ajeno]},/no es de esta clínica o está dado de baja/],
+  [{restrict_branches:true,branch_ids:[baja.body.branch_id]},/no es de esta clínica o está dado de baja/]]){
+  const r=await enviar(b);assert.deepEqual([r.status,r.body.code],[422,'ALCANCE_INVALIDO'],JSON.stringify(r.body));assert.match(r.body.message,texto);assert.deepEqual(await guardado(),antes);
+ }
+});
 test('R229: no puede aplicar políticas clínicas a un independiente ni elegir quitar Órdenes',async()=>{
  const independent=(await owner.query("SELECT id FROM customers WHERE laboratory_id=$1 AND kind='independent_dentist' LIMIT 1",[config.labId])).rows[0].id;
  const r=await http.post(admin,`/api/v1/captura/clientes/${independent}/politicas`,policy());assert.equal(r.status,422,JSON.stringify(r.body));

@@ -51,6 +51,14 @@ export async function clientesExistentes(c, lab, excluir = null) {
   return {codigos, nombres, nombreRepetido: n => nombres.has(foldText(n)), codigoRepetido: k => !!k && codigos.has(k)};
 }
 
+// Doctores: el nombre tampoco se repite (David, 2026-12-15), con la misma comparación que la importación desde Excel. Una persona que
+// atiende en varias clínicas es un solo doctor asociado a cada una. `excluir` deja fuera al propio doctor cuando se edita.
+export async function dentistaRepetido(c, lab, nombre, excluir = null) {
+  await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`importarDentistas:${lab}`]); // la misma cola que la importación
+  const buscado = foldText(nombre);
+  return (await c.query('SELECT display_name FROM dentists WHERE laboratory_id=$1 AND id IS DISTINCT FROM $2', [lab, excluir])).rows.some(r => foldText(r.display_name) === buscado);
+}
+
 // ── Consultas derivadas ───────────────────────────────────────────────────────────────────────────────────────
 // Órdenes con estado general DERIVADO (mismo criterio que el tablero), sin importes ni detalle clínico. $1 = laboratorio.
 export const ORDENES_SQL = `SELECT o.id AS order_id,o.customer_id,h.requesting_dentist_id AS dentist_id,o.submitted_at,oa.folio,oa.delivered_at,

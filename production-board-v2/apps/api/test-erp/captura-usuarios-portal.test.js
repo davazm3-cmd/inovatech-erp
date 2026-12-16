@@ -36,6 +36,10 @@ test('CA-028: laboratorio invita, OIDC crea contexto aislado; clínica solo soli
  const inv=await invitation({...base,kind:'clinic_admin'});
  assert.match(inv.codigo,/^[A-Za-z0-9_-]{43}$/);
  const user=await accept(inv);
+ const correo=(await one('SELECT email FROM user_invitations WHERE laboratory_id=$1 AND id=$2',[lab,inv.invitation_id])).email;
+ const hallado=await http.get(admin,`/api/v1/captura/usuarios-portal?q=${encodeURIComponent(correo)}`);assert.equal(hallado.status,200,JSON.stringify(hallado.body));
+ assert.deepEqual(hallado.body.items.map(x=>x.email),[correo]);assert.equal(hallado.body.truncated,false);
+ assert.deepEqual((await http.get(admin,'/api/v1/captura/usuarios-portal?q=nadie-con-este-nombre')).body.items,[]);
  const ctx=await one(`SELECT c.id,c.kind,c.customer_id,c.active,l.status,l.revision::text AS revision
   FROM order_contexts c JOIN capture_portal_lifecycle l ON(l.laboratory_id,l.context_id)=(c.laboratory_id,c.id)
   WHERE c.laboratory_id=$1 AND c.user_id=$2`,[lab,user]);

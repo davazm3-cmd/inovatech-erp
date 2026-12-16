@@ -184,6 +184,8 @@ test('Inventarios: reorden y compras con el cálculo de Inventarios; la alerta, 
   const inv = ok(await http.get(S.direccion, '/api/v1/inteligencia/inventario?periodo=30d'));
   assert.equal(kpi(inv.kpis, 'inventario.oc_abiertas').valor, String(pv.items.reduce((a, x) => a + x.open_orders, 0)));
   const oc = ok(await http.get(S.direccion, '/api/v1/inventario/compras/ordenes'));
+  const abiertas = ok(await http.get(S.direccion, '/api/v1/inventario/compras/ordenes?estado=abiertas'));
+  assert.deepEqual(abiertas.items.map(o => o.folio), oc.items.filter(o => ['borrador', 'enviada', 'parcial'].includes(o.status)).map(o => o.folio), 'el filtro entrega solo las abiertas');
   assert.deepEqual(inv.compras.items.map(o => o.folio).sort(), oc.items.filter(o => ['borrador', 'enviada', 'parcial'].includes(o.status)).map(o => o.folio).sort());
   const hoc = ok(await http.get(S.direccion, '/api/v1/inteligencia/hechos?kpi=inventario.oc_abiertas'));
   assert.equal(String(hoc.filas.reduce((a, x) => a + x.oc_abiertas, 0)), kpi(inv.kpis, 'inventario.oc_abiertas').valor);

@@ -141,3 +141,30 @@ test('manifiesto: JSON y CSV por fecha y por clínica (salida = carga a ruta); e
   assert.equal((await http.get(S.logistica, `${L}/manifiesto?formato=xml`)).status, 400);
   assert.equal((await http.get(S.logistica, `${L}/manifiesto?fecha=ayer`)).status, 400);
 });
+
+test('auditoría 2026-12-15: un envío devuelto sigue en el manifiesto del día en que salió, como «Devuelto»; una parada entregada no impide reordenar el resto', async () => {
+  const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000' + '1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082', 'hex');
+  const foto = async id => ok(await http.raw(S.logistica, {method: 'POST', url: `/api/v1/archivos?${new URLSearchParams({entidad: 'envio', id, nombre: 'foto.png', visibilidad: 'interna', categoria: 'evidencia_entrega'})}`,
+    payload: PNG, headers: {'content-type': 'application/octet-stream', 'idempotency-key': randomUUID()}}), 201);
+  const es = [await envioEmpacado('CLN-003'), await envioEmpacado('CLN-003'), await envioEmpacado('CLN-003')];
+  const courier = (await owner.query("SELECT id FROM staff_members WHERE laboratory_id=$1 AND employee_code='MEN-02'", [config.labId])).rows[0].id;
+  const ru = ok(await http.post(S.logistica, `${L}/rutas`, {route_date: await hoy(), courier_staff_id: courier, zone_code: 'sur'}), 201);
+  const ruta = async () => ok(await http.get(S.logistica, `${L}/rutas`)).rutas.find(x => x.id === ru.route_id);
+  for (const e of es) ok(await http.post(S.logistica, `${L}/envios/${e.shipmentId}/ruta`, {expected_revision: (await envio(e.shipmentId)).revision, route_id: ru.route_id}));
+  ok(await http.post(S.logistica, `${L}/rutas/${ru.route_id}/publicacion`, {expected_revision: (await ruta()).revision}));
+  for (const e of es) ok(await http.post(S.logistica, `${L}/envios/${e.shipmentId}/carga`, {expected_revision: (await envio(e.shipmentId)).revision}));
+  const [a, b, c] = es.map(e => e.shipmentId);
+  await foto(a);
+  ok(await http.post(S.logistica, `${L}/envios/${a}/entrega`, {expected_revision: (await envio(a)).revision, received_by: 'Recepción (prueba)'}));
+  assert.equal((await ruta()).carga_bultos, 2);
+  ok(await http.post(S.logistica, `${L}/rutas/${ru.route_id}/secuencia`, {expected_revision: (await ruta()).revision, shipment_ids: [c, a, b]}));
+  assert.deepEqual((await ruta()).paradas.map(p => [p.shipment_id, p.stop_sequence]), [[a, 1], [c, 2], [b, 3]], 'la entregada conserva su lugar; el resto queda en el orden pedido');
+  await foto(b);
+  ok(await http.post(S.logistica, `${L}/envios/${b}/devolucion`, {expected_revision: (await envio(b)).revision, motivo: 'Consultorio cerrado (prueba)'}));
+  const dia = ok(await http.get(S.logistica, `${L}/manifiesto?fecha=${await hoy()}`)).items;
+  const fila = id => dia.find(i => i.shipment_id === id);
+  assert.deepEqual([a, b, c].map(id => fila(id)?.estado), ['entregada', 'devuelta', 'en_ruta']);
+  assert.ok(fila(b).salida && fila(a).recibe && !fila(b).recibe);
+  const csv = await app.inject({url: `${L}/manifiesto?formato=csv&fecha=${await hoy()}`, headers: {cookie: `innovatech_session=${S.logistica.token}`, origin: config.origin}});
+  assert.match(csv.body.split('\r\n').find(l => l.includes(es[1].code)), /Devuelto/);
+});

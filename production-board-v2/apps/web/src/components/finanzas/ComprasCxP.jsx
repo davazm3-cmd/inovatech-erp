@@ -296,7 +296,7 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
                     {dias !== null ? ` · crédito ${dias} día(s)` : prov ? ' · días de crédito sin configurar' : ''}
                   </p>
                 )}
-                {o && !o.facturable && <p className="text-xs text-amber-700">Esta orden de compra no se puede facturar en su estado actual ({o.status}).</p>}
+                {o && !o.facturable && <p className="text-xs text-amber-700">Esta orden de compra no se puede facturar en su estado actual ({ESTADO_OC[o.status]?.label || o.status}).</p>}
               </div>
               {o && (
                 <div className="rounded-lg border">

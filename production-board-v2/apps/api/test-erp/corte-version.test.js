@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {owner,config,nuevaApp,nuevaAppListasSinAtraso,cliente,sesion,capturarOrden} from './helpers.js';
 import {reintentosTransitorios} from '../src/commands.js';
-import {estadisticasVersiones,olvidarVersiones,esperarPersistencias,construirVersion,persistirTrasConfirmar,versionEnMemoria} from '../src/dominio/version-tablero.js';
+import {estadisticasVersiones,olvidarVersiones,esperarPersistencias,construirVersion,persistirTrasConfirmar,versionEnMemoria,envejecerVersion,limpiarVersiones} from '../src/dominio/version-tablero.js';
 
 // P7 opción A, sprint 2: el corte de Producción es un descriptor sobre una versión compacta persistida una vez por
 // generación. Estas pruebas cubren lo que cambia de contrato interno sin cambiar el público: una sola versión con
@@ -182,4 +182,26 @@ test('con 4 guardados pendientes, la versión siguiente no se encola: se registr
   }finally{console.error=original;soltar();}
   assert.equal(estadisticasVersiones().persistidas-e0.persistidas,4);
   assert.ok(versiones.slice(0,4).every(v=>v.persistida));
+});
+
+// Como en Órdenes: la limpieza borraba la versión de una preparación que seguía en memoria y que los cortes siguientes
+// reutilizaban creyéndola guardada (CONSULTA_VENCIDA en cada intento).
+test('una versión que se reutiliza tras la limpieza sigue guardada: con uso reciente no se borra y sin él se guarda otra vez',async()=>{
+  const app=await nuevaApp(),http=cliente(app),admin=await sesion('admin'),SQL='SELECT count(*)::int AS n FROM production_board_versions WHERE laboratory_id=$1 AND id=ANY($2::uuid[])';
+  const cortar=async()=>{const id=ok(await http.post(admin,'/api/v1/produccion/tablero/consultas',{}),201).consulta_id;await esperarPersistencias();
+    return {id,version:(await owner.query('SELECT version_id FROM read_queries WHERE laboratory_id=$1 AND id=$2',[config.labId,id])).rows[0].version_id};};
+  const soltar=async version=>{
+    await owner.query('DELETE FROM read_queries WHERE laboratory_id=$1 AND version_id=$2',[config.labId,version]);
+    await owner.query("UPDATE production_board_versions SET created_at=clock_timestamp()-interval '10 minutes' WHERE laboratory_id=$1 AND id=$2",[config.labId,version]);};
+  // Otro corte con su limpieza, sin cambiar la generación: la versión «actual» de esa limpieza es una que no existe.
+  const limpiar=async()=>{const viejas=await versionesViejas(1);limpiarVersiones({},owner,config,randomUUID());assert.equal(await quedan(SQL,viejas),0,'la limpieza corrió');};
+  try{
+    const a=await cortar();await soltar(a.version);await limpiar();
+    assert.equal((await owner.query(SQL,[config.labId,[a.version]])).rows[0].n,1,'con uso reciente no se borra');
+    envejecerVersion(a.version,7*60_000);await limpiar();
+    assert.equal(await quedan(SQL,[a.version]),0,'sin uso reciente se borra');
+    const b=await cortar();assert.equal(b.version,a.version,'la preparación sigue en memoria');
+    assert.equal((await owner.query(SQL,[config.labId,[b.version]])).rows[0].n,1,'se guardó otra vez');
+    olvidarVersiones();assert.ok((await todas(http,admin,b.id)).items.length>0);
+  }finally{await app.close();}
 });

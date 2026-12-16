@@ -6,7 +6,7 @@ import {customerContext} from '../customer-access.js';
 import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, optionalText, fail, guarded, audit, notify, isoDate,
   labToday, currentSettings, requireSettings, isoText, atText, cursorFor, page, AT, ID, cursorParam, limitParam} from '../comun.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
-import {anticipoDePagoBloqueado, rechazarAnticipoPorReverso} from '../dominio/pago-anticipado.js';
+import {anticipoDePagoBloqueado, exigirPagoLibre, ORDEN_DEL_ANTICIPO_SQL, rechazarAnticipoPorReverso} from '../dominio/pago-anticipado.js';
 import {registrarTareaPlanificador} from '../planificador.js';
 import {FACTURAS_CTE, RECEPCIONES_CTE} from '../dominio/finanzas-cxp.js';
 import {SALDOS_CTE, PAGOS_CTE, ESTADO_PAGO_SQL, ESTADO_CARGO_SQL, DIAS_VENCIDO_SQL, TRAMO_SQL, patronBusqueda, revisionEsperada, avanzarCuenta,
@@ -311,7 +311,7 @@ export async function registrar({app, pool, config}) {
       ${DECISION_VIGENTE_JOIN('s', '$4')}
       WHERE s.customer_id=$2 AND s.balance>0 ORDER BY s.due_date,s.issued_on,s.charge_number`, [config.labId, customerId, today, config.laboratoryTimezone])).rows;
     const pagos = (await c.query(`WITH ${PAGOS_CTE} SELECT p.id,p.folio,p.received_on::text AS received_on,p.method,p.reference,p.amount::text AS amount,
-      p.applied::text AS applied,p.unapplied::text AS unapplied FROM pagos p WHERE p.customer_id=$2 AND p.unapplied>0 ORDER BY p.received_on,p.payment_number`,
+      p.applied::text AS applied,p.unapplied::text AS unapplied,${ORDEN_DEL_ANTICIPO_SQL} AS anticipo_de FROM pagos p WHERE p.customer_id=$2 AND p.unapplied>0 ORDER BY p.received_on,p.payment_number`,
     [config.labId, customerId])).rows;
     const tot = (await c.query(`SELECT coalesce(sum(x::numeric),0)::text AS saldo FROM unnest($1::text[]) x`, [cargos.map(x => x.balance)])).rows[0];
     const ven = (await c.query(`SELECT coalesce(sum(x::numeric),0)::text AS v FROM unnest($1::text[]) x`, [cargos.filter(x => x.estado === 'vencido').map(x => x.balance)])).rows[0];
@@ -521,8 +521,8 @@ export async function registrar({app, pool, config}) {
       a.promise_amount::text AS promise_amount,a.next_action,a.next_action_date::text AS next_action_date,u.display_name AS created_by,${isoText('a.created_at')} AS created_at
       FROM collection_activities a JOIN users u ON (u.laboratory_id,u.id)=(a.laboratory_id,a.created_by)
       LEFT JOIN tech_catalog_items tc ON (tc.laboratory_id,tc.catalog_key,tc.code)=(a.laboratory_id,a.kind_catalog,a.kind)
-      WHERE a.laboratory_id=$1 AND a.case_id=$2 ORDER BY a.created_at DESC,a.id DESC LIMIT 200`, [config.labId, id])).rows;
-    return {items};
+      WHERE a.laboratory_id=$1 AND a.case_id=$2 ORDER BY a.created_at DESC,a.id DESC LIMIT 201`, [config.labId, id])).rows;
+    return {items: items.slice(0, 200), truncated: items.length > 200};
   });
 
   // Personas que pueden ser responsables de un caso: usuarios activos que pueden gestionar cobranza (finanzas.cobranza,
@@ -624,6 +624,7 @@ export async function registrar({app, pool, config}) {
       await revisionEsperada(c, config, base.customer_id, body.expected_account_revision);
       const pago = (await c.query('SELECT folio,reversed_at FROM payments WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
       if (pago.reversed_at) fail(409, 'PAGO_REVERSADO', `el pago ${pago.folio} está reversado`);
+      await exigirPagoLibre(c, config, params.id);
       const antes = await estadoPago(c, config, params.id);
       await validarAplicaciones(c, config, {customerId: base.customer_id, aplicaciones: body.applications, disponible: antes.unapplied});
       await insertarAplicaciones(c, config, {paymentId: params.id, aplicaciones: body.applications, actor: auth.user_id, operation: key});

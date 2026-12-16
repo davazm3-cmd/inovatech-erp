@@ -299,8 +299,8 @@ export function registrarCorrecciones({config, read, command}) {
       if (k.substitution && await compara(c, body.quantity, '=', k.net)) {
         fail(409, 'CONSUMO_JUSTIFICA_SUSTITUCION', `${k.folio} es el consumo real de la sustitución ${k.substitution}: se puede corregir en parte, no completo`);
       }
-      // D5: devolver material al almacén no puede dejar media pieza; la atribución de una unidad abierta (open_unit_id) sí es fracción.
-      if (k.source === 'almacen' && !x.open_unit_id) await exigirPiezaEntera(c, config, {skuId: k.sku_id, quantity: body.quantity});
+      // D5: corregir no puede dejar media pieza, ni en el almacén ni en la custodia; la atribución de una unidad abierta (open_unit_id) sí es fracción.
+      if (!x.open_unit_id) await exigirPiezaEntera(c, config, {skuId: k.sku_id, quantity: body.quantity});
       const motivo = `Corrección de consumo ${k.folio}: ${body.reason.slice(0, 300)}`;
       let entrada = null, mov = null;
       if (k.source === 'almacen') {

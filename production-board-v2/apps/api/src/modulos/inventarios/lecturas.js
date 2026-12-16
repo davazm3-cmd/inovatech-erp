@@ -50,7 +50,8 @@ export const valorPorArticuloSql = orden => `${POSICIONES_SQL} SELECT s.id,s.cod
 // documento de origen. Los días se interpretan en la zona del laboratorio.
 export const KARDEX_FILTROS = {q: z.string().trim().max(100).optional(), tipo: z.enum(TIPOS).optional(), warehouse_id: uuid.optional(),
   sku_id: uuid.optional(), lot_id: uuid.optional(), order_id: uuid.optional(), unit_id: uuid.optional(), dia_desde: dia.optional(), dia_hasta: dia.optional()};
-export function kardexConsulta(config, q) {
+// `ocultos`: artículos que el usuario cuenta a ciegas; se quitan dentro de la consulta para que la página y el tope de la exportación cuenten solo lo visible.
+export function kardexConsulta(config, q, ocultos = []) {
   if (q.dia_desde && q.dia_hasta && q.dia_desde > q.dia_hasta) fail(400, 'DATOS_INVALIDOS', 'rango de días invertido');
   const sql = `SELECT * FROM (SELECT m.id,${isoText('m.created_at')} AS at,${atText('m.created_at')} AS at_key,m.movement_type,${TIPO_MOVIMIENTO_SQL} AS kind,
       m.quantity::text AS quantity,m.unit,m.sku_id,s.code AS sku_code,s.display_name AS sku_name,m.lot_id,l.code AS lot_code,
@@ -60,13 +61,13 @@ export function kardexConsulta(config, q) {
     JOIN warehouses w ON (w.laboratory_id,w.id)=(m.laboratory_id,m.warehouse_id) JOIN users u ON (u.laboratory_id,u.id)=(m.laboratory_id,m.actor_id)
     ${TIPO_MOVIMIENTO_JOINS}
     WHERE m.laboratory_id=$1 AND ($2::uuid IS NULL OR m.warehouse_id=$2) AND ($3::uuid IS NULL OR m.sku_id=$3) AND ($4::uuid IS NULL OR m.lot_id=$4)
-      AND ($5::uuid IS NULL OR m.order_id=$5)
+      AND ($5::uuid IS NULL OR m.order_id=$5) AND m.sku_id<>ALL($12::uuid[])
       AND ($6::date IS NULL OR m.created_at>=($6::date::timestamp AT TIME ZONE $8)) AND ($7::date IS NULL OR m.created_at<(($7::date+1)::timestamp AT TIME ZONE $8))
       AND ($9::text IS NULL OR s.code ILIKE $9 OR s.display_name ILIKE $9 OR l.code ILIKE $9 OR u.display_name ILIKE $9 OR coalesce(oa.folio,'') ILIKE $9
         OR coalesce(pu.code,'') ILIKE $9 OR coalesce(m.reason,'') ILIKE $9)) k
     WHERE ($10::text IS NULL OR k.kind=$10) AND ($11::uuid IS NULL OR k.unit_id=$11)`;
   return {sql, args: [config.labId, q.warehouse_id ?? null, q.sku_id ?? null, q.lot_id ?? null, q.order_id ?? null, q.dia_desde ?? null,
-    q.dia_hasta ?? null, config.laboratoryTimezone, q.q ? `%${q.q}%` : null, q.tipo ?? null, q.unit_id ?? null]};
+    q.dia_hasta ?? null, config.laboratoryTimezone, q.q ? `%${q.q}%` : null, q.tipo ?? null, q.unit_id ?? null, ocultos]};
 }
 
 export function registrarLecturas({read, config}) {
@@ -96,7 +97,7 @@ export function registrarLecturas({read, config}) {
         s.code AS sku_code,s.display_name AS sku_name,m.lot_id,l.code AS lot_code,w.code AS warehouse_code,${ORIGEN_MOVIMIENTO_SQL} AS origin
       FROM stock_movements m JOIN skus s ON (s.laboratory_id,s.id)=(m.laboratory_id,m.sku_id) JOIN stock_lots l ON (l.laboratory_id,l.id)=(m.laboratory_id,m.lot_id)
       JOIN warehouses w ON (w.laboratory_id,w.id)=(m.laboratory_id,m.warehouse_id) ${TIPO_MOVIMIENTO_JOINS}
-      WHERE m.laboratory_id=$1 ORDER BY m.created_at DESC,m.id DESC LIMIT 5`, [config.labId])).rows;
+      WHERE m.laboratory_id=$1 AND m.sku_id<>ALL($2::uuid[]) ORDER BY m.created_at DESC,m.id DESC LIMIT 5`, [config.labId, (await ocultosPorConteo(c, config, auth)).lista])).rows;
     const alertas = (await c.query(`SELECT
       (SELECT count(*) FROM inventory_lot_holds WHERE laboratory_id=$1 AND released_at IS NULL)::int AS retenciones,
       (SELECT count(*) FROM inventory_recalls WHERE laboratory_id=$1 AND status='abierto')::int AS recalls_abiertos,
@@ -160,12 +161,12 @@ export function registrarLecturas({read, config}) {
     const filtros = {route: 'kardex', ...q, limit: undefined, cursor: undefined};
     const codec = cursorFor(filtros);
     const cur = codec.decode(q.cursor, [AT, ID]);
-    const k = kardexConsulta(config, q);
+    const ocultos = await ocultosPorConteo(c, config, auth);
+    const k = kardexConsulta(config, q, ocultos.lista);
     const rows = (await c.query(`SELECT * FROM (${k.sql}) k WHERE ($${k.args.length + 1}::timestamptz IS NULL OR (k.ts,k.id)<($${k.args.length + 1}::timestamptz,$${k.args.length + 2}::uuid))
       ORDER BY k.ts DESC,k.id DESC LIMIT $${k.args.length + 3}`, [...k.args, cur?.[0] ?? null, cur?.[1] ?? null, q.limit + 1])).rows;
     const out = page(rows, q.limit, codec, r => [r.at_key, r.id], ['at_key', 'ts', 'unit_id']);
-    const ocultos = await ocultosPorConteo(c, config, auth);
-    return {items: out.items.filter(r => ocultos.visible(r.sku_id)), next_cursor: out.next_cursor, timezone: config.laboratoryTimezone, blind_count: ocultos.aviso};
+    return {items: out.items, next_cursor: out.next_cursor, timezone: config.laboratoryTimezone, blind_count: ocultos.aviso};
   });
 
   // ── Búsqueda de lotes (recall, almacén móvil, selectores) ───────────────────────────────────────────────────────────

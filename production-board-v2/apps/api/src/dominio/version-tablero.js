@@ -134,6 +134,18 @@ export function trasConfirmar(c,f){const t=(c.cliente??c).transaccion;if(Array.i
 // Lo que deshace una reversión del comando (o del savepoint de su negocio). Fuera de un comando no hay nada que deshacer.
 export function trasRevertir(c,f){const t=(c.cliente??c).transaccion;if(Array.isArray(t?.alRevertir))t.alRevertir.push(f);}
 
+// Último uso de cada versión por un corte nuevo. La limpieza no borra una versión con uso reciente; la que deja de tenerlo se
+// olvida aquí y puede borrarse, y si un corte la vuelve a usar (la preparación sigue en memoria) se guarda otra vez.
+const USO_RECIENTE_MS=6*60_000,usos=new Map();
+const usar=id=>{const conocida=usos.has(id);usos.set(id,performance.now());return conocida;};
+// Pruebas: como si la versión llevara `ms` sin usarse.
+export const envejecerVersion=(id,ms)=>{if(usos.has(id))usos.set(id,usos.get(id)-ms);};
+function versionesEnUso(){
+  const limite=performance.now()-USO_RECIENTE_MS;
+  for(const [id,ms] of usos)if(ms<limite)usos.delete(id);
+  return [...usos.keys()];
+}
+
 // Espera antes de guardar: la página que el autor pide justo después de su corte no compite con la serialización.
 const REINTENTO_MS=1000,PENDIENTES_MAX=4,ESPERA_MS=1000;
 let cadena=Promise.resolve();
@@ -147,6 +159,7 @@ const registrarFallo=e=>console.error(JSON.stringify({level:'error',where:'versi
 // guardados pendientes (`esperarPersistencias`). Supone una sola réplica de la API, como hoy en Railway: otra réplica no
 // vería la versión hasta que se guarde.
 export function persistirTrasConfirmar(c,pool,config,v) {
+  if(!usar(v.id))v.persistida=false;
   if(v.persistida||v.persistiendo)return false;
   v.persistiendo=true;
   trasRevertir(c,()=>{v.persistiendo=false;});
@@ -191,6 +204,7 @@ export const esperarPersistencias=()=>Promise.all([...pendientes.values()].map(p
 const remotas=new Map(),GUARDADAS_RECORDADAS=64;
 const anotarRemota=(id,estado)=>{remotas.delete(id);remotas.set(id,estado);while(remotas.size>GUARDADAS_RECORDADAS)remotas.delete(remotas.keys().next().value);};
 export function persistirRemotaTrasConfirmar(c,pool,config,hilo,v) {
+  if(!usar(v.id)&&remotas.get(v.id)==='guardada')remotas.delete(v.id);
   // El corte ya retuvo la versión en el hilo; esta retención se suelta pase lo que pase.
   if(remotas.has(v.id)){hilo.soltar(v.id);return false;}
   anotarRemota(v.id,'guardando');
@@ -262,15 +276,15 @@ export function limpiarTrasConfirmar(c,pool,tabla,sql,params) {
   trasConfirmar(c,()=>{
     if(limpiezas.has(tabla))return;
     limpiezas.add(tabla);
-    pool.query(sql,params).catch(()=>{/* se repite en el siguiente corte */}).finally(()=>limpiezas.delete(tabla));
+    pool.query(sql,typeof params==='function'?params():params).catch(()=>{/* se repite en el siguiente corte */}).finally(()=>limpiezas.delete(tabla));
   });
 }
 
 // Limpieza acotada: versiones del laboratorio con más de seis minutos (un corte dura cinco) que ningún corte vigente
 // referencia. La agenda el comando que guarda un corte nuevo y corre después de su COMMIT.
 export function limpiarVersiones(c,pool,config,actual) {
-  limpiarTrasConfirmar(c,pool,'production_board_versions',`DELETE FROM production_board_versions v WHERE v.laboratory_id=$1 AND v.id<>$2
+  limpiarTrasConfirmar(c,pool,'production_board_versions',`DELETE FROM production_board_versions v WHERE v.laboratory_id=$1 AND v.id<>$2 AND v.id<>ALL($3::uuid[])
     AND v.created_at<clock_timestamp()-interval '6 minutes'
     AND NOT EXISTS (SELECT 1 FROM read_queries q WHERE q.laboratory_id=v.laboratory_id AND q.version_id=v.id
-      AND q.expires_at>clock_timestamp())`,[config.labId,actual]);
+      AND q.expires_at>clock_timestamp())`,()=>[config.labId,actual,versionesEnUso()]);
 }

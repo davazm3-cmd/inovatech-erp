@@ -216,16 +216,18 @@ export function useDebounced(value, delay = 300) {
 // Lista paginada por cursor opaco del servidor. `path` null desactiva la consulta; `version` > 0 fuerza releer.
 export function useListaPaginada(path, version = 0) {
   const [state, setState] = useState({ items: [], next: null, meta: null, loading: Boolean(path), loadingMore: false, error: null });
-  const seq = useRef(0);
+  const seq = useRef(0), mostrada = useRef(null);
   const load = useCallback(async () => {
     if (!path) { setState({ items: [], next: null, meta: null, loading: false, loadingMore: false, error: null }); return; }
     const id = ++seq.current;
     setState((s) => ({ ...s, loading: true, error: null }));
     try {
       const data = await api(path);
-      if (id === seq.current) setState({ items: data.items, next: data.next_cursor, meta: data, loading: false, loadingMore: false, error: null });
+      if (id === seq.current) { mostrada.current = path; setState({ items: data.items, next: data.next_cursor, meta: data, loading: false, loadingMore: false, error: null }); }
     } catch (error) {
-      if (id === seq.current) setState((s) => ({ ...s, loading: false, loadingMore: false, error }));
+      // Con otro filtro, la lista anterior no responde a lo pedido: se quita y la pantalla muestra el error.
+      const otra = mostrada.current !== path;
+      if (id === seq.current) setState((s) => ({ ...s, ...(otra ? { items: [], next: null, meta: null } : {}), loading: false, loadingMore: false, error }));
     }
   }, [path]);
   useEffect(() => { load(); }, [load, version]);
@@ -243,10 +245,11 @@ export function useListaPaginada(path, version = 0) {
   return { ...state, data: state.meta, reload: load, more };
 }
 
-export const CargarMas = ({ lista }) => (lista.next ? (
-  <div className="flex justify-center py-4">
-    <Button variant="outline" size="sm" className="gap-1.5 bg-card" disabled={lista.loadingMore} onClick={lista.more}>
-      {lista.loadingMore ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ChevronDown className="h-3.5 w-3.5" />} Cargar más
+export const CargarMas = ({ lista }) => (lista.next || lista.error ? (
+  <div className="flex flex-col items-center gap-2 py-4">
+    {lista.error && <p role="alert" className="text-xs text-red-700">{describeError(lista.error)}</p>}
+    <Button variant="outline" size="sm" className="gap-1.5 bg-card" disabled={lista.loadingMore || lista.loading} onClick={lista.next ? lista.more : lista.reload}>
+      {lista.loadingMore ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ChevronDown className="h-3.5 w-3.5" />} {lista.next ? 'Cargar más' : 'Reintentar'}
     </Button>
   </div>
 ) : null);

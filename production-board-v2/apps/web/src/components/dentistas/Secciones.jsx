@@ -35,8 +35,9 @@ export function SeccionNotas({ entidad, entidadId, nombre, perms, opciones, vers
   useEffect(() => { if (version) q.reload(); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
   const items = q.data?.items ?? [];
   const abiertas = items.filter((n) => n.tipo === 'alerta' && !n.resuelta).length;
+  const total = q.data?.filtrados ?? items.length;
   const resumen = !q.data ? null : items.length === 0 ? 'Sin notas'
-    : `${items.length} ${items.length === 1 ? 'nota' : 'notas'}${abiertas ? ` · ${abiertas} ${abiertas === 1 ? 'alerta abierta' : 'alertas abiertas'}` : ''}`;
+    : `${total} ${total === 1 ? 'nota' : 'notas'}${abiertas ? ` · ${abiertas} ${abiertas === 1 ? 'alerta abierta' : 'alertas abiertas'}` : ''}`;
   return (
     <Plegable titulo="Notas internas" icono={StickyNote} resumen={resumen} plano={plano} testId="ficha-seccion-notas"
       acciones={perms.notas && <button type="button" onClick={() => setNueva(true)} className="text-xs text-primary hover:underline">Agregar nota</button>}>
@@ -75,6 +76,7 @@ export function SeccionNotas({ entidad, entidadId, nombre, perms, opciones, vers
           })}
         </ul>
       )}
+      {total > items.length && <p className="mt-2 text-xs text-amber-900">Se muestran las {items.length} más recientes de {total}; las demás están en Notas internas.</p>}
       <NotaDialog open={nueva} onClose={() => setNueva(false)} entidadFija={{ entidad, id: entidadId, nombre }} opciones={opciones}
         onSaved={() => { q.reload(); onChanged?.(); }} />
       {dialog}
@@ -114,7 +116,8 @@ export function SeccionArchivos({ entidad, entidadId, nombre, perms, opciones, o
   const [subir, setSubir] = useState(false);
   const [retirar, setRetirar] = useState(null);
   const items = q.data?.items ?? [];
-  const resumen = !q.data ? null : items.length === 0 ? 'Sin archivos' : `${items.length} ${items.length === 1 ? 'archivo' : 'archivos'}`;
+  const total = q.data?.filtrados ?? items.length;
+  const resumen = !q.data ? null : items.length === 0 ? 'Sin archivos' : `${total} ${total === 1 ? 'archivo' : 'archivos'}`;
   return (
     <Plegable titulo="Archivos" icono={FileText} resumen={resumen} plano={plano} testId="ficha-seccion-archivos"
       acciones={perms.gestionar && (
@@ -139,6 +142,7 @@ export function SeccionArchivos({ entidad, entidadId, nombre, perms, opciones, o
           ))}
         </div>
       )}
+      {total > items.length && <p className="mt-2 text-xs text-amber-900">Se muestran los {items.length} más recientes de {total}; los demás están en Archivos.</p>}
       <SubirArchivoDialog open={subir} onClose={() => setSubir(false)} entidadFija={{ entidad, id: entidadId, nombre }} opciones={opciones} economia={perms.economia}
         onSaved={() => { q.reload(); onChanged?.(); }} />
       <RetirarArchivoDialog archivo={retirar} onClose={() => setRetirar(null)} onSaved={() => { q.reload(); onChanged?.(); }} />

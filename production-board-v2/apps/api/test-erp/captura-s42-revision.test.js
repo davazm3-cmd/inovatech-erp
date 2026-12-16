@@ -87,7 +87,7 @@ test('CA-113 V-252: la pantalla de revisión (/revision) trae el mismo texto en 
  assert.equal(r.body.quote.fresh,false);assert.equal(r.body.economy,null);assert.doesNotMatch(JSON.stringify(r.body),/"(unit_price|line_amount|gross_amount|total)"/);
 });
 test('CA-113 V-252: quien sí ve importes recibe «Guarda la cotización otra vez.»',async()=>{
- const f=await crear({prices:['100.00']});await desactualizar(f);
+ await calendario();const f=await crear({prices:['100.00']});await desactualizar(f);
  const r=await accept(f);assert.ok([409,422].includes(r.status),JSON.stringify(r.body));
  const err=errores(r).find(x=>x.message.endsWith(V252_CON));assert.ok(err,JSON.stringify(r.body));assert.doesNotMatch(err.message,/Pide a quien/);
 });

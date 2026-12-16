@@ -204,7 +204,7 @@ const AlertaSheet = ({ alerta, open, onOpenChange, onNavigateModule }) => {
               })}
             </div>
             <p className="mt-2.5 text-[12px] text-foreground">
-              <span className="font-semibold tabular-nums">{items.length}</span> registro(s) en {data.rangos.find((r) => r.id === data.rango)?.etiqueta}
+              <span className="font-semibold tabular-nums">{data.registros ?? items.length}</span> registro(s) en {data.rangos.find((r) => r.id === data.rango)?.etiqueta}
               {data.total != null && <> · <span className="font-semibold tabular-nums">{money(data.total)}</span></>}
             </p>
           </div>
@@ -250,6 +250,7 @@ const AlertaSheet = ({ alerta, open, onOpenChange, onNavigateModule }) => {
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
+                    {data.truncado && <p className="border-b px-5 py-2 text-xs text-muted-foreground">Se muestran {items.length} de {data.registros} registros.</p>}
                     <table className="w-full min-w-[560px] border-collapse text-left" data-alerta={alerta.tipo}>
                       <thead className="sticky top-0 z-10 bg-card">
                         <tr className="border-b text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -355,7 +356,9 @@ const Hoy = ({ onDrilldown, onNavigateModule }) => {
             {!data.observaciones.configuradas ? (
               <AvisoSinDatos>Sin metas definidas: ponlas en Metas y estrategias para ver aquí los indicadores fuera de meta.</AvisoSinDatos>
             ) : !data.observaciones.items.length ? (
-              <AvisoSinDatos>Los {data.observaciones.evaluadas} indicador(es) con meta y datos en el periodo la cumplen.</AvisoSinDatos>
+              <AvisoSinDatos>{data.observaciones.evaluadas
+                ? `Los ${data.observaciones.evaluadas} indicador(es) con meta y datos en el periodo la cumplen.`
+                : 'Ningún indicador con meta tiene datos en el periodo: no se puede decir si la cumplen.'}</AvisoSinDatos>
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 {data.observaciones.items.map((o) => (

@@ -437,7 +437,8 @@ export async function registrar({app, pool, config}) {
       p.configurado ? {id: 'operacional.pronostico_semana', valor: p.proyectado, previo: undefined, periodo: `Semana del ${fechaDiaTexto(p.proxima.inicio)}`, cobertura: `Promedio ${p.promedio} UP/semana`}
         : {id: 'operacional.pronostico_semana', valor: null, previo: undefined, estado: 'configuracion_pendiente', detalle_estado: p.detalle},
     ], null);
-    return {...cabecera(ctx), kpis, pronostico: {...p, registrado}, precision, retrabajos_activos: await retrabajosActivos(c, ctx),
+    const retrabajos = await retrabajosActivos(c, ctx);
+    return {...cabecera(ctx), kpis, pronostico: {...p, registrado}, precision, retrabajos_activos: retrabajos.items, retrabajos_activos_total: retrabajos.total,
       umbrales: ctx.tablero?.umbrales ?? null};
   });
 

@@ -40,7 +40,7 @@ async function conBarrera(run) {
 test('CSV conserva una instantánea ante captura y cambio concurrentes, con hash y conteo completos',async()=>{
  const order=await capturarOrden(http,await sesion('recepcion'),{patient:'CSV concurrente · SINTÉTICO'});
  const detail=(await http.get(writer,`/api/v1/tablero/ordenes/${order.orderId}`)).body;
- const expected=Number((await owner.query('SELECT count(*) FROM orders WHERE laboratory_id=$1',[config.labId])).rows[0].count);
+ const expected=Number((await owner.query('SELECT count(*) FROM orders WHERE laboratory_id=$1 AND submitted_at IS NOT NULL',[config.labId])).rows[0].count);
  await conBarrera(async({entered,release})=>{
   const download=descargar();await entered;
   try {

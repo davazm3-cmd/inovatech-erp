@@ -10,7 +10,7 @@ try {
   await irA(page, 'Usuarios, roles y permisos');
   const panel = page.getByRole('region', { name: 'Concesión de pagos manuales' });
   const ctx = sql("SELECT id FROM order_contexts WHERE user_id='a0000000-0000-4000-8000-000000000001' AND kind='lab_admin'");
-  await panel.getByLabel('Contexto administrativo').selectOption(ctx);
+  await panel.getByLabel('Administrar como').selectOption(ctx);
   const fin = sql("SELECT id FROM order_contexts WHERE user_id='a0000000-0000-4000-8000-000000000007' AND kind='lab_admin'");
   const tarjeta = panel.getByTestId(`manual-grant-${fin}`);
   await tarjeta.waitFor();
@@ -19,7 +19,7 @@ try {
   const accion = antes === '1' ? 'Retirar facultad' : 'Conceder facultad';
   await tarjeta.getByRole('button', { name: accion }).click();
   await panel.getByRole('dialog').getByRole('button', { name: 'Confirmar cambio' }).click();
-  await panel.getByText(/Operación .* confirmada/).waitFor();
+  await panel.getByText(/Cambio confirmado/).waitFor();
   assert.equal(sql(`SELECT count(*) FROM order_context_grants WHERE context_id='${fin}' AND permission='payments.manual.record'`), antes === '1' ? '0' : '1');
   assert.equal(Number(sql(`SELECT count(*) FROM manual_payment_grant_events WHERE target_context_id='${fin}'`)), eventos + 1);
   ok(`concesión de pagos manuales: «${accion}» confirmada por el servidor (BD + evento de historial)`);
@@ -27,7 +27,7 @@ try {
   await tarjeta.getByRole('button', { name: inversa }).click();
   await panel.getByRole('dialog').getByRole('button', { name: 'Confirmar cambio' }).click();
   await page.waitForFunction(([n, ctxId]) => true, [0, fin]);
-  await panel.getByText(/Operación .* confirmada/).waitFor();
+  await panel.getByText(/Cambio confirmado/).waitFor();
   await page.waitForTimeout(500);
   assert.equal(sql(`SELECT count(*) FROM order_context_grants WHERE context_id='${fin}' AND permission='payments.manual.record'`), antes);
   ok('concesión restaurada a su estado inicial');

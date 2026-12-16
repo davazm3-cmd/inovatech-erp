@@ -61,7 +61,7 @@ export function OrdenesSinAvance({ open, onOpenChange, onAbrir }) {
                 {d.items.map((o) => (
                   <li key={o.order_id} className="rounded-lg border p-2.5 text-xs" data-testid="sin-avance-fila">
                     <div className="flex flex-wrap items-center gap-2">
-                      <button type="button" className="font-mono font-semibold text-primary hover:underline" onClick={() => onAbrir?.(o.order_id)}>{o.folio}</button>
+                      <button type="button" className="font-mono font-semibold text-primary hover:underline" onClick={() => onAbrir?.(o.folio)}>{o.folio}</button>
                       <span className="truncate text-muted-foreground">{o.customer ?? o.dentist}</span>
                       <span className="ml-auto rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800">{o.dias} {o.dias === 1 ? 'día' : 'días'}{o.dias_habiles ? (o.dias === 1 ? ' hábil' : ' hábiles') : ''} sin avance</span>
                     </div>
@@ -72,7 +72,7 @@ export function OrdenesSinAvance({ open, onOpenChange, onAbrir }) {
                     <p className="mt-0.5 text-xs">
                       {o.abiertas} reserva(s) abierta(s){o.faltantes ? `, ${o.faltantes} faltante(s)` : ''}: <span className="font-mono">{o.articulos}</span>
                     </p>
-                    {o.en_produccion && <p className="mt-0.5 text-xs text-amber-800">En producción: no se cancela desde aquí (cerrar unidades aún no existe).</p>}
+                    {o.en_produccion && <p className="mt-0.5 text-xs text-amber-800">En producción: si se cancela, sus unidades salen del tablero.</p>}
                   </li>
                 ))}
               </ul>

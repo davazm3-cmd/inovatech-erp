@@ -92,6 +92,7 @@ import { ordenDesdeApi } from '@/lib/operacion';
 import { AccionesOrden } from '@/components/ordenes/AccionesOrden';
 import { OrdenesSinAvance } from '@/components/ordenes/OrdenesSinAvance';
 import { useContextosCaptura } from '@/lib/contextosCaptura';
+import { unidadesPorEntregar } from '@/lib/entregaDirecta';
 import { useDireccion, useRegistro, VISTA_PAGINA } from '@/lib/useRegistro';
 import { Cajon } from '@/components/ui/cajon';
 import { BotonDetalleCompleto, PiePanel } from '@/components/ui/pie-panel';
@@ -384,9 +385,8 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
   // capture_schema='captura-v1'). En las que no salieron de la Captura no se ofrece «Duplicar».
   const puedeDuplicar = (o) => o?.captureSchema === 'captura-v1' && captura.puedeCapturarPara(o.customerId);
   const abrirEntrega = async o => {
-    let unidades;
-    try {unidades = (await api(`/produccion/ordenes/${o.id}/unidades`)).items.filter(u => !u.pendiente);}
-    catch(error) {toast.error(describeError(error));return;}
+    const unidades = await unidadesPorEntregar(o.id);
+    if (!unidades) return;
     setEntrega({ orderId: o.id, orderCode: o.code, listas: unidades.filter((u) => u.status === 'lista'), pendientes: unidades.filter((u) => u.status === 'en_flujo').length });
   };
 
@@ -680,7 +680,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
             )}
           </div>
         </div>
-        <OrdenesSinAvance open={sinAvance} onOpenChange={setSinAvance} onAbrir={(id) => { setSinAvance(false); setSelectedId(id); }} />
+        <OrdenesSinAvance open={sinAvance} onOpenChange={setSinAvance} onAbrir={(folio) => { setSinAvance(false); abrir(folio); }} />
 
         {/* ───────── Encabezado del listado + acciones de exportación ───────── */}
         {(doctor !== 'all' || clinica !== 'all') && (
