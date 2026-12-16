@@ -7,6 +7,7 @@ import {api,describeError} from '@/lib/api';
 import SelectorBusqueda from '@/components/shared/SelectorBusqueda';
 
 const roles={clinic_admin:'Administrador de clínica',clinic_dentist:'Dentista de clínica',clinic_staff:'Personal de clínica',independent_dentist:'Dentista independiente'};
+const ESTADO_ACCESO={activo:'Activo',suspendido:'Suspendido',baja:'Dado de baja'};
 const empty={email:'',display_name:'',customer_id:'',kind:'clinic_staff',dentist_id:'',dentist_ids:[],branch_ids:[],reason:''};
 const cls='w-full rounded-md border border-input bg-background px-2 py-1.5 text-xs';
 export default function PortalUsuarios(){
@@ -75,7 +76,7 @@ export default function PortalUsuarios(){
    {users.data?.truncated&&<p role="status" className="text-xs text-amber-900">Se muestran los primeros 200; busca por nombre o correo para ver los demás.</p>}
    {busca&&users.data&&!users.data.items.length&&<p className="text-xs text-muted-foreground">Ningún acceso coincide.</p>}
    {(users.data?.items??[]).map(x=><div key={x.context_id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-xs">
-    <span>{x.display_name} · {roles[x.kind]} · {x.status}</span><div className="flex gap-1">
+    <span>{x.display_name} · {roles[x.kind]} · {ESTADO_ACCESO[x.status]??x.status}</span><div className="flex gap-1">
      {x.status==='activo'&&<Button size="sm" variant="outline" onClick={()=>setChange({...x,next:'suspendido'})}>Suspender</Button>}
      {x.status==='suspendido'&&<Button size="sm" variant="outline" onClick={()=>setChange({...x,next:'activo'})}>Reactivar</Button>}
      {x.status!=='baja'&&<Button size="sm" variant="outline" onClick={()=>setChange({...x,next:'baja'})}>Dar de baja</Button>}

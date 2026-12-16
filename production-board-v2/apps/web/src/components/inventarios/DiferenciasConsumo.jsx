@@ -14,7 +14,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
-import { fmtQty, fmtDateTime, isQty } from './meta';
+import { fmtQty, fmtDateTime, isQty, RESERVATION_STATUS } from './meta';
 import { Pill } from './shared';
 import { QueryState, Vacio, CargarMas, ExportarCsv, Campo, CampoSelect, CampoTexto } from './ui';
 import { useDebounced, useInvCommand, useInvQuery, usePaginado } from './useInventario';
@@ -170,7 +170,7 @@ function LineaDetalle({ sel, onClose }) {
               )}
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <Pill meta={ESTADO_LINEA[l.status]} />
-                {d.reservation && <span className="text-muted-foreground">Reserva abierta {fmtQty(d.reservation.pending, l.sku.unit)} ({d.reservation.status}, {d.reservation.warehouse_code})</span>}
+                {d.reservation && <span className="text-muted-foreground">Reserva abierta {fmtQty(d.reservation.pending, l.sku.unit)} ({RESERVATION_STATUS[d.reservation.status]?.label ?? d.reservation.status}, {d.reservation.warehouse_code})</span>}
                 {!d.measurable && <span className="text-amber-700">El criterio del material indica que no puede medirse: la diferencia requiere revisión técnica.</span>}
               </div>
               {custodiaPendiente && (

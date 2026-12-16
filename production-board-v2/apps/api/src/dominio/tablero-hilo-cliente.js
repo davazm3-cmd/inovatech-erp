@@ -6,6 +6,8 @@
 //  · Si el hilo cae a media petición, lo pendiente falla con PREPARACION_DESCONOCIDA. Si cayó con error, no se vuelve a
 //    arrancar durante 60 s; después, el siguiente pedido arranca uno nuevo. Mientras tanto (o si preparar falla), el corte
 //    y el resumen se calculan en el hilo principal (tablero-produccion.js).
+//  · Un pedido sin respuesta en PLAZO_MS cuenta como caída con error: se detiene ese hilo y se sigue como arriba. Sin el
+//    plazo, un hilo atorado dejaría esperando para siempre a todas las peticiones del tablero.
 //  · El hilo solo retiene el proceso mientras hay pedidos en curso.
 import {Worker} from 'node:worker_threads';
 import {alOlvidarVersiones,sumarEstadisticasHilo} from './version-tablero.js';
@@ -21,7 +23,9 @@ export function obtenerHiloTablero(config) {
 }
 
 const error=(message,code)=>Object.assign(new Error(message),{code});
-export function crearHiloTablero(config,{registrar=registrarError}={}) {
+// El mismo tope que una transacción de la API (transaction_timeout, 60 s): después, quien pidió ya no puede usar la respuesta.
+const PLAZO_MS=60_000;
+export function crearHiloTablero(config,{registrar=registrarError,plazoMs=PLAZO_MS,archivo=new URL('./tablero-hilo.js',import.meta.url)}={}) {
   let worker=null,epoca=0,siguiente=0,generaciones=0,ultimos={},pausaHasta=0;
   // Tras una caída con error, el hilo no se vuelve a arrancar durante PAUSA_MS: mientras tanto se prepara en el hilo
   // principal (un hilo que no arranca no cuesta un intento fallido por petición).
@@ -34,13 +38,13 @@ export function crearHiloTablero(config,{registrar=registrarError}={}) {
   function caer(w,motivo) {
     if(worker!==w)return;
     worker=null;epoca++;
-    for(const p of pendientes.values())p.reject(error('El hilo del tablero se detuvo','PREPARACION_DESCONOCIDA'));
+    for(const p of pendientes.values()){clearTimeout(p.plazo);p.reject(error('El hilo del tablero se detuvo','PREPARACION_DESCONOCIDA'));}
     pendientes.clear();
     if(motivo){registrar(motivo);pausaHasta=Date.now()+PAUSA_MS;}
   }
   function arrancar() {
     epoca++;
-    const w=new Worker(new URL('./tablero-hilo.js',import.meta.url),
+    const w=new Worker(archivo,
       {workerData:{config:{labId:config.labId,laboratoryTimezone:config.laboratoryTimezone}}});
     w.on('message',m=>{
       if(m.contadores&&worker===w){
@@ -49,7 +53,7 @@ export function crearHiloTablero(config,{registrar=registrarError}={}) {
         ultimos=m.contadores;sumarEstadisticasHilo(cambio);
       }
       const p=pendientes.get(m.id);if(!p)return;
-      pendientes.delete(m.id);ajustarRef();
+      clearTimeout(p.plazo);pendientes.delete(m.id);ajustarRef();
       if(m.ok)p.resolve(m.valor);else p.reject(error(m.error.message,m.error.code));
     });
     w.on('error',e=>caer(w,e));
@@ -58,11 +62,12 @@ export function crearHiloTablero(config,{registrar=registrarError}={}) {
   }
   function pedir(tipo,datos,transferir=[]) {
     if(!worker)arrancar();
-    const id=++siguiente;
+    const id=++siguiente,w=worker;
     return new Promise((resolve,reject)=>{
-      pendientes.set(id,{resolve,reject});ajustarRef();
+      const plazo=setTimeout(()=>{caer(w,new Error(`El hilo del tablero no respondió en ${plazoMs} ms (${tipo})`));w.terminate().catch(()=>{});},plazoMs);
+      pendientes.set(id,{resolve,reject,plazo});ajustarRef();
       try { worker.postMessage({id,tipo,...datos},transferir); }
-      catch(e) { pendientes.delete(id);ajustarRef();reject(e); }
+      catch(e) { clearTimeout(plazo);pendientes.delete(id);ajustarRef();reject(e); }
     });
   }
   const avisar=(tipo,datos)=>{if(worker)worker.postMessage({tipo,...datos});};
