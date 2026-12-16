@@ -105,7 +105,8 @@ export async function materialPorFaltarSql(c, config, fecha, {skuId = null, ware
         AND dl.sku_id IS NOT NULL AND dl.quantity IS NOT NULL AND ($3::uuid IS NULL OR dl.sku_id=$3)
       GROUP BY dl.work_id,dl.sku_id,tr.work_revision,tr.folio,ev.warehouse_id),
     neta AS (SELECT dem.sku_id,dem.warehouse_id,dem.folio,greatest(0,dem.q-coalesce((SELECT sum(n.quantity) FROM inventory_demand_differences n
-        WHERE n.laboratory_id=$1 AND n.work_id=dem.work_id AND n.sku_id=dem.sku_id AND n.work_revision=dem.work_revision AND n.status='aceptada'),0)) AS q
+        WHERE n.laboratory_id=$1 AND n.work_id=dem.work_id AND n.sku_id=dem.sku_id AND n.work_revision=dem.work_revision AND n.status='aceptada'
+        AND NOT EXISTS(SELECT 1 FROM inventory_difference_reviews v WHERE v.laboratory_id=n.laboratory_id AND v.difference_id=n.id AND v.outcome='revocada')),0)) AS q
       FROM dem WHERE dem.warehouse_id IS NOT NULL),
     cap AS (
       SELECT l.sku_id,$5::uuid AS warehouse_id,oa.folio,

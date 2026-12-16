@@ -7,6 +7,7 @@ import {receiptFrom, shortText, optionalText, fail, audit, notify, isoText, curs
 import {MODULO, LEER, folio, compara, calcula, proyeccionMaterialValida} from '../../dominio/inventarios.js';
 import {criterioAplicable} from '../../dominio/custodia.js';
 import {CAUSAS, RAZONES_REVISION, MOTIVOS_NO_CONFIRMACION, lineaDemanda, custodiaDeLinea, requisitosAplicables, aplicarCierre} from '../../dominio/diferencias.js';
+import {reponerNecesidad} from '../../dominio/custodia.js';
 import {crearCacheLectura,frescuraDeLista} from '../../dominio/salud-cache.js';
 import {opcionesLista} from '../../dominio/marca-autor.js';
 import {demandaOriginalValida,DEMANDA_ORIGINAL_SQL} from '../../dominio/demanda-original.js';
@@ -28,13 +29,16 @@ import {demandaOriginalValida,DEMANDA_ORIGINAL_SQL} from '../../dominio/demanda-
 //   nueva: la diferencia sigue siendo historia de su versión, la línea se reevalúa en la vigente (previous_difference_id) y
 //   lo que ya no cierra se reserva de nuevo por la vía normal (modulos/correccion-ordenes.js).
 // - Límites: la aceptación ordinaria cierra todo el pendiente de la línea (la sustitución, solo lo sustituido); una línea
-//   atendida por una unidad abierta queda fuera de D20 mientras D7 siga sin decidir. Un consumo posterior que cubre lo
-//   aceptado deja cobertura duplicada visible (D25 decide qué hacer con la aceptación).
+//   atendida por una unidad abierta queda fuera de D20 mientras D7 siga sin decidir.
+// - Cobertura duplicada (D25, David 2026-10-30, opción B; migración 272): un consumo posterior que cubre lo aceptado deja la
+//   línea «por revisar». Quien tiene produccion.aceptar_diferencias ratifica o revoca cada diferencia con motivo, en un registro
+//   nuevo (inventory_difference_reviews); la diferencia no se edita. Ratificar deja la parte vigente; revocar la saca de lo
+//   aceptado y lo que la línea vuelva a necesitar se reserva por la vía normal. Una contradicción posterior abre otra revisión.
 const ACEPTAR = ['produccion.aceptar_diferencias'];
 const REVISAR = ['calidad.revisar_diferencias'];
 const idParam = z.strictObject({id: uuid});
 const codigo = z.string().trim().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/);
-const ESTADOS = ['por_cerrar', 'en_revision', 'aceptadas', 'no_confirmadas', 'cobertura_duplicada', 'exceso', 'reevaluar', 'fuera_d20', 'todas'];
+const ESTADOS = ['por_cerrar', 'en_revision', 'aceptadas', 'no_confirmadas', 'cobertura_duplicada', 'cobertura_por_revisar', 'exceso', 'reevaluar', 'fuera_d20', 'todas'];
 
 const DIF_COLS = `d.id,${folio('DIF', 'd.number')} AS folio,d.order_id,d.work_id,d.work_revision::text AS work_revision,d.sku_id,s.code AS sku_code,d.unit,d.cause,
   d.quantity::text AS quantity,d.estimated::text AS estimated,d.consumed::text AS consumed,d.pending_before::text AS pending_before,d.reason,d.status,
@@ -47,7 +51,11 @@ const DIF_COLS = `d.id,${folio('DIF', 'd.number')} AS folio,d.order_id,d.work_id
   (d.work_revision=w.work_revision) AS vigente,
   coalesce((SELECT jsonb_agg(jsonb_build_object('consumption_id',co.id,'folio',${folio('CON', 'co.number')},'quantity',co.quantity::text,'unit',co.unit)
     ORDER BY co.number) FROM inventory_difference_consumptions x JOIN inventory_consumptions_net co ON (co.laboratory_id,co.id)=(x.laboratory_id,x.consumption_id)
-    WHERE x.laboratory_id=d.laboratory_id AND x.difference_id=d.id),'[]'::jsonb) AS substitute_consumptions`;
+    WHERE x.laboratory_id=d.laboratory_id AND x.difference_id=d.id),'[]'::jsonb) AS substitute_consumptions,
+  coalesce((SELECT jsonb_agg(jsonb_build_object('outcome',v.outcome,'reason',v.reason,'duplicated',v.duplicated::text,'by',vu2.display_name,
+    'at',${isoText('v.created_at')}) ORDER BY v.created_at)
+    FROM inventory_difference_reviews v JOIN users vu2 ON (vu2.laboratory_id,vu2.id)=(v.laboratory_id,v.created_by)
+    WHERE v.laboratory_id=d.laboratory_id AND v.difference_id=d.id),'[]'::jsonb) AS coverage_reviews`;
 const DIF_FROM = `inventory_demand_differences d JOIN skus s ON (s.laboratory_id,s.id)=(d.laboratory_id,d.sku_id)
   JOIN works w ON (w.laboratory_id,w.id)=(d.laboratory_id,d.work_id) JOIN users ru ON (ru.laboratory_id,ru.id)=(d.laboratory_id,d.requested_by)
   LEFT JOIN users vu ON (vu.laboratory_id,vu.id)=(d.laboratory_id,d.reviewed_by) LEFT JOIN skus ss ON (ss.laboratory_id,ss.id)=(d.laboratory_id,d.substitute_sku_id)`;
@@ -63,6 +71,8 @@ const diferencia = r => ({
   substitution: r.substitute_sku_id ? {sku_id: r.substitute_sku_id, sku_code: r.substitute_sku_code, unit: r.substitute_unit, quantity: r.quantity,
     requirement_note: r.requirement_note, consumptions: r.substitute_consumptions} : null,
   previous: r.previous_difference_id ? {id: r.previous_difference_id, folio: r.previous_folio} : null,
+  // D25: revisiones por cobertura duplicada (ratificada o revocada); revocada deja de contar como aceptado.
+  coverage_reviews: r.coverage_reviews ?? [], revoked: (r.coverage_reviews ?? []).some(v => v.outcome === 'revocada'),
 });
 
 // Trabajo vigente bloqueado (orden común: trabajo → custodias → claves de inventario → reservas) con su producto y cantidad.
@@ -302,6 +312,60 @@ export function registrarDiferencias({read, command, config, app}) {
     },
   });
 
+  // ── Cobertura duplicada: ratificar o revocar (D25) ──────────────────────────────────────────────────────────────────
+  // La diferencia es aceptada, de la versión vigente y no revocada; su línea tiene cobertura duplicada mayor que la que esta
+  // diferencia ya ratificó. Quien revisa ve la cobertura duplicada (expected_duplicated): si otro consumo llega antes, se detecta.
+  command('/api/v1/inventario/diferencias/:id/cobertura', {
+    name: 'revisarCoberturaDiferencia', params: idParam, permissions: ACEPTAR,
+    schema: z.strictObject({result: z.enum(['ratificada', 'revocada']), reason: shortText(1000), expected_duplicated: positiveQuantity}),
+    receipt: receiptFrom({operation_id: z.string(), difference_id: z.string(), folio: z.string(), result: z.string(), duplicated: z.string(),
+      additional_reservation: z.object({sku_code: z.string(), quantity: z.string(), additional: z.string()}).nullable()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const pre = (await c.query('SELECT work_id FROM inventory_demand_differences WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
+      if (!pre) fail(404, 'NO_ENCONTRADO');
+      const w = await trabajoBloqueado(c, config, pre.work_id);
+      const d = (await c.query(`SELECT d.id,${folio('DIF', 'd.number')} AS folio,d.sku_id,s.code AS sku_code,d.unit,d.status,d.work_revision::text AS work_revision,
+          d.quantity::text AS quantity,d.requested_by,
+          EXISTS(SELECT 1 FROM inventory_difference_reviews v WHERE v.laboratory_id=d.laboratory_id AND v.difference_id=d.id AND v.outcome='revocada') AS revocada,
+          (SELECT max(v.duplicated)::text FROM inventory_difference_reviews v WHERE v.laboratory_id=d.laboratory_id AND v.difference_id=d.id
+            AND v.outcome='ratificada') AS ratificada
+        FROM inventory_demand_differences d JOIN skus s ON (s.laboratory_id,s.id)=(d.laboratory_id,d.sku_id)
+        WHERE d.laboratory_id=$1 AND d.id=$2 FOR UPDATE OF d`, [config.labId, params.id])).rows[0];
+      if (d.status !== 'aceptada') fail(409, 'TRANSICION_INVALIDA', `la diferencia ${d.folio} no está aceptada (${d.status}): no hay aceptación que revisar`);
+      if (d.revocada) fail(409, 'DIFERENCIA_REVOCADA', `la diferencia ${d.folio} ya fue revocada`);
+      if (d.work_revision !== w.work_revision) {
+        fail(409, 'VERSION_DISTINTA', `la diferencia ${d.folio} es de la versión ${d.work_revision} del trabajo ${w.position}; la vigente es la ${w.work_revision}`);
+      }
+      const l = await lineaDemanda(c, config, w.id, d.sku_id);
+      if (!(await compara(c, l.duplicated, '>', '0'))) fail(409, 'SIN_COBERTURA_DUPLICADA', `${d.sku_code}: ningún consumo contradice la diferencia ${d.folio}`);
+      if (!(await compara(c, l.duplicated, '=', body.expected_duplicated))) {
+        fail(409, 'COBERTURA_CAMBIO', `la cobertura duplicada de ${d.sku_code} cambió: ahora es ${l.duplicated} ${d.unit}; vuelve a consultar la línea`);
+      }
+      if (body.result === 'ratificada' && d.ratificada && !(await compara(c, l.duplicated, '>', d.ratificada))) {
+        fail(409, 'YA_RATIFICADA', `la diferencia ${d.folio} ya se ratificó con ${d.ratificada} ${d.unit} de cobertura duplicada; nada nuevo la contradice`);
+      }
+      await c.query(`INSERT INTO inventory_difference_reviews(laboratory_id,id,difference_id,work_id,outcome,reason,duplicated,created_by,operation_id)
+        VALUES($1,$2,$3,$4,$5,$6,$7::numeric,$8,$9)`, [config.labId, randomUUID(), d.id, w.id, body.result, body.reason, l.duplicated, auth.user_id, key]);
+      // Revocar: la diferencia deja de contar como aceptado; si la línea vuelve a necesitar material, se reserva por la vía normal.
+      let adicional = null;
+      if (body.result === 'revocada') {
+        const r = await reponerNecesidad(c, config, {work: {id: w.id, order_id: w.order_id, position: w.position, retirado: w.retirado}, skuId: d.sku_id,
+          motivo: `Lo que la línea vuelve a necesitar al revocar la diferencia ${d.folio}`.slice(0, 200), auth, key});
+        adicional = r ? {sku_code: r.sku_code, quantity: r.quantity, additional: r.additional} : null;
+      }
+      if (d.requested_by !== auth.user_id) {
+        await notify(c, config, {kind: 'inventario.diferencia_contradicha', severity: 'info', module: MODULO,
+          title: `Diferencia ${d.folio} ${body.result} (${w.folio}, trabajo ${w.position})`,
+          body: `${d.sku_code}: ${body.reason}`.slice(0, 500), entity: 'orden', entityId: w.order_id, audienceUserId: d.requested_by});
+      }
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'diferencia', entityId: d.id,
+        action: body.result === 'ratificada' ? 'diferencia_ratificada' : 'diferencia_revocada',
+        data: {folio: d.folio, order: w.folio, sku: d.sku_code, quantity: d.quantity, duplicated: l.duplicated, reason: body.reason, additional_reservation: adicional}});
+      return {status: 201, result: {operation_id: key, difference_id: d.id, folio: d.folio, result: body.result, duplicated: l.duplicated,
+        additional_reservation: adicional}};
+    },
+  });
+
   // ── Lecturas ─────────────────────────────────────────────────────────────────────────────────────────────────────────
   // Líneas de material de los trabajos vigentes: las de su demanda, las que tienen consumo en la versión vigente (un artículo
   // sin estimado es todo exceso) y las que tienen diferencias registradas en cualquier versión.
@@ -347,7 +411,13 @@ export function registrarDiferencias({read, command, config, app}) {
       count(*) FILTER (WHERE d.work_revision=o.work_revision AND d.status='aceptada')::int AS aceptadas,
       (array_agg(d.status ORDER BY d.number DESC) FILTER (WHERE d.work_revision=o.work_revision))[1] AS ultimo,
       count(*) FILTER (WHERE d.work_revision<o.work_revision AND d.status<>'no_confirmada')::int AS anteriores,
-      count(*)::int AS registros FROM inventory_demand_differences d JOIN obras o ON o.work_id=d.work_id
+      count(*)::int AS registros,
+      -- D25: la cobertura duplicada que ya ratificó cada diferencia aceptada vigente (no revocada); la línea está «por revisar»
+      -- mientras su cobertura duplicada supere la que ratificó alguna de ellas.
+      min(coalesce((SELECT max(v.duplicated) FROM inventory_difference_reviews v WHERE v.laboratory_id=d.laboratory_id AND v.difference_id=d.id
+        AND v.outcome='ratificada'),0)) FILTER (WHERE d.work_revision=o.work_revision AND d.status='aceptada' AND NOT EXISTS(SELECT 1
+        FROM inventory_difference_reviews v WHERE v.laboratory_id=d.laboratory_id AND v.difference_id=d.id AND v.outcome='revocada')) AS ratificada
+      FROM inventory_demand_differences d JOIN obras o ON o.work_id=d.work_id
       WHERE d.laboratory_id=$1 GROUP BY d.work_id,d.sku_id),
     base AS (SELECT o.*,p.sku_id,p.route_node,s.code AS sku_code,s.display_name AS sku_name,s.unit,
         coalesce(ml.estimated,0)::numeric(14,4) AS estimated,coalesce(ml.consumed,0)::numeric(14,4) AS consumed,
@@ -360,7 +430,8 @@ export function registrarDiferencias({read, command, config, app}) {
           WHEN coalesce(ml.consumed,0)>0 THEN true ELSE ${nodoPasado('o.work_id','p.route_node')} END AS node_for_status,
         ${presentacion ? `${custodiaLinea('o.work_id', 'p.sku_id')} AS custody,` : ''}
         coalesce(da.en_revision,0) AS en_revision,coalesce(da.aceptadas,0) AS aceptadas,da.ultimo,
-        coalesce(da.anteriores,0) AS anteriores,coalesce(da.registros,0) AS registros
+        coalesce(da.anteriores,0) AS anteriores,coalesce(da.registros,0) AS registros,
+        (coalesce(ml.duplicated,0)>0 AND coalesce(ml.duplicated,0)>coalesce(da.ratificada,0)) AS coverage_pending
       FROM obras o JOIN pares p ON p.work_id=o.work_id JOIN skus s ON (s.laboratory_id,s.id)=($1,p.sku_id)
       LEFT JOIN ${proyeccionD20 ? '(SELECT * FROM health_material_facts WHERE laboratory_id=$1)' : `inventory_material_lines($1,CASE WHEN $2::uuid IS NULL AND $3::uuid IS NULL THEN NULL
         ELSE ARRAY(SELECT work_id FROM obras) END)`} ml ON (ml.work_id,ml.sku_id)=(o.work_id,p.sku_id)
@@ -371,14 +442,15 @@ export function registrarDiferencias({read, command, config, app}) {
         WHEN b.node_for_status OR b.consumed>0 THEN 'por_cerrar' ELSE 'en_curso' END AS line_status FROM base b)
     SELECT * FROM lineas WHERE CASE $5::text WHEN 'por_cerrar' THEN line_status IN ('por_cerrar','no_confirmada') WHEN 'en_revision' THEN line_status='en_revision'
       WHEN 'aceptadas' THEN aceptadas>0 WHEN 'no_confirmadas' THEN line_status='no_confirmada' WHEN 'cobertura_duplicada' THEN duplicated>0
-      WHEN 'exceso' THEN excess>0 WHEN 'reevaluar' THEN line_status='reevaluar' WHEN 'fuera_d20' THEN open_unit
+      WHEN 'cobertura_por_revisar' THEN coverage_pending WHEN 'exceso' THEN excess>0 WHEN 'reevaluar' THEN line_status='reevaluar' WHEN 'fuera_d20' THEN open_unit
       WHEN 'cualquiera' THEN true ELSE (line_status NOT IN ('en_curso','completa','unidad_abierta') OR excess>0 OR registros>0) END
       AND ($6::text IS NULL OR folio ILIKE $6 OR sku_code ILIKE $6 OR sku_name ILIKE $6 OR work_name ILIKE $6)`;
   const linea = r => ({work_id: r.work_id, order_id: r.order_id, folio: r.folio, position: r.position, work_name: r.work_name, work_revision: String(r.work_revision),
     units: r.units, sku: {id: r.sku_id, code: r.sku_code, name: r.sku_name, unit: r.unit}, estimated: String(r.estimated), real: String(r.consumed),
     accepted: String(r.accepted), accepted_effective: String(r.accepted_effective), duplicated: String(r.duplicated), pending: String(r.pending),
     excess: String(r.excess), open_unit: r.open_unit, custody: r.custody, status: r.line_status,
-    node_passed: r.node_passed, in_review: r.en_revision, previous_versions: r.anteriores});
+    node_passed: r.node_passed, in_review: r.en_revision, previous_versions: r.anteriores,
+    coverage_review: Number(r.duplicated) > 0 ? (r.coverage_pending ? 'por_revisar' : 'ratificada') : null});
   const filtrosLista = {estado: z.enum(ESTADOS).optional().default('todas'), q: z.string().trim().max(100).optional(), order_id: uuid.optional(), work_id: uuid.optional(),
     sku_id: uuid.optional()};
   const args = q => [config.labId, q.work_id ?? null, q.order_id ?? null, q.sku_id ?? null, q.estado, q.q ? `%${q.q}%` : null];
@@ -390,7 +462,7 @@ export function registrarDiferencias({read, command, config, app}) {
     const cur = codec.decode(q.cursor, [KEY, KEY, KEY]);
     const estadoSql = `CASE $5::text WHEN 'por_cerrar' THEN line_status IN ('por_cerrar','no_confirmada') WHEN 'en_revision' THEN line_status='en_revision'
       WHEN 'aceptadas' THEN aceptadas>0 WHEN 'no_confirmadas' THEN line_status='no_confirmada' WHEN 'cobertura_duplicada' THEN duplicated>0
-      WHEN 'exceso' THEN excess>0 WHEN 'reevaluar' THEN line_status='reevaluar' WHEN 'fuera_d20' THEN open_unit
+      WHEN 'cobertura_por_revisar' THEN coverage_pending WHEN 'exceso' THEN excess>0 WHEN 'reevaluar' THEN line_status='reevaluar' WHEN 'fuera_d20' THEN open_unit
       WHEN 'cualquiera' THEN true ELSE (line_status NOT IN ('en_curso','completa','unidad_abierta') OR excess>0 OR registros>0) END`;
     // LIS-30: `calculado_en` es la hora de la instantánea de la foto (hasta 30 s antes; exacta para su autor).
     const meta = {};
@@ -404,7 +476,7 @@ export function registrarDiferencias({read, command, config, app}) {
       presentadas AS (SELECT r.*,${nodoPasado('r.work_id','r.route_node')} AS node_passed,
         ${unidadesLinea('r.work_id')} AS units,${custodiaLinea('r.work_id', 'r.sku_id')} AS custody FROM seleccion r),
       cuenta AS (SELECT line_status,count(*)::int AS n,count(*) FILTER (WHERE excess>0)::int AS exceso,
-        count(*) FILTER (WHERE duplicated>0)::int AS duplicada FROM base WHERE ${estadoSql.replace('$5', "'todas'")} GROUP BY line_status)
+        count(*) FILTER (WHERE duplicated>0)::int AS duplicada,count(*) FILTER (WHERE coverage_pending)::int AS por_revisar FROM base WHERE ${estadoSql.replace('$5', "'todas'")} GROUP BY line_status)
       SELECT coalesce((SELECT jsonb_agg(to_jsonb(r)||jsonb_build_object('estimated',r.estimated::text,'consumed',r.consumed::text,
         'accepted',r.accepted::text,'accepted_effective',r.accepted_effective::text,'duplicated',r.duplicated::text,
         'pending',r.pending::text,'excess',r.excess::text) ORDER BY r.folio,r.position,r.sku_code) FROM presentadas r),'[]'::jsonb) AS filas,
@@ -415,7 +487,8 @@ export function registrarDiferencias({read, command, config, app}) {
     const rows = data.filas, cuenta = data.cuenta, fuera = data.fuera;
     const out = page(rows, q.limit, codec, r => [r.folio, String(r.position).padStart(6, '0'), r.sku_code]);
     return {items: out.items.map(linea), next_cursor: out.next_cursor, counts: Object.fromEntries(cuenta.map(r => [r.line_status, r.n])),
-      excess_lines: cuenta.reduce((s, r) => s + r.exceso, 0), duplicated_lines: cuenta.reduce((s, r) => s + r.duplicada, 0), excluded_lines: fuera,
+      excess_lines: cuenta.reduce((s, r) => s + r.exceso, 0), duplicated_lines: cuenta.reduce((s, r) => s + r.duplicada, 0),
+      coverage_pending_lines: cuenta.reduce((s, r) => s + r.por_revisar, 0), excluded_lines: fuera,
       permissions: permisos(auth), calculado_en: meta.calculado_en ?? new Date().toISOString()};
   });
 

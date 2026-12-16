@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
-import {currentSettings, fail} from '../comun.js';
-import {bloquearClaves, calcula, compara, codigoCatalogo} from './inventarios.js';
+import {currentSettings, fail, notify} from '../comun.js';
+import {MODULO, bloquearClaves, calcula, compara, codigoCatalogo} from './inventarios.js';
 import {reponerNecesidad} from './custodia.js';
 
 // Diferencias entre lo estimado por la receta y lo consumido (D20, aprobada por David el 2026-10-04; migración 045).
@@ -74,17 +74,28 @@ export async function motivoDeExceso(c, config, {exceso, motivo, sku, estimado})
 
 // Un consumo que cubre material que una diferencia aceptada declaró no consumido se registra solo con la constancia explícita
 // de quien consume (regla 8: una aceptación y un consumo nunca quedan en contradicción silenciosa, tampoco si llegan a la vez).
-// No es un motivo de exceso ni decide qué pasa con la aceptación: la diferencia no cambia y la línea queda con cobertura
-// duplicada, visible, hasta que D25 defina cómo ajustarla, revocarla o revisarla. Devuelve la cantidad cubierta.
-export async function constanciaDeCobertura(c, config, {cubierto, confirmado, sku, workId, skuId}) {
+// No es un motivo de exceso: la diferencia no cambia y la línea queda con cobertura duplicada «por revisar» (D25, 272): quien
+// tiene produccion.aceptar_diferencias la ratifica o la revoca con motivo, y quien aceptó cada diferencia recibe un aviso.
+// Devuelve la cantidad cubierta.
+export async function constanciaDeCobertura(c, config, {cubierto, confirmado, sku, workId, skuId, auth = null}) {
   if (!(await compara(c, cubierto, '>', '0'))) return '0.0000';
+  const difs = (await c.query(`SELECT string_agg('DIF-'||lpad(d.number::text,greatest(5,length(d.number::text)),'0'),', ' ORDER BY d.number) AS folios,
+      sum(d.quantity)::numeric(14,4)::text AS aceptado,array_agg(DISTINCT d.requested_by) AS aceptaron,min(d.order_id::text)::uuid AS order_id
+    FROM inventory_demand_differences d JOIN works w ON (w.laboratory_id,w.id)=(d.laboratory_id,d.work_id)
+    WHERE d.laboratory_id=$1 AND d.work_id=$2 AND d.sku_id=$3 AND d.status='aceptada' AND d.work_revision=w.work_revision
+      AND NOT EXISTS(SELECT 1 FROM inventory_difference_reviews v WHERE v.laboratory_id=d.laboratory_id AND v.difference_id=d.id AND v.outcome='revocada')`,
+  [config.labId, workId, skuId])).rows[0];
   if (!confirmado) {
-    const difs = (await c.query(`SELECT string_agg('DIF-'||lpad(d.number::text,greatest(5,length(d.number::text)),'0'),', ' ORDER BY d.number) AS folios,sum(d.quantity)::numeric(14,4)::text AS aceptado
-      FROM inventory_demand_differences d JOIN works w ON (w.laboratory_id,w.id)=(d.laboratory_id,d.work_id)
-      WHERE d.laboratory_id=$1 AND d.work_id=$2 AND d.sku_id=$3 AND d.status='aceptada' AND d.work_revision=w.work_revision`, [config.labId, workId, skuId])).rows[0];
     fail(409, 'CUBRE_DIFERENCIA_ACEPTADA', `${sku.code}: la línea tiene ${difs.aceptado} ${sku.unit} aceptados como diferencia (${difs.folios}); este consumo cubre ${cubierto} `
       + `${sku.unit} que esa diferencia declaró no consumido. Para registrarlo, confirma que lo sabe: la diferencia queda como historia y la línea, con cobertura `
       + 'duplicada hasta su revisión');
+  }
+  // D25: aviso a quien aceptó (menos a quien registra el consumo, que ya lo sabe por la constancia).
+  for (const usuario of (difs.aceptaron ?? []).filter(u => u && u !== auth?.user_id)) {
+    await notify(c, config, {kind: 'inventario.diferencia_contradicha', severity: 'advertencia', module: MODULO,
+      title: `Un consumo contradice la diferencia ${difs.folios}`.slice(0, 200),
+      body: `${sku.code}: se consumieron ${cubierto} ${sku.unit} que la diferencia aceptada declaró no consumidos. Ratifícala o revócala en Diferencias de consumo.`.slice(0, 500),
+      entity: 'orden', entityId: difs.order_id, audienceUserId: usuario});
   }
   return calcula(c, '$1::numeric(14,4)', [cubierto]);
 }

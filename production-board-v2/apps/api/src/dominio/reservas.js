@@ -45,7 +45,8 @@ export async function reservarAlAprobar(c, config, {orderId}) {
   // Lo aceptado (D20) en la versión vigente de cada trabajo ya no se planifica, y lo que ya tiene reserva vigente no se repite.
   for (const l of lineas) {
     const x = (await c.query(`SELECT coalesce((SELECT sum(d.quantity) FROM inventory_demand_differences d WHERE d.laboratory_id=$1 AND d.work_id=$2
-        AND d.work_revision=$3::bigint AND d.sku_id=$4 AND d.status='aceptada'),0)::text AS aceptado,
+        AND d.work_revision=$3::bigint AND d.sku_id=$4 AND d.status='aceptada'
+        AND NOT EXISTS(SELECT 1 FROM inventory_difference_reviews v WHERE v.laboratory_id=d.laboratory_id AND v.difference_id=d.id AND v.outcome='revocada')),0)::text AS aceptado,
       EXISTS(SELECT 1 FROM stock_reservations r WHERE r.laboratory_id=$1 AND r.work_id=$2 AND r.sku_id=$4 AND r.status<>'cancelada') AS reservada`,
     [config.labId, l.work_id, l.work_revision, l.sku_id])).rows[0];
     l.quantity = x.reservada ? '0' : await calcula(c, 'greatest(0,$1::numeric-$2::numeric)::numeric(14,4)', [l.quantity, x.aceptado]);

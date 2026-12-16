@@ -1050,6 +1050,7 @@ export const AVISOS = {
   'inventario.custodia_sobrante': 'Material en custodia de un trabajo entregado',
   'inventario.material_por_resolver': 'Material entregado por resolver tras una corrección',
   'inventario.consumo_corregido': 'Consumo corregido en un trabajo ya entregado',
+  'inventario.diferencia_contradicha': 'Un consumo contradice una diferencia aceptada',
   'inventario.devolucion_por_recibir': 'Devolución de material por recibir',
   'inventario.en_evaluacion': 'Material en evaluación de Calidad (devuelto o dañado en recepción)',
   'inventario.recepcion_diferencia': 'Recepción de compra con diferencias (dañado, rechazado o sin llegar)',

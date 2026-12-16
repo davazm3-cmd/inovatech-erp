@@ -79,6 +79,8 @@ export const CATALOGO_AVISOS = Object.freeze({
   'inventario.recepcion_diferencia': {audiencia: 'inventario.comprar'},
   'inventario.diferencia_revision': {audiencia: 'calidad.revisar_diferencias'},
   'inventario.consumo_corregido': {audiencia: 'produccion.aceptar_diferencias'},
+  // D25 (272): a quien aceptó la diferencia que un consumo contradice (audienceUserId); la audiencia es la de quien la revisa.
+  'inventario.diferencia_contradicha': {audiencia: 'produccion.aceptar_diferencias'},
   // Equipos
   'equipos.falla': {audiencia: 'equipos.leer'},
   'equipos.bloqueo': {audiencia: 'equipos.leer'},

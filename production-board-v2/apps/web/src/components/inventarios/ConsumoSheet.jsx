@@ -20,7 +20,7 @@ export const porConsumir = (m) => Math.max(0, Number(m.por_consumir ?? 0));
 // Presentación (el servidor decide), por artículo, de lo que se va a registrar (D20):
 // · exceso: la parte que llevaría el real por encima del estimado (pide un motivo del catálogo, E5-2);
 // · cubierto: la parte que cubriría material que una diferencia aceptada declaró no consumido (pide la constancia de quien
-//   consume; la línea queda con cobertura duplicada, D25).
+//   consume; la línea queda con cobertura duplicada por revisar, D25).
 // Aritmética exacta (enteros escalados a 4 decimales, como numeric(14,4) del servidor); `total` ya viene escalado.
 const E = (texto) => scaled(String(texto ?? '0'));
 const max0 = (v) => (v > 0n ? v : 0n);
@@ -234,7 +234,7 @@ export default function ConsumoSheet({ open, onOpenChange, unitId: unidadFija = 
             <div className="grid gap-1.5 rounded-md border border-orange-200 bg-orange-50 p-2.5" data-testid="inv-consumo-cobertura">
               <p className="text-xs text-orange-800">
                 Cubre material que una diferencia aceptada declaró no consumido: {cubiertos.map((x) => `${x.code} ${fmtQty(toText(x.cubierto), x.unit)} (aceptado ${fmtQty(x.aceptado, x.unit)})`).join(', ')}.
-                Si se registra, la diferencia queda como historia y la línea con cobertura duplicada hasta que se decida qué hacer con la aceptación (D25). El costo es el real.
+                Si se registra, la diferencia queda como historia y la línea con cobertura duplicada por revisar: quien aceptó recibe un aviso y la diferencia se ratifica o se revoca. El costo es el real.
               </p>
               <label className="flex items-start gap-2 text-xs text-orange-900">
                 <Checkbox checked={constancia} onCheckedChange={(on) => setConstancia(on === true)} data-testid="inv-consumo-constancia" />

@@ -170,27 +170,31 @@ const CHECKS = [
     WITH l AS (SELECT co.work_id,co.sku_id,sum(co.covered_accepted_quantity) AS constancia FROM inventory_consumptions co
       JOIN works w ON (w.laboratory_id,w.id)=(co.laboratory_id,co.work_id) WHERE co.laboratory_id=$1 AND co.work_revision=w.work_revision
         AND EXISTS(SELECT 1 FROM inventory_demand_differences d WHERE d.laboratory_id=co.laboratory_id AND d.work_id=co.work_id AND d.sku_id=co.sku_id
-          AND d.status='aceptada' AND d.work_revision=w.work_revision)
+          AND d.status='aceptada' AND d.work_revision=w.work_revision AND NOT EXISTS(SELECT 1 FROM inventory_difference_reviews v WHERE v.laboratory_id=d.laboratory_id AND v.difference_id=d.id AND v.outcome='revocada'))
       GROUP BY co.work_id,co.sku_id)
     SELECT ${trabajo('(SELECT w.order_id FROM works w WHERE w.laboratory_id=$1 AND w.id=l.work_id)', 'l.work_id', 'l.sku_id')}||': cobertura duplicada '||ml.duplicated::text
       ||', con constancia '||l.constancia::text AS ref,l.work_id,l.sku_id
     FROM l CROSS JOIN LATERAL inventory_material_line($1,l.work_id,l.sku_id) ml WHERE ml.duplicated>l.constancia`],
-  ['COBERTURA_DUPLICADA', 'Diferencias aceptadas que un consumo posterior contradijo (cobertura duplicada; qué hacer es D25)', `
+  // D25 (272): solo las que siguen «por revisar»: su cobertura duplicada supera la que ratificó alguna de sus diferencias vigentes.
+  ['COBERTURA_DUPLICADA', 'Diferencias aceptadas que un consumo posterior contradijo y nadie ha ratificado ni revocado (D25)', `
     SELECT ${trabajo('min(d.order_id::text)::uuid', 'd.work_id', 'd.sku_id')}||': aceptado '||sum(d.quantity)::text||', cubierto después '||max(ml.duplicated)::text AS ref,
       d.work_id,d.sku_id
     FROM inventory_demand_differences d JOIN works w ON (w.laboratory_id,w.id)=(d.laboratory_id,d.work_id)
     CROSS JOIN LATERAL inventory_material_line($1,d.work_id,d.sku_id) ml
-    WHERE d.laboratory_id=$1 AND d.status='aceptada' AND d.work_revision=w.work_revision AND ml.duplicated>0 GROUP BY d.work_id,d.sku_id`, 'aviso'],
+    WHERE d.laboratory_id=$1 AND d.status='aceptada' AND d.work_revision=w.work_revision AND NOT EXISTS(SELECT 1 FROM inventory_difference_reviews v WHERE v.laboratory_id=d.laboratory_id AND v.difference_id=d.id AND v.outcome='revocada') AND ml.duplicated>0
+      AND ml.duplicated>coalesce((SELECT max(v.duplicated) FROM inventory_difference_reviews v WHERE v.laboratory_id=d.laboratory_id AND v.difference_id=d.id
+        AND v.outcome='ratificada'),0)
+    GROUP BY d.work_id,d.sku_id`, 'aviso'],
   ['DIFERENCIA_EXCEDE_ESTIMADO', 'Lo aceptado de una línea nunca supera su estimado', `
     SELECT ${trabajo('min(d.order_id::text)::uuid', 'd.work_id', 'd.sku_id')}||': aceptado '||sum(d.quantity)::text AS ref,d.work_id,d.sku_id
     FROM inventory_demand_differences d JOIN works w ON (w.laboratory_id,w.id)=(d.laboratory_id,d.work_id)
-    WHERE d.laboratory_id=$1 AND d.status='aceptada' AND d.work_revision=w.work_revision GROUP BY d.work_id,d.sku_id
+    WHERE d.laboratory_id=$1 AND d.status='aceptada' AND d.work_revision=w.work_revision AND NOT EXISTS(SELECT 1 FROM inventory_difference_reviews v WHERE v.laboratory_id=d.laboratory_id AND v.difference_id=d.id AND v.outcome='revocada') GROUP BY d.work_id,d.sku_id
     HAVING sum(d.quantity)>inventory_estimated_quantity($1,d.work_id,d.sku_id)`],
   ['DIFERENCIA_RESERVA_ABIERTA', 'Una línea cerrada por una diferencia aceptada no conserva reserva abierta (se libera la que sobra)', `
     SELECT ${trabajo('r.order_id', 'r.work_id', 'r.sku_id')}||': '||r.status AS ref,r.id AS reservation_id FROM stock_reservations r
     WHERE r.laboratory_id=$1 AND r.status IN ('reservada','faltante')
       AND EXISTS(SELECT 1 FROM inventory_demand_differences d JOIN works w ON (w.laboratory_id,w.id)=(d.laboratory_id,d.work_id)
-        WHERE d.laboratory_id=r.laboratory_id AND d.work_id=r.work_id AND d.sku_id=r.sku_id AND d.status='aceptada' AND d.work_revision=w.work_revision)
+        WHERE d.laboratory_id=r.laboratory_id AND d.work_id=r.work_id AND d.sku_id=r.sku_id AND d.status='aceptada' AND d.work_revision=w.work_revision AND NOT EXISTS(SELECT 1 FROM inventory_difference_reviews v WHERE v.laboratory_id=d.laboratory_id AND v.difference_id=d.id AND v.outcome='revocada'))
       AND (SELECT ml.pending=0 FROM inventory_material_line($1,r.work_id,r.sku_id) ml)`],
   ['OPERACION_SIN_BITACORA', 'Cada operación confirmada de un comando de Inventarios dejó su entrada en la bitácora', `
     SELECT o.command||' · '||${fecha('o.created_at')} AS ref,o.operation_id,o.actor_id FROM operations o
@@ -244,7 +248,7 @@ const GRUPOS = {
      UNION ALL SELECT n.work_id,n.sku_id,NULL,-n.quantity,NULL,false FROM inventory_consumption_inutilizations n
        JOIN w ON w.id=n.work_id AND w.work_revision=n.work_revision WHERE n.laboratory_id=$1
      UNION ALL SELECT n.work_id,n.sku_id,NULL,NULL,n.quantity,false FROM inventory_demand_differences n
-       JOIN w ON w.id=n.work_id AND w.work_revision=n.work_revision WHERE n.laboratory_id=$1 AND n.status='aceptada'
+       JOIN w ON w.id=n.work_id AND w.work_revision=n.work_revision WHERE n.laboratory_id=$1 AND n.status='aceptada' AND NOT EXISTS(SELECT 1 FROM inventory_difference_reviews v WHERE v.laboratory_id=n.laboratory_id AND v.difference_id=n.id AND v.outcome='revocada')
    ) k GROUP BY work_id,sku_id),
  lineas AS (SELECT work_id,sku_id,CASE WHEN abierta THEN 0 ELSE greatest(0,estimado-consumido-aceptado) END AS pending,
    CASE WHEN abierta THEN 0 ELSE greatest(0,consumido-estimado) END AS excess,abierta AS open_unit FROM b)

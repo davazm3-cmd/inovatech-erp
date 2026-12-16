@@ -414,7 +414,7 @@ export function registrarLecturas({read, config}) {
       JOIN tech_catalog_items t ON (t.laboratory_id,t.catalog_key,t.code)=(co.laboratory_id,co.excess_reason_catalog,co.excess_reason_code)
       WHERE co.laboratory_id=$1 AND co.excess_quantity>0 AND co.created_at>=($2::date::timestamp AT TIME ZONE $4) AND co.created_at<(($3::date+1)::timestamp AT TIME ZONE $4)
       GROUP BY co.excess_reason_code,t.label,s.code,s.unit ORDER BY t.label,s.code`, [config.labId, desde, hasta, config.laboratoryTimezone])).rows;
-    // Cobertura duplicada vigente: diferencias aceptadas que un consumo posterior contradijo (D25 sin decidir). Es un estado de
+    // Cobertura duplicada vigente: diferencias aceptadas que un consumo posterior contradijo (D25: se ratifican o revocan en Diferencias). Es un estado de
     // la línea, no un movimiento del periodo: se lista mientras dure, para que el motivo del consumo no la oculte.
     const duplicada = (await c.query(`SELECT oa.folio,w.position,s.code AS sku_code,s.unit,ml.accepted::text AS accepted,ml.accepted_effective::text AS accepted_effective,
         ml.duplicated::text AS duplicated

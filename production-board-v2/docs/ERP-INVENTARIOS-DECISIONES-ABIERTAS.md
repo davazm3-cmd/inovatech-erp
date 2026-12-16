@@ -3,7 +3,8 @@
 > **Estado al 2026-12-03:** ninguna decisión de esta ficha queda abierta. El nombre del archivo se conserva porque otros
 > documentos lo enlazan. David decidió el resto el 2026-10-30 (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3)
 > y D16 el 2026-11-10 (§4 de ese archivo). D4, D19 y D23 se quedan como hoy; D6 está construida (CX-02). D5, D10,
-> D12–D14, D21, D22 y D25 están decididas y por construir (D16 está construida). Lo que sigue esperando al laboratorio está en
+> D12, D13, D21 y D22 están decididas y por construir (D16 está construida; D25 se construyó el 2026-12-16, migración 272).
+> D14 quedó cerrada el 2026-12-16: el laboratorio no paga fletes ni importa (David), así que no hay nada que construir. Lo que sigue esperando al laboratorio está en
 > `docs/PREGUNTAS-LABORATORIO.md` §4 (INV-49, INV-51, REC-18, REC-20 y SUP-23; INV-54 la contestó el laboratorio el 2026-12-04: sí quieren mínimos, se queda D22).
 
 Revisión de cada pendiente de `ERP-AUDITORIA-INVENTARIOS.md` §6 y de `ERP-DECISIONES-PENDIENTES.md` §4.6 frente a las
@@ -285,7 +286,15 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
 > - Lo que pasa una sola vez sí va en el mismo registro: la revisión técnica de D20 (la base permite ese único cambio).
 > - En pantalla se ve como una sola diferencia con su historial (aceptada → contradicha → ratificada o revocada).
 > - Si se prefiere el mismo registro, funciona solo si la revisión ocurre una vez.
-> Sigue abierta.
+> **Decidida por David el 2026-10-30 (opción B, revisión obligatoria) y construida el 2026-12-16 (migración 272):**
+> - Al registrarse el consumo que la contradice, quien aceptó cada diferencia recibe un aviso
+>   («Un consumo contradice una diferencia aceptada») y la línea queda «por revisar».
+> - Quien tiene «Producción · Aceptar diferencias de material» la ratifica o la revoca con motivo, en un registro nuevo e
+>   inmutable (`inventory_difference_reviews`). La diferencia no se edita: en pantalla se ve su historial.
+> - Ratificar: sigue contando su parte vigente. Si otro consumo la vuelve a cubrir más, la línea vuelve a «por revisar».
+> - Revocar: deja de contar como aceptada (material, reservas, abastecimiento y auditoría); lo que la línea vuelva a
+>   necesitar se reserva, y se puede aceptar de nuevo por la vía normal. Una diferencia se revoca una sola vez.
+> - «Por revisar» no bloquea consumos ni aceptaciones: es un aviso con su filtro en Diferencias y en la auditoría.
 - **Hoy** (fase 15, regla 8):
   - un consumo que cubre material que una diferencia aceptada declaró no consumido solo se registra con la constancia de
     quien consume (409 `CUBRE_DIFERENCIA_ACEPTADA` sin ella). No es un exceso: el exceso es solo lo que supera el estimado;
@@ -513,6 +522,8 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
 - **Recomendación:** solo si son relevantes y constan en un documento.
 - **Bloquea:** no bloquea.
 **Decidida por David el 2026-10-30:** opción B — sumar fletes e importación al costo si son relevantes y hay documento. Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
+**Cerrada por David el 2026-12-16:** «D14 NO maneja el laboratorio ni fletes ni temas de importación». No se construye
+nada; el costo del artículo sigue siendo el de compra (`docs/DECISIONES-DISCREPANCIAS-SPEC.md`, fila del 2026-12-16).
 
 ## Grupo 4 · Correcciones y devoluciones (DEC-INV-6)
 

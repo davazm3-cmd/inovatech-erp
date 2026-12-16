@@ -27,16 +27,17 @@ import ActualizadoHace from '@/components/layout/ActualizadoHace';
 // o un material que no puede medirse pasan por la revisión técnica (calidad.revisar_diferencias), que confirma la diferencia o
 // no la confirma: «no confirmada» regresa la solicitud a quien la registró sin mover material (no es una devolución de material).
 // Límites: la aceptación ordinaria cierra todo el pendiente de la línea; una línea atendida por una unidad abierta queda fuera
-// de D20 mientras D7 siga sin decidir. Un consumo posterior que cubre lo aceptado deja cobertura duplicada visible (D25).
+// de D20 mientras D7 siga sin decidir. Un consumo posterior que cubre lo aceptado deja la línea con cobertura duplicada «por revisar»
+// (D25): quien acepta diferencias ratifica o revoca cada diferencia con motivo; revocar reabre lo pendiente y lo reserva.
 const FILTROS = [
   ['por_cerrar', 'Por cerrar'], ['en_revision', 'En revisión'], ['aceptadas', 'Aceptadas'], ['no_confirmadas', 'No confirmadas'],
-  ['cobertura_duplicada', 'Cobertura duplicada'], ['reevaluar', 'Por reevaluar'], ['exceso', 'Consumo superior'], ['fuera_d20', 'Fuera de D20'], ['todas', 'Todas'],
+  ['cobertura_duplicada', 'Cobertura duplicada'], ['cobertura_por_revisar', 'Cobertura por revisar'], ['reevaluar', 'Por reevaluar'], ['exceso', 'Consumo superior'], ['fuera_d20', 'Fuera de D20'], ['todas', 'Todas'],
 ];
 const ESTADO_LINEA = {
   por_cerrar: { label: 'Por cerrar', tone: 'amber' }, no_confirmada: { label: 'No confirmada', tone: 'orange' }, en_revision: { label: 'En revisión técnica', tone: 'violet' },
   aceptada: { label: 'Diferencia aceptada', tone: 'emerald' }, completa: { label: 'Completa', tone: 'emerald' }, en_curso: { label: 'En curso', tone: 'slate' },
   reevaluar: { label: 'Por reevaluar', tone: 'orange' }, unidad_abierta: { label: 'Fuera de D20 · unidad abierta (D7)', tone: 'blue' },
-  cobertura_duplicada: { label: 'Cobertura duplicada (D25)', tone: 'orange' },
+  cobertura_duplicada: { label: 'Cobertura duplicada', tone: 'orange' },
 };
 const ESTADO_DIF = { en_revision: { label: 'En revisión', tone: 'violet' }, aceptada: { label: 'Aceptada', tone: 'emerald' }, no_confirmada: { label: 'No confirmada', tone: 'orange' } };
 const RAZON = { consumo_cero: 'consumo cero', sustitucion: 'sustitución', requisito_tecnico: 'requisito técnico', no_medible: 'material no medible' };
@@ -52,7 +53,8 @@ export default function DiferenciasConsumo() {
   const cuentas = lista.data?.counts ?? {};
   const cuenta = (f) => (f === 'por_cerrar' ? (cuentas.por_cerrar ?? 0) + (cuentas.no_confirmada ?? 0) : f === 'aceptadas' ? cuentas.aceptada
     : f === 'no_confirmadas' ? cuentas.no_confirmada : f === 'en_revision' ? cuentas.en_revision : f === 'reevaluar' ? cuentas.reevaluar
-      : f === 'exceso' ? lista.data?.excess_lines : f === 'cobertura_duplicada' ? lista.data?.duplicated_lines : f === 'fuera_d20' ? lista.data?.excluded_lines : null);
+      : f === 'exceso' ? lista.data?.excess_lines : f === 'cobertura_duplicada' ? lista.data?.duplicated_lines
+        : f === 'cobertura_por_revisar' ? lista.data?.coverage_pending_lines : f === 'fuera_d20' ? lista.data?.excluded_lines : null);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -109,7 +111,11 @@ export default function DiferenciasConsumo() {
                     <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', Number(x.pending) > 0 && 'font-semibold text-amber-700')}
                       title={x.open_unit ? 'No aplica: fuera de D20 (unidad abierta, D7)' : undefined}>{x.open_unit ? 'no aplica' : fmtQty(x.pending, x.sku.unit)}</TableCell>
                     <TableCell className="text-right font-mono text-[12px] tabular-nums text-orange-700">{Number(x.excess) > 0 ? fmtQty(x.excess, x.sku.unit) : '—'}</TableCell>
-                    <TableCell><Pill meta={ESTADO_LINEA[x.status]} /></TableCell>
+                    <TableCell>
+                      <Pill meta={ESTADO_LINEA[x.status]} />
+                      {x.coverage_review && <div className={cn('text-xs', x.coverage_review === 'por_revisar' ? 'text-orange-700' : 'text-muted-foreground')}
+                        data-testid="dif-fila-cobertura">{x.coverage_review === 'por_revisar' ? 'por revisar' : 'ratificada'}</div>}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -164,8 +170,10 @@ function LineaDetalle({ sel, onClose }) {
                 <p className="flex items-start gap-1.5 rounded-md border border-orange-200 bg-orange-50 p-2 text-xs text-orange-800" data-testid="dif-cobertura-duplicada">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   Cobertura duplicada: un consumo registrado después de aceptar cubrió {fmtQty(l.duplicated, l.sku.unit)} de lo aceptado. La diferencia sigue registrada por
-                  {' '}{fmtQty(l.accepted, l.sku.unit)} y su parte vigente es {fmtQty(l.accepted_effective, l.sku.unit)}. El costo de la orden ya es el real; qué hacer con la
-                  aceptación (ajustarla, revocarla o revisarla) es la decisión D25, sin aprobar.
+                  {' '}{fmtQty(l.accepted, l.sku.unit)} y su parte vigente es {fmtQty(l.accepted_effective, l.sku.unit)}. El costo de la orden ya es el real.
+                  {l.coverage_review === 'por_revisar'
+                    ? ' Está por revisar: ratifica la diferencia (la parte vigente sigue) o revócala (deja de contar y lo que falte se vuelve a reservar).'
+                    : ' Ya se ratificó con esta cobertura.'}
                 </p>
               )}
               <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -204,7 +212,7 @@ function LineaDetalle({ sel, onClose }) {
                           <span className="font-mono font-semibold">{x.folio}</span>
                           <span className="flex items-center gap-1.5">
                             {!x.vigente && <Pill meta={{ label: `versión ${x.work_revision} (anterior)`, tone: 'orange' }} />}
-                            <Pill meta={ESTADO_DIF[x.status]} />
+                            <Pill meta={x.revoked ? { label: 'Revocada', tone: 'red' } : ESTADO_DIF[x.status]} />
                           </span>
                         </div>
                         <p className="mt-1">{x.cause_label} · {fmtQty(x.quantity, x.unit)} · estimado {fmtQty(x.estimated, x.unit)}, consumido al solicitar {fmtQty(x.consumed, x.unit)}</p>
@@ -219,6 +227,11 @@ function LineaDetalle({ sel, onClose }) {
                             {x.review.result === 'confirmada' ? 'Confirmada' : `No confirmada (${x.review.reason_label})`} por {x.review.by}, {fmtDateTime(x.review.at)}: «{x.review.note}»
                           </p>
                         )}
+                        {x.coverage_reviews.map((v) => (
+                          <p key={v.at} className={v.outcome === 'revocada' ? 'text-red-700' : 'text-emerald-700'} data-testid={`dif-cobertura-revision-${x.folio}`}>
+                            {v.outcome === 'revocada' ? 'Revocada' : 'Ratificada'} con {fmtQty(v.duplicated, x.unit)} de cobertura duplicada por {v.by}, {fmtDateTime(v.at)}: «{v.reason}»
+                          </p>
+                        ))}
                         {x.review?.below_requirement_reason && (
                           <p className="text-amber-700" data-testid={`dif-debajo-requisito-${x.folio}`}>
                             Debajo del requisito técnico: «{x.review.below_requirement_reason}»
@@ -229,6 +242,14 @@ function LineaDetalle({ sel, onClose }) {
                             <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => setDialogo({ tipo: 'revisar', x })} data-testid={`dif-revisar-${x.folio}`}>
                               <ShieldCheck className="h-3.5 w-3.5" /> Revisión técnica
                             </Button>
+                          )}
+                          {x.status === 'aceptada' && x.vigente && !x.revoked && l.coverage_review === 'por_revisar' && d.permissions.aceptar && (
+                            <>
+                              <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setDialogo({ tipo: 'cobertura', x, result: 'ratificada' })}
+                                data-testid={`dif-ratificar-${x.folio}`}>Ratificar</Button>
+                              <Button size="sm" variant="outline" className="h-7 text-xs text-red-700" onClick={() => setDialogo({ tipo: 'cobertura', x, result: 'revocada' })}
+                                data-testid={`dif-revocar-${x.folio}`}>Revocar</Button>
+                            </>
                           )}
                           {!x.vigente && x.status !== 'no_confirmada' && d.permissions.aceptar && Number(l.pending) > 0 && !enRevisionVigente && (
                             <Button size="sm" variant="outline" className="h-7 text-xs" disabled={custodiaPendiente} onClick={() => setDialogo({ tipo: 'aceptar', previa: x })}
@@ -260,6 +281,7 @@ function LineaDetalle({ sel, onClose }) {
         </QueryState>
         {dialogo?.tipo === 'aceptar' && <AceptarDialog d={d} previa={dialogo.previa ?? null} onClose={() => setDialogo(null)} />}
         {dialogo?.tipo === 'revisar' && <RevisarDialog d={d} x={dialogo.x} onClose={() => setDialogo(null)} />}
+        {dialogo?.tipo === 'cobertura' && <CoberturaDialog d={d} x={dialogo.x} result={dialogo.result} onClose={() => setDialogo(null)} />}
       </SheetContent>
     </Sheet>
   );
@@ -430,6 +452,45 @@ function RevisarDialog({ d, x, onClose }) {
           <Button variant="outline" size="sm" onClick={onClose}>Cancelar</Button>
           <Button size="sm" disabled={busy || errores.length > 0} onClick={enviar} data-testid="dif-revision-enviar">
             {busy && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}{noConfirmar ? 'No confirmar' : 'Confirmar'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// D25: ratificar o revocar una diferencia aceptada que un consumo posterior contradice. Se envía la cobertura duplicada que se ve:
+// si otro consumo llega antes, el servidor lo detecta.
+function CoberturaDialog({ d, x, result, onClose }) {
+  const { run, busy } = useInvCommand();
+  const l = d.line;
+  const [reason, setReason] = useState('');
+  const revocar = result === 'revocada';
+  const enviar = async () => {
+    const r = await run(`/inventario/diferencias/${x.id}/cobertura`, { result, reason: reason.trim(), expected_duplicated: l.duplicated }, {
+      success: (y) => (revocar ? `Diferencia ${y.folio} revocada${y.additional_reservation ? `; se reservaron ${fmtQty(y.additional_reservation.quantity, x.unit)}` : ''}`
+        : `Diferencia ${y.folio} ratificada`),
+      listaFoto: true,
+    });
+    if (r) onClose();
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="text-base">{revocar ? `Revocar ${x.folio}` : `Ratificar ${x.folio}`}</DialogTitle>
+          <DialogDescription className="text-xs">
+            {l.sku.code}: un consumo posterior cubrió {fmtQty(l.duplicated, l.sku.unit)} de lo aceptado ({fmtQty(x.quantity, x.unit)}).
+            {revocar
+              ? ' Al revocarla deja de contar como aceptada; si la línea vuelve a necesitar material, se reserva. La diferencia queda en el historial.'
+              : ' Al ratificarla sigue contando su parte vigente. Si otro consumo la vuelve a contradecir, se revisa de nuevo.'}
+          </DialogDescription>
+        </DialogHeader>
+        <Campo label="Motivo"><Textarea value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} className="min-h-[56px] text-xs" data-testid="dif-cobertura-motivo" /></Campo>
+        <DialogFooter>
+          <Button variant="outline" size="sm" onClick={onClose}>Cancelar</Button>
+          <Button size="sm" variant={revocar ? 'destructive' : 'default'} disabled={busy || !reason.trim()} onClick={enviar} data-testid="dif-cobertura-enviar">
+            {busy && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}{revocar ? 'Revocar' : 'Ratificar'}
           </Button>
         </DialogFooter>
       </DialogContent>
