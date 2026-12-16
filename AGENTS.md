@@ -78,19 +78,26 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   reancla (`dev/erp/volumen/reanclar.mjs --al-reloj`) y se mide en ese momento.
 
 ## Infraestructura
-- El CI de verificación está autorizado (David, 2026-10-05); sus minutos se pagan. Desde el 2026-11-21 cada PR a `dev`
-  o `main` corre su job barato (migraciones, lint, build, pruebas sin base, oráculo y secretos), y nada más. Desde el
-  2026-12-15 (David, minutos al 90 %) los PR a `dev` ya no corren suites de navegador en GitHub: las del módulo tocado las
-  corren en local antes de fusionar. El plan lo da `git diff --name-only origin/dev...HEAD | node
-  dev/erp/suites-por-cambio.mjs`; hasta 12 suites las corre `verificador-navegador`; si pasa de 12, la sesión corre el
+- **Sin GitHub Actions** (David, 2026-12-15: se cobran y ya no hay créditos). No se lanza ninguna corrida en GitHub, ni
+  siquiera el job barato de cada PR; toda la verificación se corre en local. `ci.yml` sigue en el repositorio (`npm run
+  verificar` lee de ahí el control de migraciones) y se lanza solo con cada PR, así que el último commit de toda rama que
+  se suba a un PR lleva `[skip ci]` en su mensaje. La fusión en `dev` también lo lleva en el asunto (`gh pr merge <n>
+  --merge --subject "… [skip ci]"`), porque ese commit es la punta del PR de `dev` a `main`. En el título o la
+  descripción del PR no cuenta. Si aun así arranca una corrida, se cancela y se le dice a David. Solo David reactiva
+  Actions.
+- Lo que hacía el job barato se corre en local antes de abrir cada PR a `dev` o `main`: `npm run verificar`; el oráculo
+  de dinero (`node tests/oraculo/calc-spec.mjs > /dev/null && git diff --exit-code -- tests/oraculo/resultados-spec.json`,
+  desde `production-board-v2`, y su `resumen` debe decir 70/70, sondas 35/35 y comprobaciones 8/8) y `gitleaks git . --redact --no-banner` desde la raíz, sobre todo el historial. Un fallo
+  de cualquiera detiene la fusión. La descripción del PR dice que GitHub Actions no corrió por indicación de David.
+- Las suites de navegador del módulo tocado se corren en local antes de fusionar en `dev`. El plan lo da
+  `git diff --name-only origin/dev...HEAD | node dev/erp/suites-por-cambio.mjs`; hasta 12 suites las corre `verificador-navegador`; si pasa de 12, la sesión corre el
   plan con `npm run test:navegador-completo -- --suites "<lista>"`; si el plan recomienda la verificación completa
-  (núcleo o más de 24 suites), se corre `npm run test:navegador-completo` entero. En GitHub, la API, el
-  clúster aislado, el navegador y el volumen solo corren a mano. Cada PR lleva en su descripción la verificación local con el arnés
-  (§Verificación). Toda descripción de PR sigue `.github/pull_request_template.md`, también cuando el PR se abre con `gh`
+  (núcleo o más de 24 suites), se corre `npm run test:navegador-completo` entero. Cada PR lleva en
+  su descripción la verificación local con el arnés (§Verificación). Toda descripción de PR sigue `.github/pull_request_template.md`, también cuando el PR se abre con `gh`
   (GitHub solo la rellena sola en la web). Despliegues, tareas programadas, servicios pagados o recursos de nube requieren autorización explícita
   de David.
 - Antes de abrir cada PR de `dev` a `main` se corre en local, sobre el commit de `dev` que va a pasar, la verificación
-  equivalente al CI completo (David, 2026-12-15; sustituye la corrida en GitHub del 2026-11-21), desde `production-board-v2`
+  completa (David, 2026-12-15; sustituye la corrida en GitHub del 2026-11-21), desde `production-board-v2`
   y con el Mac sin otras pruebas (turno de `test:api`): `npm run verificar`, `npm run test:api -- --seguir` (todos los
   grupos aunque uno falle), `npm run test:db-isolation` y `npm run test:navegador-completo` (las 4 partes de navegador y
   las suites de instalación de `ci.yml`, una tras otra en el arnés). Si algo entra a `dev` después, se cubre lo que trajo
@@ -98,41 +105,12 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   que `git diff --name-only <commit probado> origin/dev` muestre solo archivos `.md` o de `production-board-v2/apps/web/`,
   se repiten además `npm run test:db-isolation` y `npm run test:api -- --seguir` sobre la punta. El PR
   a `main` lleva la tabla con lo aprobado, fallido y omitido de cada comando, el commit probado, que el árbol estaba
-  limpio (`git status --porcelain` vacío) y la lista de lo que entró después. El CI completo en GitHub
-  (`gh workflow run ci.yml --ref dev -f navegador=true`) queda como alternativa, con las reglas de evidencia que siguen. Una corrida completa en verde sobre la rama de un PR vale como «CI completo sobre
-  `dev`» si, después de fusionarlo, `git rev-parse origin/dev^{tree}` es igual al árbol del commit probado. También vale
-  si entre el commit probado y `origin/dev` solo cambiaron archivos `.md` (`git diff --name-only <commit probado>
-  origin/dev`), ninguno bajo `.github/`, `.githooks/`, `.claude/hooks/` ni `production-board-v2/apps/api/migrations/`,
-  y el job barato de cada PR que los trajo salió en verde. Si cambió cualquier otro archivo, no vale y se corre la
-  completa. El PR a `main` muestra los dos árboles o esa lista de archivos (David, 2026-11-26). Como máximo un PR de
+  limpio (`git status --porcelain` vacío) y la lista de lo que entró después. Como máximo un PR de
   `dev` a `main` por día, en hora de México (David, 2026-11-26). Un segundo pase el mismo día solo va con el OK
-  explícito de David para ese pase; si se fuera a usar el CI completo en GitHub, la sesión le recuerda antes que ronda
-  los 160 minutos (medido el 2026-11-25).
-  Tras un rojo en el CI completo en GitHub (David, 2026-11-26):
-  1. Antes de lanzar otra corrida, se lee el registro del job que falló y se dice si el fallo parece intermitente
-     (tiempos, infraestructura, no se reproduce) o real.
-  2. Si es intermitente, se reintentan una vez solo los jobs fallidos de esa misma corrida
-     (`gh run rerun <id> --failed`). Si vuelve a fallar, se trata como real.
-  3. Si es real, el arreglo va por su rama y su PR a `dev`, como cualquier cambio. Después se lanza una corrida dirigida
-     sobre el `dev` nuevo:
-     - Si falló la API o el clúster aislado: `gh workflow run ci.yml --ref dev`, sin navegador. Corre la API, el clúster
-       y el job barato, en unos 58 minutos.
-     - Si falló el navegador: `gh workflow run ci.yml --ref dev -f suites="<suites que fallaron>"`. Corre solo esas
-       suites y el job barato.
-     - Si fallaron la API o el clúster y además el navegador: se lanzan las dos, una después de la otra y nunca a la
-       vez. Las corridas a mano sobre `dev` comparten grupo de concurrencia (`concurrency` en `ci.yml`): lanzar una
-       cancela la que esté en curso.
-     - Si el rojo es solo el job barato, no hace falta corrida a mano: vale el job barato en verde del PR del arreglo a
-       `dev`.
-  4. El PR a `main` puede enlazar la completa original más las dirigidas en verde (o el job barato del PR del arreglo),
-     en lugar de una completa nueva, solo si se cumplen las tres condiciones:
-     - en la completa original, todos los jobs que no fallaron terminaron en verde;
-     - entre el commit de la completa original y el de la última dirigida (o el del arreglo), `dev` solo recibió el
-       arreglo de ese rojo y cambios documentales;
-     - el plan de suites del arreglo (`dev/erp/suites-por-cambio.mjs`) no recomendó la verificación completa: no tocó el
-       núcleo ni pidió más de 24 suites.
-     Si falla alguna, se corre la completa otra vez. La descripción del PR a `main` lista las corridas enlazadas, sus
-     commits y por qué vale la evidencia combinada.
+  explícito de David para ese pase.
+  Si algo falla en la verificación completa local, se lee su registro y se dice si parece intermitente (tiempos,
+  infraestructura, no se reproduce) o real. Lo intermitente se repite una vez, solo lo que falló; si vuelve a fallar, se
+  trata como real. Lo real se corrige por su rama y su PR a `dev`, y se cubre como «algo que entra a `dev` después».
   Además de la verificación completa, se corre el Semgrep de
   `production-board-v2/docs/ERP-AMENAZAS-STRIDE.md` §3 y se compara con su tabla; un hallazgo que no esté en ella se
   presenta a David antes de abrir el PR. Si Semgrep no está instalado, se reporta como no ejecutada y no se instala sin
@@ -158,7 +136,7 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   el diff solo de lo cambiado desde esa ronda; si tras la ronda 3 queda un hallazgo importante abierto, se replantea el
   enfoque con David y no hay ronda 4 sin su OK; el PR dice cuántas rondas hubo (`REVIEW.md`, «Rondas de revisión»).
   Las rondas se cierran antes de abrir el PR; si hay que corregir con el PR ya abierto, las correcciones se juntan y se
-  suben en un solo push, porque cada push a un PR abierto vuelve a correr el CI y sus minutos se pagan.
+  suben en un solo push, con `[skip ci]` en el último commit.
   `revisor-seguridad` revisa, sin editar ni ejecutar, contra `production-board-v2/docs/ERP-AMENAZAS-STRIDE.md`. Es
   obligatorio antes de abrir un PR cuyo «Riesgo» sea alto (plantilla de PR) y antes de cada PR de `dev` a `main`, sobre
   el diff de `dev` contra `main`. Sigue las mismas reglas de rondas que `revisor-spec`. Su resultado va en la

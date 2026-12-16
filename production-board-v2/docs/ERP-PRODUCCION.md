@@ -232,7 +232,7 @@ Reglas del migrador:
 - **Un solo migrador a la vez por clúster:** el bloqueo del migrador es por base, pero `innovatech_api` es un rol del
   clúster. Dos `migrar` simultáneos, en dos bases del mismo clúster, chocan con «tuple concurrently updated» al cambiar
   su contraseña. El que pierde se revierte entero; basta con volver a ejecutarlo.
-- **Migraciones:** las integradas no se editan; cada cambio es una migración nueva (lo comprueba CI).
+- **Migraciones:** las integradas no se editan; cada cambio es una migración nueva (lo comprueba `npm run verificar`).
 
 ### 4.7.1 Railway del piloto: de dev a main y despliegue
 
@@ -252,8 +252,8 @@ Railway no se cambian sin otra autorización.
    `npm run test:api -- --seguir`, `npm run test:db-isolation` y `npm run test:navegador-completo`, según AGENTS.md
    (Infraestructura, PR de `dev` a `main`), incluida la repetición de `test:db-isolation` y `test:api` si después
    entró algo que no sea solo `.md` o `apps/web/`. El PR de `dev` a
-   `main` lleva su tabla con el commit y el árbol limpio. El CI completo en
-   GitHub (`workflow_dispatch`) queda como alternativa.
+   `main` lleva su tabla con el commit y el árbol limpio. GitHub Actions ya no se usa (David,
+   2026-12-15).
 2. Migraciones: `git diff --name-only origin/main origin/dev -- production-board-v2/apps/api/migrations`. Si `dev` trae
    alguna, la base de Railway se migra aparte, con OK de David, antes de desplegar la API (`erp:sincronizar` no
    despliega la API si la base de Railway no está en la misma migración que main).
@@ -430,7 +430,7 @@ excepción acotada de DEC-5, como AUD-21.
 ### 4.13 Migrar una instalación existente a la 066 y la 067
 
 - **Orden:** la 066 antes que la 067. El migrador exige que lo aplicado sea el principio de la lista ordenada por
-  nombre, y el CI rechaza una migración nueva que ordene antes de la última integrada. En `dev` entraron en ese orden.
+  nombre, y `npm run verificar` rechaza una migración nueva que ordene antes de la última integrada. En `dev` entraron en ese orden.
 - **066 (AUD-29 y AUD-31):** no trae extensiones ni requisitos nuevos, y sus columnas nuevas admiten nulo
   (`payroll_cancellation_requests.resolution_reason` y `notifications.audience_except_user_id`). Registra el comando
   `rechazarCancelacionNomina`. Una instalación existente no tiene nada que hacer.
