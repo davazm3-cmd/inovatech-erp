@@ -103,11 +103,11 @@ export function registrarLecturas({read, config}) {
       WHERE m.laboratory_id=$1 AND m.sku_id<>ALL($2::uuid[]) ORDER BY m.created_at DESC,m.id DESC LIMIT 5`, [config.labId, ocultos.lista])).rows;
     const alertas = (await c.query(`SELECT
       (SELECT count(*) FROM inventory_lot_holds WHERE laboratory_id=$1 AND released_at IS NULL AND sku_id<>ALL($2::uuid[]))::int AS retenciones,
-      (SELECT count(*) FROM inventory_recalls WHERE laboratory_id=$1 AND status='abierto')::int AS recalls_abiertos,
+      (SELECT count(*) FROM inventory_recalls WHERE laboratory_id=$1 AND status='abierto' AND sku_id<>ALL($2::uuid[]))::int AS recalls_abiertos,
       (SELECT count(*) FROM inventory_counts WHERE laboratory_id=$1 AND status='en_revision')::int AS conteos_en_revision,
       (SELECT count(*) FROM inventory_counts WHERE laboratory_id=$1 AND status='abierto')::int AS conteos_abiertos,
-      (SELECT count(*) FROM inventory_purchase_requests WHERE laboratory_id=$1 AND status IN ('abierta','en_aprobacion'))::int AS solicitudes_en_proceso,
-      (SELECT count(*) FROM inventory_purchase_requests WHERE laboratory_id=$1 AND status='en_aprobacion')::int AS solicitudes_en_aprobacion,
+      (SELECT count(*) FROM inventory_purchase_requests WHERE laboratory_id=$1 AND status IN ('abierta','en_aprobacion') AND sku_id<>ALL($2::uuid[]))::int AS solicitudes_en_proceso,
+      (SELECT count(*) FROM inventory_purchase_requests WHERE laboratory_id=$1 AND status='en_aprobacion' AND sku_id<>ALL($2::uuid[]))::int AS solicitudes_en_aprobacion,
       (SELECT count(*) FROM inventory_purchase_orders WHERE laboratory_id=$1 AND status IN ('enviada','parcial'))::int AS ordenes_por_recibir,
       (SELECT count(*) FROM stock_reservations WHERE laboratory_id=$1 AND status IN ('reservada','faltante') AND sku_id<>ALL($2::uuid[]))::int AS reservas_activas,
       (SELECT count(*) FROM stock_reservations WHERE laboratory_id=$1 AND status='faltante' AND sku_id<>ALL($2::uuid[]))::int AS reservas_faltantes,

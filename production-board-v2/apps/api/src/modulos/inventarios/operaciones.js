@@ -902,6 +902,8 @@ export function registrarOperaciones({read, command, config, app}) {
       JOIN dentists d ON (d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id) JOIN works wk ON (wk.laboratory_id,wk.id)=(r.laboratory_id,r.work_id)
       LEFT JOIN production_units pu ON (pu.laboratory_id,pu.work_id)=(r.laboratory_id,r.work_id)`;
     const base = [config.labId, q.estado ?? null, q.warehouse_id ?? null, q.order_id ?? null, q.q ? `%${q.q}%` : null];
+    // D-9 (David, 2026-12-16): los conteos por estado dejan fuera lo que la persona cuenta a ciegas (las filas: D6, espera a David).
+    const ocultosReservas = await ocultosPorConteo(c, config, auth);
     const rows = (await c.query(`SELECT r.id,${isoText('r.created_at')} AS created_at,${atText('r.created_at')} AS at_key,${isoText('r.updated_at')} AS updated_at,
         r.status,r.quantity::text AS quantity,r.fulfilled::text AS fulfilled,(r.quantity-r.fulfilled)::text AS pending,r.unit,
         s.id AS sku_id,s.code AS sku_code,s.display_name AS sku_name,w.id AS warehouse_id,w.code AS warehouse_code,r.order_id,oa.folio,wk.position AS work_position,
@@ -912,9 +914,10 @@ export function registrarOperaciones({read, command, config, app}) {
     [...base, cur?.[0] ?? null, cur?.[1] ?? null, q.limit + 1])).rows;
     const counts = (await c.query(`SELECT r.status,count(*)::int AS n ${joins} WHERE r.laboratory_id=$1 AND ($2::text IS NULL OR true) AND ($3::uuid IS NULL OR r.warehouse_id=$3)
       AND ($4::uuid IS NULL OR r.order_id=$4) AND ($5::text IS NULL OR s.code ILIKE $5 OR s.display_name ILIKE $5 OR oa.folio ILIKE $5 OR coalesce(pu.code,'') ILIKE $5
-        OR d.display_name ILIKE $5 ${pacientes ? "OR h.patient_reference ILIKE $5" : ''}) GROUP BY r.status`, base)).rows;
+        OR d.display_name ILIKE $5 ${pacientes ? "OR h.patient_reference ILIKE $5" : ''}) AND r.sku_id<>ALL($6::uuid[]) GROUP BY r.status`,
+    [...base, ocultosReservas.lista])).rows;
     const out = page(rows, q.limit, codec, r => [r.at_key, r.id], ['at_key']);
-    return {patients_visible: pacientes, counts: Object.fromEntries(counts.map(x => [x.status, x.n])), items: out.items, next_cursor: out.next_cursor};
+    return {patients_visible: pacientes, partial_total: ocultosReservas.lista.length > 0, counts: Object.fromEntries(counts.map(x => [x.status, x.n])), items: out.items, next_cursor: out.next_cursor};
   });
 
   command('/api/v1/inventario/reservas/:id/cancelacion', {
