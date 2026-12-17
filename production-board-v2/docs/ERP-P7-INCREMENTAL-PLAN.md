@@ -425,6 +425,31 @@ escrituras, 0 errores y certificado válido al inicio y al final.
   calcula todo por su cuenta (`time_boundary`). Hubo otros minutos con 12 fronteras y sin llamadas de más de 3 s (el 21).
 - **Siguiente:** reproducirlo en una prueba y presentar a David las opciones antes de cambiar código.
 
+## Sprint 10: fronteras de los 30 días (hecho en local; David 2026-12-15, «has el 1 y el 2»)
+
+- **Reproducido en local** (vol26k_base, 26 000 órdenes, reanclada con `reanclar.mjs --al-reloj`): con una ráfaga de
+  entregas que cumplen 30 días casi juntas, el resumen tuvo 23 y 27 lecturas de más de 3 s de 51, con un máximo de 18 s.
+- **Cambio 1.** La ventana de 30 días de las entregadas se cuenta por días completos en Producción, Unidades y Consumo:
+  la preparación vence una vez al día, no con cada entrega.
+- **Cambio 2.** Si la hora cambia mientras alguien espera el resumen, ese lector usa el cálculo que ya estaba en marcha,
+  con un minuto como máximo (`Math.min(panelMs, 60 000)`). Quien llega después de la frontera no recibe el resultado
+  vencido: vuelve a resolver una vez, y los que llegan tarde comparten un cálculo.
+
+Medido en local, una corrida por fase (52 lecturas por fase):
+
+| Fase | Antes: más de 3 s | Antes: máximo | Después: más de 1 s | Después: máximo |
+|---|---:|---:|---:|---:|
+| Resumen con ráfaga | 23 y 27 de 51 | 18 132 ms | 0 | 55 y 71 ms |
+| Consumo con ráfaga | sin medir | – | 0 | 143 ms |
+| Cambio de hora | sin medir | – | 0 | 356 ms (1 preparación, 0 cálculos propios) |
+
+- **Verificado (2026-12-16, rama `fix/lis30-fronteras-resumen` con `dev` 069e0e7a):** `npm test` 1288/0; `npm run
+  verificar` todo aprobado; oráculo sin cambios; gitleaks sin fugas; navegador completo 96 suites, 0 fallidas;
+  `test:api --seguir` 2635 aprobadas, 5 omitidas y 29 fallidas, todas de una prueba de `dev` que depende del orden
+  (`auditoria-dentistas` deja activo un consultorio independiente y tres archivos de Captura eligen el primer cliente
+  por UUID; la corrige Auditoría en `fix/prueba-dentistas-limpieza`). Repetidos solos: 29/29.
+- **Sin medir:** Railway (espera OK de David cuando llegue a `main`); la ventana de 60 días de Órdenes (la decide David).
+
 ## Otros candidatos (después del tablero)
 Candidatos:
 - Diferencias: la consulta de demanda original y las dos validaciones de su certificado;
