@@ -4,6 +4,30 @@
  "titulo": "Captura de la orden: pruebas del dentista",
  "intro": "Dudas sobre las pruebas que lleva cada trabajo. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.",
  "generado": "2026-12-06",
- "abiertas": [],
+ "abiertas": [
+  {
+   "id": "PPT-8",
+   "docId": "PPT-8",
+   "prioridad": "P2",
+   "titulo": "Más de 3 modificaciones",
+   "explica": [],
+   "pregunta": "Nos dijeron que las modificaciones del provisional, de la prueba de rodillos y de la prueba de dientes están topadas hasta 3 y que el precio de la prótesis ya las incluye.",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "Si se pasa de 3 modificaciones, ¿la siguiente se cobra? ¿Cuánto?"
+    },
+    {
+     "k": "b",
+     "texto": "¿El tope de 3 también vale para la prueba de resina?"
+    }
+   ],
+   "hoy": "Las modificaciones de una prueba no tienen tope ni cobro en el sistema.",
+   "opciones": [],
+   "notaOpciones": "",
+   "relacionadas": "PPT-5; PPT-1",
+   "nota": ""
+  }
+ ],
  "entregas": []
 }

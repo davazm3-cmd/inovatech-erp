@@ -23,7 +23,7 @@ Este archivo es la única lista de lo que falta preguntarle al laboratorio Inova
 | Área | Estado | Nota |
 |---|---|---|
 | Arranque | Sin cuestionario de preguntas. Lo que el laboratorio debe mandar está en «Entregas del laboratorio», https://claude.ai/artifact/RAJdLA2uRqwVMrUL8n5MYT | |
-| Captura | https://claude.ai/artifact/My4CZWmcRRLTAbgttbQsqi (0: todo contestado el 2026-12-17) | PPT-1 a PPT-7 contestadas el 2026-12-17; antes, publicado el 2026-12-08 desde `tools/cuestionarios/html/captura.html`, con dudas a Claude |
+| Captura | https://claude.ai/artifact/My4CZWmcRRLTAbgttbQsqi (1: PPT-8) | PPT-1 a PPT-7 contestadas el 2026-12-17; PPT-8 abierta ese día; antes, publicado el 2026-12-08 desde `tools/cuestionarios/html/captura.html`, con dudas a Claude |
 | Producción | https://claude.ai/artifact/PpfJ2138kTs9q7azifWX66 (3 abiertas: PRO-40, PRO-47 y PRO-60) | 14 contestadas el 2026-12-17; antes, publicado el 2026-12-08 desde `tools/cuestionarios/html/produccion.html`, con dudas a Claude |
 | Inventario | https://claude.ai/artifact/AGjb3vfE7YjJHJCgmLccWM (5) | Publicado el 2026-12-10 desde `tools/cuestionarios/html/inventario.html`, con dudas a Claude |
 | Finanzas | sin cuestionario (nada abierto para el laboratorio) | |
@@ -69,6 +69,7 @@ Se piden en el artefacto «Entregas del laboratorio» (https://claude.ai/artifac
 
 | id | Prioridad | Pregunta | Hoy (verificado contra dev) | Opciones | Relacionadas | Origen |
 |---|---|---|---|---|---|---|
+| PPT-8 | P2 | **Más de 3 modificaciones.** Nos dijeron que las modificaciones del provisional, de la prueba de rodillos y de la prueba de dientes están topadas hasta 3 y que el precio de la prótesis ya las incluye. (a) Si se pasa de 3 modificaciones, ¿la siguiente se cobra? ¿Cuánto? (b) ¿El tope de 3 también vale para la prueba de resina? | Las modificaciones de una prueba no tienen tope ni cobro en el sistema. | Respuesta libre en los incisos | PPT-5; PPT-1 | Laboratorio, 2026-12-17 · PPT-5 «y. o se cobran a parte» |
 
 ---
 
@@ -349,7 +350,7 @@ Conteo de preguntas abiertas para el laboratorio al 2026-12-17 (Barras: BAR-13 a
 | Área | Abiertas para el laboratorio | P1 | P2 | P3 |
 |---|---|---|---|---|
 | Arranque | 0 (las entregas de la tabla se piden en «Entregas del laboratorio») | 0 | 0 | 0 |
-| Captura | 0 | 0 | 0 | 0 |
+| Captura | 1 | 0 | 1 | 0 |
 | Producción | 3 | 0 | 3 | 0 |
 | Inventario | 5 | 2 | 3 | 0 |
 | Finanzas | 0 | 0 | 0 | 0 |
@@ -357,4 +358,4 @@ Conteo de preguntas abiertas para el laboratorio al 2026-12-17 (Barras: BAR-13 a
 | Operación | 0 | 0 | 0 | 0 |
 | Plataforma | 0 | 0 | 0 | 0 |
 | Barras | 0 | 0 | 0 | 0 |
-| **Total** | **8** | **2** | **6** | **0** |
+| **Total** | **9** | **2** | **7** | **0** |
