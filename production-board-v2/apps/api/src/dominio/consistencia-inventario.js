@@ -22,7 +22,7 @@ export const COMANDOS_INVENTARIO = Object.freeze([
   'consumirMaterial', 'conteoMovil', 'corregirCaptura', 'corregirConsumo', 'crearConteo', 'crearOrdenCompra', 'crearSolicitudCompra', 'cuantificarDevolucion', 'darDeBajaNoApto', 'decidirConteo', 'decidirSolicitudCompra',
   'devolverMaterial', 'editarOrdenCompra', 'enviarConteo', 'enviarOrdenCompra', 'evaluarMaterial', 'fijarCostoReferencia', 'guardarAlmacen', 'guardarArticulo', 'guardarProveedor',
   'guardarPuntoReorden', 'guardarUbicacion', 'iniciarRecall', 'inutilizarConsumo', 'liberarLote', 'protegerReservas', 'recibirDevolucion',
-  'recibirOrdenCompra', 'registrarConteo', 'registrarCotizacion', 'registrarMerma', 'registrarRemanente', 'resolverMaterialEntregado', 'revisarReservas', 'retenerLote', 'revisarDiferencia',
+  'recibirOrdenCompra', 'registrarConteo', 'registrarCotizacion', 'registrarMerma', 'registrarRemanente', 'resolverMaterialEntregado', 'revisarReservas', 'retenerLote', 'revisarDiferencia', 'revisarCoberturaDiferencia',
   'seleccionarCotizacion',
 ]);
 
