@@ -68,6 +68,11 @@ async function totales(s) {
   const saldos = await get(s, `/api/v1/inventario/saldos?fecha=${await fecha(0)}&limit=1`);
   const almDetalle = alm ? await opcional(s, `/api/v1/inventario/almacenes/${ALMACEN_PRINCIPAL}`) : null;
   const alertaDet = intelHoy ? await opcional(s, '/api/v1/inteligencia/alertas/materiales_faltantes') : null;
+  const reordenDet = intelHoy ? await opcional(s, '/api/v1/inteligencia/alertas/skus_reorden') : null;
+  const porFaltarDet = intelHoy ? await opcional(s, '/api/v1/inteligencia/alertas/material_por_faltar') : null;
+  const productividad = intel ? await opcional(s, '/api/v1/inteligencia/productividad') : null;
+  // Una pestaña sin cifras de Inventarios no lleva la marca, ni para quien cuenta.
+  const produccion = intel ? await opcional(s, '/api/v1/inteligencia/produccion') : null;
   const faltantesHechos = falt ? falt.filas.filter(f => f.sku === articulo.code).length : null;
   const alertaFaltantes = intelHoy?.alertas?.items?.find(a => a.tipo === 'materiales_faltantes')?.conteo ?? (intelHoy?.alertas?.configurada ? 0 : null);
   const kpi = id => intel ? Number(intel.kpis.find(k => k.id === id)?.valor ?? NaN) : null;
@@ -83,7 +88,9 @@ async function totales(s) {
     parcial: [res.partial_total, rep.partial_total, reo.partial_total, val.partial_total, mer.partial_total, dif.partial_total, res2.partial_total, pro.partial_total ?? null,
       fin?.partial_total ?? null, intel?.partial_total ?? null, alm?.partial_total ?? null, ubi?.partial_total ?? null,
       falt?.partial_total ?? null, existencias.partial_total, saldos.partial_total,
-      almDetalle?.partial_total ?? null, alertaDet?.partial_total ?? null],
+      almDetalle?.partial_total ?? null, alertaDet?.partial_total ?? null, intelHoy?.partial_total ?? null, reordenDet?.partial_total ?? null,
+      porFaltarDet?.partial_total ?? null, productividad?.partial_total ?? null],
+    sin_inventario: produccion?.partial_total ?? null,
   };
 }
 
@@ -135,6 +142,7 @@ test('D-9 · quien cuenta a ciegas ve los totales sin los artículos que cuenta 
     assert.deepEqual(menos, Object.fromEntries(comunes.map(x => [x, 1])), JSON.stringify({ciego, otro}));
     assert.ok(ciego.parcial.every(x => x === true || x === null) && ciego.parcial.slice(0, 7).every(Boolean), 'quien cuenta recibe la marca de total parcial');
     assert.ok(otro.parcial.every(x => x === false || x === null), 'los demás ven el total completo');
+    assert.ok(ciego.sin_inventario === false || ciego.sin_inventario === null, 'sin cifras de Inventarios no hay aviso');
     // El aviso no dice cuántos ni cuáles: la respuesta solo trae la marca.
     assert.equal(typeof (await get(S.almacen, '/api/v1/inventario/resumen?dias=1')).partial_total, 'boolean');
     // Al enviar el conteo vuelve a ver el total completo.

@@ -88,4 +88,6 @@ test('D-9 · Inteligencia arma su contexto con los ocultos de la persona y sus c
     assert.ok(filtros >= fuentes, `consulta sin filtro de conteo ciego en cada fuente: ${q.slice(0, 140)}…`);
   }
   assert.equal((dom.match(/ocultosInventario\(ctx\)/g) ?? []).length >= consultas.length, true, 'cada consulta deja la marca de Inventarios');
+  // Nadie lee los ocultos sin dejar la marca: fuera de ocultosInventario, el dominio de Inteligencia no toca ctx.ocultos.
+  assert.doesNotMatch(dom, /ctx\.ocultos/, 'usar ocultosInventario(ctx), que filtra y marca');
 });

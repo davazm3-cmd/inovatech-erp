@@ -220,7 +220,8 @@ export async function registrar({app, pool, config}) {
           const out = await handler(c, req, auth, reply);
           if (faltan.size) throw new LecturaPendiente();
           // D-9 (David, 2026-12-16), un solo punto para Inteligencia: si la persona cuenta a ciegas y la respuesta usó cifras de
-          // Inventarios (lecturas de su API, que ya filtran, o consultas propias marcadas), se marca como total parcial.
+          // Inventarios (lecturas de su API, que ya filtran, o consultas propias marcadas), se marca como total parcial. La respuesta
+          // de cada ruta es un objeto nuevo (nunca uno de caché): la marca es de esta persona y esta petición.
           if (out && typeof out === 'object' && !Array.isArray(out)) {
             const inventario = marca.usado || [...usadas].some(u => /^\/api\/v1\/(inventario|finanzas\/inventario)\//.test(u));
             out.partial_total = marca.ocultos > 0 && inventario;
