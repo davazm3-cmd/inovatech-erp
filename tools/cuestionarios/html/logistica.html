@@ -1,4 +1,5 @@
 <title>Logística Inovatech · Preguntas</title>
+<meta name="claude:search" content="Cuestionario del laboratorio dental para el sistema de órdenes. Cada pregunta trae opciones para elegir y un campo para escribir; todo se guarda solo y se puede preguntar dudas a Claude.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -97,6 +98,20 @@ textarea:focus-visible,button:focus-visible,input:focus-visible,a:focus-visible{
 .duda button.sec{background:transparent;color:var(--ink)}
 .duda button[disabled]{opacity:.55;cursor:default}
 footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);padding-top:14px}
+/* Modo wizard (David, 2026-12-17): una pregunta a la vez, con pasos numerados y botones Anterior/Siguiente. */
+.wiz-pasos{display:flex;flex-wrap:wrap;gap:6px}
+.wiz-pasos button{font:inherit;font-variant-numeric:tabular-nums;min-width:40px;min-height:40px;border-radius:999px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.wiz-pasos button.hecha{border-color:var(--ok);background:var(--ok-soft);color:var(--ok);font-weight:700}
+.wiz-pasos button[aria-current="step"]{border-color:var(--accent);background:var(--accent);color:var(--accent-ink)}
+.wiz-nav{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.wiz-nav button,.wiz-fin button{font:inherit;min-height:48px;padding:10px 22px;border-radius:8px;border:1.5px solid var(--accent);cursor:pointer}
+.wiz-nav button.prim,.wiz-fin button.prim{background:var(--accent);color:var(--accent-ink)}
+.wiz-nav button.sec,.wiz-fin button.sec{background:transparent;color:var(--ink)}
+.wiz-nav button[disabled]{opacity:.4;cursor:default}
+.wiz-fin{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:22px clamp(14px,3vw,28px);display:grid;gap:12px}
+.wiz-fin ul{margin:0;padding-left:20px;display:grid;gap:6px}
+.wiz-fin li button{min-height:0;padding:2px 0;border:0;background:none;color:var(--accent);text-decoration:underline;text-align:left}
+[hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <div class="wrap">
@@ -129,6 +144,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
   const fichas = {};    // docId -> {aplicar, contada, ...}
   const cola = {};      // docId -> promesa (una escritura a la vez por documento)
   const docId = k => k + '--' + ROL;
+  let wizPintar = null; // modo wizard: repinta pasos y resumen
   const hora = () => new Date().toLocaleTimeString('es-MX', {hour: '2-digit', minute: '2-digit'});
 
   function estadoGlobal(txt, err){ const g = $('#guardado'); g.textContent = txt; g.style.color = err ? 'var(--warn)' : 'var(--muted)'; }
@@ -334,6 +350,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
       const n = DATA.entregas.filter(e => entregas[e.key] && entregas[e.key].enviado()).length;
       $('#cuenta-ent').textContent = n + ' de ' + DATA.entregas.length + ' entregas enviadas';
     }
+    if (wizPintar) wizPintar();
   }
 
   // ---------- Pintar ----------
@@ -356,6 +373,45 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     porContestar.append(g);
   }
   pintarCuenta();
+
+  // ---------- Modo wizard (David, 2026-12-17) ----------
+  // Una pregunta a la vez: pasos numerados (verdes si ya tienen respuesta), Anterior/Siguiente y un resumen final.
+  if (DATA.modo === 'wizard' && DATA.abiertas.length){
+    const qs = DATA.abiertas.slice();
+    const arts = qs.map(q => document.getElementById('p-' + q.docId));
+    porContestar.querySelectorAll('.grupo>.rotulo').forEach(r => { r.hidden = true; });
+    const pasos = el('div', {class: 'wiz-pasos', role: 'list', 'aria-label': 'Preguntas'});
+    const bPasos = qs.map((q, n) => { const b = el('button', {type: 'button', role: 'listitem', title: q.titulo, 'aria-label': 'Pregunta ' + (n + 1) + ': ' + q.titulo, text: String(n + 1), onclick: () => ir(n)}); pasos.append(b); return b; });
+    const bFin = el('button', {type: 'button', role: 'listitem', 'aria-label': 'Resumen', text: '✓', onclick: () => ir(qs.length)}); pasos.append(bFin);
+    const prev = el('button', {type: 'button', class: 'sec', text: '← Anterior', onclick: () => ir(i - 1)});
+    const pos = el('span', {class: 'estado'});
+    const next = el('button', {type: 'button', class: 'prim', text: 'Siguiente →', onclick: () => ir(i + 1)});
+    const nav = el('div', {class: 'wiz-nav'}, prev, pos, next);
+    const faltan = el('ul');
+    const finTxt = el('p', {class: 'pista'});
+    const fin = el('section', {class: 'wiz-fin', 'aria-label': 'Resumen'}, el('h2', {text: 'Resumen'}), finTxt, faltan,
+      el('p', {class: 'pista', text: 'Todo se guarda solo; puede cerrar la página cuando quiera y volver después.'}),
+      el('div', {}, el('button', {type: 'button', class: 'sec', text: '← Volver a la primera pregunta', onclick: () => ir(0)})));
+    porContestar.prepend(pasos);
+    porContestar.append(fin, nav);
+    let i = 0;
+    const ir = n => { i = Math.max(0, Math.min(qs.length, n)); wizPintar(); window.scrollTo({top: 0, behavior: 'smooth'}); };
+    wizPintar = () => {
+      arts.forEach((a, n) => { if (a) a.hidden = n !== i; });
+      fin.hidden = i !== qs.length;
+      bPasos.forEach((b, n) => { b.classList.toggle('hecha', !!(fichas[qs[n].docId] && fichas[qs[n].docId].contada())); if (n === i) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+      if (i === qs.length) bFin.setAttribute('aria-current', 'step'); else bFin.removeAttribute('aria-current');
+      prev.disabled = i === 0;
+      next.hidden = i === qs.length;
+      next.textContent = i === qs.length - 1 ? 'Ver resumen →' : 'Siguiente →';
+      pos.textContent = i < qs.length ? 'Pregunta ' + (i + 1) + ' de ' + qs.length : 'Resumen';
+      const sin = qs.map((q, n) => [q, n]).filter(([q]) => !(fichas[q.docId] && fichas[q.docId].contada()));
+      finTxt.textContent = sin.length ? 'Faltan ' + sin.length + ' de ' + qs.length + ' preguntas. Puede volver a cualquiera:' : '¡Listo! Contestó las ' + qs.length + ' preguntas. Muchas gracias.';
+      faltan.replaceChildren(...sin.map(([q, n]) => el('li', {}, el('button', {type: 'button', text: (n + 1) + '. ' + q.titulo, onclick: () => ir(n)}))));
+      faltan.hidden = !sin.length;
+    };
+    wizPintar();
+  }
 
   // ---------- Base ----------
   const aviso = $('#aviso');

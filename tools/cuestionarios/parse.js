@@ -73,7 +73,7 @@ const AREAS = {
   inventario: { n: 4, area: 'Inventario', intro: 'Almacenes, valuación, recetas de consumo, conteos, mermas y alertas. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
   logistica: { n: 6, area: 'Logística', intro: 'Devoluciones y avisos de paquetes. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
   operacion: { n: 7, area: 'Operación', intro: 'Etiquetas para las piezas y los paquetes. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
-  barras: { n: 9, area: 'Barras', titulo: 'Dudas sobre el apartado de Barras', intro: 'Lo que no queda claro del apartado Barras de sus flujos de producción, frente a su lista de precios. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
+  barras: { n: 9, area: 'Barras', modo: 'wizard', titulo: 'Barras: últimas dudas', intro: 'Gracias por sus respuestas sobre las barras. Con ellas nos quedaron estas dudas. Vaya pregunta por pregunta: elija la opción que mejor describa cómo trabajan o escriba su respuesta en «Otra / comentario». Todo se guarda solo.' },
   arranque: { n: 1, area: 'Arranque', intro: 'Lo necesario para arrancar el sistema: la lista y la lista de archivos y datos que el laboratorio debe mandar. Marque «Ya lo mandé» cuando envíe cada uno; se guarda solo.' },
 };
 // Cuántas abiertas espera cada área: se lee de la tabla «Conteo final» del registro, no se fija aquí (2026-11-26).
@@ -91,7 +91,8 @@ fs.mkdirSync(path.join(D, 'json'), { recursive: true });
 for (const [slug, a] of Object.entries(AREAS)) {
   const s = seccion(a.n);
   const ab = abiertas(s);
-  const out = { slug, area: a.area, titulo: a.titulo, intro: a.intro, generado: '2026-12-06', abiertas: ab, entregas: [] };
+  const out = { slug, area: a.area, titulo: a.titulo, intro: a.intro, generado: a.modo ? '2026-12-17' : '2026-12-06', abiertas: ab, entregas: [] };
+  if (a.modo) out.modo = a.modo;
   if (slug === 'arranque') {
     const rows = tablas(s, '**Entregas pendientes').filter(r => r.length === 3);
     out.entregas = rows.map(r => ({ key: 'ENT-' + r[0].match(/^[A-Z0-9.]+-?\w*/)[0].replace(/[^A-Za-z0-9-]+/g, '-'), id: clean(r[0]), texto: clean(r[1]) }));
