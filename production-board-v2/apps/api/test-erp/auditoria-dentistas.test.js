@@ -32,6 +32,8 @@ test('la cuenta propia de un doctor no repite el nombre ni el código de otro cl
   const vinculo = (cliente_id, activo) => http.post(S.recepcion, `${D}/vinculos`, {cliente_id, dentista_id: d.dentist_id, activo});
   ok(await vinculo(d.customer_id, false)); ok(await vinculo(id, true)); ok(await vinculo(id, false)); ok(await vinculo(d.customer_id, true));
   assert.equal(ok(await http.get(S.recepcion, `${D}/doctores/${d.dentist_id}`)).vinculos.find(v => v.activo).cliente_id, d.customer_id);
+  // La base se comparte con las pruebas de Captura, que toman el primer vínculo activo y necesitan una clínica: este no se queda.
+  assert.equal(ok(await vinculo(d.customer_id, false)).cambio, true);
 });
 
 test('una zona que se desactivó después no impide corregir el resto de la ficha, pero no se puede asignar de nuevo', async () => {
