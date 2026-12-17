@@ -117,11 +117,13 @@ export async function ocultosPorConteo(c, config, auth) {
       WHERE x.laboratory_id=k.laboratory_id AND x.count_id=k.id AND x.counted_by=$2))`, [config.labId, auth.user_id])).rows;
   const skus = new Set(rows.map(r => r.sku_id));
   return {skus, lista: [...skus], visible: skuId => !skus.has(String(skuId)),
-    aviso: {hidden_skus: skus.size, counts: [...new Set(rows.map(r => r.folio))].sort()}};
+    // D-9 (David, 2026-12-17): un solo aviso para quien cuenta, sin cuántos ni cuáles artículos. Los folios solo sirven al 409 del
+    // detalle de un artículo que la persona ya eligió.
+    parcial: skus.size > 0, folios: [...new Set(rows.map(r => r.folio))].sort()};
 }
 export function exigirVisible(ocultos, skuId) {
   if (!ocultos.visible(skuId)) {
-    throw new ApiError(409, 'CONTEO_CIEGO_EN_CURSO', `estás contando este artículo a ciegas (${ocultos.aviso.counts.join(', ')}): su existencia se ve al enviar el conteo`);
+    throw new ApiError(409, 'CONTEO_CIEGO_EN_CURSO', `estás contando este artículo a ciegas (${ocultos.folios.join(', ')}): su existencia se ve al enviar el conteo`);
   }
 }
 

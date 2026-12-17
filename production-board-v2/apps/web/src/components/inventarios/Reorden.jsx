@@ -24,7 +24,7 @@ import {
 import { cn } from '@/lib/utils';
 import { REORDER_STATUS, reorderMeta, fmtQty, isQty } from './meta';
 import { toneBadge, toneDot } from './shared';
-import { AvisoConteoCiego, AvisoTotalParcial, QueryState, Vacio, CampoSelect, CampoTexto } from './ui';
+import { AvisoTotalParcial, QueryState, Vacio, CampoSelect, CampoTexto } from './ui';
 import { useDebounced, useInvCommand, useInvQuery, usePermisos } from './useInventario';
 
 // Punto de reorden (mínimo/máximo por artículo y almacén). `punto` trae la fila existente o {sku_id} para uno nuevo.
@@ -203,7 +203,6 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
       )}
 
       <div className="min-h-0 flex-1 overflow-auto">
-        <AvisoConteoCiego aviso={query.data?.blind_count} />
         <AvisoTotalParcial parcial={query.data?.partial_total} />
         <MaterialPorFaltar q={q} warehouse={warehouse} onSelectSku={onSelectSku} />
         <QueryState query={query}>

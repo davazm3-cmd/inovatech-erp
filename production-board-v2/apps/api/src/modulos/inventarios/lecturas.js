@@ -156,7 +156,7 @@ export function registrarLecturas({read, config}) {
     const out = page(rows, q.limit, codec, r => [r.sku_code, r.lot_code, r.warehouse_code]);
     return {lab_date: fecha, costs: {visible: costeo.visibles, method: costeo.metodo, pending: costeo.pendiente},
       total: resumen.total, value_total: costeo.metodo ? resumen.valor ?? '0.00' : null, sin_costo: costeo.metodo ? resumen.sin_costo : null,
-      items: out.items.map(r => posicion(r, !!costeo.metodo)), next_cursor: out.next_cursor, blind_count: ocultos.aviso, partial_total: ocultos.lista.length > 0};
+      items: out.items.map(r => posicion(r, !!costeo.metodo)), next_cursor: out.next_cursor, partial_total: ocultos.parcial};
   });
 
   // ── Kardex: libro mayor con el tipo de negocio y el documento de origen de cada movimiento ─────────────────────────────
@@ -170,7 +170,7 @@ export function registrarLecturas({read, config}) {
     const rows = (await c.query(`SELECT * FROM (${k.sql}) k WHERE ($${k.args.length + 1}::timestamptz IS NULL OR (k.ts,k.id)<($${k.args.length + 1}::timestamptz,$${k.args.length + 2}::uuid))
       ORDER BY k.ts DESC,k.id DESC LIMIT $${k.args.length + 3}`, [...k.args, cur?.[0] ?? null, cur?.[1] ?? null, q.limit + 1])).rows;
     const out = page(rows, q.limit, codec, r => [r.at_key, r.id], ['at_key', 'ts', 'unit_id']);
-    return {items: out.items, next_cursor: out.next_cursor, timezone: config.laboratoryTimezone, blind_count: ocultos.aviso};
+    return {items: out.items, next_cursor: out.next_cursor, timezone: config.laboratoryTimezone, partial_total: ocultos.parcial};
   });
 
   // ── Búsqueda de lotes (recall, almacén móvil, selectores) ───────────────────────────────────────────────────────────
@@ -191,7 +191,7 @@ export function registrarLecturas({read, config}) {
       q.con_existencia === '1', fecha, q.limit])).rows;
     const ocultos = await ocultosPorConteo(c, config, auth);
     return {lab_date: fecha, items: items.filter(r => ocultos.visible(r.sku_id)).map(r => ({...r, days_to_expiry: r.days_to_expiry === null ? null : Number(r.days_to_expiry)})),
-      blind_count: ocultos.aviso};
+      partial_total: ocultos.parcial};
   });
 
   // ── Detalle de lote: origen, existencias por almacén, kardex con saldos, retenciones, usos y recalls ─────────────────
@@ -372,8 +372,8 @@ export function registrarLecturas({read, config}) {
       en_custodia: {valor: custodia.valor ?? '0.00', entregas: custodia.entregas, sin_costo: custodia.sin_costo}},
       by_state: ESTADOS.map(s => ({state: s, valor: estados.find(e => e.state === s)?.valor ?? '0.00', posiciones: estados.find(e => e.state === s)?.posiciones ?? 0})),
       by_warehouse: almacenes,
-      by_article: articulos.filter(a => ocultos.visible(a.id)).map(a => ({...a, valor: a.valor === null ? null : String(a.valor)})), blind_count: ocultos.aviso,
-      partial_total: ocultos.lista.length > 0};
+      by_article: articulos.filter(a => ocultos.visible(a.id)).map(a => ({...a, valor: a.valor === null ? null : String(a.valor)})),
+      partial_total: ocultos.parcial};
   });
 
   // ── Reportes del periodo ─────────────────────────────────────────────────────────────────────────────────────────

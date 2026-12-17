@@ -189,7 +189,7 @@ export function registrarMaestros({read, command, config}) {
     const ocultos = await ocultosPorConteo(c, config, auth);
     return {items: items.map(i => (ocultos.visible(i.id) ? conEstado(i)
       : {...i, on_hand: null, positions: null, expired_positions: null, available: null, by_state: null, reorder_status: null, stock_hidden: true})),
-      costs_visible: costos, blind_count: ocultos.aviso};
+      costs_visible: costos, partial_total: ocultos.parcial};
   });
 
   const perfilArticulo = {

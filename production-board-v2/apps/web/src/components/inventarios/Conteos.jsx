@@ -27,7 +27,7 @@ import { QueryState, Vacio, CampoSelect, CampoNota, MotivoDialog } from './ui';
 import { useDebounced, useInvCommand, useInvQuery, usePermisos } from './useInventario';
 import Evidencias from './Evidencias';
 
-function NuevoConteo({ open, onOpenChange, onCreado }) {
+function NuevoConteo({ open, onOpenChange, onCreado, ciego }) {
   const catalogos = useInvQuery(open ? '/inventario/catalogos' : null);
   const cat = catalogos.data;
   const [warehouse, setWarehouse] = useState('');
@@ -65,7 +65,7 @@ function NuevoConteo({ open, onOpenChange, onCreado }) {
           {scope === 'lote' && (
             <CampoSelect label="Lote en el almacén" value={pos} onChange={setPos} disabled={!sku} testId="inv-conteo-lote"
               placeholder={lotes.data && !lotes.data.items.length ? 'Sin existencias en ese almacén' : 'Selecciona…'}
-              options={(lotes.data?.items ?? []).map((p) => ({ value: p.lot.id, label: `${p.lot.code} · ${fmtQty(p.on_hand, p.sku.unit)}` }))} />
+              options={(lotes.data?.items ?? []).map((p) => ({ value: p.lot.id, label: ciego ? p.lot.code : `${p.lot.code} · ${fmtQty(p.on_hand, p.sku.unit)}` }))} />
           )}
           <CampoNota label="Notas" value={nota} onChange={setNota} placeholder="Motivo del conteo, zona…" />
         </div>
@@ -344,7 +344,7 @@ const Conteos = () => {
         <p className="text-xs text-muted-foreground">{d?.items?.length ?? 0} conteo(s) · abre uno para capturar, enviar o decidir.</p>
       </div>
 
-      <NuevoConteo open={nuevo} onOpenChange={setNuevo} onCreado={setAbierto} />
+      <NuevoConteo open={nuevo} onOpenChange={setNuevo} onCreado={setAbierto} ciego={d?.settings?.conteo_ciego === true} />
       <ConteoDetalle id={abierto} onOpenChange={(o) => !o && setAbierto(null)} />
     </div>
   );

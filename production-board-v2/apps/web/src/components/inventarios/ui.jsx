@@ -41,19 +41,8 @@ export function QueryState({ query, children, restrictedTitle, restrictedText, l
 
 export const Vacio = (props) => <EmptyState {...props} />;
 
-// D6 (c): mientras cuentas a ciegas, las consultas no muestran la existencia de esos artículos hasta que envíes el conteo.
-export function AvisoConteoCiego({ aviso }) {
-  if (!aviso?.hidden_skus) return null;
-  return (
-    <p className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900" data-testid="inv-aviso-conteo-ciego">
-      Estás contando a ciegas ({aviso.counts.join(', ')}): {aviso.hidden_skus === 1 ? 'un artículo no muestra' : `${aviso.hidden_skus} artículos no muestran`} su
-      existencia hasta que envíes el conteo.
-    </p>
-  );
-}
-
 // D-9 (David, 2026-12-16): mientras la sesión cuenta artículos a ciegas, los totales que ve los dejan fuera. El aviso no dice
-// cuántos ni cuáles faltan, ni su valor.
+// cuántos ni cuáles faltan, ni su valor; es el único aviso del conteo ciego en Inventarios (David, 2026-12-17).
 export function AvisoTotalParcial({ parcial }) {
   if (!parcial) return null;
   return (
