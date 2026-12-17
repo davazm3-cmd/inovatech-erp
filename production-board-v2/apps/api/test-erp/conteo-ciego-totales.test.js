@@ -18,8 +18,8 @@ before(async () => {
   await pagosYCostos(http, S.admin, CON_PAGOS);
 });
 after(async () => {
-  // La reserva faltante de preparación no queda para otras suites que cuentan faltantes.
-  if (reserva) await owner.query("UPDATE stock_reservations SET status='cancelada',updated_at=now() WHERE laboratory_id=$1 AND id=$2", [config.labId, reserva]);
+  // La reserva faltante de preparación (sin evento de origen propio) no queda para otras suites ni para la auditoría de Inventarios.
+  if (reserva) await owner.query('DELETE FROM stock_reservations WHERE laboratory_id=$1 AND id=$2', [config.labId, reserva]);
   await pagosYCostos(http, S.admin, CON_PAGOS, false); await app.close(); await owner.end();});
 
 const articulo = {code: null};
@@ -123,7 +123,11 @@ test('D-9 · quien cuenta a ciegas ve los totales sin los artículos que cuenta 
   } finally {await ajuste('inventario.conteos', previo);}
   let enviado = false;
   const enviar = async () => {
-    const det = (await http.get(S.almacen, `/api/v1/inventario/conteos/${k.body.count_id}`)).body;
+    // Cuenta lo que hay (7) y envía: el conteo deja de estar a ciegas para ella.
+    let det = (await http.get(S.almacen, `/api/v1/inventario/conteos/${k.body.count_id}`)).body;
+    const cap = await http.post(S.almacen, `/api/v1/inventario/conteos/${k.body.count_id}/lineas`, {expected_revision: det.revision, lines: [{line: 1, counted_qty: '7'}]});
+    assert.equal(cap.status, 200, JSON.stringify(cap.body));
+    det = (await http.get(S.almacen, `/api/v1/inventario/conteos/${k.body.count_id}`)).body;
     const envio = await http.post(S.almacen, `/api/v1/inventario/conteos/${k.body.count_id}/envio`, {expected_revision: det.revision});
     assert.equal(envio.status, 200, JSON.stringify(envio.body));
     enviado = true;
