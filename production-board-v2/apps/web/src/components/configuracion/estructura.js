@@ -1112,6 +1112,7 @@ export const AVISOS_DESTINATARIO_FIJO = {
   'captura.solicitud_cambio_aplicada':'Solicitante (aviso dirigido)',
   'captura.solicitud_cambio_rechazada':'Solicitante (aviso dirigido)',
   'captura.solicitud_cambio_retirada':'Solicitante (aviso dirigido)',
+  'inventario.diferencia_contradicha': 'Quien aceptó la diferencia que un consumo contradice (aviso dirigido)',
   'nomina.ajustes_descartados': 'Cada persona que registró los ajustes descartados (aviso dirigido)',
   'nomina.cancelacion_rechazada': 'Quien pidió la cancelación (aviso dirigido)',
   'destajo.cuarentena': 'Destajo · Registrar (lo genera el sistema al registrar una salida en el tablero)',
