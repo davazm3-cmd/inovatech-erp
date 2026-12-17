@@ -17,6 +17,7 @@ import {chromium} from 'playwright';
 import {abrirVistaProduccion} from './_produccion.mjs';
 import {abrirModulo} from './_modulos.mjs';
 import {darPagosYCostos, quitarPagosYCostos} from './_pagos-costos.mjs';
+import {asegurarTrabajoEnPeriodoAbierto} from './_destajo-hoy.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -91,6 +92,9 @@ async function confirmarConMotivo(page, accion, motivo) {
 }
 
 test('AUD-08 y AUD-09 en Nómina productiva: cancelar el periodo abierto, reversar un pago con motivo (no el propio) y ajuste que corrige un periodo aprobado', async () => {
+  const coord = await login('coordinador');
+  await asegurarTrabajoEnPeriodoAbierto(db, {page: coord.page, comando, lectura});
+  await coord.context.close();
   const rec = await login('recepcion');
   await abrirNomina(rec.page);
   const lista = (await lectura(rec.page, '/nomina/periodos')).body;
