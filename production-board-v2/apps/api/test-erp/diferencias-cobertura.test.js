@@ -166,6 +166,8 @@ test('D25 · revocar saca la diferencia de lo aceptado, reabre el pendiente y lo
   assert.deepEqual([l.line.estimated, l.line.real, l.line.accepted, l.line.accepted_effective, l.line.duplicated, l.line.pending, l.line.coverage_review],
     ['10.0000', '9.0000', '0.0000', '0.0000', '0.0000', '1.0000', null]);
   assert.deepEqual([l.differences[0].status, l.differences[0].quantity, l.differences[0].revoked], ['aceptada', '2.0000', true], 'la diferencia no se edita');
+  // La reserva de lo que falta nace al procesar su evento orden_enviada, como la del material adicional.
+  await procesar(o.orderId);
   const despues = await reservasDe(o, PORC);
   assert.equal(despues.length, antes.length + 1);
   assert.ok(['reservada', 'faltante'].includes(despues.at(-1).status) && despues.at(-1).quantity === '1.0000', JSON.stringify(despues));
@@ -188,7 +190,7 @@ test('D25 · permisos y validación: revisa quien acepta diferencias; sin cobert
   r = await cobertura(S.revisor, dif.difference_id, {result: 'revocada', reason: 'Calidad no la revisa (prueba)', expected_duplicated: '1'});
   assert.equal(r.status, 403, 'la revisión técnica es otra autoridad');
   r = await cobertura(S.lider, dif.difference_id, {result: 'revocada', reason: '', expected_duplicated: '1'});
-  assert.equal(r.status, 422);
+  assert.equal(r.status, 400, 'el motivo es obligatorio');
   // Una diferencia aceptada sin consumo posterior no tiene contradicción que revisar.
   const o2 = await enProduccion(PUENTE);
   const lot2 = await recibir(PORC, '20');
