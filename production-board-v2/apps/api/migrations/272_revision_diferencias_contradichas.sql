@@ -54,6 +54,9 @@ END $$;
 CREATE TRIGGER check_inventory_difference_review BEFORE INSERT ON public.inventory_difference_reviews
  FOR EACH ROW EXECUTE FUNCTION public.check_inventory_difference_review();
 
+-- 1b. Comando nuevo (operations.command referencia commands, como la 268).
+INSERT INTO public.commands(name) VALUES ('revisarCoberturaDiferencia');
+
 -- 2. Laboratorio, Salud de registros y acceso del runtime (como la 268).
 ALTER TABLE public.inventory_difference_reviews ENABLE ROW LEVEL SECURITY;
 CREATE POLICY rls_laboratorio ON public.inventory_difference_reviews AS PERMISSIVE FOR ALL TO innovatech_api
