@@ -344,7 +344,7 @@ const Conteos = () => {
         <p className="text-xs text-muted-foreground">{d?.items?.length ?? 0} conteo(s) · abre uno para capturar, enviar o decidir.</p>
       </div>
 
-      <NuevoConteo open={nuevo} onOpenChange={setNuevo} onCreado={setAbierto} ciego={d?.settings?.conteo_ciego === true} />
+      <NuevoConteo open={nuevo} onOpenChange={setNuevo} onCreado={setAbierto} ciego={d ? d.settings?.conteo_ciego === true : true} />
       <ConteoDetalle id={abierto} onOpenChange={(o) => !o && setAbierto(null)} />
     </div>
   );

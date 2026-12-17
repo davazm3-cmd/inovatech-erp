@@ -111,19 +111,18 @@ export function ocultosInventario(ctx) {
   return ctx.ocultos ?? [];
 }
 export async function ocultosPorConteo(c, config, auth) {
-  const rows = (await c.query(`SELECT DISTINCT cl.sku_id::text AS sku_id,${folio('CC', 'k.number')} AS folio FROM inventory_counts k
+  const rows = (await c.query(`SELECT DISTINCT cl.sku_id::text AS sku_id FROM inventory_counts k
     JOIN inventory_count_lines cl ON (cl.laboratory_id,cl.count_id)=(k.laboratory_id,k.id)
     WHERE k.laboratory_id=$1 AND k.blind AND k.status='abierto' AND (k.created_by=$2 OR EXISTS(SELECT 1 FROM inventory_count_lines x
       WHERE x.laboratory_id=k.laboratory_id AND x.count_id=k.id AND x.counted_by=$2))`, [config.labId, auth.user_id])).rows;
   const skus = new Set(rows.map(r => r.sku_id));
   return {skus, lista: [...skus], visible: skuId => !skus.has(String(skuId)),
-    // D-9 (David, 2026-12-17): un solo aviso para quien cuenta, sin cuántos ni cuáles artículos. Los folios solo sirven al 409 del
-    // detalle de un artículo que la persona ya eligió.
-    parcial: skus.size > 0, folios: [...new Set(rows.map(r => r.folio))].sort()};
+    // D-9 (David, 2026-12-17): un solo aviso para quien cuenta, sin cuántos ni cuáles artículos ni el folio del conteo.
+    parcial: skus.size > 0};
 }
 export function exigirVisible(ocultos, skuId) {
   if (!ocultos.visible(skuId)) {
-    throw new ApiError(409, 'CONTEO_CIEGO_EN_CURSO', `estás contando este artículo a ciegas (${ocultos.folios.join(', ')}): su existencia se ve al enviar el conteo`);
+    throw new ApiError(409, 'CONTEO_CIEGO_EN_CURSO', `estás contando este artículo a ciegas: su existencia se ve al enviar el conteo`);
   }
 }
 
