@@ -64,7 +64,7 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,conceptoG
    {puedeQuitar&&<button type="button" className="captura-trabajo-quitar" disabled={disabled||Boolean(work.work_id)} onClick={()=>onRemove(work)}>Quitar trabajo</button>}
   </header>
   {estado}
-  {!work.category&&<p className="captura-extras-vacio" data-capture-id="captura.trabajo-simple.sin-tipo" data-capture-kind="mensaje" data-help-id="captura.trabajo.tipo">Elige Fija, Removible, Implante o Barras para habilitar los pasos siguientes.</p>}
+  {!work.category&&<p className="captura-extras-vacio" data-capture-id="captura.trabajo-simple.sin-tipo" data-capture-kind="mensaje" data-help-id="captura.trabajo.tipo">Elige Fija, Removible, Implante, Barras o Modelos para habilitar los pasos siguientes.</p>}
   <section className="captura-simple-paso" data-capture-id="captura.trabajo-simple.material-piezas" data-help-id="captura.trabajo.material" aria-label={`${esBarra?'Tipo de estructura':'Material'} y piezas del trabajo ${n}`}>{esBarra?<Paso num={3}>Tipo de estructura e implantes</Paso>:<Paso num={3}>{esModelo?'Modelo':'Material de trabajo'}</Paso>}
    <div className="captura-simple-material">
     <div className="captura-simple-material-campos">

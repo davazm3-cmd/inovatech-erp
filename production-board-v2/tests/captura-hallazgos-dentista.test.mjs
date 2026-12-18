@@ -38,5 +38,5 @@ test('D3: «Mis órdenes» se vuelve a leer al guardar o enviar desde la Captura
 // Barras no lleva terminación cervical y sus pasos se recorren (David, 2026-11-13): los avisos nombran los pasos, sin número.
 test('D8/D9: los avisos nombran los pasos de envío y archivo y los cuatro tipos de trabajo',()=>{
  assert.match(leer('apps/web/src/pages/CapturaOrdenPage.jsx'),/Marca «Lo que envía el dentista\/clínica» o agrega un escaneo en «Subir archivo»\./);
- assert.match(leer('apps/web/src/components/captura/TrabajoCapturaSimple.jsx'),/Elige Fija, Removible, Implante o Barras para habilitar los pasos siguientes\./);
+ assert.match(leer('apps/web/src/components/captura/TrabajoCapturaSimple.jsx'),/Elige Fija, Removible, Implante, Barras o Modelos para habilitar los pasos siguientes\./);
 });

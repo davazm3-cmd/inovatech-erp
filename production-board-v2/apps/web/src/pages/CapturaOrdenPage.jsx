@@ -153,7 +153,7 @@ export function pendientesBarraCaptura(form){
 // `conEscaneo`: la orden nueva ya tiene un archivo o enlace preparado; el servidor exige algo enviado o un escaneo.
 export function avisosRevisionCaptura(form,{nueva=false,conEscaneo=false}={}){
  const conceptos=(form.works??[]).flatMap((w,i)=>w.catalog_item_id?[]:[`Trabajo ${i+1}: elige ${w.category?'':'el tipo y '}el concepto principal.`]);
- const piezas=(form.works??[]).flatMap((w,i)=>w.category&&!piezasTrabajoCaptura(w).length?[`Trabajo ${i+1}: marca sus piezas en el odontograma.`]:[]);
+ const piezas=(form.works??[]).flatMap((w,i)=>w.category&&w.category!=='modelos'&&!piezasTrabajoCaptura(w).length?[`Trabajo ${i+1}: marca sus piezas en el odontograma.`]:[]);
  return [...conceptos,...piezas,...(form.header?.requesting_dentist_id?[]:['Elige el dentista solicitante.']),...pendientesBarraCaptura(form).map(x=>`Falta el ${x}.`)];
 }
 // R-133 (DEC-CAP-82): registrar o enviar exige algo enviado o un escaneo; guardar el borrador o publicar el presupuesto, no.
