@@ -1,13 +1,11 @@
 -- Modelos como quinto tipo de trabajo de Captura, después de Barras (David, 2026-12-18: «Agregar el tab de "Modelos" después
 -- de barras con sus respectivas opciones: Minimodelo, Unilateral, Bilateral»; sin odontograma, «a decir del laboratorio no
--- hace falta»). Igual que Barras (226): el tipo nuevo admite conceptos, alcances de segmento, especialidades del personal,
+-- hace falta»). Igual que Barras (226): el tipo nuevo admite conceptos, especialidades del personal,
 -- catálogos técnicos y demanda de materiales. Los conceptos, precios y rutas son datos del laboratorio (Configuración).
 ALTER TABLE catalog_items DROP CONSTRAINT catalog_items_category_check,
   ADD CONSTRAINT catalog_items_category_check CHECK (category IN ('fija','removible','implante','barras','modelos'));
 ALTER TABLE staff_members DROP CONSTRAINT staff_members_specialties_check,
   ADD CONSTRAINT staff_members_specialties_check CHECK (specialties <@ ARRAY['fija','removible','implante','barras','modelos']::text[]);
-ALTER TABLE customer_segment_scopes DROP CONSTRAINT customer_segment_scopes_work_type_check,
-  ADD CONSTRAINT customer_segment_scopes_work_type_check CHECK (work_type IN ('fija','removible','implante','barras','modelos'));
 
 -- Las funciones que enumeran los tipos se reescriben sobre su definición vigente, como en la 226: la migración se detiene si
 -- la lista esperada no aparece exactamente una vez.

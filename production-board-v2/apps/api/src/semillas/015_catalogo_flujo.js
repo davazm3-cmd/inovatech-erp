@@ -42,6 +42,10 @@ const RUTAS = [
       ['fresado', 'Fresado', 'produccion', 'obligatorio', 50], ['prueba-ajuste', 'Prueba de ajuste', 'acabado', 'obligatorio', 15]]},
     {status: 'borrador', notes: 'Borrador: falta definir el nodo de prueba en boca.', nodes: [['escaneo', 'Escaneo de modelo', 'escaneo', 'obligatorio', 25],
       ['diseno-cad', 'Diseño CAD', 'diseno', 'obligatorio', 40], ['fresado', 'Fresado', 'produccion', 'obligatorio', 50]]}]},
+  // Modelos: ruta de Impresión 3D (David, 2026-12-18); nodos de ejemplo.
+  {code: 'R-MOD-001', name: 'Modelo impreso', line: 'modelos', variant: 'Modelo impreso · resina', versions: [
+    {status: 'publicada', notes: 'Impresión 3D.', nodes: [['recepcion', 'Recepción de archivos', 'recepcion', 'obligatorio', 10],
+      ['impresion-3d', 'Impresión 3D', 'produccion', 'obligatorio', 60]]}]},
 ];
 // Variantes de catálogo SINTÉTICAS (nombres del prototipo) → ruta propuesta. Receta: [SKU, cantidad por unidad, nodo].
 export const VARIANTES = [
@@ -50,7 +54,7 @@ export const VARIANTES = [
   ['fija', 'Puente metal-cerámica', 'R-FIJA-002', [['SKU-COCR', '5', 'fundicion'], ['SKU-PORC-OPACA', '10', 'ceramica']]],
   ['fija', 'Puente de zirconio', 'R-FIJA-001', [['SKU-ZIR-DISCO', '1', 'fresado']]],
   ['fija', 'Carilla de porcelana', 'R-FIJA-001', [['SKU-PORC-OPACA', '2', 'caracterizacion']]],
-  // Toda variante de categoría crítica (fija, removible, implante, barras) necesita receta: sin ella, el evento de la orden
+  // Toda variante de categoría crítica (fija, removible, implante, barras, modelos) necesita receta: sin ella, el evento de la orden
   // queda en cuarentena para resolución autorizada (regla heredada de demanda efectiva).
   ['fija', 'Inlay de composite', 'R-FIJA-001', [['SKU-RESINA', '2', 'caracterizacion']]],
   ['removible', 'Prótesis total', 'R-REM-001', [['SKU-RESINA', '20', 'procesado']]],
@@ -61,8 +65,9 @@ export const VARIANTES = [
   ['implante', 'Corona sobre implante', 'R-IMP-002', [['SKU-ZIR-DISCO', '1', 'fresado'], ['SKU-TORNILLO', '1', 'prueba-ajuste']]],
   ['barras', 'Barra de fijación', 'R-IMP-001', [['SKU-COCR', '8', 'fresado-ti'], ['SKU-TORNILLO', '4', 'tornillos']]],
   ['barras', 'Prótesis híbrida', 'R-IMP-001', [['SKU-RESINA', '25', 'revestimiento'], ['SKU-TORNILLO', '4', 'tornillos']]],
+  ['modelos', 'Modelo impreso', 'R-MOD-001', [['SKU-RESINA', '2', 'impresion-3d']]],
 ];
-const RUTA_BASE = {fija: 'R-FIJA-001', removible: 'R-REM-001', implante: 'R-IMP-002', barras: 'R-IMP-001'};
+const RUTA_BASE = {fija: 'R-FIJA-001', removible: 'R-REM-001', implante: 'R-IMP-002', barras: 'R-IMP-001', modelos: 'R-MOD-001'};
 const RUTA_DENTAL = {'dental-v1/bridge': 'R-FIJA-002', 'dental-v1/total': 'R-REM-001', 'dental-v1/mixed': 'R-FIJA-001'};
 
 export async function sembrar(c, config) {
