@@ -111,6 +111,15 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
 .wiz-fin{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:22px clamp(14px,3vw,28px);display:grid;gap:12px}
 .wiz-fin ul{margin:0;padding-left:20px;display:grid;gap:6px}
 .wiz-fin li button{min-height:0;padding:2px 0;border:0;background:none;color:var(--accent);text-decoration:underline;text-align:left}
+/* Dictado (David, 2026-12-17): micrófono junto a cada campo de respuesta libre; escribe lo que se dicta. */
+.dictar{display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.mic{font:inherit;min-height:44px;padding:8px 16px;border-radius:999px;border:1.5px solid var(--accent);background:transparent;color:var(--ink);cursor:pointer;display:inline-flex;gap:8px;align-items:center}
+.mic svg{width:20px;height:20px;flex:none}
+.mic[aria-pressed="true"]{background:#b93a32;border-color:#b93a32;color:#fff}
+.mic[aria-pressed="true"] svg{animation:latido 1.2s ease-in-out infinite}
+.mic[disabled]{opacity:.45;cursor:default}
+.dictar .nota{font-size:.85rem;color:var(--muted)}
+@keyframes latido{50%{opacity:.35}}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -244,6 +253,96 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
   }
   function pintarDudas(){ for (const h of Object.values(hilos)) h.pintar(); }
 
+  // ---------- Dictado (David, 2026-12-17) ----------
+  // Un micrófono junto a cada campo de respuesta libre: lo dictado se agrega al texto y se guarda como si se escribiera.
+  // Primero la capacidad «dictation» del artefacto; si no está (cuentas de fuera de la organización, otros navegadores), el
+  // reconocimiento de voz del navegador. Sin ninguno de los dos el micrófono no aparece y se sigue escribiendo.
+  const ICONO_MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/><path d="M8 21h8"/></svg>';
+  const mics = [];
+  let dict = null, dictModo = '', dictActivo = null, recWeb = null;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  function micPara(ta){
+    const txt = el('span', {text: 'Dictar'});
+    const b = el('button', {type: 'button', class: 'mic', 'aria-pressed': 'false', 'aria-label': 'Dictar la respuesta con el micrófono'});
+    const ico = el('span'); ico.innerHTML = ICONO_MIC; b.append(ico.firstChild, txt);
+    const nota = el('span', {class: 'nota', 'aria-live': 'polite'});
+    const caja = el('div', {class: 'dictar', hidden: ''}, b, nota);
+    const m = {b, txt, nota, caja, ta, base: ''};
+    b.addEventListener('click', () => { if (dictActivo === m) detenerDictado(); else if (!dictActivo) empezarDictado(m); });
+    mics.push(m);
+    return caja;
+  }
+  function pintarMics(){
+    for (const m of mics){
+      const activo = dictActivo === m;
+      m.b.setAttribute('aria-pressed', String(activo));
+      m.txt.textContent = activo ? 'Detener' : 'Dictar';
+      m.b.disabled = !!dictActivo && !activo;
+      if (activo) m.nota.textContent = 'Escuchando… hable con calma; toque «Detener» al terminar.';
+      else if (m.nota.dataset.fija !== '1') m.nota.textContent = '';
+    }
+  }
+  function mostrarMics(si){ for (const m of mics) m.caja.hidden = !si; }
+  const ponerTexto = (m, extra) => { m.ta.value = m.base + extra; m.ta.dispatchEvent(new Event('input', {bubbles: true})); };
+  const sumarFinal = (m, frase) => { frase = (frase || '').trim(); if (!frase) return; m.base += frase + ' '; ponerTexto(m, ''); };
+  function terminarDictado(){
+    const m = dictActivo; if (!m) return;
+    dictActivo = null; recWeb = null;
+    m.ta.value = m.ta.value.replace(/\s+$/, ''); m.ta.dispatchEvent(new Event('input', {bubbles: true})); m.ta.dispatchEvent(new Event('blur'));
+    pintarMics();
+  }
+  function fallaDictado(m, texto, ocultar){
+    if (ocultar){ mostrarMics(false); }
+    else { m.nota.dataset.fija = '1'; m.nota.textContent = texto; setTimeout(() => { m.nota.dataset.fija = ''; if (dictActivo !== m) m.nota.textContent = ''; }, 8000); }
+    terminarDictado();
+  }
+  function empezarDictado(m){
+    m.base = m.ta.value && !/\s$/.test(m.ta.value) ? m.ta.value + ' ' : m.ta.value;
+    m.nota.dataset.fija = '';
+    dictActivo = m; pintarMics();
+    if (dictModo === 'claude'){
+      dict.start().catch(e => {
+        const c = e && e.code;
+        if (c === 'not_granted') fallaDictado(m, '', true);
+        else fallaDictado(m, c === 'dismissed' ? 'No se dio permiso al micrófono. Toque «Dictar» de nuevo para intentarlo.' : 'No se pudo usar el micrófono. Puede escribir su respuesta.');
+      });
+      return;
+    }
+    try {
+      const r = new SR(); recWeb = r;
+      r.lang = 'es-MX'; r.continuous = true; r.interimResults = true;
+      r.onresult = ev => {
+        if (dictActivo !== m) return;
+        let parcial = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i++){
+          const res = ev.results[i];
+          if (res.isFinal) sumarFinal(m, res[0].transcript); else parcial += res[0].transcript;
+        }
+        ponerTexto(m, parcial);
+      };
+      r.onerror = ev => {
+        if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') fallaDictado(m, '', true);
+        else if (ev.error !== 'no-speech' && ev.error !== 'aborted') fallaDictado(m, 'No se pudo usar el micrófono. Puede escribir su respuesta.');
+      };
+      r.onend = () => { if (dictActivo === m && recWeb === r) terminarDictado(); };
+      r.start();
+    } catch (e) { fallaDictado(m, '', true); }
+  }
+  function detenerDictado(){
+    const m = dictActivo; if (!m) return;
+    if (dictModo === 'claude') dict.stop().catch(() => {}).finally(() => { if (dictActivo === m) terminarDictado(); });
+    else if (recWeb) recWeb.stop(); else terminarDictado();
+  }
+  function prepararDictado(d){
+    if (d){
+      dict = d; dictModo = 'claude';
+      d.onPartial(({text}) => { if (dictActivo) ponerTexto(dictActivo, text || ''); });
+      d.onFinal(({text}) => { if (dictActivo) sumarFinal(dictActivo, text); });
+      d.onState(({state}) => { if (state === 'idle') terminarDictado(); else pintarMics(); });
+      mostrarMics(true);
+    } else if (SR){ dictModo = 'web'; mostrarMics(true); }
+  }
+
   // ---------- Fichas de preguntas ----------
   function fichaPregunta(q){
     const key = q.docId;
@@ -274,7 +373,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
         ta.addEventListener('input', () => { est.incisos[i.k] = ta.value; programar(); });
         ta.addEventListener('blur', () => { if (sucio) guardar(); });
         refs['i' + i.k] = ta;
-        subs.append(el('div', {class: 'sub'}, el('label', {for: id}, el('span', {class: 'k', text: '(' + i.k + ')'}), el('span', {text: i.texto})), ta));
+        subs.append(el('div', {class: 'sub'}, el('label', {for: id}, el('span', {class: 'k', text: '(' + i.k + ')'}), el('span', {text: i.texto})), ta, micPara(ta)));
       }
       art.append(subs);
     }
@@ -298,7 +397,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     const com = el('textarea', {id: cid, placeholder: DATA.rol === 'david' ? 'Tu propia opción, o lo que quieras agregar.' : 'Escriba aquí su propia respuesta, excepciones o lo que falte.'});
     com.addEventListener('input', () => { est.comentario = com.value; programar(); });
     com.addEventListener('blur', () => { if (sucio) guardar(); });
-    art.append(el('div', {class: 'comentario'}, el('label', {for: cid, text: DATA.rol === 'david' ? 'Otra opción / comentario' : 'Otra / comentario'}), com));
+    art.append(el('div', {class: 'comentario'}, el('label', {for: cid, text: DATA.rol === 'david' ? 'Otra opción / comentario' : 'Otra / comentario'}), com, micPara(com)));
     art.append(el('div', {class: 'pie-ficha'}, estado));
     const vista = [].concat(q.explica && q.explica.length ? ['Para entender la pregunta: ' + q.explica.join(' ')] : [], q.pregunta ? [q.pregunta] : [], q.incisos.map(i => 'Inciso (' + i.k + '): ' + i.texto), q.hoy ? ['Hoy el sistema: ' + q.hoy] : [], q.opciones.length ? ['Opciones para elegir: ' + q.opciones.map(o => '«' + o.titulo + '»' + (o.sugerida ? ' (marcada «Sugerida»)' : '')).join('; ')] : []);
     const cd = cajaDuda(key, q.titulo, vista.join('\n'), q.expediente, 'pregunta'); if (cd) art.append(cd);
@@ -329,7 +428,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     nota.addEventListener('input', () => { est.nota = nota.value; estado.textContent = 'Escribiendo…'; clearTimeout(temp); temp = setTimeout(guardar, 900); });
     nota.addEventListener('blur', () => { if (temp) guardar(); });
     caja.append(el('label', {class: 'ck', for: 'k-' + key}, ck, el('span', {class: 'cab'}, e.id ? el('b', {text: e.id}) : null, el('span', {text: e.texto}))),
-      nota, el('div', {class: 'pie-ficha'}, estado, el('span', {class: 'rel', text: 'Marque «Ya lo mandé» cuando lo envíe.'})));
+      nota, micPara(nota), el('div', {class: 'pie-ficha'}, estado, el('span', {class: 'rel', text: 'Marque «Ya lo mandé» cuando lo envíe.'})));
     const cd = cajaDuda(key, e.texto, e.texto, e.expediente, 'entrega'); if (cd) caja.append(cd);
     entregas[key] = {enviado: () => est.enviado, aplicar: d => {
       if (temp || (document.activeElement === nota)) { pintarCuenta(); return; }
@@ -415,6 +514,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
 
   // ---------- Base ----------
   const aviso = $('#aviso');
+  if (mics.length){ if (window.claude) window.claude.use('dictation').then(prepararDictado, () => prepararDictado(null)); else prepararDictado(null); }
   if (DUDAS && window.claude) window.claude.use('sample').then(s => { sample = s; if (s) for (const h of Object.values(hilos)) h.det.hidden = false; });
   (async () => {
     db = window.claude ? await window.claude.use('db') : null;
