@@ -30,8 +30,8 @@ export default function ResumenInventarios({ resumen, onElegir, onAbierto }) {
   const puede = (pestana) => puedeAbrir('inventarios', pestana, can);
   const equipos = useApiQuery(abierto && permisos.listo && permisos.equipos ? '/equipos/resumen' : null);
   const r = resumen.data;
-  // Tapa el aviso de la vista de atrás solo con el panel abierto y sus cifras cargadas (ahí sale el suyo); al desmontarse lo destapa.
-  const tapa = abierto && !!r;
+  // Tapa el aviso de la vista de atrás solo con el panel abierto mostrando su propio aviso; al desmontarse lo destapa.
+  const tapa = abierto && !!r?.partial_total;
   useEffect(() => { onAbierto?.(tapa); return () => onAbierto?.(false); }, [tapa, onAbierto]);
   const elegir = (key, subvista) => { onElegir?.(key, subvista); setAbierto(false); };
   const estado = (s) => r?.by_state?.find((x) => x.state === s)?.posiciones ?? 0;
