@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { Loader2, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { download } from '@/lib/api';
@@ -43,8 +43,12 @@ export const Vacio = (props) => <EmptyState {...props} />;
 
 // D-9 (David, 2026-12-16): mientras la sesión cuenta artículos a ciegas, los totales que ve los dejan fuera. El aviso no dice
 // cuántos ni cuáles faltan, ni su valor; es el único aviso del conteo ciego en Inventarios (David, 2026-12-17).
+// Un solo aviso en pantalla (David, 2026-12-18): con el panel Resumen abierto encima, la vista de atrás no repite el suyo.
+const AvisoTapado = createContext(false);
+export const AvisoTapadoProvider = AvisoTapado.Provider;
 export function AvisoTotalParcial({ parcial }) {
-  if (!parcial) return null;
+  const tapado = useContext(AvisoTapado);
+  if (!parcial || tapado) return null;
   return (
     <p className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900" data-testid="inv-aviso-total-parcial">
       Total parcial: no incluye los artículos que estás contando

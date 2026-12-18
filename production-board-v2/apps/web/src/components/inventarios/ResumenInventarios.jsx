@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BarChart3, ChevronDown, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -23,13 +23,16 @@ const Cifra = ({ valor, etiqueta, onClick, alerta, testId }) => (
   </button>
 );
 
-export default function ResumenInventarios({ resumen, onElegir }) {
+export default function ResumenInventarios({ resumen, onElegir, onAbierto }) {
   const [abierto, setAbierto] = useState(false);
   const permisos = usePermisos();
   const { can } = useSession();
   const puede = (pestana) => puedeAbrir('inventarios', pestana, can);
   const equipos = useApiQuery(abierto && permisos.listo && permisos.equipos ? '/equipos/resumen' : null);
   const r = resumen.data;
+  // Tapa el aviso de la vista de atrás solo con el panel abierto y sus cifras cargadas (ahí sale el suyo); al desmontarse lo destapa.
+  const tapa = abierto && !!r;
+  useEffect(() => { onAbierto?.(tapa); return () => onAbierto?.(false); }, [tapa, onAbierto]);
   const elegir = (key, subvista) => { onElegir?.(key, subvista); setAbierto(false); };
   const estado = (s) => r?.by_state?.find((x) => x.state === s)?.posiciones ?? 0;
   const conValor = !!r?.costs?.method;

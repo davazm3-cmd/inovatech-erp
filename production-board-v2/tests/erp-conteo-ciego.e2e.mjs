@@ -68,7 +68,9 @@ async function recorrido(page) {
   const out = {};
   await abrirModulo(page, 'Inventarios');
   for (const v of ['resumen', 'existencias', 'por-ubicacion', 'valor', 'reorden']) {
-    if (v === 'existencias') await abrirVistaInventarios(page, 'catalogo');
+    // El Resumen se abre encima del Catálogo ya cargado: en pantalla queda un solo aviso, el del panel (David, 2026-12-18).
+    if (v === 'resumen') {await abrirVistaInventarios(page, 'catalogo'); await avisos(page); await abrirVistaInventarios(page, 'resumen');}
+    else if (v === 'existencias') await abrirVistaInventarios(page, 'catalogo');
     else if (v === 'valor') {
       // «Valor y reportes»: abre la vista y, si la sesión ve el valor, su subvista.
       await abrirVistaInventarios(page, 'reportes');
@@ -76,7 +78,8 @@ async function recorrido(page) {
       if (await page.getByTestId('inv-tab-valor').count()) await page.getByTestId('inv-tab-valor').click();
     } else await abrirVistaInventarios(page, v);
     out[v] = await avisos(page);
-    if (v === 'resumen') await page.keyboard.press('Escape');
+    // Al cerrar el panel, el Catálogo de atrás vuelve a mostrar su aviso.
+    if (v === 'resumen') {await page.keyboard.press('Escape'); out['resumen-cerrado'] = await avisos(page);}
   }
   await abrirModulo(page, 'Inteligencia de Negocios');
   await abrirVistaInteligencia(page, 'hoy');
@@ -181,6 +184,22 @@ test('D-9 · quien cuenta a ciegas y ve Inteligencia: un solo aviso de total par
     // Inventarios: un solo aviso por vista. Inteligencia: el aviso en cada consulta que usó cifras de Inventarios (al menos una).
     assert.deepEqual(Object.entries(ciego).filter(([v, n]) => (['hoy', 'areas'].includes(v) ? n < 1 : n !== 1)), [], `aviso en cada vista: ${JSON.stringify(ciego)}`);
     assert.deepEqual(Object.values(await recorrido(coord.page)).filter(Boolean), [], 'otro usuario: total completo y sin aviso');
+    // Mientras cuenta, el formulario de un conteo por lote del mismo artículo no dice «Sin existencias» (sería falso): sale el aviso.
+    await abrirModulo(adm.page, 'Inventarios');
+    await abrirVistaInventarios(adm.page, 'conteos');
+    await adm.page.getByTestId('inv-conteo-nuevo').click();
+    await adm.page.getByTestId('inv-conteo-almacen').click();
+    await adm.page.getByRole('option', {name: p.almacen, exact: true}).click();
+    await adm.page.getByTestId('inv-conteo-alcance').click();
+    await adm.page.getByRole('option', {name: 'Por lote'}).click();
+    await adm.page.getByTestId('inv-conteo-sku').click();
+    await adm.page.getByRole('option').filter({hasText: `${p.sku} ·`}).first().click();
+    const hoja = adm.page.getByRole('dialog');
+    await hoja.getByTestId('inv-aviso-total-parcial').waitFor();
+    assert.equal(await hoja.getByTestId('inv-aviso-total-parcial').innerText(), AVISO);
+    const lote = (await adm.page.getByTestId('inv-conteo-lote').innerText()).trim();
+    assert.ok(!lote.includes('Sin existencias'), lote);
+    await adm.page.keyboard.press('Escape');
     // Captura lo que hay y envía: vuelve el total completo.
     let det = await leer(adm.page, `/inventario/conteos/${conteo.body.count_id}`);
     const [{sistema}] = await q('SELECT on_hand::text AS sistema FROM stock_balances WHERE lot_id=$1 AND warehouse_id=$2', [p.lot_id, p.warehouse_id]);

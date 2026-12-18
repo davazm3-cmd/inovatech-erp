@@ -23,7 +23,7 @@ import {
 import { cn } from '@/lib/utils';
 import { COUNT_STATUS, COUNT_SCOPES, fmtQty, fmtSigned, fmtDateTime, isQty } from './meta';
 import { toneBadge } from './shared';
-import { QueryState, Vacio, CampoSelect, CampoNota, MotivoDialog } from './ui';
+import { QueryState, Vacio, CampoSelect, CampoNota, MotivoDialog, AvisoTotalParcial } from './ui';
 import { useDebounced, useInvCommand, useInvQuery, usePermisos } from './useInventario';
 import Evidencias from './Evidencias';
 
@@ -63,9 +63,14 @@ function NuevoConteo({ open, onOpenChange, onCreado, ciego }) {
               options={(cat?.articulos ?? []).filter((a) => a.active).map((a) => ({ value: a.id, label: `${a.code} · ${a.name}` }))} />
           )}
           {scope === 'lote' && (
-            <CampoSelect label="Lote en el almacén" value={pos} onChange={setPos} disabled={!sku} testId="inv-conteo-lote"
-              placeholder={lotes.data && !lotes.data.items.length ? 'Sin existencias en ese almacén' : 'Selecciona…'}
-              options={(lotes.data?.items ?? []).map((p) => ({ value: p.lot.id, label: ciego ? p.lot.code : `${p.lot.code} · ${fmtQty(p.on_hand, p.sku.unit)}` }))} />
+            <>
+              {/* D-9: si la lista sale vacía porque quien abre el conteo cuenta ese artículo a ciegas, no se dice «sin existencias»
+                  (sería falso); sale el aviso único de total parcial, sin decir cuál artículo. */}
+              <CampoSelect label="Lote en el almacén" value={pos} onChange={setPos} disabled={!sku} testId="inv-conteo-lote"
+                placeholder={lotes.data && !lotes.data.items.length ? (lotes.data.partial_total ? 'Sin lotes para mostrar' : 'Sin existencias en ese almacén') : 'Selecciona…'}
+                options={(lotes.data?.items ?? []).map((p) => ({ value: p.lot.id, label: ciego ? p.lot.code : `${p.lot.code} · ${fmtQty(p.on_hand, p.sku.unit)}` }))} />
+              <AvisoTotalParcial parcial={lotes.data?.partial_total && !lotes.data.items.length} />
+            </>
           )}
           <CampoNota label="Notas" value={nota} onChange={setNota} placeholder="Motivo del conteo, zona…" />
         </div>
