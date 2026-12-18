@@ -51,7 +51,7 @@ const linkReceipt=receiptFrom({operation_id:z.string(),link_id:z.string()});
 const directReceipt=receiptFrom({operation_id:z.string(),order_id:z.string(),revision:z.string(),header_revision:z.string(),
  works:z.array(z.object({client_work_key:z.string(),work_id:z.string(),work_revision:z.string()})),folio:z.string().nullable(),
  review_status:z.string(),published_at:z.unknown(),quote_valid_until:z.string().nullable(),warnings:z.array(z.unknown()).optional(),suggestions:z.array(z.unknown()).optional(),
- request_id:z.string().optional(),review_id:z.string().optional(),acceptance_errors:z.array(z.object({code:z.string(),message:z.string()}).passthrough()).optional()});
+ request_id:z.string().optional(),review_id:z.string().optional()});
 const invalidMedia='Los archivos o enlaces preparados cambiaron. Vuelve a consultarlos antes de continuar.';
 const tokenHash=(key,suffix)=>createHash('sha256').update(`${key}:${suffix}`).digest('hex');
 
@@ -267,26 +267,20 @@ export async function registrar({app,pool,config,options={}}){
       const requested=w.requested_due_date??vigente.header.requested_due_date??null;
       return {work_id:w.work_id,committed_due_date:fecha,requested_due_date_response:row.requested_due_date_response??(requested?(requested===fecha?'aceptada':'contrapropuesta'):null),
        reason_code:row.reason_code??null,reason:row.reason??null};});
-     // Si la orden no cumple lo que pide aceptar (calendario, estado del cliente, precios, fechas…), se registra igual y queda Por
-     // aceptar: el recibo dice qué faltó (David, 2026-12-18: registrar nunca se bloquea por la aceptación).
+     // David (2026-12-18): «Por aceptar» es solo para las órdenes de clínicas y dentistas independientes. La del laboratorio nace
+     // aceptada; si le falta algo para aceptarse no se registra y el rechazo dice qué falta (o Recepción pide la aprobación de
+     // Coordinación, que sí la deja Por aceptar).
      const sinFecha=commitments.findIndex(row=>!row.committed_due_date);
-     await c.query('SAVEPOINT aceptacion_alta');
-     try{
-      if(sinFecha>=0)throw new ApiError(422,'COMPROMISOS_INCOMPLETOS',`Trabajo ${sinFecha+1}: no hay fecha propuesta; fija su fecha compromiso al aceptarla.`);
-      const acceptOp=await suboperation(c,config,{auth,key,command:'aceptarPedidoCaptura',body:clinical,orderId:draft.order_id});
-      const admin=(await c.query('SELECT revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,draft.order_id])).rows[0];
-      const accepted=await aceptarPedidoCaptura(c,config,{auth,key:acceptOp,orderId:draft.order_id,
-       body:{context_id:body.context_id,expected_revision:admin.revision,expected_order_revision:result.revision,
-        quote_revision:quote.quote_revision,priority:acceptance.priority,site_id:acceptance.site_id,
-        observations:acceptance.observations,commitments}});
-      await completeSuboperation(c,config,auth,acceptOp,draft.order_id,accepted);
-      await c.query('RELEASE SAVEPOINT aceptacion_alta');
-      result={...result,review_status:'revisada_conforme',review_id:accepted.review_id};
-     }catch(e){
-      if(!(e instanceof ApiError)||![409,422].includes(e.status)||e.duplicate)throw e;
-      await c.query('ROLLBACK TO SAVEPOINT aceptacion_alta');
-      result={...result,review_status:'en_revision',acceptance_errors:e.acceptance_errors??[{code:e.code,message:e.message}]};
-     }
+     if(sinFecha>=0){const e=new ApiError(409,'ACEPTACION_INCOMPLETA','Falta completar los requisitos de aceptación.');
+      e.acceptance_errors=[{code:'COMPROMISOS_INCOMPLETOS',message:`Trabajo ${sinFecha+1}: no hay fecha propuesta; fija su fecha compromiso.`}];throw e;}
+     const acceptOp=await suboperation(c,config,{auth,key,command:'aceptarPedidoCaptura',body:clinical,orderId:draft.order_id});
+     const admin=(await c.query('SELECT revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,draft.order_id])).rows[0];
+     const accepted=await aceptarPedidoCaptura(c,config,{auth,key:acceptOp,orderId:draft.order_id,
+      body:{context_id:body.context_id,expected_revision:admin.revision,expected_order_revision:result.revision,
+       quote_revision:quote.quote_revision,priority:acceptance.priority,site_id:acceptance.site_id,
+       observations:acceptance.observations,commitments}});
+     await completeSuboperation(c,config,auth,acceptOp,draft.order_id,accepted);
+     result={...result,review_status:'revisada_conforme',review_id:accepted.review_id};
     }
    }
    if(approval_request){
