@@ -65,7 +65,7 @@ laboratorio eligió; donde la pregunta pedía confirmarlo y no lo dijo, la duda 
 | r4 · Placas provisionales, unilateral y bilateral | **B** | «Prueba de dientes en cera. Incluidas en el precio.» Comentario: «tambien existe la posibilidad de prueba de rodillos segun lo solicite el dr» | Prueba de dientes en cera incluida en el precio. Manda el comentario, que agrega: también puede haber prueba de rodillos cuando el dentista la solicite. No dice si la de rodillos va incluida. | Parcial: igual que f3; la de rodillos queda como opcional a petición del dentista, sin precio dicho (§2, DUDA-PPT-5) |
 | r5 · Flexible, unilateral y bilateral | **B** | «Rodillos y dientes. Incluidas en el precio.» | Dos pruebas, rodillos y dientes, incluidas en el precio. | Parcial: igual que f3 |
 | r6 · Carillas oclusales | **C** propuesta propia | «carillas oclusales no, unicamente incrustaciones» | El laboratorio no hace carillas oclusales; solo incrustaciones. | Ya consta en lo esencial (`DECISIONES-RESPUESTAS-LABORATORIO-20261030.md:136`, PRO-01 omite carillas oclusales) |
-| r7 · Guarda acetato (rígida / blanda) y guarda termomolde | **A** | «Sin pruebas.» | Sin pruebas. | Sin efecto: las guardas se quitaron del catálogo el 2026-11-10 y PRO-33 (2026-10-31) dice que no se manejan (`…-20261030.md:140`); ver DUDA-PPT-6 |
+| r7 · Guarda acetato (rígida / blanda) y guarda termomolde | **A** | «Sin pruebas.» | Sin pruebas. | Sin efecto: las guardas se quitaron del catálogo el 2026-11-10 y PRO-33 (2026-10-31) dice que no se manejan (`…-20261030.md:140`); ver DUDA-PPT-6. **(Sustituido el 2026-12-17: la lista de precios 2026 del laboratorio trae guardas y David decidió darlas de alta; ver `DECISIONES-DISCREPANCIAS-SPEC.md`)** Con eso, las guardas van sin pruebas. |
 | r8 · Estampados individuales | **C** propuesta propia | «no lo manejamos» | El laboratorio no maneja estampados individuales. | Ya consta en lo esencial (`…-20261030.md:136`); según r8 («no lo manejamos»), sin confirmación expresa del laboratorio sobre o3; ver DUDA-PPT-6 |
 | r9 · Modelos impresos: bilateral, unilateral, modelo y mini modelo | **A** | «Sin pruebas.» | Sin pruebas. | Parcial: igual que f3 |
 
@@ -81,7 +81,7 @@ laboratorio eligió; donde la pregunta pedía confirmarlo y no lo dijo, la duda 
 
 | Punto | Respuesta del laboratorio | Qué implica | Estado |
 |---|---|---|---|
-| Adicional | «Si mi petición es correcta, valida que 27 y 28 no se contrapongan con todas las demás o que estén en consonancia con ellas» | Pide comprobar que o2 y o3 (preguntas 27 y 28) no choquen con las demás respuestas. No es una regla del laboratorio, es una petición de revisión. | Hecha la comprobación documental: MXP, guardas y r8 ya están resueltos por decisiones anotadas, y de DUDA-PPT-6 solo sigue abierta la ruta de f8; no se resuelve aquí |
+| Adicional | «Si mi petición es correcta, valida que 27 y 28 no se contrapongan con todas las demás o que estén en consonancia con ellas» | Pide comprobar que o2 y o3 (preguntas 27 y 28) no choquen con las demás respuestas. No es una regla del laboratorio, es una petición de revisión. | Hecha la comprobación documental: MXP, guardas y r8 ya están resueltos por decisiones anotadas (las guardas, sustituidas el 2026-12-17 por la lista de precios 2026), y de DUDA-PPT-6 solo sigue abierta la ruta de f8; no se resuelve aquí |
 
 ## 2. Dudas reales detectadas (espera respuesta)
 
@@ -96,7 +96,7 @@ PPT-1 a PPT-6).
 | DUDA-PPT-3 | Qué pruebas lleva cada barra (zirconio PF1 y PF2/PF3, titanio con acrílico, semiprecisión con removible) y si van incluidas o con cargo, más allá de BAR-01, BAR-07 y la «prueba de CI» (BAR-13) | i1, i2, i3 |
 | DUDA-PPT-4 | Qué pruebas lleva la corona sobre implante y la placa total (y la caracterizada), y si van incluidas | i4, r3 |
 | DUDA-PPT-5 | Si el regreso de un provisional «a ajustes y modificaciones» y la prueba de rodillos de las placas provisionales cuentan para el tope de 3 y si se cobran | f9, r4 |
-| DUDA-PPT-6 | Dónde va la revisión del diseño de f8 en la ruta corta de o2 (recepción, diseño, impresión y entrega), y qué trabajos siguen la ruta corta y cuáles la de Removible. No se pregunta por lo ya decidido: MXP no existe (David, 2026-10-31); las guardas se quitaron del catálogo el 2026-11-10 (PRO-01 / PRO-33), por lo que r7 y la parte de guardas de o3 quedan sin efecto; y según r8 («no lo manejamos») no se manejan estampados, sin confirmación expresa del laboratorio sobre o3. | o2, o3, f8, PRO-33 |
+| DUDA-PPT-6 | Dónde va la revisión del diseño de f8 en la ruta corta de o2 (recepción, diseño, impresión y entrega), y qué trabajos siguen la ruta corta y cuáles la de Removible. No se pregunta por lo ya decidido: MXP no existe (David, 2026-10-31); las guardas se quitaron del catálogo el 2026-11-10 (PRO-01 / PRO-33), por lo que r7 y la parte de guardas de o3 quedan sin efecto **(sustituido el 2026-12-17: la lista de precios 2026 trae guardas y David decidió darlas de alta; r7 (sin pruebas) y o3 (ruta de Removible sin impresión de metal) vuelven a aplicar a las guardas; ver `DECISIONES-DISCREPANCIAS-SPEC.md`)**; y según r8 («no lo manejamos») no se manejan estampados, sin confirmación expresa del laboratorio sobre o3. | o2, o3, f8, PRO-33 |
 
 ## 3. Lo que ya estaba y no se duplica
 
