@@ -494,6 +494,7 @@
 #captura-maqueta .captura-simple-campo>span{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--m-suave)}
 #captura-maqueta .captura-simple-material{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
 #captura-maqueta .captura-simple-material-campos{flex:1 1 240px;display:flex;flex-direction:column;gap:8px}
+#captura-maqueta .captura-simple-instrucciones-paso{flex:1 1 100%;min-width:0}
 #captura-maqueta .captura-simple-piezas{font-size:14px;font-weight:600}
 /* Lo que envía el dentista/clínica: casillas compactas (David, 2026-11-19: la lista crece con lo que puede mandar el dentista). */
 #captura-maqueta .captura-simple-envios{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:6px}

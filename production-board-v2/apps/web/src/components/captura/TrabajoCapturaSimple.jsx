@@ -51,7 +51,8 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,conceptoG
  const esBarra=work.category==='barras',conTerminacion=terminacionActiva&&!esBarra,paso=k=>esBarra?(k<=4?k+1:k):!conTerminacion&&k>5?k-1:k,nombreMaterial=esBarra?'Tipo de estructura (barra)':'Material del trabajo';
  // BAR-11 (maqueta aprobada por David, 2026-12-06): en Barras van primero la estructura y los implantes (paso 3) y después
  // las instrucciones (paso 4); los pasos siguientes se recorren uno.
- // David, 2026-12-18: en el paso 3 de Fija, Removible e Implante va primero «Material de trabajo» y después las instrucciones.
+ // David, 2026-12-18: en el paso 3 de Fija, Removible e Implante van «Material de trabajo», después las instrucciones y al final
+ // el odontograma.
  const seccionInstrucciones=<section className="captura-simple-paso" data-capture-id="captura.trabajo-simple.paso-instrucciones" data-help-id="captura.trabajo.instrucciones">{esBarra?<Paso num={paso(3)}>Instrucciones de trabajo</Paso>:<h5 className="captura-simple-etiqueta">Instrucciones de trabajo</h5>}{instrucciones}</section>;
  return <article className="captura-trabajo-tarjeta abierto captura-simple-trabajo" style={{'--color-trabajo':color}} data-capture-instance={work.id} data-help-id="captura.trabajos" aria-label={`Trabajo ${n}`}>
   <header className="captura-simple-cabecera"><h3 className="captura-trabajo-titulo"><span className="captura-trabajo-color" aria-hidden="true"/>Trabajo {n}</h3>
@@ -73,6 +74,7 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,conceptoG
      <p className="captura-simple-piezas" role="status" data-capture-id="captura.trabajo-simple.piezas" data-help-id="captura.trabajo.piezas">{esBarra?'Implantes':'Piezas'}: {piezas.length?piezas.map(t=>`${t.tooth}${t.role==='pilar_removible'?' (gancho)':''}`).join(', '):modo==='arcada'&&line?.arch?`arcada ${line.arch}`:'ninguna'}</p>
      {aviso&&<p role="alert" data-capture-id="captura.trabajo-simple.aviso-toque">{aviso}</p>}
     </div>
+    {!esBarra&&<div className="captura-simple-instrucciones-paso">{seccionInstrucciones}</div>}
     <div className="captura-simple-odontograma" data-help-id="captura.odontograma" aria-label={`Odontograma del trabajo ${n}`}>
      <div className="captura-simple-odontograma-cabecera"><span className="captura-simple-etiqueta">Odontograma</span><span>Vista de frente al paciente</span></div>
      <div className="captura-simple-boca-caja" ref={cajaRef} style={{height:560*escalaBoca}}><div className="captura-simple-boca" style={{transform:`scale(${escalaBoca})`,transformOrigin:'top left',marginLeft:`calc(50% - ${330*escalaBoca}px)`}}>
@@ -101,7 +103,7 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,conceptoG
    {formato.length>0&&<div className="captura-simple-formato" role="group" aria-label={`Formato de implante del trabajo ${n}`} data-help-id="captura.trabajos"><span className="captura-simple-etiqueta">Formato de prótesis sobre implante</span>
     <div className="captura-simple-formato-campos">{formato.map(k=><CampoFormatoImplante key={k} campo={k} valor={line?.clinical_data?.[k]} onChange={v=>setForm(f=>fijarDatoClinicoCaptura(f,work.id,k,v))}/>)}</div></div>}
   </section>
-  {seccionInstrucciones}
+  {esBarra&&seccionInstrucciones}
   <section className="captura-simple-paso" data-capture-id="captura.trabajo-simple.colorimetro" data-help-id="captura.trabajo.colorimetro" aria-label={`Colorímetro del trabajo ${n}`}><Paso num={paso(4)}>Colorímetro</Paso>
    {guias.length||otroColor?<div className="captura-simple-material-campos">
     <label className="captura-simple-campo"><span>Guía de color</span><select data-capture-id="captura.trabajo-simple.color-guia" aria-label={`Guía de color del trabajo ${n}`} value={otroColor?'__otro':shade?.guide??''} disabled={bloqueado} onChange={e=>setForm(f=>e.target.value==='__otro'?fijarColorimetroCaptura(f,work.id,{other:''}):fijarColorimetroCaptura(f,work.id,{guide:e.target.value}))}><option value="">Sin color</option>{guias.map(g=><option key={g.id} value={g.id}>{g.label}</option>)}<option value="__otro">Otro</option></select></label>
