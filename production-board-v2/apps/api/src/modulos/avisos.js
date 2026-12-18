@@ -2,6 +2,7 @@ import {z} from 'zod';
 import {CHAT_NOTICE_VISIBLE_SQL,puedeAbrirAvisosChat} from '../dominio/captura-mensajes.js';
 import {ApiError} from '../security.js';
 import {parse, uuid} from '../contracts.js';
+import {AVISOS_FIJOS} from '../avisos-catalogo.js';
 import {readRoute, commandRoute, receiptFrom, labPermissions, cursorFor, page, AT, ID, atText, isoText, limitParam, cursorParam} from '../comun.js';
 
 // Panel de avisos. Un aviso es visible para quien tiene su permiso de audiencia con alcance laboratorio; la marca de
@@ -55,6 +56,35 @@ export async function registrar({app, pool, config}) {
       FROM notifications n ${LECTURAS}
       WHERE n.laboratory_id=$1 AND ${VISIBLE}`, [config.labId, auth.user_id, audiencia])).rows[0];
     return {...page(rows, q.limit, codec, r => [r.k_at, r.id], ['k_at']), counts};
+  });
+
+  // 276 (David, 2026-12-18): avisos fijos sin leer que la persona no ha quitado del recuadro de arriba a la derecha.
+  read('/api/v1/avisos/fijos', null, async (c, req, auth) => {
+    const audiencia = labPermissions(auth);
+    if (!audiencia.length) return {items: []};
+    const items = (await c.query(`SELECT n.id,n.kind,n.severity,n.module,n.title,n.body,n.entity,n.entity_id,${isoText('n.created_at')} AS created_at,o.customer_id
+      FROM notifications n ${LECTURAS}
+      LEFT JOIN orders o ON n.entity='orden' AND (o.laboratory_id,o.id)=(n.laboratory_id,n.entity_id)
+      WHERE n.laboratory_id=$1 AND ${VISIBLE} AND n.kind=ANY($4::text[]) AND NOT ${LEIDO}
+        AND NOT EXISTS(SELECT 1 FROM notification_pin_dismissals d WHERE (d.laboratory_id,d.notification_id,d.user_id)=(n.laboratory_id,n.id,$2))
+      ORDER BY n.created_at DESC,n.id DESC LIMIT 20`, [config.labId, auth.user_id, audiencia, AVISOS_FIJOS])).rows;
+    return {items};
+  });
+
+  // Quitar el recuadro sin leer el aviso: sigue como no leído en la campana.
+  command('/api/v1/avisos/fijos/sin-leer', {
+    name: 'quitarAvisoFijo', permissions: null,
+    schema: z.strictObject({id: uuid}),
+    receipt: receiptFrom({operation_id: z.string(), changed: z.string()}),
+    authorize: async ({auth}) => {if (!labPermissions(auth).length) throw new ApiError(403, 'NO_AUTORIZADO');},
+    execute: async ({client: c, auth, key, body}) => {
+      const audiencia = labPermissions(auth);
+      const visible = (await c.query(`SELECT n.id FROM notifications n WHERE n.laboratory_id=$1 AND ${VISIBLE} AND n.kind=ANY($4::text[]) AND n.id=$5`,
+        [config.labId, auth.user_id, audiencia, AVISOS_FIJOS, body.id])).rowCount;
+      const changed = visible ? (await c.query(`INSERT INTO notification_pin_dismissals(laboratory_id,notification_id,user_id) VALUES($1,$2,$3)
+        ON CONFLICT DO NOTHING`, [config.labId, body.id, auth.user_id])).rowCount : 0;
+      return {status: 200, result: {operation_id: key, changed: String(changed)}};
+    },
   });
 
   command('/api/v1/avisos/lectura', {

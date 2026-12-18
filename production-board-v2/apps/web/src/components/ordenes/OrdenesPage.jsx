@@ -89,7 +89,7 @@ import BorradoresLista from './BorradoresLista';
 import PorAceptarLista, { usePorAceptar } from './PorAceptarLista';
 import { api, download, describeError } from '@/lib/api';
 import { ordenDesdeApi } from '@/lib/operacion';
-import { AccionesOrden } from '@/components/ordenes/AccionesOrden';
+import { AccionesOrden, BotonAprobarOrden } from '@/components/ordenes/AccionesOrden';
 import { OrdenesSinAvance } from '@/components/ordenes/OrdenesSinAvance';
 import { useContextosCaptura } from '@/lib/contextosCaptura';
 import { unidadesPorEntregar } from '@/lib/entregaDirecta';
@@ -1297,6 +1297,7 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
           <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium', eg.chip)}>
             <span className={cn('h-1.5 w-1.5 rounded-full', eg.dot)} />{etiquetaEstadoGeneral(order)}
           </span>
+          <BotonAprobarOrden order={order} onChanged={onChanged} />
           {economia && (
             <ChipCobranza ad={ad} className="px-2.5 py-1 text-xs" data-testid="detalle-cobranza" />
           )}

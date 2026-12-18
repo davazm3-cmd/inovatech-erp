@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import NotificationsPanel from './NotificationsPanel';
+import AvisosFijos from './AvisosFijos';
 import { ToothMark } from './Sidebar';
 
 const initials = (name = '') => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '·';
@@ -152,6 +153,7 @@ const TopBar = ({ modules, activeModule, onModuleChange, onOpenMobileNav, onOpen
 
       {/* H-47: los avisos son del laboratorio (el servidor responde 403 sin un permiso de laboratorio): sin permisos no se piden. */}
       {delLaboratorio && <NotificationsPanel />}
+      {delLaboratorio && <AvisosFijos />}
 
       <div className="mx-1 hidden h-6 w-px bg-border sm:block" />
 

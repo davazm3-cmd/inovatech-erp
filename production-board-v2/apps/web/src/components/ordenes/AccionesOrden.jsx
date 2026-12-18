@@ -650,6 +650,29 @@ export function CancelarOrdenDialog({ order, open, onOpenChange, onDone }) {
   );
 }
 
+// David (2026-12-18): junto a la etiqueta «En revisión» va «Aprobar». Lo aprueban Recepción o Coordinación (ordenes.revisar). Una
+// orden de Captura se aprueba en su revisión de la Captura (fecha compromiso por trabajo); otra, con el diálogo de revisión.
+export function BotonAprobarOrden({ order, onChanged }) {
+  const { can } = useSession();
+  const captura = useContextosCaptura();
+  const [abierto, setAbierto] = useState(false);
+  if (order.cancelledAt || order.reviewStatus !== 'en_revision' || !can('ordenes.revisar')) return null;
+  if (order.captureSchema === 'captura-v1') {
+    const contexto = captura.contextoRevision(order.customerId);
+    return contexto ? (
+      <Button asChild size="sm" className="h-7 gap-1 px-2.5 text-xs" data-testid="aprobar-orden">
+        <a href={`/ordenes/${encodeURIComponent(order.id)}?context=${encodeURIComponent(contexto)}`}><CheckCircle2 className="h-3.5 w-3.5" /> Aprobar</a>
+      </Button>
+    ) : null;
+  }
+  return (
+    <>
+      <Button size="sm" className="h-7 gap-1 px-2.5 text-xs" data-testid="aprobar-orden" onClick={() => setAbierto(true)}><CheckCircle2 className="h-3.5 w-3.5" /> Aprobar</Button>
+      <RevisarOrdenDialog order={order} open={abierto} onOpenChange={setAbierto} onDone={onChanged} />
+    </>
+  );
+}
+
 export function AccionesOrden({ order, onChanged, onEntregar, compact = false }) {
   const { enviarComando } = useCommand();
   const { can } = useSession();

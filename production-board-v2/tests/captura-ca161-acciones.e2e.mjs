@@ -75,7 +75,8 @@ test('R-160/CA-225 navegador: altas explícitas y Volver sin conversión',{timeo
  const db=new pg.Pool(ownerDb(cargarConfig()));let browser;
  try{
   const f=await setup(db);browser=await chromium.launch();const lab=await login(browser,'admin-lab'),clinic=await login(browser,'logistica');
-  // «Registrar y aceptar» ya no está en la pantalla del alta (David, 2026-12-06): el laboratorio registra y acepta en la revisión.
+  // «Registrar y aceptar» ya no es un botón aparte (David, 2026-12-06), y desde el 2026-12-18 (David) quien puede aceptar registra
+  // aceptada la orden que levanta el laboratorio con «Registrar orden»: sin fecha propia, el compromiso es la fecha propuesta.
   const registeredPatient=`CA161 registrada SINTÉTICA ${randomUUID()}`;await fillOrder(lab.page,f,f.labContext,registeredPatient);
   assert.equal(await lab.page.getByRole('region',{name:'Registrar y aceptar ahora'}).count(),0);
   assert.equal(await lab.page.getByTestId('captura-alta-directa-registrar-aceptar').count(),0);
@@ -89,13 +90,26 @@ test('R-160/CA-225 navegador: altas explícitas y Volver sin conversión',{timeo
   assert.equal(await t1.getByText('Número de pruebas').count(),0);
   await t1.getByRole('checkbox',{name:'Este trabajo requiere pruebas'}).check();
   await t1.getByRole('textbox',{name:'Qué pruebas requiere el trabajo 1'}).fill('Prueba de estructura SINTÉTICA');
-  const registered=await send(lab.page,'captura-alta-directa-registrar','registrar',registeredPatient);
+  const registered=await send(lab.page,'captura-alta-directa-registrar','registrar_aceptar',registeredPatient);
   assert.deepEqual((await db.query('SELECT body,type FROM order_notes WHERE laboratory_id=$1 AND order_id=$2',[LAB_ID,registered.order_id])).rows,[{body:'Aviso de recepción SINTÉTICO',type:'aviso'}]);
   assert.deepEqual((await db.query('SELECT v.cervical_finish_other FROM works w JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision) WHERE w.laboratory_id=$1 AND w.order_id=$2 ORDER BY w.position',[LAB_ID,registered.order_id])).rows.map(r=>r.cervical_finish_other),['Chaflán invertido SINTÉTICO',null]);
   assert.equal((await db.query("SELECT count(*)::int AS n FROM order_state_changes WHERE laboratory_id=$1 AND order_id=$2 AND kind='envio'",[LAB_ID,registered.order_id])).rows[0].n,1);
   assert.equal((await db.query('SELECT priority FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[LAB_ID,registered.order_id])).rows[0].priority,'alta');
   assert.deepEqual((await db.query("SELECT kind,other_text FROM order_proofs p JOIN works w ON(w.laboratory_id,w.id)=(p.laboratory_id,p.work_id) WHERE p.laboratory_id=$1 AND p.order_id=$2 AND w.position=1",[LAB_ID,registered.order_id])).rows,[{kind:'otro',other_text:'Prueba de estructura SINTÉTICA'}]);
-  assert.equal((await db.query('SELECT count(*)::int AS n FROM order_reviews WHERE laboratory_id=$1 AND order_id=$2',[LAB_ID,registered.order_id])).rows[0].n,0);
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM order_reviews WHERE laboratory_id=$1 AND order_id=$2 AND outcome='conforme'",[LAB_ID,registered.order_id])).rows[0].n,1);
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM work_admin wa JOIN works w ON(w.laboratory_id,w.id)=(wa.laboratory_id,wa.work_id) WHERE w.laboratory_id=$1 AND w.order_id=$2 AND wa.committed_due_date IS NOT NULL",[LAB_ID,registered.order_id])).rows[0].n,2);
+
+  // «Se solicita aprobación por parte de Coordinación» (David, 2026-12-18): queda Por aceptar, el motivo va a notas internas y
+  // Coordinación (produccion.supervisar) recibe un aviso fijo; quien lo pide no lo recibe.
+  const requestedPatient=`CA161 solicitud SINTÉTICA ${randomUUID()}`;await fillOrder(lab.page,f,f.labContext,requestedPatient);
+  await lab.page.getByTestId('captura-solicitar-aprobacion').click();
+  await lab.page.getByTestId('captura-solicitud-motivo').fill('Duda con el color SINTÉTICA');
+  const requested=await send(lab.page,'captura-solicitud-enviar','registrar',requestedPatient);
+  assert.deepEqual((await db.query('SELECT body,category FROM order_notes WHERE laboratory_id=$1 AND order_id=$2',[LAB_ID,requested.order_id])).rows,
+   [{body:'Se solicita aprobación por parte de Coordinación: Duda con el color SINTÉTICA',category:'coordinacion'}]);
+  assert.deepEqual((await db.query("SELECT audience_permission,audience_except_user_id,body FROM notifications WHERE laboratory_id=$1 AND kind='captura.aprobacion_solicitada' AND entity_id=$2",[LAB_ID,requested.order_id])).rows,
+   [{audience_permission:'produccion.supervisar',audience_except_user_id:admin,body:'Duda con el color SINTÉTICA'}]);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM order_reviews WHERE laboratory_id=$1 AND order_id=$2',[LAB_ID,requested.order_id])).rows[0].n,0);
 
   const publishedPatient=`CA161 publicada SINTÉTICA ${randomUUID()}`;await fillOrder(lab.page,f,f.labContext,publishedPatient);
   const published=await send(lab.page,'captura-alta-directa-publicar','publicar',publishedPatient);

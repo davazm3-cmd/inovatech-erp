@@ -4,7 +4,7 @@ import {problemasBarraCaptura} from './captura-barras.js';
 import {TEXTO_ELEMENTO_REQUERIDO_ACEPTACION} from '../../../../shared/captura-textos-elementos.mjs';
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
-import {requireAny,labToday,audit,labScope} from '../comun.js';
+import {requireAny,labToday,audit,labScope,marcarLeidoParaTodos} from '../comun.js';
 import {requireSettingsCaptura} from './captura-configuracion.js';
 import {textoPreciosFaltantes,textoPrecioCeroSinDeclarar} from '../../../../shared/captura-textos-cotizacion.mjs';
 import {mensajePrecioPapelPendiente} from '../../../../shared/captura-cobro.mjs';
@@ -195,6 +195,8 @@ export async function aceptarPedidoCapturaConRevision(c,config,{auth,key,orderId
  await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:orderId,action:'pedido_aceptado',data:{review_id:review,quote_revision:quoteRevision,quote_revision_vista:quoteRevisionVista,reviewed_order_revision:dto.revision,work_revisions:dates.map(d=>({work_id:d.work_id,revision:d.work_revision}))}});
  await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'pedido_aceptado',title:'Pedido aceptado',data:{review_id:review,quote_revision:quoteRevision,quote_revision_vista:quoteRevisionVista}});
  await avisarCambioCaptura(c,config,{auth,key,orderId});
+ // David (2026-12-18): aceptada la orden, el aviso fijo «Se solicita aprobación por parte de Coordinación» ya no pide nada.
+ await marcarLeidoParaTodos(c,config,{kind:'captura.aprobacion_solicitada',entity:'orden',entityId:orderId});
  return {result:{operation_id:key,order_id:orderId,revision:updated.revision,review_id:review},quote_revision:quoteRevision};
 }
 export async function aceptarPedidoCaptura(c,config,args){return (await aceptarPedidoCapturaConRevision(c,config,args)).result;}
@@ -218,4 +220,22 @@ export async function devolverPedidoCaptura(c,config,{auth,key,orderId,body}){
  await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:orderId,action:'pedido_devuelto',data:{review_id:review,observations:body.observations,flagged_work_ids:flagged.map(w=>w.work_id)}});
  await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'pedido_devuelto',title:'Pedido devuelto para corrección',detail:body.observations.slice(0,2000),data:{review_id:review,flagged_work_ids:flagged.map(w=>w.work_id)}});
  return {operation_id:key,order_id:orderId,revision:updated.revision,review_id:review};
+}
+
+// Fechas propuestas de cada trabajo de la orden vigente (días hábiles de sus conceptos desde la recepción). Sin recepción, o si la
+// configuración no permite proponer, cada trabajo queda sin propuesta (null): la aceptación pide entonces la fecha con su motivo.
+// La usa el alta del laboratorio que nace aceptada (David, 2026-12-18) cuando Recepción no fija otra fecha.
+export async function propuestasFechasOrdenCaptura(c,config,order){
+ const vacias=()=>order.works.map(w=>({work_id:w.work_id,proposed_due_date:null}));
+ if(!order.header.received_at)return vacias();
+ try{
+  const clinical={dentition:order.header.dentition,tooth_states:order.tooth_states,works:order.works.map(w=>({id:w.work_id,revision:w.work_revision,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,lines:w.lines}))};
+  const catalog=await cargarCatalogoOdontograma(c,config,clinical),trabajos=[];
+  for(const work of order.works){const conceptos=[];for(const line of work.lines)for(const[id,version]of[[line.catalog_item_id,line.catalog_item_version],...(line.material_item_id?[[line.material_item_id,line.material_item_version]]:[])]){
+   const meta=catalog.get(`${id}/${version}`);let businessDays=meta?.business_days??null;
+   if(meta?.charge_unit==='celda'){const cell=(await c.query('SELECT active,business_days FROM removable_size_cells WHERE laboratory_id=$1 AND item_id=$2 AND version=$3 AND extension=$4 AND from_pieces=$5',[config.labId,id,version,line.cell_extension,line.cell_from_pieces])).rows[0];if(!cell?.active)return vacias();businessDays=cell.business_days;}
+   conceptos.push({item_id:id,item_version:version,business_days:businessDays,item_name:meta?.display_name??null});
+  }trabajos.push({id:work.work_id,tipo:work.category,conceptos});}
+  return await proponerFechasCaptura(c,config,{received_at:order.header.received_at,trabajos});
+ }catch(e){if(e instanceof ApiError&&[409,422].includes(e.status))return vacias();throw e;}
 }
