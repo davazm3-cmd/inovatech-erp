@@ -12,7 +12,7 @@ const RESPONSABLES = {escaneo: 'a0000000-0000-4000-8000-000000000002', recepcion
   entrega: 'a0000000-0000-4000-8000-000000000006'};
 // DEC-4 (migración 239): ejemplo del ajuste por estación; las demás quedan sin elegir (NULL), como en una instalación real.
 const BLOQUEO_DETIENE = {produccion: true, acabado: false};
-const LINEAS = [['fija', 'Fija'], ['removible', 'Removible'], ['implanto', 'Implanto'], ['barras', 'Barras']];
+const LINEAS = [['fija', 'Fija'], ['removible', 'Removible'], ['implanto', 'Implanto'], ['barras', 'Barras'], ['modelos', 'Modelos']];
 const CIERRE = [['inspeccion-final', 'Inspección final', 'calidad', 'obligatorio', 15], ['entrega', 'Folio, empaque y entrega', 'entrega', 'obligatorio', 10]];
 const RUTAS = [
   {code: 'R-FIJA-001', name: 'Corona de zirconio', line: 'fija', variant: 'Corona unitaria · zirconio', versions: [

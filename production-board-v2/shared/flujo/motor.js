@@ -1,4 +1,4 @@
-export const categoriaDeLinea = (line) => ({ fija: 'fija', removible: 'removible', implanto: 'implantologia', barras: 'barras' }[line] || 'otros');
+export const categoriaDeLinea = (line) => ({ fija: 'fija', removible: 'removible', implanto: 'implantologia', barras: 'barras', modelos: 'modelos' }[line] || 'otros');
 import {unidadParaEficiencia,kpiEficienciaFlujo,serieEficiencia} from './eficienciaFlujo.js';
 import {kpiPrecisionPronostico} from './precisionPronostico.js';
 

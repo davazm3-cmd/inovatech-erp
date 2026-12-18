@@ -1,7 +1,7 @@
 import{TIPOS_CAPTURA}from'./captura-catalogo.mjs';
 // Semantic clinical behavior, not a fixed list of laboratory subtypes: the concept remains type+base variant.
 // R-60/R-61: nombres de tipo tal como los muestra la SPEC (misma tabla que TIPOS_EDITOR de la pantalla).
-export const NOMBRES_TIPO_CAPTURA=Object.freeze({fija:'Fija',removible:'Removible',implante:'Implantes',barras:'Barras'});
+export const NOMBRES_TIPO_CAPTURA=Object.freeze({fija:'Fija',removible:'Removible',implante:'Implantes',barras:'Barras',modelos:'Modelos'});
 export const nombreTipoCaptura=tipo=>NOMBRES_TIPO_CAPTURA[tipo]??String(tipo);
 // V-073.
 export const mensajeConceptoDeOtroTipo=(concepto,tipoConcepto,tipoTrabajo)=>`${concepto} es de ${nombreTipoCaptura(tipoConcepto)} y este trabajo es de ${nombreTipoCaptura(tipoTrabajo)}. Búscalo en su tipo o cambia el tipo del trabajo.`;

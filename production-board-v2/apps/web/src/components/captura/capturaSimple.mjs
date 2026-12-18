@@ -2,7 +2,7 @@ import {arcadaFDI,ordenBoca} from '../../../../../shared/captura-odontograma.mjs
 
 // Captura simplificada (maqueta aprobada por David, 2026-10-30): cuatro tipos (Barras desde 2026-11-11), odontograma adulto y solo se tocan dientes.
 // El estado en boca (ausente o implante) ya no se elige: lo deduce el tipo del trabajo (David, 2026-10-30, «lo deduce el tipo»).
-export const TIPOS_SIMPLES={fija:'Fija',removible:'Removible',implante:'Implante',barras:'Barras'};
+export const TIPOS_SIMPLES={fija:'Fija',removible:'Removible',implante:'Implante',barras:'Barras',modelos:'Modelos'};
 export const ARCADAS_SIMPLES=[['superior','Superior'],['inferior','Inferior']];
 const def=i=>i?.definition??i;
 const rolesDe=i=>i?.roles??def(i)?.roles??[];

@@ -6,7 +6,7 @@ import {ETIQUETAS_FORMATO_IMPLANTE} from '../../../../../shared/captura-formato-
 import {TIPOS_CAPTURA,UNIDADES_COBRO,PAPELES_CAPTURA,CAMPOS_CLINICOS} from '../../../../../shared/captura-catalogo.mjs';
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 
-export const TIPOS = {fija:'Fija',removible:'Removible',implante:'Implantología',barras:'Barras'};
+export const TIPOS = {fija:'Fija',removible:'Removible',implante:'Implantología',barras:'Barras',modelos:'Modelos'};
 export const CLASES = {principal:'Principal (el trabajo)',material:'Material',extra:'Extra (se agrega a un trabajo)'};
 export const UNIDADES = {pieza:'Por pieza',unidad_puente:'Por unidad de puente',papel_puente:'Por papel en el puente',aparato:'Por aparato',
   arcada:'Por arcada',protesis:'Por prótesis',gancho:'Por gancho',cantidad:'Por cantidad',celda:'Por tamaño (tabla de celdas)',incluido:'Incluido (sin precio propio)'};

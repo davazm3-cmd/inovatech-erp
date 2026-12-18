@@ -1131,5 +1131,5 @@ export const ROLES_OPERATIVOS = {
   coordinador: 'Coordinador', recepcion: 'Recepción', administrativo: 'Administrativo',
 };
 export const ESPECIALIDADES = {
-  fija: 'Fija', removible: 'Removible', implante: 'Implante', barras: 'Barras'
+  fija: 'Fija', removible: 'Removible', implante: 'Implante', barras: 'Barras', modelos: 'Modelos'
 };

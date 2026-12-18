@@ -1,5 +1,5 @@
 const texto = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
-const categoria = o => ({fija: 'fija', removible: 'removible', implanto: 'implantologia', barras: 'barras'}[o.works?.[0]?.line_code] ?? 'otros');
+const categoria = o => ({fija: 'fija', removible: 'removible', implanto: 'implantologia', barras: 'barras', modelos: 'modelos'}[o.works?.[0]?.line_code] ?? 'otros');
 
 // Primer día de la semana (lunes) o del mes de `today` (AAAA-MM-DD, en la zona del laboratorio): «Ingresadas esta semana» y
 // «Ingresadas este mes» (David, 2026-12-18) comparan el día de ingreso como texto, igual que «Ingresadas hoy».
