@@ -10,7 +10,7 @@ import {leerOrdenCaptura,contextoLecturaCaptura} from './captura-ordenes.js';
 // Closed clinical projection: no quote, commercial metadata, internal notes or arbitrary object spreading.
 export function proyectarHojaProduccion(order,{identity,lines,commitments,scanLinks,caseNumber=null}){
  return {order_id:order.order_id,revision:order.revision,header_revision:order.header_revision,folio:order.cycle.folio,case_number:caseNumber,
-  identity,patient:order.header.patient_reference,received_at:order.header.received_at,dentition:order.header.dentition,
+  identity,patient:order.header.patient_reference,received_at:order.header.received_at,dentition:order.header.dentition,entry_mode:order.entry_mode_effective??null,
   instructions:order.header.instructions,tooth_states:order.tooth_states,sent_items:order.sent_items.map(x=>({label:x.label,other_text:x.other_text})),scan_links:scanLinks.map(x=>x.url),
   works:order.works.map(w=>({work_id:w.work_id,work_revision:w.work_revision,name:w.display_name,description:w.description,quantity:w.quantity,instructions:w.instructions,details:proyectarDetallesColoresCaptura(w.details),color_labels:(w.color_labels??[]).map(c=>({use:c.use,value:c.value})),cervical_finish_label:w.cervical_finish_label??null,metal_label:w.metal_label??null,requires_design:w.requires_design??null,design_note:w.design_note??null,dentist_questions:w.dentist_questions??null,
    requested_due_date:w.requested_due_date??order.header.requested_due_date,

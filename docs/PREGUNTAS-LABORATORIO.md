@@ -23,7 +23,7 @@ Este archivo es la única lista de lo que falta preguntarle al laboratorio Inova
 | Área | Estado | Nota |
 |---|---|---|
 | Arranque | Sin cuestionario de preguntas. Lo que el laboratorio debe mandar está en «Entregas del laboratorio», https://claude.ai/artifact/RAJdLA2uRqwVMrUL8n5MYT | |
-| Captura | https://claude.ai/artifact/My4CZWmcRRLTAbgttbQsqi (1: PPT-8) | PPT-1 a PPT-7 contestadas el 2026-12-17; PPT-8 abierta ese día; antes, publicado el 2026-12-08 desde `tools/cuestionarios/html/captura.html`, con dudas a Claude |
+| Captura | https://claude.ai/artifact/My4CZWmcRRLTAbgttbQsqi (2: PRO-68 y PPT-8) | PPT-1 a PPT-7 contestadas el 2026-12-17; PPT-8 abierta ese día; PRO-68 (lista de datos obligatorios por producto) abierta el 2026-12-18 por decisión de David; antes, publicado el 2026-12-08 desde `tools/cuestionarios/html/captura.html`, con dudas a Claude |
 | Producción | https://claude.ai/artifact/PpfJ2138kTs9q7azifWX66 (3 abiertas: PRO-40, PRO-47 y PRO-60) | 14 contestadas el 2026-12-17; antes, publicado el 2026-12-08 desde `tools/cuestionarios/html/produccion.html`, con dudas a Claude |
 | Inventario | https://claude.ai/artifact/AGjb3vfE7YjJHJCgmLccWM (5) | Publicado el 2026-12-10 desde `tools/cuestionarios/html/inventario.html`, con dudas a Claude |
 | Finanzas | sin cuestionario (nada abierto para el laboratorio) | |
@@ -69,6 +69,7 @@ Se piden en el artefacto «Entregas del laboratorio» (https://claude.ai/artifac
 
 | id | Prioridad | Pregunta | Hoy (verificado contra dev) | Opciones | Relacionadas | Origen |
 |---|---|---|---|---|---|---|
+| PRO-68 | P1 | **Datos que no pueden faltar en cada producto.** Nos dijeron que cada producto lleva su propia lista de datos obligatorios para aceptar la orden, pero no nos dieron las listas (las de las barras ya las tenemos). Para cada tipo de trabajo escriban qué productos lleva y qué datos deben venir sí o sí. Por ejemplo: «Corona de zirconia: color y piezas»; «Placa total: arcada»; «Corona sobre implante: marca y conexión del implante, color». (a) Fija (coronas, puentes, carillas, incrustaciones) (b) Removible (placas, parciales, flexibles, rebases) (c) Implante (coronas y puentes sobre implante) **Para entenderla:** Al enviar o aceptar una orden, el sistema puede revisar que vengan los datos que ustedes marquen como obligatorios para cada producto y avisar qué falta.¶Los datos que hoy puede llevar una orden son: las piezas marcadas en el odontograma, la arcada (superior o inferior), el color (guía y tono), la marca y la conexión del implante, la altura y el diámetro del pilar, la fecha deseada, las indicaciones y el material que manda el dentista (impresión, modelos o escaneo). Si necesitan otro dato, escríbanlo. | El sistema no revisa qué datos trae cada producto, salvo en las barras: la orden se acepta sin comprobarlos. | Respuesta libre en los incisos | PRO-20; BAR-11 | David, 2026-12-18 · PRO-20 letra B sin lista |
 | PPT-8 | P2 | **Más de 3 modificaciones.** Nos dijeron que las modificaciones del provisional, de la prueba de rodillos y de la prueba de dientes están topadas hasta 3 y que el precio de la prótesis ya las incluye. (a) Si se pasa de 3 modificaciones, ¿la siguiente se cobra? ¿Cuánto? (b) ¿El tope de 3 también vale para la prueba de resina? | Las modificaciones de una prueba no tienen tope ni cobro en el sistema. | Respuesta libre en los incisos | PPT-5; PPT-1 | Laboratorio, 2026-12-17 · PPT-5 «y. o se cobran a parte» |
 
 ---
@@ -350,7 +351,7 @@ Conteo de preguntas abiertas para el laboratorio al 2026-12-17 (Barras: BAR-13 a
 | Área | Abiertas para el laboratorio | P1 | P2 | P3 |
 |---|---|---|---|---|
 | Arranque | 0 (las entregas de la tabla se piden en «Entregas del laboratorio») | 0 | 0 | 0 |
-| Captura | 1 | 0 | 1 | 0 |
+| Captura | 2 | 1 | 1 | 0 |
 | Producción | 3 | 0 | 3 | 0 |
 | Inventario | 5 | 2 | 3 | 0 |
 | Finanzas | 0 | 0 | 0 | 0 |
@@ -358,4 +359,4 @@ Conteo de preguntas abiertas para el laboratorio al 2026-12-17 (Barras: BAR-13 a
 | Operación | 0 | 0 | 0 | 0 |
 | Plataforma | 0 | 0 | 0 | 0 |
 | Barras | 0 | 0 | 0 | 0 |
-| **Total** | **9** | **2** | **7** | **0** |
+| **Total** | **10** | **3** | **7** | **0** |

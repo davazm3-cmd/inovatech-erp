@@ -5,7 +5,7 @@ import {notify} from '../comun.js';
 import {importeEnPesos} from '../../../../shared/captura-textos-cotizacion.mjs';
 import {autorizarChat} from './captura-mensajes.js';
 /** Revalidates current reading/economic authority; financial totals come solely from saved quotations. */
-export async function avisarCambioCaptura(c,config,{auth,key,orderId,side='laboratorio',financial=false,compromiso=null}){
+export async function avisarCambioCaptura(c,config,{auth,key,orderId,side='laboratorio',financial=false,compromiso=null,aBarra=[]}){
  const intent=(await c.query("SELECT ctx.kind,op.command FROM operations op JOIN order_contexts ctx ON(ctx.laboratory_id,ctx.id,ctx.user_id)=(op.laboratory_id,op.context_id,op.actor_id) WHERE op.laboratory_id=$1 AND op.actor_id=$2 AND op.operation_id=$3 AND op.order_id=$4 AND op.status IS NULL AND ctx.active AND op.command IN('editarCapturaOrden','retirarTrabajoCaptura','restaurarTrabajoCaptura','cancelarTrabajoCaptura','guardarCotizacionCaptura','guardarComercialCaptura','resolverSolicitudCambioCaptura','aceptarPedidoCaptura','ajustarAdministracionCaptura')",[config.labId,auth.user_id,key,orderId])).rows[0];
  if(!intent)throw new ApiError(403,'NO_AUTORIZADO');
  const actualSide=['lab_staff','lab_admin','technician'].includes(intent.kind)?'laboratorio':'clinica';
@@ -22,6 +22,8 @@ export async function avisarCambioCaptura(c,config,{auth,key,orderId,side='labor
   financialBody=`Cotización anterior y nueva: ${amount(quotes[1].total)} → ${amount(quotes[0].total)}. No requiere aprobación de la clínica.`;
  }
  const compromisoBody=compromiso?`Trabajo ${compromiso.n}: la fecha compromiso pasó del ${compromiso.antes?fechaDiaTexto(compromiso.antes):'sin fecha'} al ${fechaDiaTexto(compromiso.despues)}.${compromiso.motivo?` Motivo: ${compromiso.texto??compromiso.motivo}.`:compromiso.texto?` Motivo: ${compromiso.texto}.`:''}`:null;
+ // BAR-20 (laboratorio 2026-12-17): el laboratorio cambió por una barra un trabajo de Implante con 4 implantes o más.
+ const barraBody=aBarra.length?`${aBarra.map(n=>`Trabajo ${n}`).join(', ')}: con 4 implantes o más se trabaja como barra; el laboratorio lo cambió por un trabajo de Barras.`:null;
  let acceptanceBody=null;
  if(intent.command==='aceptarPedidoCaptura'){
   const accepted=(await c.query(`SELECT w.position,v.description FROM order_reviews r
@@ -42,9 +44,9 @@ export async function avisarCambioCaptura(c,config,{auth,key,orderId,side='labor
   if(sent.has(p.user_id)||p.user_id===auth.user_id)continue;
   if(intent.command==='aceptarPedidoCaptura'&&p.kind!=='clinic_admin'&&p.user_id!==order.submitted_by&&!(p.dentist_id&&p.dentist_id===order.requesting_dentist_id))continue;
   try{const access=await autorizarChat(c,config,{laboratory_id:config.labId,user_id:p.user_id},{orderId,contextId:p.id,lock:true});if(financial&&(!verImportes(access.resolved.context)))continue;}catch(e){if(e instanceof ApiError&&[403,404,409].includes(e.status))continue;throw e;}
-  const title=compromiso?'Fecha compromiso actualizada por el laboratorio':intent.command==='cancelarTrabajoCaptura'?'Trabajo cancelado por el laboratorio':intent.command==='aceptarPedidoCaptura'?'Pedido aceptado por el laboratorio':financial?'Cotización actualizada por el laboratorio':'Orden actualizada por el laboratorio';
+  const title=compromiso?'Fecha compromiso actualizada por el laboratorio':intent.command==='cancelarTrabajoCaptura'?'Trabajo cancelado por el laboratorio':intent.command==='aceptarPedidoCaptura'?'Pedido aceptado por el laboratorio':financial?'Cotización actualizada por el laboratorio':barraBody?'Trabajo cambiado a barra por el laboratorio':'Orden actualizada por el laboratorio';
   const kind = intent.command==='aceptarPedidoCaptura'?'captura.pedido_aceptado':'captura.cambio_clinica';
-  const id=await notify(c,config,{kind,module:'orden',title,body:compromisoBody??workCancellation?.reason_text??acceptanceBody??financialBody,entity:'orden',entityId:orderId,audienceUserId:p.user_id});
+  const id=await notify(c,config,{kind,module:'orden',title,body:compromisoBody??workCancellation?.reason_text??acceptanceBody??(financialBody&&barraBody?`${barraBody} ${financialBody}`:financialBody??barraBody),entity:'orden',entityId:orderId,audienceUserId:p.user_id});
   if(id)await c.query('INSERT INTO capture_change_notice_contexts(laboratory_id,notification_id,order_id,user_id,context_id,actor_id,operation_id,requires_economy)VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[config.labId,id,orderId,p.user_id,p.id,auth.user_id,key,financial]);
   sent.add(p.user_id);
  }

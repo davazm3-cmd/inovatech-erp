@@ -72,6 +72,8 @@ export async function crearRepeticionCaptura(c,config,{auth,key,originalOrderId,
  const treatment=resolverTratoRepeticion({reasonCode:body.reason_code,reasonCatalog:reasons,settings:settings.payload,settingsRevision:settings.revision});
  if(treatment.error)fail(treatment.error.code,treatment.error.status,treatment.error.message);
  const prepared={...capture,works:capture.works.map(w=>{const {planned_proofs,...clinical}=w;return clinical;})};
+ // PRO-19 c (274): si la repetición no dice la entrada, conserva la de la orden original (sus escaneos no se copian).
+ if(prepared.header.entry_mode==null)prepared.header={...prepared.header,entry_mode:source.entry_mode_effective??null};
  if(prepared.sent_items===undefined)prepared.sent_items=source.sent_items.map(s=>s.kind==='catalogo'?{kind:'catalogo',item_code:s.item_code}:{kind:'otro',other_text:s.other_text});
  const created=await guardarOrdenCaptura(c,config,{auth,key,body:prepared,sourceElementOrderId:originalOrderId});
  // BAR-11 (David, 2026-12-06): la repetición envía la orden (se revisa antes de cotizar y de buscar duplicados); una barra sale con implantes, pilar del implante y color.

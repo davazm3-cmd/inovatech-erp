@@ -728,3 +728,11 @@ html:has(#captura-maqueta .captura-terminar-orden){scroll-padding-top:9rem}
 .captura-orden-page .captura-alta-acciones button{white-space:nowrap;flex:0 0 auto}
 /* Cargar referencias al elegir doctor no empuja la pantalla (David, 2026-12-08: nada se mueve): el aviso flota sin ocupar espacio. */
 .captura-orden-page .captura-estado-carga{position:fixed;left:1rem;bottom:1rem;z-index:30;margin:0;padding:4px 12px;border-radius:999px;background:hsl(var(--card));border:1px solid hsl(var(--border));font-size:12px;font-weight:600;color:hsl(var(--muted-foreground));box-shadow:0 1px 4px rgb(0 0 0/.18)}
+/* Entrada de la orden (PRO-19 c, 2026-12-18): analógica o digital, en la tarjeta de datos. */
+.captura-entrada{border:0;padding:0;margin:0;display:grid;gap:4px;min-width:0}
+#captura-maqueta .captura-entrada legend{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--m-suave);padding:0;margin-bottom:4px}
+.captura-orden-page .captura-datos .captura-entrada-opciones label{text-transform:none;letter-spacing:0;font-size:.95rem;color:inherit}
+.captura-entrada-opciones{display:flex;flex-wrap:wrap;gap:6px 18px}
+.captura-entrada small{color:hsl(var(--muted-foreground))}
+/* Aviso de 4 implantes o más (BAR-18 a BAR-20): no bloquea el envío. */
+.captura-aviso-barra{margin:0;padding:8px 12px;border-radius:8px;border:1px solid hsl(38 80% 55%);background:hsl(45 95% 94%);color:hsl(30 60% 22%)}

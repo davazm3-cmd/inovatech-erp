@@ -8,6 +8,9 @@ const version=z.string().regex(/^[1-9][0-9]*$/).max(18),txt=n=>textoCaptura(n).n
 const code=z.string().min(1).max(100);
 // Hora opcional de la fecha deseada (Decisión de David, 2026-10-19): HH:MM de 24 h; sin fecha no hay hora.
 const horaDeseada=z.string().regex(/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/).nullable().optional().default(null);
+// Entrada de la orden (PRO-19 c, 274): analógica (impresión o modelos) o digital (STL o escaneo). Sin valor, la versión
+// nueva de la cabecera conserva el de la anterior.
+const entradaOrden=z.enum(['analogica','digital']).nullable().optional().default(null);
 const horaConFecha=[v=>v.requested_due_time==null||v.requested_due_date!=null,{message:'La hora deseada necesita su fecha deseada.',path:['requested_due_time']}];
 // R-84: una opción del laboratorio no lleva `other`; el disparador de 147 rechaza el null de JSON.
 const technical=z.strictObject({catalog_key:code,code,other:txt(100)}).transform(({other,...rest})=>other==null?rest:{...rest,other});
@@ -37,7 +40,7 @@ const state=z.strictObject({tooth:z.number().int(),state:z.enum(['ausente','impl
  abutment_height:txt(10),abutment_diameter:txt(10),abutment_reference:txt(100)});
 export const cuerpoBorradorCaptura=z.strictObject({contract_version:z.literal('2'),context_id:uuid,customer_id:uuid,
  motivos:z.array(motivo).max(5200).optional().default([]),
- header:z.strictObject({patient_reference:textoCaptura(300).min(1),requesting_dentist_id:uuid,dentition:z.enum(['adulta','infantil','mixta']),received_at:z.iso.datetime({offset:true}).nullable().optional().default(null),requested_due_date:z.iso.date().nullable().optional().default(null),requested_due_time:horaDeseada,instructions:textoCaptura(10000).nullable().optional().default(null)}).refine(...horaConFecha),
+ header:z.strictObject({patient_reference:textoCaptura(300).min(1),requesting_dentist_id:uuid,dentition:z.enum(['adulta','infantil','mixta']),received_at:z.iso.datetime({offset:true}).nullable().optional().default(null),requested_due_date:z.iso.date().nullable().optional().default(null),requested_due_time:horaDeseada,instructions:textoCaptura(10000).nullable().optional().default(null),entry_mode:entradaOrden}).refine(...horaConFecha),
  sent_items:z.array(sentItem).max(32767).optional(),tooth_states:z.array(state).max(52),works:z.array(z.strictObject({client_work_key:uuid,work_id:uuid.optional(),sent_items:z.array(sentItem).max(32767).optional(),planned_proofs:z.array(plannedProof).max(32767).optional(),cancelled_proofs:z.array(z.strictObject({proof_id:uuid,expected_revision:z.string().regex(/^(0|[1-9][0-9]*)$/).max(18),reason:motivoCaptura().min(1)})).max(32767).optional(),details:detailsTrabajo.optional(),...pasosTrabajo,selected_type:z.enum(TIPOS_CAPTURA).optional(),catalog_item_id:uuid.nullable().optional(),catalog_item_version:version.nullable().optional(),quantity:workQuantity,description:textoCaptura(10000).nullable().optional().default(null),instructions:textoCaptura(10000).nullable().optional().default(null),requested_due_date:z.iso.date().nullable().optional().default(null),requested_due_time:horaDeseada,lines:z.array(line).max(100)}).refine(...horaConFecha)).min(1).max(100).refine(ws=>new Set(ws.map(w=>w.client_work_key)).size===ws.length)});
 // Nota interna opcional al crear la orden en el laboratorio (David, 2026-12-06); la guarda guardarOrdenCaptura.
 export const notaInternaAltaCaptura={internal_note:textoCaptura(4000,n=>`La nota interna admite hasta 4,000 caracteres; lleva ${n}.`).nullable().optional()};

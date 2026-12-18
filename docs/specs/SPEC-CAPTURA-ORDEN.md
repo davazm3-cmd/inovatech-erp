@@ -116,7 +116,22 @@ que ese documento marca «Decide David» (§3 de ese documento) esperan su respu
   2026-12-06): su panel muestra la misma tabla por implante, precargada con lo de la orden original y editable, copia el
   color de la original y, si no lo tiene, pide escribirlo. «¿Tienes dudas sobre esta barra?» abre un texto libre de hasta 500 caracteres; no impide
   enviar ni aceptar, y el laboratorio lo ve resaltado en la tarjeta, en la revisión y en la hoja de producción. Solo
-  aplica a Barras: Fija, Removible e Implante esperan PRO-20.
+  aplica a Barras: Fija, Removible e Implante esperan PRO-20 (las listas por producto se piden en PRO-68).
+- **Entrada de la orden: analógica o digital (PRO-19 c, laboratorio 2026-12-17; David, 2026-12-18: campo obligatorio y
+  prellenado; migración 274):** la orden dice si llega **analógica** (impresión o modelos) o **digital** (STL o escaneo).
+  Sin elección propia se propone con lo que trae: algo físico marcado en «Lo que envía el dentista/clínica» es analógica;
+  si no hay nada físico y hay un escaneo vigente (enlace o archivo), digital (la regla de la recepción solo digital,
+  DEC-CAP-53). Quien captura la puede cambiar; lo elegido se guarda en la cabecera y la versión nueva que no la mande
+  conserva la anterior. Enviar, registrar, reenviar tras una devolución y aceptar exigen entrada (422
+  `ENTRADA_ORDEN_PENDIENTE`); la repetición toma la de la orden original. La ven el dentista, Recepción y el laboratorio
+  en la orden, la historia y la hoja de producción. El camino de producción que sale de ella (con STL se salta Escaneo y
+  Dados) es del sprint de rutas.
+- **Implante con 4 implantes o más es barra (BAR-18 a BAR-20, laboratorio 2026-12-17; David, 2026-12-18: aviso y bloqueo
+  al aceptar):** un trabajo de Implante que toca 4 implantes o más es barra, aunque queden dientes naturales. Al
+  capturarlo se avisa (el dentista lee que el laboratorio lo cambiará y le avisará); el aviso no impide enviar. La orden
+  no se acepta mientras ese trabajo siga vigente (`IMPLANTES_SON_BARRA` en la revisión). Como después de enviar el tipo
+  de un trabajo no cambia (`TIPO_NO_EDITABLE`), el laboratorio agrega el trabajo de Barras y retira el de Implante; al
+  retirarlo con una barra vigente, el dentista recibe «Trabajo cambiado a barra por el laboratorio».
 - **Plazos por línea (PRO-08, 2026-11-10):** 5 días Fija, 7 Removible y 10 Implantología. Son datos del laboratorio: la
   instalación real los captura a mano en Configuración › Producción › Plazos (plan de carga, fila 22) y los datos de
   ejemplo los traen. Alimentan el tablero y las rutas de Producción; la fecha compromiso de Captura sigue saliendo de los

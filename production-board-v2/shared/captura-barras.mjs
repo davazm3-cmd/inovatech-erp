@@ -36,3 +36,20 @@ export function faltantesBarraCaptura({works=[],tooth_states=[]}={}){
  });
  return faltan;
 }
+// BAR-18 a BAR-20 (laboratorio 2026-12-17; David, 2026-12-18: aviso y bloqueo al aceptar): un trabajo de Implante con 4
+// implantes o más es barra, aunque haya dientes naturales. Al capturarlo se avisa; la orden no se acepta mientras ese
+// trabajo no se cambie por uno de Barras, y al cambiarlo el laboratorio se le avisa al dentista.
+export const MINIMO_IMPLANTES_BARRA=4;
+export const esTrabajoImplanteCaptura=w=>(w?.category??w?.selected_type)==='implante';
+export function implantesQueSonBarraCaptura({works=[],tooth_states=[]}={}){
+ return works.flatMap((w,i)=>{const implantes=implantesTrabajoCaptura(w,tooth_states).length;return esTrabajoImplanteCaptura(w)&&implantes>=MINIMO_IMPLANTES_BARRA?[{trabajo:i+1,implantes,work_id:w.work_id??w.id??null}]:[];});
+}
+export const avisoImplantesBarraCaptura=({trabajo,implantes},{laboratorio=false}={})=>`Trabajo ${trabajo}: lleva ${implantes} implantes. Con 4 implantes o más es barra; ${laboratorio?'cámbialo por un trabajo de Barras antes de aceptar la orden':'el laboratorio lo cambiará por un trabajo de Barras y te avisará'}.`;
+export const bloqueoImplantesBarraCaptura=({trabajo,implantes})=>`Trabajo ${trabajo}: lleva ${implantes} implantes. Con 4 implantes o más es barra: agrega el trabajo de Barras y retira este antes de aceptar.`;
+// Después de enviar, el tipo de un trabajo no cambia (TIPO_NO_EDITABLE): el laboratorio agrega el trabajo de Barras y retira
+// el de Implante. Al retirarlo, si era de 4 implantes o más y la orden ya tiene una barra vigente, se le avisa al dentista.
+// Devuelve el número del trabajo retirado o null.
+export function implanteRetiradoPorBarraCaptura(order,workId){
+ const f=implantesQueSonBarraCaptura(order).find(x=>x.work_id===workId);
+ return f&&(order?.works??[]).some(w=>w.work_id!==workId&&esTrabajoBarraCaptura(w))?f.trabajo:null;
+}

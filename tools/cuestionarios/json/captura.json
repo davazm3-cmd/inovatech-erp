@@ -6,6 +6,36 @@
  "generado": "2026-12-06",
  "abiertas": [
   {
+   "id": "PRO-68",
+   "docId": "PRO-68",
+   "prioridad": "P1",
+   "titulo": "Datos que no pueden faltar en cada producto",
+   "explica": [
+    "Al enviar o aceptar una orden, el sistema puede revisar que vengan los datos que ustedes marquen como obligatorios para cada producto y avisar qué falta.",
+    "Los datos que hoy puede llevar una orden son: las piezas marcadas en el odontograma, la arcada (superior o inferior), el color (guía y tono), la marca y la conexión del implante, la altura y el diámetro del pilar, la fecha deseada, las indicaciones y el material que manda el dentista (impresión, modelos o escaneo). Si necesitan otro dato, escríbanlo."
+   ],
+   "pregunta": "Nos dijeron que cada producto lleva su propia lista de datos obligatorios para aceptar la orden, pero no nos dieron las listas (las de las barras ya las tenemos). Para cada tipo de trabajo escriban qué productos lleva y qué datos deben venir sí o sí. Por ejemplo: «Corona de zirconia: color y piezas»; «Placa total: arcada»; «Corona sobre implante: marca y conexión del implante, color».",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "Fija (coronas, puentes, carillas, incrustaciones)"
+    },
+    {
+     "k": "b",
+     "texto": "Removible (placas, parciales, flexibles, rebases)"
+    },
+    {
+     "k": "c",
+     "texto": "Implante (coronas y puentes sobre implante)"
+    }
+   ],
+   "hoy": "El sistema no revisa qué datos trae cada producto, salvo en las barras: la orden se acepta sin comprobarlos.",
+   "opciones": [],
+   "notaOpciones": "",
+   "relacionadas": "PRO-20; BAR-11",
+   "nota": ""
+  },
+  {
    "id": "PPT-8",
    "docId": "PPT-8",
    "prioridad": "P2",

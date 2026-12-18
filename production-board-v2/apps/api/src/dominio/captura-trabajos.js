@@ -1,3 +1,4 @@
+import {implanteRetiradoPorBarraCaptura} from '../../../../shared/captura-barras.mjs';
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
 import {requireAny,audit} from '../comun.js';
@@ -39,6 +40,8 @@ export async function cambiarVigenciaTrabajoCaptura(c,config,{auth,key,orderId,w
  const type=restore?'trabajo_restaurado':'trabajo_retirado';
  await eventoOrden(c,config,{orderId,actor:auth.user_id,type,title:restore?'Trabajo restaurado':'Trabajo retirado',data:{work_id:workId,reason_code:body.reason_code,reason:body.reason}});
  await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:orderId,action:type,data:{work_id:workId,reason_code:body.reason_code,reason:body.reason}});
- if(avisarClinica)await avisarClinica(c,config,{auth,key,orderId,workId,type,reason_code:body.reason_code,reason:body.reason});
+ // BAR-20: retirar el Implante de 4 implantes o más que ya se cambió por una barra se le avisa al dentista como cambio a barra.
+ const aBarra=restore?null:implanteRetiradoPorBarraCaptura(dto,workId);
+ if(avisarClinica)await avisarClinica(c,config,{auth,key,orderId,workId,type,reason_code:body.reason_code,reason:body.reason,aBarra:aBarra?[aBarra]:[]});
  return {operation_id:key,order_id:orderId,work_id:workId,revision,retired:!restore};
 }

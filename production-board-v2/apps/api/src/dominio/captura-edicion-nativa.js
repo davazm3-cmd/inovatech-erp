@@ -1,3 +1,4 @@
+import {exigirEntradaCaptura} from './captura-entrada.js';
 import {cotizarAutomaticaCaptura}from './captura-cotizacion-registro.js';
 import {edicionSinCambios}from '../../../../shared/captura-edicion-sin-cambios.mjs';
 import {resolverCompromisosEdicion}from '../../../../shared/captura-compromisos-identidad.mjs';
@@ -17,7 +18,7 @@ import {dientesDenticion,fdiValido} from '../../../../shared/captura-odontograma
 import {canonical,elementosComparables} from '../../../../shared/captura-edicion-comparacion.mjs';
 const fail=(code,status=409,message)=>{throw new ApiError(status,code,message);};
 const historiaClinica=dto=>({
- header:{patient_reference:dto.header.patient_reference,requesting_dentist_id:dto.header.requesting_dentist_id,dentition:dto.header.dentition,received_at:dto.header.received_at,requested_due_date:dto.header.requested_due_date,requested_due_time:dto.header.requested_due_time,instructions:dto.header.instructions},
+ header:{patient_reference:dto.header.patient_reference,requesting_dentist_id:dto.header.requesting_dentist_id,dentition:dto.header.dentition,received_at:dto.header.received_at,requested_due_date:dto.header.requested_due_date,requested_due_time:dto.header.requested_due_time,instructions:dto.header.instructions,entry_mode:dto.header.entry_mode??null},
  sent_items:dto.sent_items,tooth_states:dto.tooth_states,
  works:dto.works.map(w=>({work_id:w.work_id,work_revision:w.work_revision,description:w.description,quantity:w.quantity,instructions:w.instructions,requested_due_date:w.requested_due_date,requested_due_time:w.requested_due_time,lines:w.lines}))
 });
@@ -67,7 +68,7 @@ export async function editarOrdenCapturaNativa(c,config,{auth,key,orderId,body,e
  const result=await guardarOrdenCaptura(c,config,{auth,key,body,orderId,edicionEnviada:true});
  const currentDto=await leerOrdenCaptura(c,config,auth,orderId,body.context_id,{lock:true});
  if(edicionSinCambios(dto,currentDto,{body,reenviar}))throw new ApiError(422,'SIN_CAMBIOS','No hay cambios que guardar.');
- if(reenviar)exigirDatosBarraCaptura(currentDto);// BAR-11: reenviar tras la devolución vuelve a enviar.
+ if(reenviar){exigirDatosBarraCaptura(currentDto);exigirEntradaCaptura(currentDto);}// BAR-11: reenviar tras la devolución vuelve a enviar.
  const rejection=await comprobarDuplicadosCaptura(c,config,auth,{orderId,contextId:body.context_id});
  if(rejection){const e=new ApiError(rejection.status,rejection.code,rejection.message);e.duplicate=rejection.details;e.duplicateRejection=rejection.rejection;throw e;}
  if(quoteNeeded&&dto.commercial_access){await cotizarEdicion(c,config,{auth,key,orderId,contextId:body.context_id,reference:quoteReference,sourceRevision:body.expected_revision,body,mapping:result.works});}
