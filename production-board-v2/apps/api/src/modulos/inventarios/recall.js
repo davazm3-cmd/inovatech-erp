@@ -30,7 +30,7 @@ export function registrarRecall({read, command, config}) {
     [config.labId, q.estado ?? null, q.lot_id ?? null])).rows;
     // D6 (c): quien cuenta a ciegas el artículo ve el recall, pero no su existencia.
     const ocultos = await ocultosPorConteo(c, config, auth);
-    return {items: items.map(r => (ocultos.visible(r.sku_id) ? r : {...r, on_hand: null})), blind_count: ocultos.aviso};
+    return {items: items.map(r => (ocultos.visible(r.sku_id) ? r : {...r, on_hand: null})), partial_total: ocultos.parcial};
   });
 
   command('/api/v1/inventario/recalls', {

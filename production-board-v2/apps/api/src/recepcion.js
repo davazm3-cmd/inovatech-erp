@@ -275,7 +275,7 @@ export function registerRecepcion(app,pool,config,{afterReceptionMovement,clock}
   const ocultos=await ocultosPorConteo(c,config,auth),oculto=!ocultos.visible(sku.sku_id);
   return {evaluated_at:at,lab_date,timezone:config.laboratoryTimezone,sku,warehouse_id:q.warehouse_id,
    lots:page.map(({sort_key,...l})=>(oculto?{...l,on_hand:null}:l)),next_cursor:rows.length>q.limit?encodeCursor([lastRow.sort_key,lastRow.code,lastRow.lot_id],fp):null,
-   ...(oculto?{blind_count:ocultos.aviso}:{})};
+   ...(oculto?{partial_total:true}:{})};
  }));
  // Q3. Listado paginado de recepciones (más reciente primero, cursor estable por instante e id).
  app.get('/api/v1/inventario/recepciones',{config:{acceso:{sesion:'inventario.leer (el manejador)'}}},req=>readOnly(pool,async c=>{

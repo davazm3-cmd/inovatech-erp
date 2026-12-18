@@ -16,7 +16,7 @@ import {
 import { cn } from '@/lib/utils';
 import { fmtQty, fmtDateTime, isQty, RESERVATION_STATUS } from './meta';
 import { Pill } from './shared';
-import { QueryState, Vacio, CargarMas, ExportarCsv, Campo, CampoSelect, CampoTexto } from './ui';
+import { AvisoTotalParcial, QueryState, Vacio, CargarMas, ExportarCsv, Campo, CampoSelect, CampoTexto } from './ui';
 import { useDebounced, useInvCommand, useInvQuery, usePaginado } from './useInventario';
 import ActualizadoHace from '@/components/layout/ActualizadoHace';
 
@@ -74,6 +74,7 @@ export default function DiferenciasConsumo() {
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
+        <AvisoTotalParcial parcial={lista.data?.partial_total} />
         <QueryState query={lista}>
           {() => (lista.items.length === 0 ? (
             <Vacio icon={Scale} title="Sin líneas en este filtro" description="Las líneas aparecen cuando su material ya debió consumirse, cuando tienen consumo superior o diferencias registradas." />
