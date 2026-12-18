@@ -297,6 +297,7 @@ export async function registrar({app, pool, config}) {
     clinica: z.union([uuid, z.literal('independiente')]).optional(),
     cobranza: z.enum(['all', 'pagado', 'pendiente', 'vencido', 'por-decidir', 'sin-cargo']).default('all'),
     solo_prioritarias: z.boolean().default(false), solo_hoy: z.boolean().default(false), solo_atrasadas: z.boolean().default(false),
+    ingreso: z.enum(['all', 'semana', 'mes']).default('all'),
   });
   // Corte compartido por generación, filtros y faceta de economía (caché refrescable). Lo usan el POST de corte y el
   // calentador de arranque (sprint 3 de P7), con la misma clave.

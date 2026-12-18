@@ -51,7 +51,8 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,conceptoG
  const esBarra=work.category==='barras',conTerminacion=terminacionActiva&&!esBarra,paso=k=>esBarra?(k<=4?k+1:k):!conTerminacion&&k>5?k-1:k,nombreMaterial=esBarra?'Tipo de estructura (barra)':'Material del trabajo';
  // BAR-11 (maqueta aprobada por David, 2026-12-06): en Barras van primero la estructura y los implantes (paso 3) y después
  // las instrucciones (paso 4); los pasos siguientes se recorren uno.
- const seccionInstrucciones=<section className="captura-simple-paso" data-capture-id="captura.trabajo-simple.paso-instrucciones" data-help-id="captura.trabajo.instrucciones"><Paso num={paso(3)}>Instrucciones de trabajo</Paso>{instrucciones}</section>;
+ // David, 2026-12-18: en el paso 3 de Fija, Removible e Implante va primero «Material de trabajo» y después las instrucciones.
+ const seccionInstrucciones=<section className="captura-simple-paso" data-capture-id="captura.trabajo-simple.paso-instrucciones" data-help-id="captura.trabajo.instrucciones">{esBarra?<Paso num={paso(3)}>Instrucciones de trabajo</Paso>:<h5 className="captura-simple-etiqueta">Instrucciones de trabajo</h5>}{instrucciones}</section>;
  return <article className="captura-trabajo-tarjeta abierto captura-simple-trabajo" style={{'--color-trabajo':color}} data-capture-instance={work.id} data-help-id="captura.trabajos" aria-label={`Trabajo ${n}`}>
   <header className="captura-simple-cabecera"><h3 className="captura-trabajo-titulo"><span className="captura-trabajo-color" aria-hidden="true"/>Trabajo {n}</h3>
    <div role="radiogroup" aria-label={`Tipo del trabajo ${n}`} className="captura-tipos-lista" data-help-id="captura.trabajo.tipo">{Object.entries(TIPOS_SIMPLES).map(([key,label])=><label key={key} className="captura-tipo-pastilla"><input type="radio" data-capture-id="captura.trabajo-simple.tipo" data-capture-instance={key} name={`tipo-${work.id}`} value={key} checked={work.category===key} disabled={disabled||Boolean(work.work_id)} onChange={()=>onType(work,key)}/>{label}</label>)}</div>
@@ -59,8 +60,7 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,conceptoG
   </header>
   {estado}
   {!work.category&&<p className="captura-extras-vacio" data-capture-id="captura.trabajo-simple.sin-tipo" data-capture-kind="mensaje" data-help-id="captura.trabajo.tipo">Elige Fija, Removible, Implante o Barras para habilitar los pasos siguientes.</p>}
-  {!esBarra&&seccionInstrucciones}
-  <section className="captura-simple-paso" data-capture-id="captura.trabajo-simple.material-piezas" data-help-id="captura.trabajo.material" aria-label={`${esBarra?'Tipo de estructura':'Material'} y piezas del trabajo ${n}`}>{esBarra?<Paso num={3}>Tipo de estructura e implantes</Paso>:<h5 className="captura-simple-etiqueta">{nombreMaterial}</h5>}
+  <section className="captura-simple-paso" data-capture-id="captura.trabajo-simple.material-piezas" data-help-id="captura.trabajo.material" aria-label={`${esBarra?'Tipo de estructura':'Material'} y piezas del trabajo ${n}`}>{esBarra?<Paso num={3}>Tipo de estructura e implantes</Paso>:<Paso num={3}>Material de trabajo</Paso>}
    <div className="captura-simple-material">
     <div className="captura-simple-material-campos">
      <label className="captura-simple-campo"><select data-capture-id="captura.trabajo-simple.material" data-help-id="captura.trabajo.concepto" aria-label={`${nombreMaterial} ${n}`} value={work.catalog_item_id??''} disabled={bloqueado} onChange={e=>{const nuevo=catalog.find(c=>c.id===e.target.value);onPrincipal(work,nuevo);setForm(f=>cobrarPruebasCaptura({...f,works:f.works.map(w=>w.id===work.id?{...w,planned_proofs:ajustarPruebasAlMaterialCaptura(w.planned_proofs,pruebasDelTrabajoCaptura(technical,work.category,nuevo),nuevo)}:w)},work.id,catalog));}}><option value="">{esBarra?'Elige el tipo de estructura':'Elige el material'}</option>{sinVigente&&<option value={conceptoGuardado.id}>{conceptoGuardado.display_name}</option>}{materiales.map(c=><option key={c.id} value={c.id}>{conceptoGuardado?.id===c.id?conceptoGuardado.display_name:def(c).display_name}</option>)}</select></label>
@@ -101,7 +101,7 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,conceptoG
    {formato.length>0&&<div className="captura-simple-formato" role="group" aria-label={`Formato de implante del trabajo ${n}`} data-help-id="captura.trabajos"><span className="captura-simple-etiqueta">Formato de prótesis sobre implante</span>
     <div className="captura-simple-formato-campos">{formato.map(k=><CampoFormatoImplante key={k} campo={k} valor={line?.clinical_data?.[k]} onChange={v=>setForm(f=>fijarDatoClinicoCaptura(f,work.id,k,v))}/>)}</div></div>}
   </section>
-  {esBarra&&seccionInstrucciones}
+  {seccionInstrucciones}
   <section className="captura-simple-paso" data-capture-id="captura.trabajo-simple.colorimetro" data-help-id="captura.trabajo.colorimetro" aria-label={`Colorímetro del trabajo ${n}`}><Paso num={paso(4)}>Colorímetro</Paso>
    {guias.length||otroColor?<div className="captura-simple-material-campos">
     <label className="captura-simple-campo"><span>Guía de color</span><select data-capture-id="captura.trabajo-simple.color-guia" aria-label={`Guía de color del trabajo ${n}`} value={otroColor?'__otro':shade?.guide??''} disabled={bloqueado} onChange={e=>setForm(f=>e.target.value==='__otro'?fijarColorimetroCaptura(f,work.id,{other:''}):fijarColorimetroCaptura(f,work.id,{guide:e.target.value}))}><option value="">Sin color</option>{guias.map(g=><option key={g.id} value={g.id}>{g.label}</option>)}<option value="__otro">Otro</option></select></label>

@@ -198,7 +198,8 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
   const [admin, setAdmin] = useState('all');
   const [clinica, setClinica] = useState('all');
   const [onlyHighPriority, setOnlyHighPriority] = useState(false);
-  const [onlyToday, setOnlyToday] = useState(false);
+  // Ingresadas hoy, esta semana o este mes (David, 2026-12-18), en la zona del laboratorio.
+  const [ingreso, setIngreso] = useState('all');
   const [onlyOverdue, setOnlyOverdue] = useState(false);
   // Umbral de alerta de «Por aceptar» (ajuste ordenes.alertas, sin valor de fábrica): sin él solo se ven los días.
   const alertas = useApiQuery('/configuracion/ajustes/ordenes.alertas');
@@ -207,7 +208,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
   const pedirPorDecidir = economia && admin === 'por-decidir';
   const pagina = useConsultaLista('/tablero/ordenes', {dias_historial: 60, estado: aparte ? 'all' : tab, categoria: category, q: search,
     prioridad: priority, ...(doctor !== 'all' ? {dentista: doctor} : {}), cobranza: admin,
-    ...(clinica !== 'all' ? {clinica} : {}), solo_prioritarias: onlyHighPriority, solo_hoy: onlyToday, solo_atrasadas: onlyOverdue});
+    ...(clinica !== 'all' ? {clinica} : {}), solo_prioritarias: onlyHighPriority, solo_hoy: ingreso === 'hoy', ingreso: ['semana', 'mes'].includes(ingreso) ? ingreso : 'all', solo_atrasadas: onlyOverdue});
   const lista = useMemo(() => (pagina.data?.items || []).map(o => ordenDesdeApi(o, pagina.data.today)), [pagina.data]);
 
   // Alternar vista: tabla/listado o tarjetas tipo Trello.
@@ -322,7 +323,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
     admin !== 'all' ||
     clinica !== 'all' ||
     onlyHighPriority ||
-    onlyToday ||
+    ingreso !== 'all' ||
     onlyOverdue;
 
   // H-113: qué estado vacío se muestra si la lista filtrada queda sin órdenes. `total` son las órdenes de la ventana antes de
@@ -333,7 +334,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
   const extraFiltersCount =
     [priority, doctor, admin, clinica].filter((v) => v !== 'all').length +
     (onlyHighPriority ? 1 : 0) +
-    (onlyToday ? 1 : 0) +
+    (ingreso !== 'all' ? 1 : 0) +
     (onlyOverdue ? 1 : 0);
 
   const clearFilters = () => {
@@ -345,7 +346,7 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
     setAdmin('all');
     setClinica('all');
     setOnlyHighPriority(false);
-    setOnlyToday(false);
+    setIngreso('all');
     setOnlyOverdue(false);
   };
 
@@ -469,10 +470,18 @@ const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClea
       </div>
       <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
         <div>
-          <p className="text-xs font-medium">Ingresadas hoy</p>
-          <p className="text-xs text-muted-foreground">Órdenes recibidas en el día</p>
+          <p className="text-xs font-medium">Ingresadas</p>
+          <p className="text-xs text-muted-foreground">Órdenes recibidas en el periodo</p>
         </div>
-        <Switch checked={onlyToday} onCheckedChange={setOnlyToday} aria-label="Ingresadas hoy" />
+        <Select value={ingreso} onValueChange={setIngreso}>
+          <SelectTrigger className="h-8 w-40 text-xs" aria-label="Ingresadas" data-testid="filtro-ingresadas"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Cualquier día</SelectItem>
+            <SelectItem value="hoy">Ingresadas hoy</SelectItem>
+            <SelectItem value="semana">Ingresadas esta semana</SelectItem>
+            <SelectItem value="mes">Ingresadas este mes</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
       <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
         <div>
