@@ -168,6 +168,33 @@
    "nota": ""
   },
   {
+   "id": "PRO-75",
+   "docId": "PRO-75",
+   "prioridad": "P1",
+   "titulo": "Agregados de su lista de precios",
+   "explica": [
+    "Si siempre van con otro trabajo, se cobran como agregado de ese trabajo y siguen sus mismos pasos. Si alguno llega solo, necesita su propia ruta."
+   ],
+   "pregunta": "Su lista 2026 trae trabajos que parecen cobrarse encima de otro trabajo: cerámica rosa (en fija y sobre implante), descanso o apoyo en zirconio, ganchos colados, ganchos Wipla, refuerzo de cromo, refuerzo de malla dorada y aditamentos de semiprecisión. ¿Siempre llegan junto con otro trabajo (una corona, un puente, una placa o un removible) y se hacen dentro de ese trabajo, o alguno llega solo y tiene sus propios pasos?",
+   "incisos": [],
+   "hoy": "Están dados de alta con el precio de la lista 2026 como trabajos sueltos y sin ruta.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Siempre van con otro trabajo y siguen sus pasos",
+     "sugerida": true
+    },
+    {
+     "clave": "B",
+     "titulo": "Alguno llega solo (anote cuál y sus pasos en el comentario)",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "PRO-69",
+   "nota": ""
+  },
+  {
    "id": "PRO-74",
    "docId": "PRO-74",
    "prioridad": "P2",
