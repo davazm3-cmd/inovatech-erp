@@ -111,6 +111,15 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
 .wiz-fin{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:22px clamp(14px,3vw,28px);display:grid;gap:12px}
 .wiz-fin ul{margin:0;padding-left:20px;display:grid;gap:6px}
 .wiz-fin li button{min-height:0;padding:2px 0;border:0;background:none;color:var(--accent);text-decoration:underline;text-align:left}
+/* Dictado (David, 2026-12-17): micrófono junto a cada campo de respuesta libre; escribe lo que se dicta. */
+.dictar{display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.mic{font:inherit;min-height:44px;padding:8px 16px;border-radius:999px;border:1.5px solid var(--accent);background:transparent;color:var(--ink);cursor:pointer;display:inline-flex;gap:8px;align-items:center}
+.mic svg{width:20px;height:20px;flex:none}
+.mic[aria-pressed="true"]{background:#b93a32;border-color:#b93a32;color:#fff}
+.mic[aria-pressed="true"] svg{animation:latido 1.2s ease-in-out infinite}
+.mic[disabled]{opacity:.45;cursor:default}
+.dictar .nota{font-size:.85rem;color:var(--muted)}
+@keyframes latido{50%{opacity:.35}}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -124,7 +133,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
   <div id="panel-contestar" style="display:flex;flex-direction:column;gap:22px"></div>
   <footer class="pie">Actualizado el 2026-12-06</footer>
 </div>
-<script id="datos" type="application/json">{"slug":"produccion","area":"Producción","intro":"Productos, rutas, áreas, tiempos, pruebas, calidad y pago al personal. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.","generado":"2026-12-06","abiertas":[{"id":"PRO-60","docId":"PRO-60","prioridad":"P2","titulo":"Provisionales","explica":[],"pregunta":"Las hojas del 31 de octubre no traen provisionales. ¿Siguen estos pasos: Recepción, Escaneo, Diseño, Dados, Fresado o impresión, Ajuste y pulido, Control de calidad, Logística y entrega? Si no, anote los pasos en orden. ¿Lleva Delimitación de modelos como las coronas?","incisos":[],"hoy":"El sistema tiene la ruta Resina / Provi de 8 pasos de su lámina del 16 de octubre; sus hojas del 31 de octubre no la traen, y ustedes nos confirmaron que hacen provisionales.","opciones":[{"clave":"A","titulo":"Los pasos están bien","sugerida":true},{"clave":"B","titulo":"Los pasos cambiaron (anótelos en orden)","sugerida":false}],"notaOpciones":"","expediente":"Antecedente: de la lámina del 16 de octubre el sistema tiene una ruta de provisionales (Resina / Provi) de 8 pasos. Sus hojas del 31 de octubre no incluyen provisionales, aunque el laboratorio sí los hace. El 30 de octubre nos dijo que los provisionales van sin pruebas, pero que el trabajo «puede regresar a ajustes y modificaciones».\nCómo funciona el sistema: esa ruta se usa hoy para los provisionales. La pregunta le muestra los pasos en una lista: Recepción, Escaneo, Diseño, Dados, Fresado o impresión, Ajuste y pulido, Control de calidad, Logística y entrega.\nQué necesitamos: confirmar si esos pasos y su orden son correctos para un provisional, o anotar los pasos en el orden real; y si el provisional lleva Delimitación de modelos, como las coronas."},{"id":"PRO-47","docId":"PRO-47","prioridad":"P2","titulo":"Articulado","explica":[],"pregunta":"Cuando no se puede revisar la mordida con los modelos, piden «un día de articulado». ¿Ese día se cobra aparte?","incisos":[],"hoy":"Administración puede cambiar la fecha con motivo y se avisa a la clínica; no existe el motivo «día de articulado» ni un concepto de cobro para él.","opciones":[{"clave":"A","titulo":"Motivo propio de cambio de fecha, sin cobro","sugerida":true},{"clave":"B","titulo":"Motivo propio y se cobra (precio en el comentario)","sugerida":false},{"clave":"C","titulo":"Usar un motivo genérico","sugerida":false}],"notaOpciones":"","expediente":"Antecedente: el laboratorio nos dijo que, cuando no se puede revisar la mordida con los modelos, piden «un día de articulado».\nCómo funciona el sistema: Administración puede cambiar la fecha de entrega de una orden indicando un motivo, y se avisa a la clínica. Hoy no existe el motivo «día de articulado» ni un concepto de cobro para ese día.\nQué necesitamos: saber si ese día de articulado se cobra aparte al dentista o no. Si se cobra, cuánto; si no se cobra, díganoslo así."},{"id":"PRO-40","docId":"PRO-40","prioridad":"P2","titulo":"Trabajos detenidos","explica":[],"pregunta":"¿Por qué motivos detienen un trabajo (falta material, espera de la clínica, avería, otro)? ¿Después de cuántas horas detenido quieren un aviso?","incisos":[],"hoy":"Hoy la espera existe, pero el motivo se escribe en texto libre, sin lista fija y sin plazo máximo antes de avisar.","opciones":[{"clave":"A","titulo":"Lista de motivos y plazo","sugerida":true},{"clave":"B","titulo":"Texto libre como hoy","sugerida":false}],"notaOpciones":"","expediente":"Antecedente: no tenemos del laboratorio una lista de las razones por las que un trabajo se detiene ni un plazo después del cual quieran un aviso.\nCómo funciona el sistema: hoy un trabajo puede ponerse en espera, pero el motivo se escribe a mano, en texto libre. No hay una lista fija de motivos ni un número de horas máximo antes de que el sistema avise que el trabajo lleva demasiado detenido.\nQué necesitamos: las razones por las que ustedes detienen un trabajo (por ejemplo falta de material, espera de la clínica, avería u otras) y después de cuántas horas detenido quieren que se avise. Si prefieren seguir escribiendo el motivo libremente, también es una respuesta válida."}],"entregas":[],"dudas":{"contexto":"Inovatech es un laboratorio dental. Se está preparando un sistema (ERP) para que el laboratorio lleve ahí las órdenes, la producción, el inventario, los cobros y el pago al personal. Este cuestionario lo arma el equipo de David para configurar el sistema con los datos reales del laboratorio. Nada viene precargado: lo que el laboratorio no conteste o no mande se queda vacío en el sistema hasta que llegue. A las personas del laboratorio se les nombra por su puesto (director 1, director 2, asistente de dirección, jefa de producción, mensajero).","reglas":"Eres el asistente de un cuestionario que el equipo de David manda al laboratorio dental Inovatech. Quien te escribe es personal del laboratorio y tiene una duda sobre una pregunta o una entrega del cuestionario.\nReglas:\n1. Responde en español de México, de usted, claro y breve (de 60 a 180 palabras), sin tecnicismos ni formato Markdown.\n2. Usa solo la información del CONTEXTO GENERAL y del EXPEDIENTE DE ESTE PUNTO. No inventes reglas, precios, plazos, fechas, formatos ni cómo funciona el sistema, no agregues requisitos o condiciones que el expediente no pide, y no anuncies qué se hará en el sistema con lo que el laboratorio ya mandó si el expediente no lo dice. Puedes explicar con palabras sencillas un término de uso común (por ejemplo, qué es la razón social). No menciones claves internas, archivos ni documentos.\n3. Explica qué se pregunta o qué se pide, por qué se necesita y qué tipo de respuesta sirve; si hay opciones, explica en qué se distingue cada una. No contestes la pregunta por el laboratorio, no elijas ni recomiendes una opción y no supongas datos del laboratorio: la respuesta es de ellos. Si una opción viene marcada «Sugerida» y preguntan por ella, di la verdad: es la que propone el equipo de David, pero no es obligatoria; manda lo que el laboratorio elija o escriba.\n4. Distingue quién decide. Si lo que preguntan lo decide el propio laboratorio (cómo acomodan a sus clientes, qué correo usan, a quién ponen de contacto), dilo con claridad: es decisión de ustedes y cualquier opción que cumpla lo que se pide sirve. Si la duda pide información que no está en el expediente, una regla del sistema que no conoces, o algo que el expediente dice que revisa David, dilo con honestidad: explica lo que sí sabes y di que David la verá y les responderá.\n5. Termina indicando dónde va su respuesta. Si es una PREGUNTA: si tiene opciones, elegir una o escribir la suya en «Otra / comentario»; si tiene incisos, en el recuadro de cada inciso; si no, en «Otra / comentario». Si es una ENTREGA: lo que se pide se manda y se marca la casilla «Ya lo mandé»; un dato corto también puede escribirse en el campo «fecha de envío o comentario» de esa entrega. No menciones recuadros que la entrega no tiene. No pidas que escriban datos personales en la duda.\n6. La última línea de tu mensaje debe ser exactamente «ESTADO: PARA DAVID» solo si en tu respuesta dijiste que David la verá y les responderá; en cualquier otro caso, «ESTADO: RESUELTA»."}}</script>
+<script id="datos" type="application/json">{"slug":"produccion","area":"Producción","intro":"Productos, rutas, áreas, tiempos, pruebas, calidad y pago al personal. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.","generado":"2026-12-06","abiertas":[{"id":"PRO-69","docId":"PRO-69","prioridad":"P1","titulo":"Rebase, reparación, enfilado de dientes y portaimpresión individual","explica":["La ruta es la lista de áreas por las que pasa un trabajo, en orden. Con ella el tablero sabe en qué área está cada trabajo y a quién le toca después."],"pregunta":"Su lista de precios 2026 trae estos cuatro trabajos y ya están dados de alta, pero falta saber por qué áreas pasan. ¿Siguen la ruta de Placas: Recepción, Dados, Área de placas, Control de calidad y Logística y entrega? Si alguno sigue otros pasos, anótelos en orden en su inciso.","incisos":[{"k":"a","texto":"Rebase"},{"k":"b","texto":"Reparación"},{"k":"c","texto":"Enfilado de dientes"},{"k":"d","texto":"Portaimpresión individual"}],"hoy":"Los cuatro están dados de alta con el precio de la lista 2026, pero sin ruta: el sistema todavía no sabe por qué áreas pasan.","opciones":[{"clave":"A","titulo":"Los cuatro siguen la ruta de Placas","sugerida":true},{"clave":"B","titulo":"No todos (anote los pasos en los incisos)","sugerida":false}],"notaOpciones":""},{"id":"PRO-70","docId":"PRO-70","prioridad":"P1","titulo":"Montaje y desmontaje de porcelana","explica":[],"pregunta":"¿Qué pasos siguen estos dos trabajos? Si no son los de la propuesta, anótelos en orden en su inciso.","incisos":[{"k":"a","texto":"Montaje de porcelana"},{"k":"b","texto":"Desmontaje de porcelana"}],"hoy":"Los dos están dados de alta con el precio de la lista 2026, pero sin ruta. Ninguna ruta de hoy es solo de cerámica.","opciones":[{"clave":"A","titulo":"Recepción, Área de cerámica, Control de calidad y Logística y entrega","sugerida":true},{"clave":"B","titulo":"Otros pasos (anótelos en los incisos)","sugerida":false}],"notaOpciones":""},{"id":"PRO-71","docId":"PRO-71","prioridad":"P1","titulo":"Corridas (unilateral y bilateral)","explica":[],"pregunta":"¿Qué es una «corrida» de su lista de precios y qué pasos sigue? Si es correr modelos en yeso, ¿basta con Recepción, Dados y Logística y entrega?","incisos":[],"hoy":"Las dos corridas están dadas de alta con el precio de la lista 2026, pero sin ruta.","opciones":[{"clave":"A","titulo":"Es correr modelos en yeso: Recepción, Dados y Logística y entrega","sugerida":true},{"clave":"B","titulo":"Es otra cosa (descríbala en el comentario y anote los pasos)","sugerida":false}],"notaOpciones":""},{"id":"PRO-72","docId":"PRO-72","prioridad":"P1","titulo":"NPG o cerámico (incrustaciones, coronas, 3/4 y pivotes)","explica":["Las dos rutas de colado que hoy tiene el sistema son para metal porcelana: llevan Área de cerámica, una con prueba de metal con el dentista y otra sin ella."],"pregunta":"¿Qué pasos sigue este trabajo? Su hoja del 31 de octubre de NPG colado traía: Recepción, Delimitación de modelos, Escaneo, Dados, Diseño, Fresado de cera, Colado del metal, Recuperar el metal, Ajuste y pulido, Control de calidad y Logística y entrega, sin cerámica y sin prueba con el dentista.","incisos":[],"hoy":"El concepto está dado de alta con el precio de la lista 2026, pero sin ruta.","opciones":[{"clave":"A","titulo":"Los pasos de la hoja del 31 de octubre, sin cerámica ni prueba","sugerida":true},{"clave":"B","titulo":"Colado con cerámica, sin prueba","sugerida":false},{"clave":"C","titulo":"Colado con prueba de metal y cerámica","sugerida":false},{"clave":"D","titulo":"Otros pasos (anótelos en el comentario)","sugerida":false}],"notaOpciones":""},{"id":"PRO-73","docId":"PRO-73","prioridad":"P1","titulo":"Coronas telescópicas","explica":[],"pregunta":"¿Qué pasos siguen, en orden, y salen a prueba con el dentista?","incisos":[{"k":"a","texto":"Pasos en orden"},{"k":"b","texto":"¿Salen a prueba con el dentista? ¿De qué?"}],"hoy":"El concepto está dado de alta con el precio de la lista 2026, pero sin ruta.","opciones":[],"notaOpciones":""},{"id":"PRO-74","docId":"PRO-74","prioridad":"P2","titulo":"Diseño diagnóstico y encerado para prótesis","explica":[],"pregunta":"¿Qué pasos siguen, en orden?","incisos":[{"k":"a","texto":"Diseño diagnóstico (por unidad)"},{"k":"b","texto":"Encerado para prótesis"}],"hoy":"Los dos están en el catálogo con su precio, pero sin ruta.","opciones":[],"notaOpciones":""},{"id":"PRO-60","docId":"PRO-60","prioridad":"P2","titulo":"Provisionales","explica":[],"pregunta":"Las hojas del 31 de octubre no traen provisionales. ¿Siguen estos pasos: Recepción, Escaneo, Diseño, Dados, Fresado o impresión, Ajuste y pulido, Control de calidad, Logística y entrega? Si no, anote los pasos en orden. ¿Lleva Delimitación de modelos como las coronas?","incisos":[],"hoy":"El sistema tiene la ruta Resina / Provi de 8 pasos de su lámina del 16 de octubre; sus hojas del 31 de octubre no la traen, y ustedes nos confirmaron que hacen provisionales.","opciones":[{"clave":"A","titulo":"Los pasos están bien","sugerida":true},{"clave":"B","titulo":"Los pasos cambiaron (anótelos en orden)","sugerida":false}],"notaOpciones":"","expediente":"Antecedente: de la lámina del 16 de octubre el sistema tiene una ruta de provisionales (Resina / Provi) de 8 pasos. Sus hojas del 31 de octubre no incluyen provisionales, aunque el laboratorio sí los hace. El 30 de octubre nos dijo que los provisionales van sin pruebas, pero que el trabajo «puede regresar a ajustes y modificaciones».\nCómo funciona el sistema: esa ruta se usa hoy para los provisionales. La pregunta le muestra los pasos en una lista: Recepción, Escaneo, Diseño, Dados, Fresado o impresión, Ajuste y pulido, Control de calidad, Logística y entrega.\nQué necesitamos: confirmar si esos pasos y su orden son correctos para un provisional, o anotar los pasos en el orden real; y si el provisional lleva Delimitación de modelos, como las coronas."},{"id":"PRO-47","docId":"PRO-47","prioridad":"P2","titulo":"Articulado","explica":[],"pregunta":"Cuando no se puede revisar la mordida con los modelos, piden «un día de articulado». ¿Ese día se cobra aparte?","incisos":[],"hoy":"Administración puede cambiar la fecha con motivo y se avisa a la clínica; no existe el motivo «día de articulado» ni un concepto de cobro para él.","opciones":[{"clave":"A","titulo":"Motivo propio de cambio de fecha, sin cobro","sugerida":true},{"clave":"B","titulo":"Motivo propio y se cobra (precio en el comentario)","sugerida":false},{"clave":"C","titulo":"Usar un motivo genérico","sugerida":false}],"notaOpciones":"","expediente":"Antecedente: el laboratorio nos dijo que, cuando no se puede revisar la mordida con los modelos, piden «un día de articulado».\nCómo funciona el sistema: Administración puede cambiar la fecha de entrega de una orden indicando un motivo, y se avisa a la clínica. Hoy no existe el motivo «día de articulado» ni un concepto de cobro para ese día.\nQué necesitamos: saber si ese día de articulado se cobra aparte al dentista o no. Si se cobra, cuánto; si no se cobra, díganoslo así."},{"id":"PRO-40","docId":"PRO-40","prioridad":"P2","titulo":"Trabajos detenidos","explica":[],"pregunta":"¿Por qué motivos detienen un trabajo (falta material, espera de la clínica, avería, otro)? ¿Después de cuántas horas detenido quieren un aviso?","incisos":[],"hoy":"Hoy la espera existe, pero el motivo se escribe en texto libre, sin lista fija y sin plazo máximo antes de avisar.","opciones":[{"clave":"A","titulo":"Lista de motivos y plazo","sugerida":true},{"clave":"B","titulo":"Texto libre como hoy","sugerida":false}],"notaOpciones":"","expediente":"Antecedente: no tenemos del laboratorio una lista de las razones por las que un trabajo se detiene ni un plazo después del cual quieran un aviso.\nCómo funciona el sistema: hoy un trabajo puede ponerse en espera, pero el motivo se escribe a mano, en texto libre. No hay una lista fija de motivos ni un número de horas máximo antes de que el sistema avise que el trabajo lleva demasiado detenido.\nQué necesitamos: las razones por las que ustedes detienen un trabajo (por ejemplo falta de material, espera de la clínica, avería u otras) y después de cuántas horas detenido quieren que se avise. Si prefieren seguir escribiendo el motivo libremente, también es una respuesta válida."}],"entregas":[],"dudas":{"contexto":"Inovatech es un laboratorio dental. Se está preparando un sistema (ERP) para que el laboratorio lleve ahí las órdenes, la producción, el inventario, los cobros y el pago al personal. Este cuestionario lo arma el equipo de David para configurar el sistema con los datos reales del laboratorio. Nada viene precargado: lo que el laboratorio no conteste o no mande se queda vacío en el sistema hasta que llegue. A las personas del laboratorio se les nombra por su puesto (director 1, director 2, asistente de dirección, jefa de producción, mensajero).","reglas":"Eres el asistente de un cuestionario que el equipo de David manda al laboratorio dental Inovatech. Quien te escribe es personal del laboratorio y tiene una duda sobre una pregunta o una entrega del cuestionario.\nReglas:\n1. Responde en español de México, de usted, claro y breve (de 60 a 180 palabras), sin tecnicismos ni formato Markdown.\n2. Usa solo la información del CONTEXTO GENERAL y del EXPEDIENTE DE ESTE PUNTO. No inventes reglas, precios, plazos, fechas, formatos ni cómo funciona el sistema, no agregues requisitos o condiciones que el expediente no pide, y no anuncies qué se hará en el sistema con lo que el laboratorio ya mandó si el expediente no lo dice. Puedes explicar con palabras sencillas un término de uso común (por ejemplo, qué es la razón social). No menciones claves internas, archivos ni documentos.\n3. Explica qué se pregunta o qué se pide, por qué se necesita y qué tipo de respuesta sirve; si hay opciones, explica en qué se distingue cada una. No contestes la pregunta por el laboratorio, no elijas ni recomiendes una opción y no supongas datos del laboratorio: la respuesta es de ellos. Si una opción viene marcada «Sugerida» y preguntan por ella, di la verdad: es la que propone el equipo de David, pero no es obligatoria; manda lo que el laboratorio elija o escriba.\n4. Distingue quién decide. Si lo que preguntan lo decide el propio laboratorio (cómo acomodan a sus clientes, qué correo usan, a quién ponen de contacto), dilo con claridad: es decisión de ustedes y cualquier opción que cumpla lo que se pide sirve. Si la duda pide información que no está en el expediente, una regla del sistema que no conoces, o algo que el expediente dice que revisa David, dilo con honestidad: explica lo que sí sabes y di que David la verá y les responderá.\n5. Termina indicando dónde va su respuesta. Si es una PREGUNTA: si tiene opciones, elegir una o escribir la suya en «Otra / comentario»; si tiene incisos, en el recuadro de cada inciso; si no, en «Otra / comentario». Si es una ENTREGA: lo que se pide se manda y se marca la casilla «Ya lo mandé»; un dato corto también puede escribirse en el campo «fecha de envío o comentario» de esa entrega. No menciones recuadros que la entrega no tiene. No pidas que escriban datos personales en la duda.\n6. La última línea de tu mensaje debe ser exactamente «ESTADO: PARA DAVID» solo si en tu respuesta dijiste que David la verá y les responderá; en cualquier otro caso, «ESTADO: RESUELTA»."}}</script>
 <script>
 (function(){
   const DATA = JSON.parse(document.getElementById('datos').textContent);
@@ -244,6 +253,96 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
   }
   function pintarDudas(){ for (const h of Object.values(hilos)) h.pintar(); }
 
+  // ---------- Dictado (David, 2026-12-17) ----------
+  // Un micrófono junto a cada campo de respuesta libre: lo dictado se agrega al texto y se guarda como si se escribiera.
+  // Primero la capacidad «dictation» del artefacto; si no está (cuentas de fuera de la organización, otros navegadores), el
+  // reconocimiento de voz del navegador. Sin ninguno de los dos el micrófono no aparece y se sigue escribiendo.
+  const ICONO_MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/><path d="M8 21h8"/></svg>';
+  const mics = [];
+  let dict = null, dictModo = '', dictActivo = null, recWeb = null;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  function micPara(ta){
+    const txt = el('span', {text: 'Dictar'});
+    const b = el('button', {type: 'button', class: 'mic', 'aria-pressed': 'false', 'aria-label': 'Dictar la respuesta con el micrófono'});
+    const ico = el('span'); ico.innerHTML = ICONO_MIC; b.append(ico.firstChild, txt);
+    const nota = el('span', {class: 'nota', 'aria-live': 'polite'});
+    const caja = el('div', {class: 'dictar', hidden: ''}, b, nota);
+    const m = {b, txt, nota, caja, ta, base: ''};
+    b.addEventListener('click', () => { if (dictActivo === m) detenerDictado(); else if (!dictActivo) empezarDictado(m); });
+    mics.push(m);
+    return caja;
+  }
+  function pintarMics(){
+    for (const m of mics){
+      const activo = dictActivo === m;
+      m.b.setAttribute('aria-pressed', String(activo));
+      m.txt.textContent = activo ? 'Detener' : 'Dictar';
+      m.b.disabled = !!dictActivo && !activo;
+      if (activo) m.nota.textContent = 'Escuchando… hable con calma; toque «Detener» al terminar.';
+      else if (m.nota.dataset.fija !== '1') m.nota.textContent = '';
+    }
+  }
+  function mostrarMics(si){ for (const m of mics) m.caja.hidden = !si; }
+  const ponerTexto = (m, extra) => { m.ta.value = m.base + extra; m.ta.dispatchEvent(new Event('input', {bubbles: true})); };
+  const sumarFinal = (m, frase) => { frase = (frase || '').trim(); if (!frase) return; m.base += frase + ' '; ponerTexto(m, ''); };
+  function terminarDictado(){
+    const m = dictActivo; if (!m) return;
+    dictActivo = null; recWeb = null;
+    m.ta.value = m.ta.value.replace(/\s+$/, ''); m.ta.dispatchEvent(new Event('input', {bubbles: true})); m.ta.dispatchEvent(new Event('blur'));
+    pintarMics();
+  }
+  function fallaDictado(m, texto, ocultar){
+    if (ocultar){ mostrarMics(false); }
+    else { m.nota.dataset.fija = '1'; m.nota.textContent = texto; setTimeout(() => { m.nota.dataset.fija = ''; if (dictActivo !== m) m.nota.textContent = ''; }, 8000); }
+    terminarDictado();
+  }
+  function empezarDictado(m){
+    m.base = m.ta.value && !/\s$/.test(m.ta.value) ? m.ta.value + ' ' : m.ta.value;
+    m.nota.dataset.fija = '';
+    dictActivo = m; pintarMics();
+    if (dictModo === 'claude'){
+      dict.start().catch(e => {
+        const c = e && e.code;
+        if (c === 'not_granted') fallaDictado(m, '', true);
+        else fallaDictado(m, c === 'dismissed' ? 'No se dio permiso al micrófono. Toque «Dictar» de nuevo para intentarlo.' : 'No se pudo usar el micrófono. Puede escribir su respuesta.');
+      });
+      return;
+    }
+    try {
+      const r = new SR(); recWeb = r;
+      r.lang = 'es-MX'; r.continuous = true; r.interimResults = true;
+      r.onresult = ev => {
+        if (dictActivo !== m) return;
+        let parcial = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i++){
+          const res = ev.results[i];
+          if (res.isFinal) sumarFinal(m, res[0].transcript); else parcial += res[0].transcript;
+        }
+        ponerTexto(m, parcial);
+      };
+      r.onerror = ev => {
+        if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') fallaDictado(m, '', true);
+        else if (ev.error !== 'no-speech' && ev.error !== 'aborted') fallaDictado(m, 'No se pudo usar el micrófono. Puede escribir su respuesta.');
+      };
+      r.onend = () => { if (dictActivo === m && recWeb === r) terminarDictado(); };
+      r.start();
+    } catch (e) { fallaDictado(m, '', true); }
+  }
+  function detenerDictado(){
+    const m = dictActivo; if (!m) return;
+    if (dictModo === 'claude') dict.stop().catch(() => {}).finally(() => { if (dictActivo === m) terminarDictado(); });
+    else if (recWeb) recWeb.stop(); else terminarDictado();
+  }
+  function prepararDictado(d){
+    if (d){
+      dict = d; dictModo = 'claude';
+      d.onPartial(({text}) => { if (dictActivo) ponerTexto(dictActivo, text || ''); });
+      d.onFinal(({text}) => { if (dictActivo) sumarFinal(dictActivo, text); });
+      d.onState(({state}) => { if (state === 'idle') terminarDictado(); else pintarMics(); });
+      mostrarMics(true);
+    } else if (SR){ dictModo = 'web'; mostrarMics(true); }
+  }
+
   // ---------- Fichas de preguntas ----------
   function fichaPregunta(q){
     const key = q.docId;
@@ -274,7 +373,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
         ta.addEventListener('input', () => { est.incisos[i.k] = ta.value; programar(); });
         ta.addEventListener('blur', () => { if (sucio) guardar(); });
         refs['i' + i.k] = ta;
-        subs.append(el('div', {class: 'sub'}, el('label', {for: id}, el('span', {class: 'k', text: '(' + i.k + ')'}), el('span', {text: i.texto})), ta));
+        subs.append(el('div', {class: 'sub'}, el('label', {for: id}, el('span', {class: 'k', text: '(' + i.k + ')'}), el('span', {text: i.texto})), ta, micPara(ta)));
       }
       art.append(subs);
     }
@@ -298,7 +397,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     const com = el('textarea', {id: cid, placeholder: DATA.rol === 'david' ? 'Tu propia opción, o lo que quieras agregar.' : 'Escriba aquí su propia respuesta, excepciones o lo que falte.'});
     com.addEventListener('input', () => { est.comentario = com.value; programar(); });
     com.addEventListener('blur', () => { if (sucio) guardar(); });
-    art.append(el('div', {class: 'comentario'}, el('label', {for: cid, text: DATA.rol === 'david' ? 'Otra opción / comentario' : 'Otra / comentario'}), com));
+    art.append(el('div', {class: 'comentario'}, el('label', {for: cid, text: DATA.rol === 'david' ? 'Otra opción / comentario' : 'Otra / comentario'}), com, micPara(com)));
     art.append(el('div', {class: 'pie-ficha'}, estado));
     const vista = [].concat(q.explica && q.explica.length ? ['Para entender la pregunta: ' + q.explica.join(' ')] : [], q.pregunta ? [q.pregunta] : [], q.incisos.map(i => 'Inciso (' + i.k + '): ' + i.texto), q.hoy ? ['Hoy el sistema: ' + q.hoy] : [], q.opciones.length ? ['Opciones para elegir: ' + q.opciones.map(o => '«' + o.titulo + '»' + (o.sugerida ? ' (marcada «Sugerida»)' : '')).join('; ')] : []);
     const cd = cajaDuda(key, q.titulo, vista.join('\n'), q.expediente, 'pregunta'); if (cd) art.append(cd);
@@ -329,7 +428,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     nota.addEventListener('input', () => { est.nota = nota.value; estado.textContent = 'Escribiendo…'; clearTimeout(temp); temp = setTimeout(guardar, 900); });
     nota.addEventListener('blur', () => { if (temp) guardar(); });
     caja.append(el('label', {class: 'ck', for: 'k-' + key}, ck, el('span', {class: 'cab'}, e.id ? el('b', {text: e.id}) : null, el('span', {text: e.texto}))),
-      nota, el('div', {class: 'pie-ficha'}, estado, el('span', {class: 'rel', text: 'Marque «Ya lo mandé» cuando lo envíe.'})));
+      nota, micPara(nota), el('div', {class: 'pie-ficha'}, estado, el('span', {class: 'rel', text: 'Marque «Ya lo mandé» cuando lo envíe.'})));
     const cd = cajaDuda(key, e.texto, e.texto, e.expediente, 'entrega'); if (cd) caja.append(cd);
     entregas[key] = {enviado: () => est.enviado, aplicar: d => {
       if (temp || (document.activeElement === nota)) { pintarCuenta(); return; }
@@ -415,6 +514,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
 
   // ---------- Base ----------
   const aviso = $('#aviso');
+  if (mics.length){ if (window.claude) window.claude.use('dictation').then(prepararDictado, () => prepararDictado(null)); else prepararDictado(null); }
   if (DUDAS && window.claude) window.claude.use('sample').then(s => { sample = s; if (s) for (const h of Object.values(hilos)) h.det.hidden = false; });
   (async () => {
     db = window.claude ? await window.claude.use('db') : null;

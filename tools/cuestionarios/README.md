@@ -27,3 +27,10 @@ laboratorio; cada duda y su respuesta se guardan en la colección `dudas` (`<cla
 `resuelta` o `para-david`). Los expedientes se escriben en el lenguaje del laboratorio, sin ids, archivos, nombres ni
 decisiones internas abiertas (lo que revisa David se dice así). Antes de publicar una página con el recuadro, el artefacto
 debe declarar `sample` además de `db` y `user` (`declare_capabilities`, primero declarar y luego publicar).
+
+## Dictado (David, 2026-12-17)
+
+Cada campo de respuesta libre («Otra / comentario», los incisos y la nota de cada entrega) lleva un botón «Dictar» con micrófono: lo dictado se
+agrega al texto y se guarda igual que lo escrito. Usa la capacidad `dictation` del artefacto (Chrome, Edge o la app de
+escritorio de Claude, solo cuentas de la organización); si no está, el reconocimiento de voz del navegador; sin ninguno, el
+botón no aparece. Antes de publicar, el artefacto debe declarar `dictation` además de `db`, `user` y `sample`.

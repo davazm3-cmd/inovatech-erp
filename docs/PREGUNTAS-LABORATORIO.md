@@ -1,6 +1,6 @@
 # Registro único de preguntas al laboratorio
 
-Última actualización: 2026-12-17 (Barras); antes, 2026-12-06 (limpieza por David: solo quedan las preguntas abiertas; lo contestado vive en los `docs/DECISIONES-RESPUESTAS-LABORATORIO-*.md`).
+Última actualización: 2026-12-18 (Producción: rutas de la lista de precios 2026); antes, 2026-12-17 (Barras); antes, 2026-12-06 (limpieza por David: solo quedan las preguntas abiertas; lo contestado vive en los `docs/DECISIONES-RESPUESTAS-LABORATORIO-*.md`).
 
 ## Qué es
 
@@ -24,7 +24,7 @@ Este archivo es la única lista de lo que falta preguntarle al laboratorio Inova
 |---|---|---|
 | Arranque | Sin cuestionario de preguntas. Lo que el laboratorio debe mandar está en «Entregas del laboratorio», https://claude.ai/artifact/RAJdLA2uRqwVMrUL8n5MYT | |
 | Captura | https://claude.ai/artifact/My4CZWmcRRLTAbgttbQsqi (1: PPT-8) | PPT-1 a PPT-7 contestadas el 2026-12-17; PPT-8 abierta ese día; antes, publicado el 2026-12-08 desde `tools/cuestionarios/html/captura.html`, con dudas a Claude |
-| Producción | https://claude.ai/artifact/PpfJ2138kTs9q7azifWX66 (3 abiertas: PRO-40, PRO-47 y PRO-60) | 14 contestadas el 2026-12-17; antes, publicado el 2026-12-08 desde `tools/cuestionarios/html/produccion.html`, con dudas a Claude |
+| Producción | https://claude.ai/artifact/PpfJ2138kTs9q7azifWX66 (9 abiertas: PRO-40, PRO-47, PRO-60 y PRO-69 a PRO-74) | PRO-69 a PRO-74 (rutas de los conceptos nuevos de la lista de precios 2026) abiertas el 2026-12-18 y cargadas ese día en la página, con micrófono para dictar (el laboratorio ve la versión nueva cuando David la comparte); 14 contestadas el 2026-12-17; antes, publicado el 2026-12-08 desde `tools/cuestionarios/html/produccion.html`, con dudas a Claude |
 | Inventario | https://claude.ai/artifact/AGjb3vfE7YjJHJCgmLccWM (5) | Publicado el 2026-12-10 desde `tools/cuestionarios/html/inventario.html`, con dudas a Claude |
 | Finanzas | sin cuestionario (nada abierto para el laboratorio) | |
 | Logística | sin cuestionario (nada abierto) | |
@@ -83,6 +83,12 @@ Prioridad: **P1** necesaria para arrancar el ERP (captura de órdenes, producci�
 
 | id | Prioridad | Pregunta | Hoy (verificado contra dev) | Opciones | Relacionadas | Origen |
 |---|---|---|---|---|---|---|
+| PRO-69 | P1 | **Rebase, reparación, enfilado de dientes y portaimpresión individual.** Su lista de precios 2026 trae estos cuatro trabajos y ya están dados de alta, pero falta saber por qué áreas pasan. ¿Siguen la ruta de Placas: Recepción, Dados, Área de placas, Control de calidad y Logística y entrega? Si alguno sigue otros pasos, anótelos en orden en su inciso. (a) Rebase (b) Reparación (c) Enfilado de dientes (d) Portaimpresión individual **Para entenderla:** La ruta es la lista de áreas por las que pasa un trabajo, en orden. Con ella el tablero sabe en qué área está cada trabajo y a quién le toca después. | Los cuatro están dados de alta con el precio de la lista 2026, pero sin ruta: el sistema todavía no sabe por qué áreas pasan. | **A** Los cuatro siguen la ruta de Placas (propuesta); **B** No todos (anote los pasos en los incisos) | PRO-33 | Lista de precios 2026 (David, 2026-12-18: rutas de los conceptos nuevos) |
+| PRO-70 | P1 | **Montaje y desmontaje de porcelana.** ¿Qué pasos siguen estos dos trabajos? Si no son los de la propuesta, anótelos en orden en su inciso. (a) Montaje de porcelana (b) Desmontaje de porcelana | Los dos están dados de alta con el precio de la lista 2026, pero sin ruta. Ninguna ruta de hoy es solo de cerámica. | **A** Recepción, Área de cerámica, Control de calidad y Logística y entrega (propuesta); **B** Otros pasos (anótelos en los incisos) | | Lista de precios 2026 (David, 2026-12-18: rutas de los conceptos nuevos) |
+| PRO-71 | P1 | **Corridas (unilateral y bilateral).** ¿Qué es una «corrida» de su lista de precios y qué pasos sigue? Si es correr modelos en yeso, ¿basta con Recepción, Dados y Logística y entrega? | Las dos corridas están dadas de alta con el precio de la lista 2026, pero sin ruta. | **A** Es correr modelos en yeso: Recepción, Dados y Logística y entrega (propuesta); **B** Es otra cosa (descríbala en el comentario y anote los pasos) | | Lista de precios 2026 (David, 2026-12-18: rutas de los conceptos nuevos) |
+| PRO-72 | P1 | **NPG o cerámico (incrustaciones, coronas, 3/4 y pivotes).** ¿Qué pasos sigue este trabajo? Su hoja del 31 de octubre de NPG colado traía: Recepción, Delimitación de modelos, Escaneo, Dados, Diseño, Fresado de cera, Colado del metal, Recuperar el metal, Ajuste y pulido, Control de calidad y Logística y entrega, sin cerámica y sin prueba con el dentista. **Para entenderla:** Las dos rutas de colado que hoy tiene el sistema son para metal porcelana: llevan Área de cerámica, una con prueba de metal con el dentista y otra sin ella. | El concepto está dado de alta con el precio de la lista 2026, pero sin ruta. | **A** Los pasos de la hoja del 31 de octubre, sin cerámica ni prueba (propuesta); **B** Colado con cerámica, sin prueba; **C** Colado con prueba de metal y cerámica; **D** Otros pasos (anótelos en el comentario) | PRO-33 | Lista de precios 2026 (David, 2026-12-18: rutas de los conceptos nuevos) |
+| PRO-73 | P1 | **Coronas telescópicas.** ¿Qué pasos siguen, en orden, y salen a prueba con el dentista? (a) Pasos en orden (b) ¿Salen a prueba con el dentista? ¿De qué? | El concepto está dado de alta con el precio de la lista 2026, pero sin ruta. | Respuesta libre en los incisos | | Lista de precios 2026 (David, 2026-12-18: rutas de los conceptos nuevos) |
+| PRO-74 | P2 | **Diseño diagnóstico y encerado para prótesis.** ¿Qué pasos siguen, en orden? (a) Diseño diagnóstico (por unidad) (b) Encerado para prótesis | Los dos están en el catálogo con su precio, pero sin ruta. | Respuesta libre en los incisos | | Lista de precios 2026 (David, 2026-12-18: rutas de los conceptos nuevos) |
 | PRO-60 | P2 | **Provisionales.** Las hojas del 31 de octubre no traen provisionales. ¿Siguen estos pasos: Recepción, Escaneo, Diseño, Dados, Fresado o impresión, Ajuste y pulido, Control de calidad, Logística y entrega? Si no, anote los pasos en orden. ¿Lleva Delimitación de modelos como las coronas? | El portal tiene la ruta Resina / Provi de 8 pasos de su lámina del 16 de octubre; sus hojas del 31 de octubre no la traen y Notion confirma que hacen provisionales. | **A** Los pasos están bien (propuesta); **B** Los pasos cambiaron (anótelos en orden) | PRO-33, TIE-04 | PL·PRO-60 |
 | PRO-47 | P2 | **Articulado.** Cuando no se puede revisar la mordida con los modelos, piden «un día de articulado». ¿Ese día se cobra aparte? | Administración puede cambiar la fecha con motivo y se avisa a la clínica; no existe el motivo «día de articulado» ni un concepto de cobro para él. | **A** Motivo propio de cambio de fecha, sin cobro (propuesta); **B** Motivo propio y se cobra (precio en el comentario); **C** Usar un motivo genérico | PRO-08 | PL·PRO-47; reescrita 2026-11-19 (solo lo que configura algo): sale quién decide y cuándo se pide |
 | PRO-40 | P2 | **Trabajos detenidos.** ¿Por qué motivos detienen un trabajo (falta material, espera de la clínica, avería, otro)? ¿Después de cuántas horas detenido quieren un aviso? | Hoy la espera existe, pero el motivo se escribe en texto libre, sin lista fija y sin plazo máximo antes de avisar. | **A** Lista de motivos y plazo (propuesta); **B** Texto libre como hoy | PRO-45 | PL·PRO-40; reescrita 2026-11-19 (solo lo que configura algo): sale quién detiene y quién libera (roles) |
@@ -345,17 +351,17 @@ Son valores que hoy trae el sistema como ejemplo. Si la respuesta depende de dat
 
 ## Conteo final
 
-Conteo de preguntas abiertas para el laboratorio al 2026-12-17 (Barras: BAR-13 a BAR-25 contestadas; Captura PPT-1 a PPT-6 y 10 de Producción contestadas; PPT-7 y CAL-11 abiertas y contestadas el mismo día, junto con D-DES-02, PRO-34 y PRO-67; respuestas en `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261217.md`).
+Conteo de preguntas abiertas para el laboratorio al 2026-12-18 (PRO-69 a PRO-74 abiertas ese día: rutas de los conceptos nuevos de la lista de precios 2026; antes, al 2026-12-17: Barras: BAR-13 a BAR-25 contestadas; Captura PPT-1 a PPT-6 y 10 de Producción contestadas; PPT-7 y CAL-11 abiertas y contestadas el mismo día, junto con D-DES-02, PRO-34 y PRO-67; respuestas en `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261217.md`).
 
 | Área | Abiertas para el laboratorio | P1 | P2 | P3 |
 |---|---|---|---|---|
 | Arranque | 0 (las entregas de la tabla se piden en «Entregas del laboratorio») | 0 | 0 | 0 |
 | Captura | 1 | 0 | 1 | 0 |
-| Producción | 3 | 0 | 3 | 0 |
+| Producción | 9 | 5 | 4 | 0 |
 | Inventario | 5 | 2 | 3 | 0 |
 | Finanzas | 0 | 0 | 0 | 0 |
 | Logística | 0 | 0 | 0 | 0 |
 | Operación | 0 | 0 | 0 | 0 |
 | Plataforma | 0 | 0 | 0 | 0 |
 | Barras | 0 | 0 | 0 | 0 |
-| **Total** | **9** | **2** | **7** | **0** |
+| **Total** | **15** | **7** | **8** | **0** |

@@ -5,6 +5,192 @@
  "generado": "2026-12-06",
  "abiertas": [
   {
+   "id": "PRO-69",
+   "docId": "PRO-69",
+   "prioridad": "P1",
+   "titulo": "Rebase, reparación, enfilado de dientes y portaimpresión individual",
+   "explica": [
+    "La ruta es la lista de áreas por las que pasa un trabajo, en orden. Con ella el tablero sabe en qué área está cada trabajo y a quién le toca después."
+   ],
+   "pregunta": "Su lista de precios 2026 trae estos cuatro trabajos y ya están dados de alta, pero falta saber por qué áreas pasan. ¿Siguen la ruta de Placas: Recepción, Dados, Área de placas, Control de calidad y Logística y entrega? Si alguno sigue otros pasos, anótelos en orden en su inciso.",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "Rebase"
+    },
+    {
+     "k": "b",
+     "texto": "Reparación"
+    },
+    {
+     "k": "c",
+     "texto": "Enfilado de dientes"
+    },
+    {
+     "k": "d",
+     "texto": "Portaimpresión individual"
+    }
+   ],
+   "hoy": "Los cuatro están dados de alta con el precio de la lista 2026, pero sin ruta: el sistema todavía no sabe por qué áreas pasan.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Los cuatro siguen la ruta de Placas",
+     "sugerida": true
+    },
+    {
+     "clave": "B",
+     "titulo": "No todos (anote los pasos en los incisos)",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "PRO-33",
+   "nota": ""
+  },
+  {
+   "id": "PRO-70",
+   "docId": "PRO-70",
+   "prioridad": "P1",
+   "titulo": "Montaje y desmontaje de porcelana",
+   "explica": [],
+   "pregunta": "¿Qué pasos siguen estos dos trabajos? Si no son los de la propuesta, anótelos en orden en su inciso.",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "Montaje de porcelana"
+    },
+    {
+     "k": "b",
+     "texto": "Desmontaje de porcelana"
+    }
+   ],
+   "hoy": "Los dos están dados de alta con el precio de la lista 2026, pero sin ruta. Ninguna ruta de hoy es solo de cerámica.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Recepción, Área de cerámica, Control de calidad y Logística y entrega",
+     "sugerida": true
+    },
+    {
+     "clave": "B",
+     "titulo": "Otros pasos (anótelos en los incisos)",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "",
+   "nota": ""
+  },
+  {
+   "id": "PRO-71",
+   "docId": "PRO-71",
+   "prioridad": "P1",
+   "titulo": "Corridas (unilateral y bilateral)",
+   "explica": [],
+   "pregunta": "¿Qué es una «corrida» de su lista de precios y qué pasos sigue? Si es correr modelos en yeso, ¿basta con Recepción, Dados y Logística y entrega?",
+   "incisos": [],
+   "hoy": "Las dos corridas están dadas de alta con el precio de la lista 2026, pero sin ruta.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Es correr modelos en yeso: Recepción, Dados y Logística y entrega",
+     "sugerida": true
+    },
+    {
+     "clave": "B",
+     "titulo": "Es otra cosa (descríbala en el comentario y anote los pasos)",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "",
+   "nota": ""
+  },
+  {
+   "id": "PRO-72",
+   "docId": "PRO-72",
+   "prioridad": "P1",
+   "titulo": "NPG o cerámico (incrustaciones, coronas, 3/4 y pivotes)",
+   "explica": [
+    "Las dos rutas de colado que hoy tiene el sistema son para metal porcelana: llevan Área de cerámica, una con prueba de metal con el dentista y otra sin ella."
+   ],
+   "pregunta": "¿Qué pasos sigue este trabajo? Su hoja del 31 de octubre de NPG colado traía: Recepción, Delimitación de modelos, Escaneo, Dados, Diseño, Fresado de cera, Colado del metal, Recuperar el metal, Ajuste y pulido, Control de calidad y Logística y entrega, sin cerámica y sin prueba con el dentista.",
+   "incisos": [],
+   "hoy": "El concepto está dado de alta con el precio de la lista 2026, pero sin ruta.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Los pasos de la hoja del 31 de octubre, sin cerámica ni prueba",
+     "sugerida": true
+    },
+    {
+     "clave": "B",
+     "titulo": "Colado con cerámica, sin prueba",
+     "sugerida": false
+    },
+    {
+     "clave": "C",
+     "titulo": "Colado con prueba de metal y cerámica",
+     "sugerida": false
+    },
+    {
+     "clave": "D",
+     "titulo": "Otros pasos (anótelos en el comentario)",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "PRO-33",
+   "nota": ""
+  },
+  {
+   "id": "PRO-73",
+   "docId": "PRO-73",
+   "prioridad": "P1",
+   "titulo": "Coronas telescópicas",
+   "explica": [],
+   "pregunta": "¿Qué pasos siguen, en orden, y salen a prueba con el dentista?",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "Pasos en orden"
+    },
+    {
+     "k": "b",
+     "texto": "¿Salen a prueba con el dentista? ¿De qué?"
+    }
+   ],
+   "hoy": "El concepto está dado de alta con el precio de la lista 2026, pero sin ruta.",
+   "opciones": [],
+   "notaOpciones": "",
+   "relacionadas": "",
+   "nota": ""
+  },
+  {
+   "id": "PRO-74",
+   "docId": "PRO-74",
+   "prioridad": "P2",
+   "titulo": "Diseño diagnóstico y encerado para prótesis",
+   "explica": [],
+   "pregunta": "¿Qué pasos siguen, en orden?",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "Diseño diagnóstico (por unidad)"
+    },
+    {
+     "k": "b",
+     "texto": "Encerado para prótesis"
+    }
+   ],
+   "hoy": "Los dos están en el catálogo con su precio, pero sin ruta.",
+   "opciones": [],
+   "notaOpciones": "",
+   "relacionadas": "",
+   "nota": ""
+  },
+  {
    "id": "PRO-60",
    "docId": "PRO-60",
    "prioridad": "P2",
