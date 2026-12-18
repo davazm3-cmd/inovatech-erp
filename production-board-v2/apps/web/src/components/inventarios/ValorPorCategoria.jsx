@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
 import { mensajeServidor } from '@/components/finanzas/shared';
 import { fmtMoney } from './meta';
+import { AvisoTotalParcial } from './ui';
 import { fecha as fechaLab } from '@/lib/fechas';
 
 // Valor del inventario · por categoría y almacén, y movimientos valorados del periodo. Son los dos apartados de la antigua
@@ -35,6 +36,7 @@ const ValorPorCategoria = () => {
   const categorias = v.by_category;
   return (
     <div data-testid="inv-valor-categorias">
+      <div className="mt-4"><AvisoTotalParcial parcial={v.partial_total} /></div>
       <div className="mt-4 overflow-hidden rounded-xl border bg-card">
         <div className="flex items-center gap-2 border-b bg-muted/30 px-4 py-2.5"><Tags className="h-4 w-4 text-primary" /><h3 className="text-sm font-semibold">Valor por categoría y almacén</h3></div>
         {categorias.length === 0 ? (

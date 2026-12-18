@@ -7,6 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
+import { AvisoTotalParcial } from '@/components/inventarios/ui';
 import { Aviso, Campo, Consulta, EstadoPill, avisarCambio, mensajeError, useRecargaAlCambiar } from './shared';
 
 // Ubicaciones de la Bodega (bodega única, David 2026-12-15): el laboratorio tiene un solo almacén, la Bodega que crea la
@@ -87,6 +88,7 @@ function ListaUbicaciones({ bodega, puedeEditar }) {
       <Consulta query={query} label="Cargando ubicaciones…" restricted="Tu perfil no puede consultar las ubicaciones.">
         {(data) => (
           <div className="overflow-x-auto">
+            <AvisoTotalParcial parcial={data.partial_total} />
             <table className="w-full border-collapse text-left text-[12px]">
               <thead>
                 <tr className="border-b text-xs uppercase tracking-wide text-muted-foreground">

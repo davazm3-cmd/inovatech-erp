@@ -20,7 +20,7 @@ import {
 import { cn } from '@/lib/utils';
 import { RESERVATION_STATUS, fmtQty, fmtDateTime } from './meta';
 import { toneBadge } from './shared';
-import { QueryState, Vacio, CargarMas, MotivoDialog } from './ui';
+import { AvisoTotalParcial, QueryState, Vacio, CargarMas, MotivoDialog } from './ui';
 import { useDebounced, useInvCommand, useInvQuery, usePaginado, usePermisos } from './useInventario';
 
 const ACCION = { cancelada: 'Cancelada', protegida: 'Protegida (faltante → reservada)', degradada: 'Pasó a faltante (existencia insuficiente)' };
@@ -91,6 +91,7 @@ const Reservas = ({ onSelectSku }) => {
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto">
+        <AvisoTotalParcial parcial={d?.partial_total} />
         <QueryState query={lista}>
           {() => (lista.items.length === 0 ? (
             <Vacio icon={BookmarkCheck} title={hasFilters ? 'Ninguna reserva coincide con los filtros' : 'Sin reservas'}
