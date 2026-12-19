@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, config, USERS, pagosYCostos} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, config, USERS, pagosYCostos, sesionAdminSinCostos, cerrarAdminSinCostos} from './helpers.js';
 import {proyectarBitacora} from '../src/modulos/configuracion.js';
 
 // AUD-03 (David, 2026-10-06) · H-07 (SEG-01, REQ-11): la bitácora de Configuración › Auditoría muestra cada importe solo a
@@ -15,8 +15,10 @@ before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   for (const u of ['admin', 'lectura', 'coordinador', 'finanzas']) S[u] = await sesion(u);
+  // Administración de fábrica trae «Pagos y costos» desde el 2026-12-18 (David); sin ellos, un rol propio con el resto de sus permisos.
+  S.adminSC = await sesionAdminSinCostos();
 });
-after(async () => {await app.close(); await owner.end();});
+after(async () => {await cerrarAdminSinCostos(); await app.close(); await owner.end();});
 
 // Todas las claves de un valor JSON, en cualquier nivel.
 function claves(v, out = new Set()) {
@@ -42,7 +44,7 @@ const COSTO = /(^|_)(cost|costs|costo|costos)(_|$)/;
 // Precios de compra (AUD-40): las entradas de solicitudes y OC de Inventarios.
 const precioCompra = e => e.module === 'inventarios' && ['solicitud_compra', 'orden_compra'].includes(e.entity);
 
-test('AUD-03 · sin «Pagos y costos», Dirección y Administración no reciben montos de nómina ni costos en ninguna página (Administración, por cuentas por pagar, sí los precios de compra, AUD-40); con el rol, todo', async () => {
+test('AUD-03 · sin «Pagos y costos», quien lee la auditoría y un rol con los permisos de Administración no reciben montos de nómina ni costos en ninguna página (Administración, por cuentas por pagar, sí los precios de compra, AUD-40); con el rol, todo', async () => {
   // Entradas con las formas exactas que escriben hoy los módulos (destajo.js, maestros.js, abastecimiento.js, finanzas.js).
   const marca = randomUUID().slice(0, 8);
   const entradas = [
@@ -65,9 +67,9 @@ test('AUD-03 · sin «Pagos y costos», Dirección y Administración no reciben 
   // Coordinación no lee la auditoría (sin auditoria.leer).
   assert.equal((await http.get(S.coordinador, '/api/v1/configuracion/auditoria')).status, 403);
 
-  for (const quien of ['lectura', 'admin']) {
-    // AUD-40: Administración tiene de fábrica el permiso de cuentas por pagar (Dirección, no): ve los precios de compra.
-    const cxp = quien === 'admin';
+  for (const quien of ['lectura', 'adminSC']) {
+    // AUD-40: con los permisos de Administración llega el de cuentas por pagar: ve los precios de compra.
+    const cxp = quien === 'adminSC';
     const items = await todasLasPaginas(S[quien]);
     for (const e of items) {
       const k = claves(e.data);
@@ -98,18 +100,21 @@ test('AUD-03 · sin «Pagos y costos», Dirección y Administración no reciben 
     assert.equal(propias.get('pago_registrado').data.importes_ocultos, undefined);
   }
 
-  // Con «Pagos y costos», Dirección sí los recibe (y Finanzas sin auditoria.leer sigue sin leer la auditoría).
+  // Con «Pagos y costos» sí los recibe, y Administración de fábrica también (David, 2026-12-18); Finanzas sin auditoria.leer
+  // sigue sin leer la auditoría.
   assert.equal((await http.get(S.finanzas, '/api/v1/configuracion/auditoria')).status, 403);
   await pagosYCostos(http, S.admin, ['lectura']);
   try {
-    const items = await todasLasPaginas(S.lectura);
+    for (const quien of ['lectura', 'admin']) {
+    const items = await todasLasPaginas(S[quien]);
     const propias = new Map(items.filter(e => ids.includes(e.id)).map(e => [e.action, e]));
     assert.equal(propias.get('ajuste_registrado').data.monto, '4321.09');
     assert.equal(propias.get('periodo_calculado').data.total, '9876.54');
     assert.equal(propias.get('articulo_creado').data.reference_cost, '123.45');
     assert.equal(propias.get('cotizacion_registrada').data.unit_cost, '77.10');
     assert.deepEqual(propias.get('orden_compra_creada').data.lines, [{line: '1', unit_cost: '10.00', quantity: '2'}]);
-    for (const e of propias.values()) assert.equal(e.data.importes_ocultos, undefined, e.action);
+    for (const e of propias.values()) assert.equal(e.data.importes_ocultos, undefined, `${quien} ${e.action}`);
+    }
   } finally {
     await pagosYCostos(http, S.admin, ['lectura'], false);
   }

@@ -609,14 +609,11 @@ const CATEGORIAS_COMPLETAS = [
       },
       {
         id: 'conteos', kind: 'ambito', scope: 'inventario.conteos', title: 'Conteos cíclicos',
-        description: 'Aprobación de diferencias, separación de funciones, tolerancia y conteo ciego.',
+        description: 'Conteo ciego. Toda diferencia la aprueba una persona distinta de quien contó.',
         // AUD-09 (David, 2026-10-06; H-42): la política la edita solo quien tiene «Política de conteos» (inventario.politica_conteos,
-        // migración 074), fuera de Almacén; quien no lo tiene la ve en solo lectura (puede_editar del servidor). «Aprueba otra
-        // persona» viene encendida; apagarla pide el motivo del cambio y queda en la bitácora.
+        // migración 074), fuera de Almacén; quien no lo tiene la ve en solo lectura (puede_editar del servidor). David, 2026-12-18:
+        // toda diferencia la aprueba otra persona, sin interruptor; la tolerancia y la aprobación ya no se configuran.
         fields: [
-          { id: 'requiere_aprobacion', type: 'toggle', label: 'Aprobar diferencias fuera de tolerancia', afecta: 'inventarios', aplica: 'Lo aplica Inventarios al enviar el conteo.' },
-          { id: 'aprobador_distinto', type: 'toggle', label: 'Quien aprueba no puede haber contado', inicial: true, aplica: 'Lo aplica Inventarios al decidir el conteo.' },
-          { id: 'tolerancia_pct', type: 'decimal', label: 'Tolerancia (%)', min: 0, max: 100, step: 0.5, sufijo: '%', microcopy: 'Diferencia de conteo que se ajusta sin revisión.' },
           { id: 'conteo_ciego', type: 'toggle', label: 'Conteo ciego', microcopy: 'Quien cuenta no ve la existencia esperada.' },
         ],
       },

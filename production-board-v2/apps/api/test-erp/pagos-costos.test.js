@@ -12,11 +12,12 @@ import {PAGOS_Y_COSTOS, ROLES} from '../src/semillas/010_base_erp.js';
 let app, http, rol, pagador;
 const S = {};
 const lab = config.labId;
-const SEMBRADOS = ['admin', 'recepcion', 'coordinador', 'tecnico', 'calidad', 'almacen', 'logistica', 'finanzas', 'lectura'];
+// Cuentas sembradas sin «Pagos y costos». Administración los trae de fábrica desde el 2026-12-18 (David), por su rol y no por este.
+const SEMBRADOS = ['recepcion', 'coordinador', 'tecnico', 'calidad', 'almacen', 'logistica', 'finanzas', 'lectura'];
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of SEMBRADOS) S[u] = await sesion(u);
+  for (const u of [...SEMBRADOS, 'admin']) S[u] = await sesion(u);
   rol = (await owner.query("SELECT id FROM roles WHERE laboratory_id=$1 AND label='Pagos y costos'", [lab])).rows[0]?.id;
   // Usuario sintético con «Pagos y costos» (antes lo tenía la cuenta de Recepción): es el caso que estas pruebas ejercitan.
   pagador = randomUUID();
@@ -36,18 +37,22 @@ const pagosDe = async who => {
 const asignar = (usuario, miembro) => http.post(S.admin, `/api/v1/configuracion/usuarios/${usuario}/roles`, {role_id: rol, miembro});
 const PAGOS = ['/api/v1/nomina/periodos', '/api/v1/nomina/pagos', '/api/v1/inventario/valor', '/api/v1/finanzas/inventario/valuacion'];
 
-test('de fábrica: «Pagos y costos» tiene sus permisos y ninguna cuenta sembrada lo tiene (tampoco Recepción)', async () => {
+test('de fábrica: «Pagos y costos» tiene sus permisos y ninguna cuenta sembrada lo tiene (tampoco Recepción); Dirección trae sus permisos y Administración los de ver (sin aprobar ni pagar la nómina)', async () => {
   assert.ok(rol, 'el rol de fábrica existe');
   const permisos = (await owner.query('SELECT permission FROM role_permissions WHERE laboratory_id=$1 AND role_id=$2 ORDER BY permission', [lab, rol])).rows;
   assert.deepEqual(permisos.map(r => r.permission), [...PAGOS_Y_COSTOS].sort());
-  // Ningún otro rol sembrado los incluye, salvo Dirección (David, 2026-10-22: «todo» incluye Pagos y costos); tampoco
-  // Administración, que recibe todos los demás permisos.
+  // Ningún otro rol sembrado los incluye, salvo Dirección (David, 2026-10-22: «todo» incluye Pagos y costos) y, desde el
+  // 2026-12-18, Administración con los de ver (David: «Administración ve todas las funciones del ERP»; no aprueba ni paga la
+  // nómina, AUD-23).
   const etiquetas = Object.values(ROLES).map(r => r.label).filter(l => l !== 'Pagos y costos');
   const otros = (await owner.query(`SELECT r.label,rp.permission FROM role_permissions rp JOIN roles r ON (r.laboratory_id,r.id)=(rp.laboratory_id,rp.role_id)
     WHERE rp.laboratory_id=$1 AND r.label=ANY($2::text[]) AND rp.permission=ANY($3::text[])`, [lab, etiquetas, PAGOS_Y_COSTOS])).rows;
-  assert.deepEqual(otros.filter(r => r.label !== ROLES.direccion.label), []);
-  assert.deepEqual(otros.filter(r => r.label === ROLES.direccion.label).map(r => r.permission).sort(), [...PAGOS_Y_COSTOS].sort());
+  const VER = ['destajo.leer', 'inventario.costos', 'nomina.leer'];
+  const traen = {[ROLES.administracion.label]: VER, [ROLES.direccion.label]: [...PAGOS_Y_COSTOS].sort()};
+  assert.deepEqual(otros.filter(r => !(r.label in traen)), []);
+  for (const [l, esperados] of Object.entries(traen)) assert.deepEqual(otros.filter(r => r.label === l).map(r => r.permission).sort(), esperados, l);
   for (const who of SEMBRADOS) assert.deepEqual(await pagosDe(S[who]), [], who);
+  assert.deepEqual((await pagosDe(S.admin)).sort(), VER, 'Administración, por su rol: ver, sin aprobar ni pagar');
   assert.deepEqual(await pagosDe(S.pagador), PAGOS_Y_COSTOS, 'el usuario sintético con el rol sí');
   // Configuración → Usuarios, filtrado por el rol, muestra a quién se le asignó; el rol se puede asignar (no es protegido).
   const con = (await http.get(S.admin, `/api/v1/configuracion/usuarios?rol=${rol}&limit=200`)).body.items.map(u => u.id);
@@ -57,11 +62,14 @@ test('de fábrica: «Pagos y costos» tiene sus permisos y ninguna cuenta sembra
   assert.equal(definicion.asignable, true);
 });
 
-test('quien tiene «Pagos y costos» ve nómina, valuación y destajo con montos (Recepción no); Coordinación y Administración registran el destajo sin montos', async () => {
+test('quien tiene «Pagos y costos» ve nómina, valuación y destajo con montos (Recepción no; Administración los ve desde el 2026-12-18); Coordinación registra el destajo sin montos', async () => {
   for (const url of [...PAGOS, '/api/v1/destajo/configuracion']) assert.equal(await estado(S.pagador, url), 200, url);
   for (const who of SEMBRADOS) {
     for (const url of PAGOS) assert.equal(await estado(S[who], url), 403, `${who} ${url}`);
   }
+  // Administración de fábrica (David, 2026-12-18) entra a nómina, valuación y destajo con montos (sin aprobar ni pagar).
+  for (const url of PAGOS) assert.equal(await estado(S.admin, url), 200, `admin ${url}`);
+  assert.equal((await http.get(S.admin, '/api/v1/destajo/unidades')).body.montos_visibles, true, 'Administración ve los montos');
   const rec = (await http.get(S.pagador, '/api/v1/destajo/unidades?filtro=pagables')).body;
   assert.equal(rec.montos_visibles, true);
   const unidad = rec.items.find(x => x.destajo.estimado !== null);
@@ -70,7 +78,7 @@ test('quien tiene «Pagos y costos» ve nómina, valuación y destajo con montos
   const pagables = d.visitas.map(v => v.participacion?.calculo).filter(k => k?.resultado === 'pagable');
   assert.ok(pagables.length > 0 && pagables.every(k => k.lineas.every(l => l.monto !== null)), 'quien tiene el rol ve los montos por persona');
   assert.equal(d.puede_registrar, false, 'quien ve pagos no registra: el destajo lo registra Coordinación');
-  for (const who of ['coordinador', 'admin']) {
+  for (const who of ['coordinador']) {
     const lista = (await http.get(S[who], '/api/v1/destajo/unidades')).body;
     assert.equal(lista.montos_visibles, false, who);
     assert.equal(lista.resumen.estimado_total, null, who);

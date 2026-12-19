@@ -58,7 +58,7 @@ Detallados en `spec.md` §6. Roles de fábrica en `API/roles-propuestos.js`: Alm
 
 ## Ajustes (`API/ajustes/inventarios.js`)
 
-Ámbitos: costeo, caducidad, reorden (`critico_pct_minimo`), conteos (aprobador distinto y tolerancia), reutilización, reservas (`dias_sin_avance` entero 1 a 365) y compras (tolerancia de recepción y política de aprobación). Los catálogos (motivos de merma, categorías «no caduca») son datos de Configuración.
+Ámbitos: costeo, caducidad, reorden (`critico_pct_minimo`), conteos (conteo ciego; toda diferencia la aprueba otra persona, sin interruptor ni tolerancia, desde el 2026-12-18), reutilización, reservas (`dias_sin_avance` entero 1 a 365) y compras (tolerancia de recepción y política de aprobación). Los catálogos (motivos de merma, categorías «no caduca») son datos de Configuración.
 
 ## Frontera con Finanzas CxP
 

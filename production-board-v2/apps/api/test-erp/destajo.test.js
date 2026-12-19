@@ -131,23 +131,24 @@ test('configuración versionada: esquemas, lectura enriquecida, escritura con pe
   assert.equal(r.body.revision, String(Number(cur.revision) + 1));
 });
 
-test('permisos de lectura por rol con los valores de fábrica de DEC-5 (el servidor responde 403 sin permiso)', async () => {
+test('permisos de lectura por rol con los valores de fábrica de DEC-5 (el servidor responde 403 sin permiso); Administración trae «Pagos y costos» (David, 2026-12-18)', async () => {
   await pagosYCostos(http, S.admin, CON_PAGOS, false);
   // De fábrica nadie ve pagos, tampoco Recepción (David, 2026-12-08): sin el rol, 403 en destajo y nómina.
   assert.equal((await http.get(S.recepcion, '/api/v1/destajo/unidades')).status, 403, 'Recepción sin «Pagos y costos»');
   assert.equal((await http.get(S.recepcion, '/api/v1/nomina/periodos')).status, 403, 'Recepción sin «Pagos y costos»');
-  // Con el rol que le da el administrador, Recepción ve pagos; Coordinación y Administración registran el destajo sin montos.
+  // Con el rol que le da el administrador, Recepción ve pagos; Administración los trae de fábrica (David, 2026-12-18);
+  // Coordinación registra el destajo sin montos.
   await pagosYCostos(http, S.admin, ['recepcion']);
   for (const who of ['recepcion', 'admin', 'coordinador']) assert.equal((await http.get(S[who], '/api/v1/destajo/unidades')).status, 200, who);
-  assert.equal((await http.get(S.recepcion, '/api/v1/destajo/unidades')).body.montos_visibles, true);
-  for (const who of ['admin', 'coordinador']) {
+  for (const who of ['recepcion', 'admin']) assert.equal((await http.get(S[who], '/api/v1/destajo/unidades')).body.montos_visibles, true, who);
+  for (const who of ['coordinador']) {
     const b = (await http.get(S[who], '/api/v1/destajo/unidades')).body;
     assert.equal(b.montos_visibles, false, who);
     assert.ok(b.items.length > 0 && b.items.every(x => x.destajo.estimado === null) && b.resumen.estimado_total === null, `${who} no ve montos`);
   }
   for (const who of ['tecnico', 'calidad', 'finanzas', 'lectura']) assert.equal((await http.get(S[who], '/api/v1/destajo/unidades')).status, 403, who);
-  assert.equal((await http.get(S.recepcion, '/api/v1/nomina/periodos')).status, 200);
-  for (const who of ['admin', 'finanzas', 'lectura', 'coordinador', 'tecnico', 'calidad']) {
+  for (const who of ['recepcion', 'admin']) assert.equal((await http.get(S[who], '/api/v1/nomina/periodos')).status, 200, who);
+  for (const who of ['finanzas', 'lectura', 'coordinador', 'tecnico', 'calidad']) {
     assert.equal((await http.get(S[who], '/api/v1/nomina/periodos')).status, 403, who);
     assert.equal((await http.get(S[who], '/api/v1/nomina/pagos')).status, 403, who);
   }
