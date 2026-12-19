@@ -6,7 +6,7 @@ import {createDispatcher} from '../src/dispatcher.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 import {poolRuntime} from '../src/conexiones.js';
 
-// D25 (David, 2026-10-30, opción B; migración 272): una diferencia aceptada que un consumo posterior contradice (cobertura
+// D25 (David, 2026-10-30, opción B; migración 277): una diferencia aceptada que un consumo posterior contradice (cobertura
 // duplicada) queda «por revisar»; quien tiene produccion.aceptar_diferencias la ratifica o la revoca con motivo, en un registro
 // nuevo. Revocar la saca de lo aceptado y reserva lo que la línea vuelva a necesitar. Utilidades de diferencias-consumo.test.js.
 let app, http, runtime;

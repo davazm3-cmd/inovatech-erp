@@ -3,7 +3,7 @@
 > **Estado al 2026-12-03:** ninguna decisión de esta ficha queda abierta. El nombre del archivo se conserva porque otros
 > documentos lo enlazan. David decidió el resto el 2026-10-30 (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3)
 > y D16 el 2026-11-10 (§4 de ese archivo). D4, D19 y D23 se quedan como hoy; D6 está construida (CX-02). D5, D10,
-> D12, D13, D21 y D22 están decididas y por construir (D16 está construida; D25 se construyó el 2026-12-16, migración 272).
+> D12, D13, D21 y D22 están decididas y por construir (D16 está construida; D25 se construyó el 2026-12-16, migración 277).
 > D14 quedó cerrada el 2026-12-16: el laboratorio no paga fletes ni importa (David), así que no hay nada que construir. Lo que sigue esperando al laboratorio está en
 > `docs/PREGUNTAS-LABORATORIO.md` §4 (INV-49, INV-51, REC-18, REC-20 y SUP-23; INV-54 la contestó el laboratorio el 2026-12-04: sí quieren mínimos, se queda D22).
 
@@ -286,7 +286,7 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
 > - Lo que pasa una sola vez sí va en el mismo registro: la revisión técnica de D20 (la base permite ese único cambio).
 > - En pantalla se ve como una sola diferencia con su historial (aceptada → contradicha → ratificada o revocada).
 > - Si se prefiere el mismo registro, funciona solo si la revisión ocurre una vez.
-> **Decidida por David el 2026-10-30 (opción B, revisión obligatoria) y construida el 2026-12-16 (migración 272):**
+> **Decidida por David el 2026-10-30 (opción B, revisión obligatoria) y construida el 2026-12-16 (migración 277):**
 > - Al registrarse el consumo que la contradice, quien aceptó cada diferencia recibe un aviso
 >   («Un consumo contradice una diferencia aceptada») y la línea queda «por revisar».
 > - Quien tiene «Producción · Aceptar diferencias de material» la ratifica o la revoca con motivo, en un registro nuevo e

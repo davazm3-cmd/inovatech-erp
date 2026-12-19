@@ -88,7 +88,7 @@ Guardadas entre las 20:11 y las 20:33 UTC; sin comentarios. Ninguna estaba regis
 | D21 · Diferencias al recibir | INV-29 | David | B: con efectos; lo dañado aceptado va a cuarentena; lo rechazado no entra y sigue pendiente hasta recibirse o cerrarse con motivo. | Va ligada a la nota de crédito y a D16. El laboratorio (2026-11-09) apunta a la opción 3 de la ficha. | Decidida y por construir. |
 | D22 · Reposición: entrega y seguridad | INV-27 | David | B: mínimo calculado = consumo diario × tiempo de entrega + días de seguridad; Almacén acepta o ajusta. | La ficha recomendaba mantener la regla hasta tener consumo real. Se cruza con COM-01. | Decidida y por construir. |
 | D23 · FEFO | INV-34 | David | A: solo sugerencia, como hoy. | Nada cambia. | Como hoy y construida. |
-| D25 · Aceptación contradicha | INV-44 | David | B: revisión obligatoria, ratificar o revocar con motivo. | Registro nuevo; nada se borra; aviso a quien aceptó. | Construida el 2026-12-16 (migración 272). |
+| D25 · Aceptación contradicha | INV-44 | David | B: revisión obligatoria, ratificar o revocar con motivo. | Registro nuevo; nada se borra; aviso a quien aceptó. | Construida el 2026-12-16 (migración 277). |
 
 ## 4. Decide David
 
@@ -123,7 +123,7 @@ Además, antes de construir D4 hay que confirmar el rótulo de su opción A (ver
 - **D14:** sumar fletes e importación al costo si son relevantes y hay documento. Cerrada el 2026-12-16: el laboratorio no los tiene.
 - **D21:** diferencias al recibir con efectos (cuarentena, pendiente); espera D16.
 - **D22:** mínimo calculado con consumo, entrega y días de seguridad.
-- **D25:** revisión obligatoria de la aceptación contradicha. Construida el 2026-12-16 (migración 272).
+- **D25:** revisión obligatoria de la aceptación contradicha. Construida el 2026-12-16 (migración 277).
 - **PRO-04:** Barras como línea propia (filtros, plazos y catálogo); **PRO-03:** tabla área-puesto.
 - También quedaron solo documentadas, sin construir: **CAP-04** (cargar los valores iniciales de bloqueo al instalar; construido el 2026-11-27) y **CAP-06** (material de la línea en la reserva).
 

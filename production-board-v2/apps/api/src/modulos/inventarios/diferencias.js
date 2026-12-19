@@ -30,7 +30,7 @@ import {demandaOriginalValida,DEMANDA_ORIGINAL_SQL} from '../../dominio/demanda-
 //   lo que ya no cierra se reserva de nuevo por la vía normal (modulos/correccion-ordenes.js).
 // - Límites: la aceptación ordinaria cierra todo el pendiente de la línea (la sustitución, solo lo sustituido); una línea
 //   atendida por una unidad abierta queda fuera de D20 mientras D7 siga sin decidir.
-// - Cobertura duplicada (D25, David 2026-10-30, opción B; migración 272): un consumo posterior que cubre lo aceptado deja la
+// - Cobertura duplicada (D25, David 2026-10-30, opción B; migración 277): un consumo posterior que cubre lo aceptado deja la
 //   línea «por revisar». Quien tiene produccion.aceptar_diferencias ratifica o revoca cada diferencia con motivo, en un registro
 //   nuevo (inventory_difference_reviews); la diferencia no se edita. Ratificar deja la parte vigente; revocar la saca de lo
 //   aceptado y lo que la línea vuelva a necesitar se reserva por la vía normal. Una contradicción posterior abre otra revisión.
