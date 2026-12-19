@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
+import { AvisoTotalParcial } from '@/components/inventarios/ui';
 import { useSession } from '@/lib/session';
 import { puedeAbrir } from '@/lib/orderConfig';
 import {
@@ -186,6 +187,7 @@ const AlertaSheet = ({ alerta, open, onOpenChange, onNavigateModule }) => {
           <SheetTitle className="text-base font-semibold">{hoja.titulo}</SheetTitle>
           <SheetDescription className="text-[12px] leading-relaxed">{hoja.descripcion}</SheetDescription>
         </SheetHeader>
+        {data?.partial_total && <div className="border-b px-5 py-2"><AvisoTotalParcial parcial /></div>}
 
         {data?.rangos && (
           <div className="border-b bg-muted/40 px-5 py-3">

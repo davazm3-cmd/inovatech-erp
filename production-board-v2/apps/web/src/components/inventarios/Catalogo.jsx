@@ -11,7 +11,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { AvisoConteoCiego, QueryState, Vacio } from './ui';
+import { AvisoTotalParcial, QueryState, Vacio } from './ui';
 import { useDebounced, useInvQuery } from './useInventario';
 import { fmtQty } from './meta';
 import { cn } from '@/lib/utils';
@@ -115,7 +115,7 @@ const Catalogo = ({ onSelectSku }) => {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-        <AvisoConteoCiego aviso={query.data?.blind_count} />
+        <AvisoTotalParcial parcial={query.data?.partial_total} />
         <QueryState query={query}>
           {(datos) => { const d = soloBajoMinimo ? { ...datos, items: datos.items.filter(bajoMinimo) } : datos; const conCategoria = categorias.length > 0 && d.items.some((s) => s.category_code); return (d.items.length === 0 ? (hasFilters ? (
             <Vacio

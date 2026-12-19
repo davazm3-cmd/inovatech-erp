@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
-import {abrirModulo, abrirVistaInventarios} from './_modulos.mjs';
+import {abrirModulo, abrirVistaInventarios, abrirVistaInteligencia} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -53,6 +53,41 @@ async function conteoCiego(page, valor) {
     reason: 'Prueba de conteo ciego real'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
 }
+const AVISO = 'Total parcial: no incluye los artículos que estás contando';
+// Cuántos avisos de total parcial hay en la página, después de que cargue la vista.
+async function avisos(page) {
+  await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(800);
+  const n = await page.getByTestId('inv-aviso-total-parcial').count();
+  for (let i = 0; i < n; i++) assert.equal((await page.getByTestId('inv-aviso-total-parcial').nth(i).innerText()).trim(), AVISO);
+  assert.equal(await page.getByText('Estás contando a ciegas').count(), 0, 'el aviso viejo ya no existe');
+  return n;
+}
+// Recorre las vistas de Inventarios e Inteligencia y dice en cuáles hay aviso de total parcial.
+async function recorrido(page) {
+  const out = {};
+  await abrirModulo(page, 'Inventarios');
+  for (const v of ['resumen', 'existencias', 'por-ubicacion', 'valor', 'reorden']) {
+    // El Resumen se abre encima del Catálogo ya cargado: en pantalla queda un solo aviso, el del panel (David, 2026-12-18).
+    if (v === 'resumen') {await abrirVistaInventarios(page, 'catalogo'); await avisos(page); await abrirVistaInventarios(page, 'resumen');}
+    else if (v === 'existencias') await abrirVistaInventarios(page, 'catalogo');
+    else if (v === 'valor') {
+      // «Valor y reportes»: abre la vista y, si la sesión ve el valor, su subvista.
+      await abrirVistaInventarios(page, 'reportes');
+      await page.waitForLoadState('networkidle');
+      if (await page.getByTestId('inv-tab-valor').count()) await page.getByTestId('inv-tab-valor').click();
+    } else await abrirVistaInventarios(page, v);
+    out[v] = await avisos(page);
+    // Al cerrar el panel, el Catálogo de atrás vuelve a mostrar su aviso.
+    if (v === 'resumen') {await page.keyboard.press('Escape'); out['resumen-cerrado'] = await avisos(page);}
+  }
+  await abrirModulo(page, 'Inteligencia de Negocios');
+  await abrirVistaInteligencia(page, 'hoy');
+  out.hoy = await avisos(page);
+  await abrirVistaInteligencia(page, 'inventario');
+  out.areas = await avisos(page);
+  return out;
+}
 async function existencias(page, lote) {
   await abrirModulo(page, 'Inventarios');
   await abrirVistaInventarios(page, 'por-ubicacion');
@@ -83,7 +118,9 @@ test('con un conteo ciego abierto, quien cuenta no ve la existencia del artícul
     await alm.page.reload();
     await alm.page.waitForSelector('[data-testid="aviso-entorno"]');
     assert.equal(await existencias(alm.page, p.lote), 0, 'mientras cuenta, Existencias no lo lista');
-    assert.match(await alm.page.getByTestId('inv-aviso-conteo-ciego').innerText(), new RegExp(`Estás contando a ciegas \\(${conteo.body.folio}\\)`));
+    // D-9 (David, 2026-12-17): un solo aviso, sin cuántos ni cuáles artículos ni el folio.
+    assert.equal((await alm.page.getByTestId('inv-aviso-total-parcial').first().innerText()).trim(), AVISO);
+    assert.equal(await alm.page.getByText('Estás contando a ciegas').count(), 0);
     const detalle = await leer(alm.page, `/inventario/lotes/${p.lot_id}`);
     assert.equal(detalle.code, 'CONTEO_CIEGO_EN_CURSO');
     assert.equal(await existencias(coord.page, p.lote), 1, 'quien no cuenta lo sigue viendo');
@@ -102,5 +139,85 @@ test('con un conteo ciego abierto, quien cuenta no ve la existencia del artícul
     assert.deepEqual([...adm.errores, ...alm.errores, ...coord.errores], []);
   } finally {
     await adm.context.close(); await alm.context.close(); await coord.context.close();
+  }
+});
+
+test('D-9 · quien cuenta a ciegas y ve Inteligencia: un solo aviso de total parcial en Inventarios e Inteligencia; otro usuario y, al enviar, ella misma ven el total completo', async () => {
+  const [p] = await q(`SELECT l.code AS lote,l.id AS lot_id,b.warehouse_id,s.code AS sku,w.display_name AS almacen FROM stock_balances b
+    JOIN stock_lots l ON (l.laboratory_id,l.id)=(b.laboratory_id,b.lot_id) JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id)
+    JOIN warehouses w ON (w.laboratory_id,w.id)=(b.laboratory_id,b.warehouse_id)
+    WHERE b.on_hand>0 AND w.active AND s.active AND (SELECT count(*) FROM stock_balances x WHERE x.lot_id=b.lot_id AND x.on_hand>0)=1
+      AND NOT EXISTS(SELECT 1 FROM inventory_count_lines cl JOIN inventory_counts k ON (k.laboratory_id,k.id)=(cl.laboratory_id,cl.count_id)
+        WHERE cl.sku_id=l.sku_id AND k.status IN ('abierto','en_revision'))
+    ORDER BY l.code LIMIT 1`);
+  assert.ok(p, 'la semilla tiene un lote con existencia y sin conteo en curso');
+  // Administración cuenta: además de contar, ve Inteligencia (Almacén no la tiene en su menú).
+  const adm = await login('admin-lab');
+  const coord = await login('coordinador');
+  let conteo, enviado = false;
+  try {
+    assert.deepEqual(Object.values(await recorrido(adm.page)).filter(Boolean), [], 'sin conteo, ningún aviso');
+    await conteoCiego(adm.page, true);
+    try {
+      // Con conteo ciego, la lista de lotes del formulario no muestra la existencia (David, 2026-12-17).
+      await abrirModulo(adm.page, 'Inventarios');
+      await abrirVistaInventarios(adm.page, 'conteos');
+      await adm.page.getByTestId('inv-conteo-nuevo').click();
+      await adm.page.getByTestId('inv-conteo-almacen').click();
+      await adm.page.getByRole('option', {name: p.almacen, exact: true}).click();
+      await adm.page.getByTestId('inv-conteo-alcance').click();
+      await adm.page.getByRole('option', {name: 'Por lote'}).click();
+      await adm.page.getByTestId('inv-conteo-sku').click();
+      await adm.page.getByRole('option').filter({hasText: `${p.sku} ·`}).first().click();
+      await adm.page.getByTestId('inv-conteo-lote').click();
+      const opciones = await adm.page.getByRole('option').allInnerTexts();
+      assert.ok(opciones.map(x => x.trim()).includes(p.lote), JSON.stringify(opciones));
+      assert.ok(opciones.every(x => !x.includes('·')), `sin existencia en la lista: ${JSON.stringify(opciones)}`);
+      await adm.page.keyboard.press('Escape');
+      await adm.page.keyboard.press('Escape');
+      conteo = await comando(adm.page, '/inventario/conteos', {warehouse_id: p.warehouse_id, scope: 'lote', lot_id: p.lot_id, notes: 'D-9 total parcial (prueba)'});
+      assert.equal(conteo.status, 201, JSON.stringify(conteo.body));
+    } finally {await conteoCiego(adm.page, false);}
+    await adm.page.reload();
+    await adm.page.waitForSelector('[data-testid="aviso-entorno"]');
+    const ciego = await recorrido(adm.page);
+    // Inventarios: un solo aviso por vista. Inteligencia: el aviso en cada consulta que usó cifras de Inventarios (al menos una).
+    assert.deepEqual(Object.entries(ciego).filter(([v, n]) => (['hoy', 'areas'].includes(v) ? n < 1 : n !== 1)), [], `aviso en cada vista: ${JSON.stringify(ciego)}`);
+    assert.deepEqual(Object.values(await recorrido(coord.page)).filter(Boolean), [], 'otro usuario: total completo y sin aviso');
+    // Mientras cuenta, el formulario de un conteo por lote del mismo artículo no dice «Sin existencias» (sería falso): sale el aviso.
+    await abrirModulo(adm.page, 'Inventarios');
+    await abrirVistaInventarios(adm.page, 'conteos');
+    await adm.page.getByTestId('inv-conteo-nuevo').click();
+    await adm.page.getByTestId('inv-conteo-almacen').click();
+    await adm.page.getByRole('option', {name: p.almacen, exact: true}).click();
+    await adm.page.getByTestId('inv-conteo-alcance').click();
+    await adm.page.getByRole('option', {name: 'Por lote'}).click();
+    await adm.page.getByTestId('inv-conteo-sku').click();
+    await adm.page.getByRole('option').filter({hasText: `${p.sku} ·`}).first().click();
+    const hoja = adm.page.getByRole('dialog');
+    await hoja.getByTestId('inv-aviso-total-parcial').waitFor();
+    assert.equal(await hoja.getByTestId('inv-aviso-total-parcial').innerText(), AVISO);
+    const lote = (await adm.page.getByTestId('inv-conteo-lote').innerText()).trim();
+    assert.ok(!lote.includes('Sin existencias'), lote);
+    await adm.page.keyboard.press('Escape');
+    // Captura lo que hay y envía: vuelve el total completo.
+    let det = await leer(adm.page, `/inventario/conteos/${conteo.body.count_id}`);
+    const [{sistema}] = await q('SELECT on_hand::text AS sistema FROM stock_balances WHERE lot_id=$1 AND warehouse_id=$2', [p.lot_id, p.warehouse_id]);
+    let r = await comando(adm.page, `/inventario/conteos/${conteo.body.count_id}/lineas`, {expected_revision: det.revision, lines: [{line: 1, counted_qty: sistema}]});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    det = await leer(adm.page, `/inventario/conteos/${conteo.body.count_id}`);
+    r = await comando(adm.page, `/inventario/conteos/${conteo.body.count_id}/envio`, {expected_revision: det.revision});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    enviado = true;
+    await adm.page.reload();
+    await adm.page.waitForSelector('[data-testid="aviso-entorno"]');
+    assert.deepEqual(Object.values(await recorrido(adm.page)).filter(Boolean), [], 'enviado el conteo, total completo y sin aviso');
+    assert.deepEqual([...adm.errores, ...coord.errores], []);
+  } finally {
+    if (conteo?.status === 201 && !enviado) {
+      const det = await leer(adm.page, `/inventario/conteos/${conteo.body.count_id}`).catch(() => null);
+      if (det?.revision) await comando(adm.page, `/inventario/conteos/${conteo.body.count_id}/cancelacion`, {expected_revision: det.revision, reason: 'limpieza de prueba'}).catch(() => {});
+    }
+    await adm.context.close(); await coord.context.close();
   }
 });

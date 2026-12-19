@@ -11,7 +11,7 @@ import {
 import { cn } from '@/lib/utils';
 import { MOVEMENT_KINDS, MOVEMENT_KIND_ORDER, fmtSigned, fmtDateTime } from './meta';
 import { MovementBadge } from './shared';
-import { AvisoConteoCiego, QueryState, Vacio, CargarMas, ExportarCsv } from './ui';
+import { AvisoTotalParcial, QueryState, Vacio, CargarMas, ExportarCsv } from './ui';
 import { useDebounced, useInvQuery, usePaginado, usePermisos } from './useInventario';
 import { origenTexto } from './LoteDetalle';
 import MovimientoSheet from './MovimientoSheet';
@@ -94,7 +94,7 @@ const Movimientos = ({ onSelectLot, registerSignal = 0, onNavigate }) => {
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto">
-        <AvisoConteoCiego aviso={lista.data?.blind_count} />
+        <AvisoTotalParcial parcial={lista.data?.partial_total} />
         <QueryState query={lista}>
           {() => (lista.items.length === 0 ? (
             <Vacio icon={ArrowLeftRight} title="Ningún movimiento coincide con los filtros"

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BarChart3, ChevronDown, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -9,6 +9,7 @@ import { puedeAbrir } from '@/lib/orderConfig';
 import { todayLabel } from '@/components/layout/summaries/shared';
 import { fmtMoney, fmtMoneyCorto } from './meta';
 import { mensajeError, usePermisos } from './useInventario';
+import { AvisoTotalParcial } from './ui';
 
 // Resumen de Inventarios (SPEC-INVENTARIOS RI-10): lo que antes era el panel lateral y la pestaña «Resumen» se abre desde el
 // botón «Resumen». Mismos datos (GET /inventario/resumen, que la página pide y recarga) más los equipos no operativos
@@ -22,13 +23,16 @@ const Cifra = ({ valor, etiqueta, onClick, alerta, testId }) => (
   </button>
 );
 
-export default function ResumenInventarios({ resumen, onElegir }) {
+export default function ResumenInventarios({ resumen, onElegir, onAbierto }) {
   const [abierto, setAbierto] = useState(false);
   const permisos = usePermisos();
   const { can } = useSession();
   const puede = (pestana) => puedeAbrir('inventarios', pestana, can);
   const equipos = useApiQuery(abierto && permisos.listo && permisos.equipos ? '/equipos/resumen' : null);
   const r = resumen.data;
+  // Tapa el aviso de la vista de atrás solo con el panel abierto mostrando su propio aviso; al desmontarse lo destapa.
+  const tapa = abierto && !!r?.partial_total;
+  useEffect(() => { onAbierto?.(tapa); return () => onAbierto?.(false); }, [tapa, onAbierto]);
   const elegir = (key, subvista) => { onElegir?.(key, subvista); setAbierto(false); };
   const estado = (s) => r?.by_state?.find((x) => x.state === s)?.posiciones ?? 0;
   const conValor = !!r?.costs?.method;
@@ -65,6 +69,7 @@ export default function ResumenInventarios({ resumen, onElegir }) {
           </p>
         ) : (
           <>
+            <AvisoTotalParcial parcial={r.partial_total} />
             <div className="grid grid-cols-2 gap-2" role="group" aria-label="Cifras de inventarios">
               {conValor && puede('valor') && <Cifra valor={fmtMoneyCorto(r.totals.valor_apto)} etiqueta="Valor apto" onClick={() => elegir('valor')} />}
               {conValor && puede('valor') && <Cifra valor={fmtMoneyCorto(r.totals.valor_perdida)} etiqueta="Pérdida potencial" onClick={() => elegir('valor')} />}

@@ -28,6 +28,7 @@ import RecallLote from './RecallLote';
 import UnidadesRendimiento from './UnidadesRendimiento';
 import ValorInventario from './ValorInventario';
 import RecepcionPanel from './RecepcionPanel';
+import { AvisoTapadoProvider } from './ui';
 import ConsumoPU from './ConsumoPU';
 import MaterialEntregado from './MaterialEntregado';
 import DiferenciasConsumo from './DiferenciasConsumo';
@@ -100,6 +101,7 @@ const InventariosPage = ({ volver, quickNav, onNavigateModule }) => {
     || (t.id === 'reportes' && pestanaVisible('inventarios', 'valor', can)))), [status, can]);
   const [tab, setTab] = useState(permisos.listo && !permisos.leer ? 'compras' : 'existencias');
   const [sub, setSub] = useState({});
+  const [resumenAbierto, setResumenAbierto] = useState(false); // con el Resumen abierto, la vista de atrás no repite el aviso
   const [selectedLot, setSelectedLot] = useState(null); // id de lote
   const [selectedSku, setSelectedSku] = useState(null); // id de artículo (ficha como página dentro de Existencias)
   const [nuevoArticulo, setNuevoArticulo] = useState(false);
@@ -202,7 +204,7 @@ const InventariosPage = ({ volver, quickNav, onNavigateModule }) => {
         cuarentena={permisos.resolver}
         right={(
           <div className="flex shrink-0 items-center gap-1.5">
-            {permisos.listo && permisos.leer && <ResumenInventarios resumen={resumen} onElegir={ir} />}
+            {permisos.listo && permisos.leer && <ResumenInventarios resumen={resumen} onElegir={ir} onAbierto={setResumenAbierto} />}
             <Button variant="ghost" size="sm" className="h-8 shrink-0 gap-1.5 px-2 text-xs text-muted-foreground" onClick={actualizar}
               disabled={resumen.loading} data-testid="inventarios-actualizar">
               <RefreshCw className={cn('h-3.5 w-3.5', resumen.loading && 'animate-spin')} /> <span className="hidden sm:inline">Actualizar</span>
@@ -212,6 +214,7 @@ const InventariosPage = ({ volver, quickNav, onNavigateModule }) => {
       />
 
       {/* Contenido */}
+      <AvisoTapadoProvider value={resumenAbierto}>
       <div className="flex min-h-0 flex-1 flex-col" key={`${actual}-${version}`}>
         {actual === 'existencias' && (registro ? (
           <FichaPorCodigo codigo={registro} onVolver={cerrarRegistro} onSelectLot={setSelectedLot} onNoExiste={cerrarRegistro} />
@@ -288,6 +291,7 @@ const InventariosPage = ({ volver, quickNav, onNavigateModule }) => {
         )}
         {actual === 'carga-inicial' && <CargaInicial />}
       </div>
+      </AvisoTapadoProvider>
 
       <LoteDetalle
         lotId={selectedLot}

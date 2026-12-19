@@ -33,7 +33,11 @@ before(async()=>{
  assert.ok(global,'la semilla contiene recepción global explícita');
  app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');reception=await sesion('recepcion');
 });
-after(async()=>{await app?.close();await owner.end();});
+after(async()=>{
+ // La base se comparte: otras pruebas de Captura toman el primer vínculo activo y necesitan una clínica. Estos dos no se quedan.
+ await owner.query('UPDATE customer_dentists SET active=false WHERE laboratory_id=$1 AND customer_id=ANY($2::uuid[])',[config.labId,[newCustomer,inactiveCustomer].filter(Boolean)]);
+ await app?.close();await owner.end();
+});
 
 test('CA-027: contexto fijo antiguo conserva lectura histórica, pero no se ofrece para alta',async()=>{
  const all=await http.get(admin,'/api/v1/order-contexts');assert.equal(all.status,200);

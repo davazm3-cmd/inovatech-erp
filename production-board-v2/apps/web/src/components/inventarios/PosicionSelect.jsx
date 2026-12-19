@@ -1,5 +1,5 @@
 import { useInvQuery } from './useInventario';
-import { AvisoConteoCiego, CampoSelect } from './ui';
+import { AvisoTotalParcial, CampoSelect } from './ui';
 import { STOCK_STATES, fmtQty, fmtDate, fmtVence } from './meta';
 
 const clave = (p) => `${p.lot.id}|${p.warehouse.id}`;
@@ -37,7 +37,7 @@ export default function PosicionSelect({ skuId, value, onChange, soloElegibles =
       <CampoSelect label={label} value={value} onChange={(v) => onChange(v, items.find((p) => clave(p) === v) ?? null)}
         options={opciones} placeholder={!skuId ? 'Elige primero el artículo' : query.loading ? 'Cargando lotes…' : opciones.length ? 'Selecciona un lote…' : 'Sin existencias de este artículo'}
         disabled={!skuId || !opciones.length} testId={testId} required={required} />
-      {!opciones.length && <AvisoConteoCiego aviso={query.data?.blind_count} />}
+      {!opciones.length && <AvisoTotalParcial parcial={query.data?.partial_total} />}
       {otraSugerida && (
         <p className="text-xs text-amber-700" data-testid={testId ? `${testId}-fefo` : undefined}>
           El lote {sugerida.lot.code} ({sugerida.warehouse.name}) vence antes, el {fmtDate(sugerida.lot.expires_at)}. Registra el lote que realmente usas.

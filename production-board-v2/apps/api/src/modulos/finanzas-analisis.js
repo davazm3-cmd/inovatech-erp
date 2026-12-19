@@ -9,6 +9,7 @@ import {visibilidad, rentabilidadOrdenes, rentabilidadUnidades, detalleOrden, aj
 import {fechaNota, llegoAProduccion} from '../dominio/ingreso-neto.js';
 import {patronBusqueda} from '../dominio/finanzas.js';
 import {crearCacheLectura} from '../dominio/salud-cache.js';
+import {ocultosPorConteo} from '../dominio/inventarios.js';
 
 // Finanzas · análisis (fase 2): rentabilidad por orden y por UP, valuación de inventario y activos (depreciación). Solo
 // lecturas; ninguna cifra se supone. Fuentes (sin copiar datos):
@@ -142,23 +143,28 @@ export async function registrar({app, pool, config}) {
     const metodo = await metodoCosteo(c, config, auth);
     if (!metodo) fail(409, 'CONFIGURACION_PENDIENTE', 'el laboratorio no ha configurado inventario.costeo (método de costeo)');
     const fecha = await fechaLaboratorio(c, config);
-    const args = [config.labId, fecha, metodo];
-    const total = (await c.query(`${POSICIONES_SQL}${PARTES_SQL} SELECT (SELECT coalesce(sum(value_num),0.00) FROM costed)::text AS total,
-        (SELECT count(*) FROM costed)::int AS posiciones,(SELECT count(*) FROM costed WHERE unit_cost IS NULL)::int AS posiciones_sin_costo,
-        (SELECT count(DISTINCT sku_id) FROM costed)::int AS skus,
-        (SELECT coalesce(sum(v),0.00) FROM partes WHERE state=ANY($4::text[]))::text AS apto,(SELECT coalesce(sum(v),0.00) FROM partes WHERE state=ANY($5::text[]))::text AS perdida`,
+    // D-9 (David, 2026-12-16): quien cuenta a ciegas ve la valuación sin los artículos que cuenta (total parcial, con aviso).
+    const ocultos = await ocultosPorConteo(c, config, auth);
+    const args = [config.labId, fecha, metodo, ocultos.lista];
+    const total = (await c.query(`${POSICIONES_SQL}${PARTES_SQL}, vis AS (SELECT * FROM costed WHERE sku_id<>ALL($4::uuid[])),
+        pv AS (SELECT * FROM partes WHERE sku_id<>ALL($4::uuid[]))
+      SELECT (SELECT coalesce(sum(value_num),0.00) FROM vis)::text AS total,
+        (SELECT count(*) FROM vis)::int AS posiciones,(SELECT count(*) FROM vis WHERE unit_cost IS NULL)::int AS posiciones_sin_costo,
+        (SELECT count(DISTINCT sku_id) FROM vis)::int AS skus,
+        (SELECT coalesce(sum(v),0.00) FROM pv WHERE state=ANY($5::text[]))::text AS apto,(SELECT coalesce(sum(v),0.00) FROM pv WHERE state=ANY($6::text[]))::text AS perdida`,
     [...args, ESTADOS_APTOS, ESTADOS_PERDIDA])).rows[0];
-    const estados = (await c.query(`${POSICIONES_SQL}${PARTES_SQL} SELECT state,sum(v)::text AS valor,count(*)::int AS posiciones FROM partes GROUP BY state`, args)).rows;
+    const estados = (await c.query(`${POSICIONES_SQL}${PARTES_SQL} SELECT state,sum(v)::text AS valor,count(*)::int AS posiciones FROM partes
+      WHERE sku_id<>ALL($4::uuid[]) GROUP BY state`, args)).rows;
     const CAT = `coalesce(x.category_code,'sin_categoria')`;
     const almacenes = (await c.query(`${POSICIONES_SQL} SELECT x.warehouse_id,x.warehouse_code,x.warehouse_name,x.warehouse_kind,coalesce(sum(x.value_num),0.00)::text AS valor,
         count(DISTINCT x.sku_id)::int AS skus,count(*)::int AS posiciones,count(*) FILTER (WHERE x.unit_cost IS NULL)::int AS sin_costo
-      FROM costed x GROUP BY x.warehouse_id,x.warehouse_code,x.warehouse_name,x.warehouse_kind ORDER BY sum(x.value_num) DESC NULLS LAST,x.warehouse_code`, args)).rows;
+      FROM costed x WHERE x.sku_id<>ALL($4::uuid[]) GROUP BY x.warehouse_id,x.warehouse_code,x.warehouse_name,x.warehouse_kind ORDER BY sum(x.value_num) DESC NULLS LAST,x.warehouse_code`, args)).rows;
     const categorias = (await c.query(`${POSICIONES_SQL} SELECT ${CAT} AS category_code,coalesce(t.label,'Sin categoría') AS category_label,
         coalesce(sum(x.value_num),0.00)::text AS valor,count(DISTINCT x.sku_id)::int AS skus,count(*)::int AS posiciones,count(*) FILTER (WHERE x.unit_cost IS NULL)::int AS sin_costo
       FROM costed x LEFT JOIN tech_catalog_items t ON (t.laboratory_id,t.catalog_key,t.code)=($1,'categorias_inventario',x.category_code)
-      GROUP BY 1,2 ORDER BY sum(x.value_num) DESC NULLS LAST,1`, args)).rows;
+      WHERE x.sku_id<>ALL($4::uuid[]) GROUP BY 1,2 ORDER BY sum(x.value_num) DESC NULLS LAST,1`, args)).rows;
     const celdas = (await c.query(`${POSICIONES_SQL} SELECT x.warehouse_id,${CAT} AS category_code,coalesce(sum(x.value_num),0.00)::text AS valor,count(*)::int AS posiciones,
-        count(*) FILTER (WHERE x.unit_cost IS NULL)::int AS sin_costo FROM costed x GROUP BY 1,2`, args)).rows;
+        count(*) FILTER (WHERE x.unit_cost IS NULL)::int AS sin_costo FROM costed x WHERE x.sku_id<>ALL($4::uuid[]) GROUP BY 1,2`, args)).rows;
     // Movimientos valorados del periodo (mes en curso por defecto) por tipo de negocio de Inventarios: entradas (+) y salidas (−).
     const desde = q.desde ?? (await c.query("SELECT date_trunc('month',$1::date)::date::text AS d", [fecha])).rows[0].d;
     const hasta = q.hasta ?? fecha;
@@ -167,12 +173,13 @@ export async function registrar({app, pool, config}) {
         count(*) FILTER (WHERE k.unit_cost IS NULL)::int AS sin_costo
       FROM (SELECT ${TIPO_MOVIMIENTO_SQL} AS kind,m.quantity,mc.unit_cost FROM stock_movements m ${TIPO_MOVIMIENTO_JOINS}
         LEFT JOIN inventory_movement_costs($1,$5::text) mc ON mc.movement_id=m.id
-        WHERE m.laboratory_id=$1 AND m.created_at>=($2::date::timestamp AT TIME ZONE $4) AND m.created_at<(($3::date+1)::timestamp AT TIME ZONE $4)) k
-      GROUP BY k.kind ORDER BY k.kind`, [config.labId, desde, hasta, config.laboratoryTimezone, metodo])).rows;
+        WHERE m.laboratory_id=$1 AND m.created_at>=($2::date::timestamp AT TIME ZONE $4) AND m.created_at<(($3::date+1)::timestamp AT TIME ZONE $4)
+          AND m.sku_id<>ALL($6::uuid[])) k
+      GROUP BY k.kind ORDER BY k.kind`, [config.labId, desde, hasta, config.laboratoryTimezone, metodo, ocultos.lista])).rows;
     // Material entregado a la custodia de producción y aún sin consumir (inventario en proceso), al costo de su entrega.
     const custodia = (await c.query(`SELECT round(sum(open_qty*unit_cost),2)::text AS valor,count(*)::int AS entregas,count(*) FILTER (WHERE unit_cost IS NULL)::int AS sin_costo
-      FROM inventory_custody_value($1,$2::text)`, [config.labId, metodo])).rows[0];
-    return {lab_date: fecha, method: metodo, totals: total, en_custodia: {valor: custodia.valor ?? '0.00', entregas: custodia.entregas, sin_costo: custodia.sin_costo},
+      FROM inventory_custody_value($1,$2::text) WHERE sku_id<>ALL($3::uuid[])`, [config.labId, metodo, ocultos.lista])).rows[0];
+    return {lab_date: fecha, method: metodo, partial_total: ocultos.lista.length > 0, totals: total, en_custodia: {valor: custodia.valor ?? '0.00', entregas: custodia.entregas, sin_costo: custodia.sin_costo},
       by_state: ESTADOS.map(s => ({state: s, valor: estados.find(e => e.state === s)?.valor ?? '0.00', posiciones: estados.find(e => e.state === s)?.posiciones ?? 0})),
       by_warehouse: almacenes, by_category: categorias, cells: celdas, movimientos: {desde, hasta, items: movimientos}};
   });

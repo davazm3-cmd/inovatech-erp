@@ -104,18 +104,25 @@ export const PARTES_SQL = `, partes AS (
 // detalle de su lote o artículo responde 409 CONTEO_CIEGO_EN_CURSO. Al enviar el conteo vuelven a verse. Recepción le deja
 // recibir en esos lotes sin mostrar su existencia. El selector de posiciones de las hojas de operación (merma, traspaso)
 // usa Existencias, así que mientras cuenta no opera con esos artículos; el surtido de órdenes conserva su disponibilidad.
+// D-9: las consultas propias de Inteligencia sobre existencias o reservas toman de aquí los ocultos de la persona y dejan
+// marca de que la respuesta usó cifras de Inventarios (para su `partial_total`).
+export function ocultosInventario(ctx) {
+  if (ctx.marca) ctx.marca.usado = true;
+  return ctx.ocultos ?? [];
+}
 export async function ocultosPorConteo(c, config, auth) {
-  const rows = (await c.query(`SELECT DISTINCT cl.sku_id::text AS sku_id,${folio('CC', 'k.number')} AS folio FROM inventory_counts k
+  const rows = (await c.query(`SELECT DISTINCT cl.sku_id::text AS sku_id FROM inventory_counts k
     JOIN inventory_count_lines cl ON (cl.laboratory_id,cl.count_id)=(k.laboratory_id,k.id)
     WHERE k.laboratory_id=$1 AND k.blind AND k.status='abierto' AND (k.created_by=$2 OR EXISTS(SELECT 1 FROM inventory_count_lines x
       WHERE x.laboratory_id=k.laboratory_id AND x.count_id=k.id AND x.counted_by=$2))`, [config.labId, auth.user_id])).rows;
   const skus = new Set(rows.map(r => r.sku_id));
   return {skus, lista: [...skus], visible: skuId => !skus.has(String(skuId)),
-    aviso: {hidden_skus: skus.size, counts: [...new Set(rows.map(r => r.folio))].sort()}};
+    // D-9 (David, 2026-12-17): un solo aviso para quien cuenta, sin cuántos ni cuáles artículos ni el folio del conteo.
+    parcial: skus.size > 0};
 }
 export function exigirVisible(ocultos, skuId) {
   if (!ocultos.visible(skuId)) {
-    throw new ApiError(409, 'CONTEO_CIEGO_EN_CURSO', `estás contando este artículo a ciegas (${ocultos.aviso.counts.join(', ')}): su existencia se ve al enviar el conteo`);
+    throw new ApiError(409, 'CONTEO_CIEGO_EN_CURSO', `estás contando este artículo a ciegas: su existencia se ve al enviar el conteo`);
   }
 }
 

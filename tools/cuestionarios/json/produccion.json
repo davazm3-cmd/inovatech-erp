@@ -5,313 +5,216 @@
  "generado": "2026-12-06",
  "abiertas": [
   {
-   "id": "PRO-33",
-   "docId": "PRO-33",
+   "id": "PRO-69",
+   "docId": "PRO-69",
    "prioridad": "P1",
-   "titulo": "Productos y rutas",
-   "explica": [],
-   "pregunta": "Ya tenemos sus hojas de zirconio y disilicato, metal-porcelana, metal-cerámico y NPG, cerómero, sobre implante, removibles y placas, y sabemos que el encerado y el diseño diagnóstico siguen la ruta corta. Falta confirmar:",
+   "titulo": "Rebase, reparación, enfilado de dientes y portaimpresión individual",
+   "explica": [
+    "La ruta es la lista de áreas por las que pasa un trabajo, en orden. Con ella el tablero sabe en qué área está cada trabajo y a quién le toca después."
+   ],
+   "pregunta": "Su lista de precios 2026 trae estos cuatro trabajos y ya están dados de alta, pero falta saber por qué áreas pasan. ¿Siguen la ruta de Placas: Recepción, Dados, Área de placas, Control de calidad y Logística y entrega? Si alguno sigue otros pasos, anótelos en orden en su inciso.",
    "incisos": [
     {
      "k": "a",
-     "texto": "¿La carilla de porcelana sigue el flujo de disilicato?"
+     "texto": "Rebase"
     },
     {
      "k": "b",
-     "texto": "¿El inlay de cerámica o de resina sigue el de disilicato?"
+     "texto": "Reparación"
     },
     {
      "k": "c",
-     "texto": "¿Las prótesis totales y parciales siguen el de «Placas»?"
+     "texto": "Enfilado de dientes"
     },
     {
      "k": "d",
-     "texto": "¿Qué flujo siguen las prótesis flexibles y los rebases?"
+     "texto": "Portaimpresión individual"
     }
    ],
-   "hoy": "Las hojas del laboratorio del 2026-11-03 («Flujos de producción del laboratorio») ya dan los flujos de zirconio y disilicato, metal-porcelana, metal-cerámico y NPG (incrustaciones y coronas de metal), cerómero, sobre implante, removibles y placas; la lista de precios llama «placa total» a la prótesis total. El laboratorio dijo (2026-10-30) que el encerado y el diseño diagnóstico siguen la ruta corta y que «las placas y las flexibles siguen Removible sin impresión de metal» (esa frase no dice si las parciales siguen Placas ni qué pasa con los rebases); que no manejan guardas ni ortodoncia y que los modelos van dentro de cada línea. No dicen nada de la carilla ni del inlay de cerámica o resina.",
+   "hoy": "Los cuatro están dados de alta con el precio de la lista 2026, pero sin ruta: el sistema todavía no sabe por qué áreas pasan.",
    "opciones": [
     {
      "clave": "A",
-     "titulo": "Sí, como dicen las preguntas",
+     "titulo": "Los cuatro siguen la ruta de Placas",
      "sugerida": true
     },
     {
      "clave": "B",
-     "titulo": "No, les explicamos cómo (escríbalo en el comentario)",
+     "titulo": "No todos (anote los pasos en los incisos)",
      "sugerida": false
     }
    ],
    "notaOpciones": "",
-   "relacionadas": "PRO-06, PRO-05, PRO-59",
+   "relacionadas": "PRO-33",
    "nota": ""
   },
   {
-   "id": "PRO-02",
-   "docId": "PRO-02",
+   "id": "PRO-70",
+   "docId": "PRO-70",
    "prioridad": "P1",
-   "titulo": "Áreas: el orden",
+   "titulo": "Montaje y desmontaje de porcelana",
    "explica": [],
-   "pregunta": "Nos dijeron que sus áreas son 8: Escaneo, Diseño, Anidado/Fresado/impresión, Ajuste, Montaje/terminado, Prostodoncia/removibles, Control de calidad y Logística (SUP-10). ¿En qué orden pasa un caso por ellas? ¿Coordinación es un área más?",
+   "pregunta": "¿Qué pasos siguen estos dos trabajos? Si no son los de la propuesta, anótelos en orden en su inciso.",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "Montaje de porcelana"
+    },
+    {
+     "k": "b",
+     "texto": "Desmontaje de porcelana"
+    }
+   ],
+   "hoy": "Los dos están dados de alta con el precio de la lista 2026, pero sin ruta. Ninguna ruta de hoy es solo de cerámica.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Recepción, Área de cerámica, Control de calidad y Logística y entrega",
+     "sugerida": true
+    },
+    {
+     "clave": "B",
+     "titulo": "Otros pasos (anótelos en los incisos)",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "",
+   "nota": ""
+  },
+  {
+   "id": "PRO-71",
+   "docId": "PRO-71",
+   "prioridad": "P1",
+   "titulo": "Corridas (unilateral y bilateral)",
+   "explica": [],
+   "pregunta": "¿Qué es una «corrida» de su lista de precios y qué pasos sigue? Si es correr modelos en yeso, ¿basta con Recepción, Dados y Logística y entrega?",
    "incisos": [],
-   "hoy": "Hoy el portal tiene 11 estaciones (10 más Cerámica); Colado quedó desactivada. Sus 8 áreas sustituyen a las 10 que cargamos de sus flujos, y Ajuste y Montaje/terminado son áreas distintas. Falta el orden real de paso y si Coordinación cuenta como área.",
+   "hoy": "Las dos corridas están dadas de alta con el precio de la lista 2026, pero sin ruta.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Es correr modelos en yeso: Recepción, Dados y Logística y entrega",
+     "sugerida": true
+    },
+    {
+     "clave": "B",
+     "titulo": "Es otra cosa (descríbala en el comentario y anote los pasos)",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "",
+   "nota": ""
+  },
+  {
+   "id": "PRO-72",
+   "docId": "PRO-72",
+   "prioridad": "P1",
+   "titulo": "NPG o cerámico (incrustaciones, coronas, 3/4 y pivotes)",
+   "explica": [
+    "Las dos rutas de colado que hoy tiene el sistema son para metal porcelana: llevan Área de cerámica, una con prueba de metal con el dentista y otra sin ella."
+   ],
+   "pregunta": "¿Qué pasos sigue este trabajo? Su hoja del 31 de octubre de NPG colado traía: Recepción, Delimitación de modelos, Escaneo, Dados, Diseño, Fresado de cera, Colado del metal, Recuperar el metal, Ajuste y pulido, Control de calidad y Logística y entrega, sin cerámica y sin prueba con el dentista.",
+   "incisos": [],
+   "hoy": "El concepto está dado de alta con el precio de la lista 2026, pero sin ruta.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Los pasos de la hoja del 31 de octubre, sin cerámica ni prueba",
+     "sugerida": true
+    },
+    {
+     "clave": "B",
+     "titulo": "Colado con cerámica, sin prueba",
+     "sugerida": false
+    },
+    {
+     "clave": "C",
+     "titulo": "Colado con prueba de metal y cerámica",
+     "sugerida": false
+    },
+    {
+     "clave": "D",
+     "titulo": "Otros pasos (anótelos en el comentario)",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "PRO-33",
+   "nota": ""
+  },
+  {
+   "id": "PRO-73",
+   "docId": "PRO-73",
+   "prioridad": "P1",
+   "titulo": "Coronas telescópicas",
+   "explica": [],
+   "pregunta": "¿Qué pasos siguen, en orden, y salen a prueba con el dentista?",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "Pasos en orden"
+    },
+    {
+     "k": "b",
+     "texto": "¿Salen a prueba con el dentista? ¿De qué?"
+    }
+   ],
+   "hoy": "El concepto está dado de alta con el precio de la lista 2026, pero sin ruta.",
    "opciones": [],
    "notaOpciones": "",
-   "relacionadas": "PRO-03, PRO-30, PRO-61, SUP-10",
+   "relacionadas": "",
    "nota": ""
   },
   {
-   "id": "PRO-20",
-   "docId": "PRO-20",
+   "id": "PRO-75",
+   "docId": "PRO-75",
    "prioridad": "P1",
-   "titulo": "Captura de la orden",
-   "explica": [],
-   "pregunta": "Para aprobar una orden, ¿qué datos deben venir sí o sí en cada tipo de trabajo: Fija, Removible, Implante y Barras (color en coronas, arcada en totales, plataforma en implantes…)? Los de las barras se piden aparte en BAR-11.",
-   "incisos": [],
-   "hoy": "Verificado: no hay validación de datos obligatorios por producto; la orden se aprueba sin comprobarlos.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Pedir un conjunto mínimo para todos",
-     "sugerida": false
-    },
-    {
-     "clave": "B",
-     "titulo": "Lista de datos obligatorios por producto",
-     "sugerida": true
-    }
+   "titulo": "Agregados de su lista de precios",
+   "explica": [
+    "Si siempre van con otro trabajo, se cobran como agregado de ese trabajo y siguen sus mismos pasos. Si alguno llega solo, necesita su propia ruta."
    ],
-   "notaOpciones": "",
-   "relacionadas": "PRO-05, PRO-33, PRO-04, BAR-11",
-   "nota": ""
-  },
-  {
-   "id": "PRO-17",
-   "docId": "PRO-17",
-   "prioridad": "P1",
-   "titulo": "Pruebas del dentista",
-   "explica": [],
-   "pregunta": "Cuando una prueba regresa del dentista, ¿a qué paso vuelve el trabajo si viene aprobada, si viene con cambios y si viene rechazada?",
+   "pregunta": "Su lista 2026 trae trabajos que parecen cobrarse encima de otro trabajo: cerámica rosa (en fija y sobre implante), descanso o apoyo en zirconio, ganchos colados, ganchos Wipla, refuerzo de cromo, refuerzo de malla dorada y aditamentos de semiprecisión. ¿Siempre llegan junto con otro trabajo (una corona, un puente, una placa o un removible) y se hacen dentro de ese trabajo, o alguno llega solo y tiene sus propios pasos?",
    "incisos": [],
-   "hoy": "La prueba sale por Logística como una entrega normal y, al regresar, pasa por Recepción. Sus hojas ya dicen: sin cambios, sigue al área siguiente (Cerámica o Placas); con cambios, vuelve a Diseño y se reimprime (metal). Falta a dónde va una prueba rechazada. Los días que el dentista tiene la prueba recorren la fecha de entrega (ya decidido).",
+   "hoy": "Están dados de alta con el precio de la lista 2026 como trabajos sueltos y sin ruta.",
    "opciones": [
     {
      "clave": "A",
-     "titulo": "Regreso fijo por resultado",
+     "titulo": "Siempre van con otro trabajo y siguen sus pasos",
      "sugerida": true
     },
     {
      "clave": "B",
-     "titulo": "El responsable elige el paso de regreso cada vez",
-     "sugerida": false
-    },
-    {
-     "clave": "C",
-     "titulo": "Sale y regresa de otra forma (indíquela)",
+     "titulo": "Alguno llega solo (anote cuál y sus pasos en el comentario)",
      "sugerida": false
     }
    ],
    "notaOpciones": "",
-   "relacionadas": "PRO-31, PRO-56, PRO-45, DEC-CAP-47",
+   "relacionadas": "PRO-69",
    "nota": ""
   },
   {
-   "id": "PRO-08",
-   "docId": "PRO-08",
+   "id": "PRO-74",
+   "docId": "PRO-74",
    "prioridad": "P2",
-   "titulo": "Plazos y calendario (lo que falta)",
+   "titulo": "Diseño diagnóstico y encerado para prótesis",
    "explica": [],
-   "pregunta": "",
+   "pregunta": "¿Qué pasos siguen, en orden?",
    "incisos": [
     {
      "k": "a",
-     "texto": "¿Cuántas horas antes de la fecha de entrega quieren que el trabajo se marque «en riesgo»?"
+     "texto": "Diseño diagnóstico (por unidad)"
     },
     {
      "k": "b",
-     "texto": "¿Los sábados y los días feriados cuentan para la fecha de entrega?"
+     "texto": "Encerado para prótesis"
     }
    ],
-   "hoy": "La jornada es de lunes a viernes con los feriados de la ley laboral (turno de 9.5 h con 8.5 h efectivas). Las horas de «en riesgo» son un ajuste sin valor del laboratorio. Los plazos por línea ya están decididos (5/7/10 días).",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Lunes a viernes y feriados de ley, como hoy",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "Otro calendario (indíquelo)",
-     "sugerida": false
-    }
-   ],
+   "hoy": "Los dos están en el catálogo con su precio, pero sin ruta.",
+   "opciones": [],
    "notaOpciones": "",
-   "relacionadas": "PRO-24, PRO-10, PRO-15; plazos ya decididos 5/7/10",
-   "nota": ""
-  },
-  {
-   "id": "ESC-A1",
-   "docId": "ESC-A1",
-   "prioridad": "P1",
-   "titulo": "Quién registra el paso",
-   "explica": [],
-   "pregunta": "¿Quién escanea en cada estación: el técnico que hace el paso o una persona por área? ¿Se anota quién hizo cada paso al completarlo o después en Destajo?",
-   "incisos": [],
-   "hoy": "El escáner identifica al técnico por gafete. El sistema puede anotar quién participó al completar un paso, pero hoy ni el tablero ni el escáner lo piden; hoy se registra después en Destajo (Coordinación).",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "El técnico escanea su paso y se anota al completar",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "Una persona por área escanea",
-     "sugerida": false
-    },
-    {
-     "clave": "C",
-     "titulo": "Se anota después en Destajo, como hoy",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "D-DES-08, DES-13, DES-04",
-   "nota": ""
-  },
-  {
-   "id": "CAL-06",
-   "docId": "CAL-06",
-   "prioridad": "P1",
-   "titulo": "Rechazos y regresos de Calidad",
-   "explica": [],
-   "pregunta": "",
-   "incisos": [
-    {
-     "k": "a",
-     "texto": "¿Cómo clasifican los rechazos (categorías)?"
-    },
-    {
-     "k": "b",
-     "texto": "¿Por qué regresa un trabajo a un paso anterior? Lista de causas por paso (al menos Diseño y Fresado)."
-    },
-    {
-     "k": "c",
-     "texto": "¿Por qué se gasta más material de lo previsto?"
-    }
-   ],
-   "hoy": "Datos de ejemplo, no del laboratorio: 4 causas de regreso (ya hay respuesta parcial: regresos por fractura e indicación no respetada; falta la lista completa), cinco categorías de rechazo (ajuste, oclusión, estética, material e identificación) y cuatro motivos de consumo extra; sin elegir un motivo no se registra el consumo extra.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Listas cortas generales",
-     "sugerida": false
-    },
-    {
-     "clave": "B",
-     "titulo": "Listas por paso",
-     "sugerida": true
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "CAL-07, CAL-08, PRO-50, CAL-09, PRO-49",
-   "nota": ""
-  },
-  {
-   "id": "PRO-19",
-   "docId": "PRO-19",
-   "prioridad": "P2",
-   "titulo": "Rutas alternas",
-   "explica": [],
-   "pregunta": "Para cada producto, ¿hay otras formas válidas de fabricarlo?",
-   "incisos": [
-    {
-     "k": "a",
-     "texto": "Metal: su hoja 3 dice que la corona de metal cerámico se imprime y que la incrustación de metal cerámico y el NPG se cuelan. ¿Alguna vez cuelan una corona de metal cerámico? ¿Alguna vez imprimen NPG?"
-    },
-    {
-     "k": "b",
-     "texto": "Si llega un archivo STL en lugar de modelos de yeso, pasa de Recepción a Escaneo y se imprimen modelos de resina: ¿se saltan la Delimitación y los Dados?"
-    },
-    {
-     "k": "c",
-     "texto": "En cada caso, ¿qué dice la orden para saber qué camino toma?"
-    }
-   ],
-   "hoy": "Hoy cada producto tiene una sola ruta; la de metal se deduce del producto. El caso de yeso o STL quedó como nota en cada ruta, no como paso, porque el tablero obliga a pasar por todos los pasos.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Una sola ruta por producto y lo demás como nota (raro)",
-     "sugerida": false
-    },
-    {
-     "clave": "B",
-     "titulo": "Declarar rutas alternas o pasos donde existan",
-     "sugerida": true
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "PRO-14, PRO-57, PRO-43",
-   "nota": ""
-  },
-  {
-   "id": "PRO-65",
-   "docId": "PRO-65",
-   "prioridad": "P2",
-   "titulo": "Removibles y Placas",
-   "explica": [],
-   "pregunta": "En Removibles y Placas el trabajo se procesa según la prueba: esqueleto y rodillos, dientes, terminado.",
-   "incisos": [
-    {
-     "k": "a",
-     "texto": "¿En qué orden pasan las órdenes por Placas?"
-    },
-    {
-     "k": "b",
-     "texto": "¿Cada una de esas pruebas sale al dentista y regresa (varias idas y vueltas en la misma orden), o se entregan juntas?"
-    }
-   ],
-   "hoy": "La ruta de Removible tiene una sola salida a prueba (esqueleto) y después Placas con todo lo demás. Ya se sabe por sus hojas: dos etapas separadas, las pruebas van y vuelven de la clínica y «tadillo» es «rodillos».",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Varias idas y vueltas, cada prueba un paso separado",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "Una sola salida a prueba y un solo paso por bloque",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "PRO-31, PRO-63, PRO-34, PRO-17, PRO-30",
-   "nota": ""
-  },
-  {
-   "id": "PRO-56",
-   "docId": "PRO-56",
-   "prioridad": "P2",
-   "titulo": "Prueba del diseño",
-   "explica": [],
-   "pregunta": "Después del diseño hay dos caminos: si el dentista pide ver el diseño va a la clínica y si no va a Fresado. ¿Cómo se sabe en la orden que pidió verlo y quién lo envía y recibe la respuesta?",
-   "incisos": [],
-   "hoy": "Hoy, si el dentista pide ver el diseño, aplica la mecánica de pruebas; no está definido si cuenta como una prueba.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Contar como prueba",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "Revisión aparte sin detener la fecha",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "PRO-17",
+   "relacionadas": "",
    "nota": ""
   },
   {
@@ -392,118 +295,6 @@
    ],
    "notaOpciones": "",
    "relacionadas": "PRO-45",
-   "nota": ""
-  },
-  {
-   "id": "PRO-34",
-   "docId": "PRO-34",
-   "prioridad": "P2",
-   "titulo": "Revisiones de Calidad",
-   "explica": [],
-   "pregunta": "Además de la inspección final:",
-   "incisos": [
-    {
-     "k": "a",
-     "texto": "la lámina de Removible dice «control de calidad en cada etapa»: ¿cada técnico revisa su propio paso al terminarlo, o hay inspecciones registradas por etapa?"
-    },
-    {
-     "k": "b",
-     "texto": "¿Hacen algún trabajo a la pieza después de la inspección final y se vuelve a inspeccionar?"
-    },
-    {
-     "k": "c",
-     "texto": "La verificación de la «caja completa» de Coordinación, ¿es un paso formal? ¿Quién firma qué y qué pasa si falta un sello?"
-    }
-   ],
-   "hoy": "Solo se registra la inspección del área de Control de calidad. Sus hojas del 3 de noviembre dicen que Removibles tiene un Control de calidad por etapa (al terminar la prueba de esqueleto y al final). El sistema permite trabajar la pieza después de la inspección sin volver a inspeccionar, y la verificación de caja completa no existe como paso.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Todo informal como hoy: autorrevisión, sin reinspección ni paso de caja completa",
-     "sugerida": false
-    },
-    {
-     "clave": "B",
-     "titulo": "Inspección registrada por etapa y reinspección obligatoria tras cualquier retoque",
-     "sugerida": false
-    },
-    {
-     "clave": "C",
-     "titulo": "B más paso formal de caja completa",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "PRO-18, CAL-13, CAL-01",
-   "nota": ""
-  },
-  {
-   "id": "D-DES-02",
-   "docId": "D-DES-02",
-   "prioridad": "P2",
-   "titulo": "Pago cuando dos personas comparten estación",
-   "explica": [],
-   "pregunta": "Si dos técnicos hacen el mismo paso, ¿cómo se reparte el pago? (No hay ayudante ni colaborador.)",
-   "incisos": [],
-   "hoy": "Hoy una sola persona cobra el 100 % del paso. «Trabajo compartido» 50/50 solo por enfermedad, con avance confirmado por la jefa de producción (ya respondido por ustedes).",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "50/50 entre los dos técnicos",
-     "sugerida": false
-    },
-    {
-     "clave": "B",
-     "titulo": "Porcentaje que fija quien registra",
-     "sugerida": false
-    },
-    {
-     "clave": "C",
-     "titulo": "Cada uno registra su propio paso",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "DES-03, DES-06, ESC-F2",
-   "nota": ""
-  },
-  {
-   "id": "PRO-67",
-   "docId": "PRO-67",
-   "prioridad": "P2",
-   "titulo": "Pronóstico de la semana",
-   "explica": [],
-   "pregunta": "Para estimar cuánto van a sacar la próxima semana partimos de lo que puede hacer el área más cargada. ¿Qué le restan ustedes para llegar a lo que de verdad sale? Marque todo lo que aplique:",
-   "incisos": [
-    {
-     "k": "a",
-     "texto": "trabajos detenidos en esa área;"
-    },
-    {
-     "k": "b",
-     "texto": "falta de material;"
-    },
-    {
-     "k": "c",
-     "texto": "trabajos rechazados en Calidad;"
-    },
-    {
-     "k": "d",
-     "texto": "trabajos que regresan para rehacerse;"
-    },
-    {
-     "k": "e",
-     "texto": "que no llegue suficiente trabajo para llenar el área;"
-    },
-    {
-     "k": "f",
-     "texto": "otro, ¿cuál?"
-    }
-   ],
-   "hoy": "Hoy el sistema resta (d) y (e). La especificación de Producción (RP-24) pedía restar (a), (b) y (c). David eligió preguntarlo (2026-11-28); mientras tanto se muestra lo que hace hoy el sistema.",
-   "opciones": [],
-   "notaOpciones": "",
-   "relacionadas": "",
    "nota": ""
   }
  ],

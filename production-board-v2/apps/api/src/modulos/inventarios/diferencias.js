@@ -4,7 +4,7 @@ import {ApiError} from '../../security.js';
 import {parse, uuid} from '../../contracts.js';
 import {receiptFrom, shortText, optionalText, fail, audit, notify, isoText, cursorFor, page, cursorParam, limitParam, KEY, positiveQuantity,
   labScope, revision} from '../../comun.js';
-import {MODULO, LEER, folio, compara, calcula, proyeccionMaterialValida} from '../../dominio/inventarios.js';
+import {MODULO, LEER, folio, compara, calcula, proyeccionMaterialValida, ocultosPorConteo} from '../../dominio/inventarios.js';
 import {criterioAplicable} from '../../dominio/custodia.js';
 import {CAUSAS, RAZONES_REVISION, MOTIVOS_NO_CONFIRMACION, lineaDemanda, custodiaDeLinea, requisitosAplicables, aplicarCierre} from '../../dominio/diferencias.js';
 import {reponerNecesidad} from '../../dominio/custodia.js';
@@ -466,30 +466,33 @@ export function registrarDiferencias({read, command, config, app}) {
       WHEN 'cualquiera' THEN true ELSE (line_status NOT IN ('en_curso','completa','unidad_abierta') OR excess>0 OR registros>0) END`;
     // LIS-30: `calculado_en` es la hora de la instantánea de la foto (hasta 30 s antes; exacta para su autor).
     const meta = {};
-    const data = await leerDiferencias(c,{lab:config.labId,filtros:q},async c=> {
+    // D-9 (David, 2026-12-16): filas y totales dejan fuera lo que la persona cuenta a ciegas; la lista de ocultos va en la clave
+    // de la foto, así nadie recibe la de otra persona.
+    const ocultos = [...(await ocultosPorConteo(c, config, auth)).lista].sort();
+    const data = await leerDiferencias(c,{lab:config.labId,filtros:q,ocultos},async c=> {
       // Una guarda ausente, incompleta o inválida conserva el SQL canónico completo.
       const proyeccionD20 = await proyeccionMaterialValida(c, config.labId) && await demandaOriginalValida(c,config.labId);
       return (await c.query(`WITH base AS MATERIALIZED (${lineasSql(false, proyeccionD20)}),
-      seleccion AS (SELECT * FROM base WHERE ${estadoSql.replace('$5', '$11')}
+      seleccion AS (SELECT * FROM base WHERE ${estadoSql.replace('$5', '$11')} AND sku_id<>ALL($12::uuid[])
         AND ($7::text IS NULL OR (folio,lpad(position::text,6,'0'),sku_code)>($7::text,$8::text,$9::text))
         ORDER BY folio,position,sku_code LIMIT $10),
       presentadas AS (SELECT r.*,${nodoPasado('r.work_id','r.route_node')} AS node_passed,
         ${unidadesLinea('r.work_id')} AS units,${custodiaLinea('r.work_id', 'r.sku_id')} AS custody FROM seleccion r),
       cuenta AS (SELECT line_status,count(*)::int AS n,count(*) FILTER (WHERE excess>0)::int AS exceso,
-        count(*) FILTER (WHERE duplicated>0)::int AS duplicada,count(*) FILTER (WHERE coverage_pending)::int AS por_revisar FROM base WHERE ${estadoSql.replace('$5', "'todas'")} GROUP BY line_status)
+        count(*) FILTER (WHERE duplicated>0)::int AS duplicada,count(*) FILTER (WHERE coverage_pending)::int AS por_revisar FROM base WHERE ${estadoSql.replace('$5', "'todas'")} AND sku_id<>ALL($12::uuid[]) GROUP BY line_status)
       SELECT coalesce((SELECT jsonb_agg(to_jsonb(r)||jsonb_build_object('estimated',r.estimated::text,'consumed',r.consumed::text,
         'accepted',r.accepted::text,'accepted_effective',r.accepted_effective::text,'duplicated',r.duplicated::text,
         'pending',r.pending::text,'excess',r.excess::text) ORDER BY r.folio,r.position,r.sku_code) FROM presentadas r),'[]'::jsonb) AS filas,
         coalesce((SELECT jsonb_agg(cu) FROM cuenta cu),'[]'::jsonb) AS cuenta,
-        (SELECT count(*)::int FROM base WHERE open_unit) AS fuera`,
-      [...args({...q, estado: 'cualquiera'}), cur?.[0] ?? null, cur?.[1] ?? null, cur?.[2] ?? null, q.limit + 1, q.estado])).rows[0];
+        (SELECT count(*)::int FROM base WHERE open_unit AND sku_id<>ALL($12::uuid[])) AS fuera`,
+      [...args({...q, estado: 'cualquiera'}), cur?.[0] ?? null, cur?.[1] ?? null, cur?.[2] ?? null, q.limit + 1, q.estado, ocultos])).rows[0];
     },{...opcionesLista(config,auth.user_id),meta});
     const rows = data.filas, cuenta = data.cuenta, fuera = data.fuera;
     const out = page(rows, q.limit, codec, r => [r.folio, String(r.position).padStart(6, '0'), r.sku_code]);
     return {items: out.items.map(linea), next_cursor: out.next_cursor, counts: Object.fromEntries(cuenta.map(r => [r.line_status, r.n])),
       excess_lines: cuenta.reduce((s, r) => s + r.exceso, 0), duplicated_lines: cuenta.reduce((s, r) => s + r.duplicada, 0),
       coverage_pending_lines: cuenta.reduce((s, r) => s + r.por_revisar, 0), excluded_lines: fuera,
-      permissions: permisos(auth), calculado_en: meta.calculado_en ?? new Date().toISOString()};
+      permissions: permisos(auth), calculado_en: meta.calculado_en ?? new Date().toISOString(), partial_total: ocultos.length > 0};
   });
 
   // Detalle de una línea: cantidades, custodia, reserva abierta, requisitos técnicos aplicables, consumos de la versión vigente
@@ -537,7 +540,9 @@ export function registrarDiferencias({read, command, config, app}) {
         (SELECT ml.duplicated::text FROM inventory_material_line(d.laboratory_id,d.work_id,d.sku_id) ml) AS line_duplicated FROM ${DIF_FROM}
         JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(d.laboratory_id,d.order_id) JOIN works wk ON (wk.laboratory_id,wk.id)=(d.laboratory_id,d.work_id)
       WHERE d.laboratory_id=$1 AND ($2::date IS NULL OR d.requested_at>=($2::date::timestamp AT TIME ZONE $4)) AND ($3::date IS NULL OR d.requested_at<(($3::date+1)::timestamp AT TIME ZONE $4))
-      ORDER BY d.number LIMIT 50001`, [config.labId, q.dia_desde ?? null, q.dia_hasta ?? null, config.laboratoryTimezone])).rows;
+        AND d.sku_id<>ALL($5::uuid[])
+      ORDER BY d.number LIMIT 50001`, [config.labId, q.dia_desde ?? null, q.dia_hasta ?? null, config.laboratoryTimezone,
+      (await ocultosPorConteo(c, config, auth)).lista])).rows; // D-9: el archivo deja fuera lo que la persona cuenta a ciegas
     if (rows.length > 50000) fail(422, 'EXPORTACION_EXCEDIDA', 'la exportación excede 50000 filas; acótela con días');
     const fmtFechaHora = new Intl.DateTimeFormat('sv-SE', {timeZone: config.laboratoryTimezone, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric'});
     const fechaHora = ts => (ts ? fmtFechaHora.format(new Date(ts)).slice(0, 16) : '');

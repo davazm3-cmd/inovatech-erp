@@ -59,6 +59,8 @@ test('CA027: permiso de creación sin recepción explícita no captura; recepci�
  await assert.rejects(autorizarActorCaptura(owner,config,auth,{...selected,requesting_dentist_id:dentist}),e=>e.status===422&&e.code==='DENTISTA_NO_VINCULADO'&&/ no está vinculado a Cliente nuevo CA027 SINTÉTICO o está inactivo\. Elige otro dentista o revisa el vínculo en Dentistas\.$/.test(e.message));
  await owner.query('UPDATE customers SET active=false WHERE laboratory_id=$1 AND id=$2',[config.labId,newCustomer]);
  await assert.rejects(autorizarActorCaptura(owner,config,auth,selected),e=>e.status===403&&e.code==='NO_AUTORIZADO');
+ // La base se comparte: otras pruebas de Captura toman el primer vínculo activo y necesitan una clínica activa con ficha.
+ await owner.query('UPDATE customer_dentists SET active=false WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,newCustomer]);
 });
 test('R12: comandos se autorizan antes de parámetros y SQL definer no admite operación ajena',async()=>{
  const sinPermiso=await sesion('tecnico');
