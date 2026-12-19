@@ -125,7 +125,7 @@ function ConteoDetalle({ id, onOpenChange }) {
                 </SheetTitle>
                 <SheetDescription className="text-xs">
                   {COUNT_SCOPES[k.scope]} · {k.warehouse_name} · creado {fmtDateTime(k.created_at)} por {k.created_by}
-                  {k.submitted_at ? ` · enviado por ${k.submitted_by}` : ''}{k.decided_at ? ` · decidido por ${k.decided_by}` : ''}
+                  {k.submitted_at ? ` · enviado por ${k.submitted_by}` : ''}{k.decided_at ? (k.decided_auto ? ' · conciliado automáticamente por el sistema' : ` · decidido por ${k.decided_by}`) : ''}
                 </SheetDescription>
               </SheetHeader>
               <div className="grid gap-3 px-4 py-3">
@@ -197,7 +197,10 @@ function ConteoDetalle({ id, onOpenChange }) {
                     </Button>
                   </>
                 )}
-                {k.status === 'en_revision' && permisos.ajustar && (
+                {k.status === 'en_revision' && permisos.ajustar && k.decide_otra_persona && (
+                  <p className="text-xs text-muted-foreground" data-testid="inv-conteo-decide-otra-persona">Lo aprueba o rechaza otra persona: tú contaste o enviaste este conteo.</p>
+                )}
+                {k.status === 'en_revision' && permisos.ajustar && !k.decide_otra_persona && (
                   <>
                     <Button variant="outline" size="sm" className="gap-1.5 text-red-700" onClick={() => setDialogo('rechazar')} data-testid="inv-conteo-rechazar"><ThumbsDown className="h-3.5 w-3.5" /> Rechazar</Button>
                     <Button size="sm" className="gap-1.5" onClick={() => setDialogo('aprobar')} data-testid="inv-conteo-aprobar"><ThumbsUp className="h-3.5 w-3.5" /> Aprobar y ajustar</Button>
@@ -268,7 +271,7 @@ const Conteos = () => {
       {d && !d.configured && (
         <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
           <ClipboardList className="h-3.5 w-3.5 text-muted-foreground" />
-          <p className="text-xs text-muted-foreground">Configuración pendiente: define aprobación, tolerancia y conteo ciego en Configuración antes de iniciar conteos.</p>
+          <p className="text-xs text-muted-foreground">Configuración pendiente: define el conteo ciego en Configuración antes de iniciar conteos.</p>
         </div>
       )}
 
@@ -335,7 +338,7 @@ const Conteos = () => {
                           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><CheckCircle2 className="h-3 w-3" /> —</span>
                         )}
                       </TableCell>
-                      <TableCell className="text-xs text-foreground/80">{c.created_by}{c.decided_by ? <div className="text-xs text-muted-foreground">decidió {c.decided_by}</div> : null}</TableCell>
+                      <TableCell className="text-xs text-foreground/80">{c.created_by}{c.decided_by ? <div className="text-xs text-muted-foreground">{c.decided_auto ? 'conciliado automáticamente por el sistema' : `decidió ${c.decided_by}`}</div> : null}</TableCell>
                     </TableRow>
                   );
                 })}

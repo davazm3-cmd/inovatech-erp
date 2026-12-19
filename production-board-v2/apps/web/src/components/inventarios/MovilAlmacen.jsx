@@ -12,7 +12,7 @@ import { mensajeError, useInvCommand, useInvQuery, usePermisos } from './useInve
 
 // Almacén móvil: captura MANUAL del código de lote (o de artículo) y conteo rápido de una posición. El escaneo con
 // cámara no está disponible en este entorno. El conteo se registra en el servidor como conteo «móvil» con las mismas
-// reglas de aprobación y tolerancia (inventario.conteos).
+// reglas: sin diferencias lo concilia el sistema y con cualquier diferencia lo aprueba otra persona (David, 2026-12-18).
 // H-114 (etapa 6, teléfono): lo útil arriba. La captura del código va primero; mientras la cámara no exista, en lugar del marco
 // grande queda una línea compacta; los campos usan 16 px en el teléfono (sin el acercamiento automático del navegador) y, al
 // encontrar el lote, la pantalla baja a su resultado (lista de lotes, almacenes o el lote encontrado).
@@ -71,7 +71,7 @@ const MovilAlmacen = ({ onSelectLot }) => {
   const confirmar = async () => {
     const r = await run('/inventario/conteos/movil', { lot_id: pos.lot.id, warehouse_id: pos.warehouse.id, counted_qty: contado.trim(), note: nota.trim() || null }, {
       success: (x) => (x.differences === 0 ? `${x.folio}: conciliado sin diferencias`
-        : x.status === 'en_revision' ? `${x.folio}: diferencia fuera de tolerancia, pendiente de aprobación` : `${x.folio}: ajuste aplicado (${x.adjustments})`),
+        : `${x.folio}: con diferencia, la aprueba otra persona`),
     });
     if (r) { setPos(null); setPosiciones(null); setContado(''); setNota(''); setCodigo(''); }
   };

@@ -2,7 +2,8 @@
 //  · «Pagos y costos» (en la semilla de desarrollo, Recepción: sin inventario.leer) entra a Inventarios con solo la pestaña Compras: registra
 //    la cotización, la elige y captura los precios de la OC; el aviso de precios por capturar la lleva ahí. Ninguna consulta
 //    le responde 403 (no se piden existencias ni el resumen).
-//  · Almacén no ve precios ni «Seleccionar»; quien aprueba (Administración, sin el permiso de costos) ve el precio y el total
+//  · Almacén no ve precios ni «Seleccionar»; quien aprueba sin el permiso de costos (Administración con esos permisos retirados durante la prueba: de fábrica los trae desde
+//    el 2026-12-18) ve el precio y el total
 //    de la solicitud y de la OC, y el diálogo de aprobación muestra el total.
 //  · Carga inicial: Almacén descarga la plantilla sin costo_unitario, un archivo con costos se rechaza con su motivo y la
 //    vista previa dice de dónde saldrá el costo (referencia o desconocido) sin montos; con «Pagos y costos», la plantilla y la
@@ -12,7 +13,8 @@
 //  · AUD-35: «Pagos y costos» fija el costo de referencia en Compras › Costos de referencia y la carga inicial de Almacén lo toma;
 //    con costos y lectura del inventario se cambia desde el catálogo y el detalle del artículo.
 //  · AUD-36: el lote de un artículo con referencia cero sale «Sin costo», con su aviso, en Existencias y en el detalle del lote.
-//  · AUD-34 y AUD-40: Administración ve «Restringido» el total de una OC en Inteligencia › Inventario; Dirección ve en Finanzas ›
+//  · AUD-34 y AUD-40: Administración ve valor y rotación en Inteligencia y los pesos en Valor (David, 2026-12-18); sin el permiso
+//    de costos, el total de una OC sale «Restringido» en Inteligencia › Inventario; Dirección ve en Finanzas ›
 //    Compras y CxP la explicación de los precios ocultos; Finanzas, los precios.
 // MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
 //   node dev/erp/entorno-prueba.mjs --caso compras_costos --web 3023 --api 3123 -- node --test --test-concurrency=1 tests/erp-compras-costos.e2e.mjs
@@ -22,7 +24,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
 import {abrirModulo, abrirVistaFinanzas, modulosVisibles, abrirVistaInventarios, barraInventarios, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
-import {darPagosYCostos, quitarPagosYCostos} from './_pagos-costos.mjs';
+import {darPagosYCostos, quitarPagosYCostos, quitarCostosAdministracion, devolverCostosAdministracion} from './_pagos-costos.mjs';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -170,14 +172,17 @@ test('AUD-21 · «Pagos y costos» (Recepción, sin inventario.leer) entra a Inv
   await rec.context.close();
 });
 
-test('AUD-21 · Almacén no ve precios ni «Seleccionar»; quien aprueba (Administración, sin el permiso de costos) ve precio y total y el diálogo de aprobación muestra el total', async () => {
+test('AUD-21 · Almacén no ve precios ni «Seleccionar»; quien aprueba sin el permiso de costos ve precio y total y el diálogo de aprobación muestra el total', async (t) => {
+  // Administración de fábrica trae los costos desde el 2026-12-18: aquí hace de un rol del laboratorio que aprueba sin ellos.
+  await quitarCostosAdministracion(db);
+  t.after(() => devolverCostosAdministracion(db));
   const {prov, w, sku} = await datos();
   const [otro] = await q('SELECT id,code,name FROM inventory_suppliers WHERE active AND id<>$1 ORDER BY code LIMIT 1', [prov.id]);
   const alm = await login('almacen');
   const rec = await login('recepcion');
   const adm = await login('admin-lab');
   const caps = (await adm.page.evaluate(() => fetch('/api/v1/session').then(r => r.json()))).lab_capabilities;
-  assert.ok(caps.includes('inventario.aprobar_compras') && !caps.includes('inventario.costos'), 'Administración aprueba sin el permiso de costos');
+  assert.ok(caps.includes('inventario.aprobar_compras') && !caps.includes('inventario.costos'), 'aprueba sin el permiso de costos');
   // Solicitud con dos cotizaciones (las registra «Pagos y costos»).
   const sol = ok(await comando(alm.page, '/inventario/compras/solicitudes', {sku_id: sku.id, warehouse_id: w.id, quantity: '3', reason: `AUD-21 aprobación e2e ${tag}`}), 201);
   let r = ok(await comando(rec.page, `/inventario/compras/solicitudes/${sol.request_id}/cotizaciones`, {expected_revision: '1', supplier_id: prov.id, unit_cost: '30.01'}), 201);
@@ -470,7 +475,7 @@ test('AUD-36 · el lote de un artículo con referencia cero sale «Sin costo» c
   }
 });
 
-test('AUD-34 y AUD-40 · Administración ve «Restringido» el total de una OC en Inteligencia › Inventario; Administración ve en Finanzas › Compras y pagos a proveedores la explicación de los precios ocultos; Finanzas, los precios', async () => {
+test('AUD-34 y AUD-40 · Administración ve valor y rotación en Inteligencia y los pesos en Valor (2026-12-18); quien aprueba sin costos ve «Restringido» el total de una OC en Inteligencia › Inventario; Administración ve en Finanzas › Compras y pagos a proveedores la explicación de los precios ocultos; Finanzas, los precios', async () => {
   const alm = await login('almacen');
   const rec = await login('recepcion');
   const {prov, w, sku} = await datos();
@@ -478,17 +483,44 @@ test('AUD-34 y AUD-40 · Administración ve «Restringido» el total de una OC e
     lines: [{sku_id: sku.id, quantity: '3'}]}), 201);
   ok(await comando(rec.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/precios`, {expected_revision: oc.revision, lines: [{line: 1, unit_cost: '41.25'}]}));
   for (const s of [alm, rec]) await s.context.close();
-  // AUD-34: Administración (aprueba compras, sin costos) ve el total en Compras, pero en Inteligencia › Inventario, «Restringido».
-  const adm = await login('admin-lab');
-  await abrirModulo(adm.page, 'Inteligencia de Negocios');
-  await esperarVistaInteligencia(adm.page, 'hoy');
-  await abrirVistaInteligencia(adm.page, 'areas');
-  // La tabla de órdenes de compra de Inteligencia se retiró (SPEC-INTELIGENCIA): Áreas › Inventario solo trae cifras; el valor sigue «Restringido».
-  const tarjetaInv = adm.page.locator('[data-area="inventario"]');
-  await tarjetaInv.locator('[data-kpi="inventario.valor"] [data-estado="restringido"]').waitFor({timeout: 15000});
-  assert.ok(!/123\.75/.test(await tarjetaInv.innerText()));
-  assert.deepEqual(adm.errores, []);
-  await adm.context.close();
+  // David, 2026-12-18: Administración ve todas las funciones del ERP. En Inteligencia › Áreas › Inventario, el valor y la rotación
+  // ya no salen «Restringido»; en Inventarios › Valor y reportes, los pesos se ven.
+  const areasInventario = async () => {
+    const s = await login('admin-lab');
+    await abrirModulo(s.page, 'Inteligencia de Negocios');
+    await esperarVistaInteligencia(s.page, 'hoy');
+    await abrirVistaInteligencia(s.page, 'areas');
+    const tarjeta = s.page.locator('[data-area="inventario"]');
+    await tarjeta.locator('[data-kpi="inventario.valor"]').waitFor({timeout: 15000});
+    return {s, tarjeta};
+  };
+  {
+    const {s, tarjeta} = await areasInventario();
+    for (const kpi of ['inventario.valor', 'inventario.rotacion']) {
+      await tarjeta.locator(`[data-kpi="${kpi}"]`).waitFor({timeout: 15000});
+      assert.equal(await tarjeta.locator(`[data-kpi="${kpi}"] [data-estado="restringido"]`).count(), 0, `${kpi} sin «Restringido» para Administración`);
+    }
+    await abrirModulo(s.page, 'Inventarios');
+    await abrirVistaInventarios(s.page, 'valor');
+    await s.page.getByTestId('inv-valor-apto').waitFor({timeout: 15000});
+    assert.match(await s.page.getByTestId('inv-valor-apto').innerText(), /\$/, 'Valor muestra pesos');
+    await abrirVistaInventarios(s.page, 'solo-reportes');
+    await s.page.waitForTimeout(500);
+    assert.equal(await s.page.getByText(/Los valores en pesos requieren/).count(), 0, 'Reportes sin el aviso de «Pagos y costos»');
+    assert.deepEqual(s.errores, []);
+    await s.context.close();
+  }
+  // AUD-34: quien aprueba compras sin el permiso de costos (un rol del laboratorio) ve el total en Compras, pero en Inteligencia
+  // › Inventario, «Restringido».
+  await quitarCostosAdministracion(db);
+  try {
+    const {s: adm, tarjeta: tarjetaInv} = await areasInventario();
+    // La tabla de órdenes de compra de Inteligencia se retiró (SPEC-INTELIGENCIA): Áreas › Inventario solo trae cifras; el valor sigue «Restringido».
+    await tarjetaInv.locator('[data-kpi="inventario.valor"] [data-estado="restringido"]').waitFor({timeout: 15000});
+    assert.ok(!/123\.75/.test(await tarjetaInv.innerText()));
+    assert.deepEqual(adm.errores, []);
+    await adm.context.close();
+  } finally {await devolverCostosAdministracion(db);}
   // AUD-40: un rol de prueba que solo lee Finanzas (Administración; Dirección ya trae «Pagos y costos», respuesta 42 del 2026-10-22) ve la explicación y «Restringido»; Finanzas (cuentas por pagar) ve el valor pedido.
   await conRolSoloLectura(['finanzas.leer', 'inventario.leer', 'inventario.comprar'], async () => {
   const dir = await login('calidad');

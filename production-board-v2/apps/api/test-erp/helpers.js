@@ -7,6 +7,7 @@ import {cargarConfig, ownerDb, DEFAULT_WAREHOUSE_ID, LAB_ID} from '../src/config
 import {digest, secret} from '../src/security.js';
 import {demandSnapshot} from '../src/inventory.js';
 import {almacenPredeterminado} from '../src/almacen.js';
+import {PAGOS_Y_COSTOS} from '../src/roles-propuestos.js';
 
 // Pruebas del perfil erp sobre PostgreSQL real. Solo se ejecutan contra una base de PRUEBA ya migrada y sembrada
 // (innovatech_erp_local_test_<caso>): nunca contra la base de trabajo innovatech_erp_local.
@@ -215,6 +216,23 @@ export async function ordenAprobadaYReservada(http, runtime, {recepcion, coordin
 // DEC-5 (David, 2026-10-05): ver pagos y costos es el rol «Pagos y costos», que el administrador asigna por usuario; la semilla de
 // desarrollo no se lo da a nadie (antes a Recepción; David, 2026-12-08). Las pruebas de funciones de pagos o costos con otro perfil se lo otorgan como lo haría el
 // administrador (comando real asignarRol) y se lo retiran al terminar; los valores de fábrica los prueba pagos-costos.test.js.
+// Desde el 2026-12-18 Administración de fábrica trae «Pagos y costos» (David). Para probar a quien aprueba compras sin ver costos
+// (un rol que arme el laboratorio, AUD-21/AUD-34), una cuenta sintética con los permisos del rol Administración menos esos cinco.
+export async function sesionAdminSinCostos() {
+  const rol = 'a0000000-0000-4000-8000-0000000000fd', uid = 'a0000000-0000-4000-8000-0000000000fc';
+  await owner.query("INSERT INTO roles(laboratory_id,id,label) VALUES($1,$2,'Administración sin costos (prueba)') ON CONFLICT DO NOTHING", [config.labId, rol]);
+  await owner.query(`INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id)
+    SELECT gen_random_uuid(),$1,$2,rp.permission,'laboratorio',NULL FROM role_permissions rp JOIN roles r ON (r.laboratory_id,r.id)=(rp.laboratory_id,rp.role_id)
+    WHERE rp.laboratory_id=$1 AND r.label='Administración del laboratorio' AND rp.permission<>ALL($3::text[])
+      AND NOT EXISTS(SELECT 1 FROM role_permissions x WHERE x.laboratory_id=$1 AND x.role_id=$2 AND x.permission=rp.permission)`, [config.labId, rol, PAGOS_Y_COSTOS]);
+  await owner.query("INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,'Administración sin costos (prueba)') ON CONFLICT DO NOTHING", [config.labId, uid]);
+  await owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [config.labId, uid, rol]);
+  return sesion(uid);
+}
+// Al terminar la suite, la cuenta se queda sin su rol: no aparece como responsable ni destinataria en las suites que comparten la base.
+export async function cerrarAdminSinCostos() {
+  await owner.query('DELETE FROM user_roles WHERE laboratory_id=$1 AND user_id=$2', [config.labId, 'a0000000-0000-4000-8000-0000000000fc']);
+}
 export async function pagosYCostos(http, admin, users, miembro = true) {
   const rol = (await owner.query("SELECT id FROM roles WHERE laboratory_id=$1 AND label='Pagos y costos'", [config.labId])).rows[0]?.id;
   if (!rol) throw new Error('falta el rol de fábrica «Pagos y costos»');

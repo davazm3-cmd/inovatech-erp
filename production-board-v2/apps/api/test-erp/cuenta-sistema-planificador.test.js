@@ -90,8 +90,31 @@ test('AUD-121: no inicia sesión ni recibe roles; Administración no la reactiva
 
 test('AUD-121: en una instalación existente, el migrador crea la cuenta que falte, lo anota en la bitácora y es idempotente', async () => {
   const [antes] = await sistema();
-  // Simula una base anterior a la 078: sin cuenta del sistema (aún no es actor de nada en esta suite).
-  await owner.query('DELETE FROM users WHERE laboratory_id=$1 AND id=$2', [lab, antes.id]);
+  // Simula una base anterior a la 078: sin cuenta del sistema. En esta suite solo es actor de los conteos de la semilla que
+  // concilió sin diferencias (David, 2026-12-18); se apartan sin guardas ni llaves y al final pasan a la cuenta nueva.
+  const conciliados = (await owner.query('SELECT id FROM inventory_counts WHERE laboratory_id=$1 AND decided_by=$2', [lab, antes.id])).rows.map(r => r.id);
+  const sinGuardas = async (sql, args) => {
+    const c = await owner.connect();
+    try {
+      await c.query('BEGIN'); await c.query("SET LOCAL session_replication_role='replica'");
+      await c.query(sql, args); await c.query('COMMIT');
+    } catch (e) {await c.query('ROLLBACK'); throw e;} finally {c.release();}
+  };
+  await sinGuardas('DELETE FROM users WHERE laboratory_id=$1 AND id=$2', [lab, antes.id]);
+  // Sin la cuenta, un conteo sin diferencias no se concilia: 409 controlado (no 503) y el conteo sigue abierto (David, 2026-12-18).
+  const [p] = (await owner.query(`SELECT b.lot_id,b.warehouse_id,b.on_hand::text AS q FROM stock_balances b JOIN warehouses w ON (w.laboratory_id,w.id)=(b.laboratory_id,b.warehouse_id)
+    WHERE b.laboratory_id=$1 AND b.on_hand>0 AND w.active AND NOT EXISTS(SELECT 1 FROM inventory_count_lines x JOIN inventory_counts k ON (k.laboratory_id,k.id)=(x.laboratory_id,x.count_id)
+      WHERE x.laboratory_id=b.laboratory_id AND x.lot_id=b.lot_id AND k.status IN ('abierto','en_revision')) ORDER BY b.lot_id LIMIT 1`, [lab])).rows;
+  const conteo = await http.post(S.admin, '/api/v1/inventario/conteos', {warehouse_id: p.warehouse_id, scope: 'lote', lot_id: p.lot_id, notes: 'Prueba AUD-121 (sintético)'});
+  assert.equal(conteo.status, 201, JSON.stringify(conteo.body));
+  let det = (await http.get(S.admin, `/api/v1/inventario/conteos/${conteo.body.count_id}`)).body;
+  assert.equal((await http.post(S.admin, `/api/v1/inventario/conteos/${conteo.body.count_id}/lineas`, {expected_revision: det.revision, lines: [{line: 1, counted_qty: p.q}]})).status, 200);
+  det = (await http.get(S.admin, `/api/v1/inventario/conteos/${conteo.body.count_id}`)).body;
+  const envio = await http.post(S.admin, `/api/v1/inventario/conteos/${conteo.body.count_id}/envio`, {expected_revision: det.revision});
+  assert.deepEqual([envio.status, envio.body.code], [409, 'CUENTA_SISTEMA_FALTANTE'], JSON.stringify(envio.body));
+  assert.equal((await owner.query('SELECT status FROM inventory_counts WHERE laboratory_id=$1 AND id=$2', [lab, conteo.body.count_id])).rows[0].status, 'abierto');
+  det = (await http.get(S.admin, `/api/v1/inventario/conteos/${conteo.body.count_id}`)).body;
+  assert.equal((await http.post(S.admin, `/api/v1/inventario/conteos/${conteo.body.count_id}/cancelacion`, {expected_revision: det.revision, reason: 'Fin de la prueba AUD-121'})).status, 200);
   assert.deepEqual(await sistema(), []);
   const bitacora = async () => (await owner.query(`SELECT actor_id,module,entity,entity_id,operation_id,data FROM audit_entries
     WHERE laboratory_id=$1 AND action='usuario_sistema_creado' ORDER BY occurred_at,id`, [lab])).rows;
@@ -103,6 +126,7 @@ test('AUD-121: en una instalación existente, el migrador crea la cuenta que fal
   await actualizar();
   const [s] = await sistema();
   assert.ok(s && s.id !== antes.id, 'el migrador la creó');
+  if (conciliados.length) await sinGuardas('UPDATE inventory_counts SET decided_by=$3 WHERE laboratory_id=$1 AND id=ANY($2::uuid[])', [lab, conciliados, s.id]);
   assert.deepEqual([s.display_name, s.active, s.identidad, s.roles, s.concesiones], [USUARIO_SISTEMA.nombre, false, false, false, false]);
   const nuevas = (await bitacora()).slice(previas);
   assert.equal(nuevas.length, 1);

@@ -154,6 +154,10 @@ test('AUD-23: «Política de nómina» existe, de fábrica solo Administración 
     WHERE rp.laboratory_id=$1 AND rp.permission='nomina.politica' AND EXISTS(SELECT 1 FROM role_permissions o WHERE (o.laboratory_id,o.role_id)=(rp.laboratory_id,rp.role_id)
       AND o.permission IN ('nomina.aprobar','nomina.pagar'))`, [lab])).rows;
   assert.deepEqual(ajustaApruebaOPaga.map(r => r.label), [ROLES.direccion.label], 'solo Dirección (excepción de David, CAP-07) ajusta, aprueba o paga y lo trae');
+  // David, 2026-12-18: Administración ve la nómina con montos (nomina.leer), pero no la aprueba ni la paga (AUD-23 sigue).
+  const deAdministracion = (await owner.query(`SELECT rp.permission FROM role_permissions rp JOIN roles r ON (r.laboratory_id,r.id)=(rp.laboratory_id,rp.role_id)
+    WHERE rp.laboratory_id=$1 AND r.label=$2 AND rp.permission LIKE 'nomina.%' ORDER BY 1`, [lab, ROLES.administracion.label])).rows.map(r => r.permission);
+  assert.deepEqual(deAdministracion, ['nomina.leer', 'nomina.politica']);
   // La migración solo declara el permiso: no lo concede a ningún rol ni usuario (en una instalación existente nadie lo tiene).
   const sql = await readFile(new URL('../migrations/065_cuatro_ojos_nomina.sql', import.meta.url), 'utf8');
   assert.match(sql, /INSERT INTO public\.permissions\(code\) VALUES \('nomina\.politica'\)/);

@@ -192,7 +192,9 @@ test('H-09: Metas y la portada calculan la cobertura global sin correr la concil
     pg.Client.prototype.query = function (text, ...resto) {textos.push(typeof text === 'string' ? text : text?.text ?? ''); return original.call(this, text, ...resto);};
     try {return {r: await fn(), textos};} finally {pg.Client.prototype.query = original;}
   };
-  const auditoria = t => t.includes("'surtido de reserva '") || t.includes('inventory_custody_entries e');
+  // Firmas de la conciliación de Inventarios (dominio/consistencia-inventario.js). La rentabilidad, que con el permiso de costos
+  // (Administración lo trae desde el 2026-12-18) también lee la custodia, no es la conciliación.
+  const auditoria = t => t.includes("'surtido de reserva '") || t.includes('inventory_custody_entries e JOIN inventory_delivery_custody k');
   try {
     const salud = await capturar(() => http.get(S.admin, '/api/v1/inteligencia/salud'));
     assert.equal(salud.r.status, 200);
