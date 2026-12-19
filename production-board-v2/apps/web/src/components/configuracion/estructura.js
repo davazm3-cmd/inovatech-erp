@@ -1019,6 +1019,7 @@ export const AVISOS = {
   'captura.mensaje_clinica': 'Mensaje del laboratorio en una orden',
   'captura.cambio_clinica': 'Cambio del laboratorio en una orden',
   'captura.pedido_aceptado': 'Pedido aceptado por el laboratorio',
+  'captura.aprobacion_solicitada':'Aprobación de Coordinación solicitada por Recepción',
   'captura.solicitud_cambio_abierta':'Solicitud de cambio o cancelación por revisar',
   'captura.solicitud_cambio_aplicada':'Solicitud aplicada',
   'captura.solicitud_cambio_rechazada':'Solicitud rechazada',
@@ -1133,5 +1134,5 @@ export const ROLES_OPERATIVOS = {
   coordinador: 'Coordinador', recepcion: 'Recepción', administrativo: 'Administrativo',
 };
 export const ESPECIALIDADES = {
-  fija: 'Fija', removible: 'Removible', implante: 'Implante', barras: 'Barras'
+  fija: 'Fija', removible: 'Removible', implante: 'Implante', barras: 'Barras', modelos: 'Modelos'
 };

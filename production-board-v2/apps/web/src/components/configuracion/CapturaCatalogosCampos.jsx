@@ -1,6 +1,6 @@
 export const CAPTURA_CATALOGOS_UI=Object.freeze({elementos_enviados:'Lo que envía el dentista/clínica',pruebas:'Pruebas',canales_contacto:'Canales de contacto',motivos_repeticion:'Motivos de repetición',motivos_cancelacion:'Motivos de cancelación',motivos_correccion_estado:'Motivos de corrección de estado',implante_sistemas:'Sistemas de implante',implante_conexiones:'Conexiones de implante',terminaciones_cervicales:'Terminaciones cervicales'});
 // R-60/CA-060: nombres y orden de los seis tipos según la SPEC.
-export const TIPOS_CATALOGO_CAPTURA={fija:'Fija',implante:'Implantes',removible:'Removible',barras:'Barras'};
+export const TIPOS_CATALOGO_CAPTURA={fija:'Fija',implante:'Implantes',removible:'Removible',barras:'Barras',modelos:'Modelos'};
 export function erroresAtributosCatalogoCaptura(key,value){
  const errors=[];
  if(['elementos_enviados','pruebas'].includes(key)&&!value.tipos_trabajo?.length)errors.push('Selecciona al menos un tipo de trabajo.');

@@ -145,7 +145,9 @@ test('AUD-47: forma del catálogo y reglas de fábrica (panel encendido, correo 
     assert.match(kind, /^[a-z][a-z0-9_.]{1,80}$/, 'el formato de notification_rules.kind');
     const formas = ['audiencia', 'audiencias', 'dirigido'].filter(x => t[x] !== undefined);
     assert.equal(formas.length, 1, `${kind}: una sola forma (audiencia, audiencias o dirigido)`);
-    assert.deepEqual(Object.keys(t).filter(x => !['audiencia', 'audiencias', 'dirigido', 'base'].includes(x)), [], `${kind}: claves desconocidas`);
+    assert.deepEqual(Object.keys(t).filter(x => !['audiencia', 'audiencias', 'dirigido', 'base', 'fijo'].includes(x)), [], `${kind}: claves desconocidas`);
+    // 276 (David, 2026-12-18): «fijo» marca los avisos que se quedan en el recuadro de arriba a la derecha.
+    if (t.fijo !== undefined) assert.equal(t.fijo, true, `${kind}: fijo solo se declara en true`);
     if (t.base) assert.ok(t.audiencia, `${kind}: un aviso de la base declara la audiencia que fija la base`);
   }
   const reglas = reglasDeFabrica();

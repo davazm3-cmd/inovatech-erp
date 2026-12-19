@@ -17,7 +17,10 @@
 //    tenía («inventario.compra») en dos tipos, cada uno con su regla;
 //  · dirigido: va a una persona (audienceUserId, 065); la audiencia de una regla no lo redirige: la regla lo enciende o lo apaga;
 //  · base: lo emite la base de datos y no notify(); la regla lo enciende o lo apaga, y la audiencia es la que fija la base.
+// Además, `fijo: true` (276, David, 2026-12-18) deja el aviso en un recuadro arriba a la derecha hasta marcarlo leído o sin leer.
 export const CATALOGO_AVISOS = Object.freeze({
+  // David (2026-12-18): Recepción pide la aprobación de Coordinación de una orden del laboratorio; es un aviso fijo.
+  'captura.aprobacion_solicitada':{audiencia:'produccion.supervisar',fijo:true},
   'captura.solicitud_cambio_abierta':{audiencia:'ordenes.revisar'},
   'captura.solicitud_cambio_aplicada':{dirigido:true},
   'captura.solicitud_cambio_rechazada':{dirigido:true},
@@ -125,6 +128,9 @@ export const CATALOGO_AVISOS = Object.freeze({
   'dentistas.alerta': {audiencia: 'dentistas.leer'},
   'cliente.estado': {audiencia: 'dentistas.leer'},
 });
+
+// Avisos fijos (276, David, 2026-12-18): se quedan en un recuadro arriba a la derecha hasta marcarlos leídos o dejarlos sin leer.
+export const AVISOS_FIJOS = Object.freeze(Object.keys(CATALOGO_AVISOS).filter(k => CATALOGO_AVISOS[k].fijo).sort());
 
 // Audiencia de la regla de fábrica: el permiso del tipo, o ninguna (null) si el aviso es dirigido o el código usa varias.
 export function audienciaDeFabrica(kind) {

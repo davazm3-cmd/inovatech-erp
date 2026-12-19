@@ -39,7 +39,9 @@ export const ROLES = {
   // Dirección por decisión de David). Sigue sin «Política de pagos manuales»: AUD-107 la ligaba a «Política de nómina» y
   // queda como pregunta para David si también va a Dirección.
   direccion: {label: 'Dirección', permisos: null, conPagosYCostos: true, sin: ['finanzas.politica_pagos_manuales']},
-  recepcion: {label: 'Atención a clientes', permisos: ['ordenes.leer', 'ordenes.crear', 'ordenes.gestionar', 'ordenes.cancelar', 'dentistas.leer', 'dentistas.gestionar', 'dentistas.notas', 'logistica.leer']},
+  // David (2026-12-18; sustituye la del 2026-12-09 «aceptar es solo de Producción»): Recepción aprueba las órdenes de la clínica o
+  // del dentista independiente y registra aceptadas las que levanta el laboratorio (ordenes.revisar).
+  recepcion: {label: 'Atención a clientes', permisos: ['ordenes.leer', 'ordenes.crear', 'ordenes.revisar', 'ordenes.gestionar', 'ordenes.cancelar', 'dentistas.leer', 'dentistas.gestionar', 'dentistas.notas', 'logistica.leer']},
   pagos_costos: {label: 'Pagos y costos', permisos: PAGOS_Y_COSTOS},
 };
 

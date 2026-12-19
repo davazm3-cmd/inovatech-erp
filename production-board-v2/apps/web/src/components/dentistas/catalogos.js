@@ -87,6 +87,7 @@ export const CATEGORIA_TRABAJO = {
   removible: { label: 'Removible', tone: 'violet' },
   implante: { label: 'Implantología', tone: 'teal' },
   barras: { label: 'Barras', tone: 'amber' },
+  modelos: { label: 'Modelos', tone: 'slate' },
 };
 export const categoriaTrabajo = (k) => CATEGORIA_TRABAJO[k] || { label: k || 'Sin categoría', tone: 'slate' };
 

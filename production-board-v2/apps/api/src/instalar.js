@@ -11,7 +11,7 @@ import {asegurarUsuarioSistema} from './usuario-sistema.js';
 import {crearTerminacionesDeFabrica} from './terminaciones-fabrica.js';
 import {crearZonasDeFabrica} from './zonas-fabrica.js';
 import {AJUSTES_DE_FABRICA, motivoDeFabrica, validarAjustesDeFabrica} from './ajustes-fabrica.js';
-import {crearLineaBarrasDeFabrica} from './lineas-fabrica.js';
+import {crearLineasDeFabrica} from './lineas-fabrica.js';
 
 // Instalación de un laboratorio real (o de uno de desarrollo sin datos de ejemplo), como dueño y en una sola transacción,
 // sobre una base ya migrada (npm run erp:migrate o su equivalente en producción). Una sola vez: si ya hay laboratorio, se
@@ -29,7 +29,8 @@ import {crearLineaBarrasDeFabrica} from './lineas-fabrica.js';
 //  · ESC-C4 (David, 2026-11-19): las zonas de reparto del laboratorio con su color y sus días (zonas-fabrica.js), editables;
 //  · CAP-04 (David, 2026-11-27): estados de clientes, sus transiciones y la política de crédito con sus valores iniciales
 //    (ajustes-fabrica.js), editables en Configuración;
-//  · PRO-04 (David, 2026-11-27): la línea de producción «Barras» (lineas-fabrica.js), sin rutas (esperan SUP-23), editable;
+//  · PRO-04 (David, 2026-11-27) y 275 (David, 2026-12-18): las líneas de producción «Barras» y «Modelos» (lineas-fabrica.js),
+//    sin rutas, editables;
 //  · AUD-121 (David, 2026-10-08): la cuenta «Sistema (planificador)», a cuyo nombre corre el planificador; no inicia sesión ni
 //    tiene roles, y no aparece en Usuarios ni en los selectores de personas (usuario-sistema.js, 078);
 //  · su entrada en la bitácora («laboratorio_instalado»).
@@ -113,8 +114,8 @@ export async function instalar(config, {adminNombre, adminSubject, adminCorreo =
     const terminaciones = await crearTerminacionesDeFabrica(c, lab);
     // ESC-C4: zonas de reparto del laboratorio (color y días de su calendario), editables en Configuración.
     const zonas = await crearZonasDeFabrica(c, lab);
-    // PRO-04: la línea «Barras», sin rutas hasta SUP-23 (lineas-fabrica.js).
-    const lineas = await crearLineaBarrasDeFabrica(c, lab);
+    // PRO-04 y 275: las líneas «Barras» y «Modelos», sin rutas (lineas-fabrica.js).
+    const lineas = (await crearLineasDeFabrica(c, lab)).length;
     // Rastro de la instalación (OPE-16): la bitácora exige un actor del laboratorio; es el primer administrador, y
     // `ejecutada_por` dice qué rol de la base la corrió.
     const dueno = (await c.query('SELECT current_user AS u')).rows[0].u;

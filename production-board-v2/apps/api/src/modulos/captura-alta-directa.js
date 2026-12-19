@@ -4,7 +4,8 @@ import {ApiError,authFor} from '../security.js';
 import {uuid,parse,textoCaptura,motivoCaptura} from '../contracts.js';
 import {mensajeNombreArchivoLargo} from '../../../../shared/captura-textos.mjs';
 import {commandRunner} from '../commands.js';
-import {commandRoute,readRoute,readOnly,preautorizar,receiptFrom,labScope,guarded} from '../comun.js';
+import {commandRoute,readRoute,readOnly,preautorizar,receiptFrom,labScope,guarded,notify} from '../comun.js';
+import {eventoOrden} from '../dominio/ordenes.js';
 import {autorizarActorCaptura,customerContext} from '../customer-access.js';
 import {cuerpoBorradorCaptura,archivosDeclaradosCaptura,notaInternaAltaCaptura,prioridadAltaCaptura} from '../dominio/captura-ordenes-contrato.js';
 import {guardarOrdenCaptura} from '../dominio/captura-ordenes.js';
@@ -12,7 +13,7 @@ import {validarSolicitudCaptura} from '../dominio/captura-validacion-agregada.js
 import {guardarNuevoPedidoPortal,autoridadCostoNuevoPortal} from '../dominio/captura-portal-cotizacion.js';
 import {guardarCotizacionCaptura} from '../dominio/captura-cotizacion-registro.js';
 import {publicarPresupuestoCaptura} from '../dominio/captura-presupuesto-ciclo.js';
-import {aceptarPedidoCaptura} from '../dominio/captura-revision.js';
+import {aceptarPedidoCaptura,propuestasFechasOrdenCaptura} from '../dominio/captura-revision.js';
 import {aplicarAccionCiclo,ERRORES_CICLO_CAPTURA} from '../dominio/captura-ciclo.js';
 import {exigirElementoCaptura} from '../dominio/captura-elementos.js';
 import {exigirDatosBarraCaptura} from '../dominio/captura-barras.js';
@@ -31,12 +32,19 @@ const prepBody=z.strictObject({context_id:uuid,customer_id:uuid,requesting_denti
 const fileMeta=z.strictObject({nombre:textoCaptura(200,mensajeNombreArchivoLargo).min(1).refine(v=>!/[\\/]/.test(v)&&!v.startsWith('.')),visibilidad:z.enum(['compartida','comercial','interna']),categoria:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).optional()});
 const linkBody=z.strictObject({context_id:uuid,url:z.string().min(1),additional:z.boolean().optional().default(false),replaces_link_id:uuid.nullable().optional().default(null)});
 const discardBody=z.strictObject({context_id:uuid});
-const commitment=z.strictObject({client_work_key:uuid,committed_due_date:z.iso.date(),requested_due_date_response:z.enum(['aceptada','contrapropuesta']).nullable(),
- reason_code:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).nullable(),reason:motivoCaptura().min(1).nullable()});
+// David (2026-12-18): la orden que levanta el laboratorio nace aceptada. Recepción puede fijar la fecha compromiso de un trabajo; si
+// no la fija (committed_due_date null), se usa la fecha propuesta por los días hábiles del concepto, y la respuesta a la fecha deseada
+// (requested_due_date_response null) se deduce de ella.
+const commitment=z.strictObject({client_work_key:uuid,committed_due_date:z.iso.date().nullable().default(null),requested_due_date_response:z.enum(['aceptada','contrapropuesta']).nullable().default(null),
+ reason_code:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).nullable().default(null),reason:motivoCaptura().min(1).nullable().default(null)});
 const acceptance=z.strictObject({priority:z.enum(['normal','alta']),site_id:uuid.nullable(),observations:textoCaptura(4000).min(1).nullable(),
- commitments:z.array(commitment).min(1).max(100)});
+ commitments:z.array(commitment).max(100).default([])});
+// «Se solicita aprobación por parte de Coordinación» (David, 2026-12-18): la orden queda Por aceptar, el motivo va a notas internas y
+// Coordinación recibe un aviso fijo.
+const approvalRequest=z.strictObject({reason:textoCaptura(1000).min(1)});
 const directBody=cuerpoBorradorCaptura.extend({preparation_id:uuid,...archivosDeclaradosCaptura,...notaInternaAltaCaptura,...prioridadAltaCaptura,
- action:z.enum(['registrar','enviar','publicar','registrar_aceptar']),quote_reference:z.string().min(1).max(4096).optional(),acceptance:acceptance.optional()});
+ action:z.enum(['registrar','enviar','publicar','registrar_aceptar']),quote_reference:z.string().min(1).max(4096).optional(),acceptance:acceptance.optional(),
+ approval_request:approvalRequest.optional()});
 const prepReceipt=receiptFrom({operation_id:z.string(),preparation_id:z.string(),expires_at:z.string()});
 const fileReceipt=receiptFrom({operation_id:z.string(),attachment_id:z.string(),file_name:z.string(),byte_size:z.string(),sha256:z.string()});
 const linkReceipt=receiptFrom({operation_id:z.string(),link_id:z.string()});
@@ -189,6 +197,7 @@ export async function registrar({app,pool,config,options={}}){
    if(body.action==='publicar'&&!Boolean(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer')))throw new ApiError(403,'NO_AUTORIZADO');
    if(body.action==='registrar_aceptar'&&!labScope(auth,'ordenes.revisar'))throw new ApiError(403,'NO_AUTORIZADO');
    if((body.action==='registrar_aceptar')!==Boolean(body.acceptance))throw new ApiError(422,'DATOS_INVALIDOS','La aceptación requiere sus datos completos.');
+   if(body.approval_request&&body.action!=='registrar')throw new ApiError(422,'DATOS_INVALIDOS','La solicitud de aprobación solo acompaña a «Registrar orden».');
    const monetary=!lab&&['independent_dentist','clinic_admin'].includes(allowed.context.kind)&&allowed.context.permissions.includes('orders.economy.read');
    if(body.action==='enviar'&&monetary&&!body.quote_reference)throw new ApiError(409,'COTIZACION_REQUERIDA');
    if(body.quote_reference&&!(body.action==='enviar'&&monetary))throw new ApiError(403,'NO_AUTORIZADO');
@@ -212,7 +221,7 @@ export async function registrar({app,pool,config,options={}}){
    for(const f of files){const ext=extension(f.file_name),limit=policy.limites_mib?.[ext];
     if(!limit)throw new ApiError(409,'CONFIGURACION_PENDIENTE');
     if(f.byte_size>Math.min(limit,70)*1048576)throw new ApiError(413,'ARCHIVO_DEMASIADO_GRANDE');}
-   const {preparation_id,attachment_ids,scan_link_ids,action,quote_reference,acceptance,internal_note:notaInterna=null,priority:prioridad=null,...clinicalRaw}=body;
+   const {preparation_id,attachment_ids,scan_link_ids,action,quote_reference,acceptance,approval_request,internal_note:notaInterna=null,priority:prioridad=null,...clinicalRaw}=body;
    const clinical=await validarSolicitudCaptura(c,config,cuerpoBorradorCaptura,clinicalRaw);
    await bloquearClaveDuplicadoCaptura(c,config,{dentistId:body.header.requesting_dentist_id,patientReference:body.header.patient_reference});
    const draftOp=await suboperation(c,config,{auth,key,command:'guardarBorradorCaptura',body:clinical});
@@ -249,9 +258,21 @@ export async function registrar({app,pool,config,options={}}){
     await completeSuboperation(c,config,auth,sendOp,draft.order_id,result);
     if(action==='registrar_aceptar'){
      const mapped=new Map(draft.works.map(w=>[w.client_work_key,w.work_id]));
-     const commitments=acceptance.commitments.map(row=>({work_id:mapped.get(row.client_work_key),committed_due_date:row.committed_due_date,
-      requested_due_date_response:row.requested_due_date_response,reason_code:row.reason_code,reason:row.reason}));
-     if(commitments.some(row=>!row.work_id)||new Set(commitments.map(row=>row.work_id)).size!==draft.works.length)throw new ApiError(422,'COMPROMISOS_INCOMPLETOS');
+     const supplied=new Map(acceptance.commitments.map(row=>[mapped.get(row.client_work_key),row]));
+     if(supplied.has(undefined)||supplied.size!==acceptance.commitments.length)throw new ApiError(422,'COMPROMISOS_INCOMPLETOS');
+     // Sin fecha de Recepción: la propuesta por días hábiles (con la recepción que el registro acaba de sellar).
+     const vigente=await leerOrdenCaptura(c,config,auth,draft.order_id,body.context_id);
+     const propuestas=new Map((await propuestasFechasOrdenCaptura(c,config,vigente)).map(p=>[p.work_id,p.proposed_due_date]));
+     const commitments=vigente.works.map(w=>{const row=supplied.get(w.work_id)??{},fecha=row.committed_due_date??propuestas.get(w.work_id)??null;
+      const requested=w.requested_due_date??vigente.header.requested_due_date??null;
+      return {work_id:w.work_id,committed_due_date:fecha,requested_due_date_response:row.requested_due_date_response??(requested?(requested===fecha?'aceptada':'contrapropuesta'):null),
+       reason_code:row.reason_code??null,reason:row.reason??null};});
+     // David (2026-12-18): «Por aceptar» es solo para las órdenes de clínicas y dentistas independientes. La del laboratorio nace
+     // aceptada; si le falta algo para aceptarse no se registra y el rechazo dice qué falta (o Recepción pide la aprobación de
+     // Coordinación, que sí la deja Por aceptar).
+     const sinFecha=commitments.findIndex(row=>!row.committed_due_date);
+     if(sinFecha>=0){const e=new ApiError(409,'ACEPTACION_INCOMPLETA','Falta completar los requisitos de aceptación.');
+      e.acceptance_errors=[{code:'COMPROMISOS_INCOMPLETOS',message:`Trabajo ${sinFecha+1}: no hay fecha propuesta; fija su fecha compromiso.`}];throw e;}
      const acceptOp=await suboperation(c,config,{auth,key,command:'aceptarPedidoCaptura',body:clinical,orderId:draft.order_id});
      const admin=(await c.query('SELECT revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,draft.order_id])).rows[0];
      const accepted=await aceptarPedidoCaptura(c,config,{auth,key:acceptOp,orderId:draft.order_id,
@@ -261,6 +282,15 @@ export async function registrar({app,pool,config,options={}}){
      await completeSuboperation(c,config,auth,acceptOp,draft.order_id,accepted);
      result={...result,review_status:'revisada_conforme',review_id:accepted.review_id};
     }
+   }
+   if(approval_request){
+    const folio=result.folio??(await c.query('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,draft.order_id])).rows[0]?.folio??null;
+    const texto=`Se solicita aprobación por parte de Coordinación: ${approval_request.reason.trim()}`;
+    await c.query(`INSERT INTO order_notes(laboratory_id,id,order_id,body,category,type,priority,created_by,updated_by)
+     VALUES($1,$2,$3,$4,'coordinacion','aviso','alta',$5,$5)`,[config.labId,randomUUID(),draft.order_id,texto.slice(0,4000),auth.user_id]);
+    await eventoOrden(c,config,{orderId:draft.order_id,actor:auth.user_id,type:'nota_creada',title:'Nota interna (aviso)',detail:texto.slice(0,200)});
+    await notify(c,config,{kind:'captura.aprobacion_solicitada',severity:'advertencia',module:'orden',title:`Se solicita aprobación de la orden ${folio??''}`.trim(),
+     body:approval_request.reason.trim().slice(0,500),entity:'orden',entityId:draft.order_id,audience:'produccion.supervisar',exceptUserId:auth.user_id});
    }
    await c.query('UPDATE capture_preparations SET consumed_at=clock_timestamp(),order_id=$3 WHERE laboratory_id=$1 AND id=$2',[config.labId,batch.id,draft.order_id]);
    await c.query('DELETE FROM capture_prepared_file_contents WHERE laboratory_id=$1 AND preparation_id=$2',[config.labId,batch.id]);

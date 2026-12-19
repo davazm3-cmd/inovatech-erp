@@ -2,7 +2,7 @@
 // «Parecido» = uno contiene al otro, sin acentos ni mayúsculas; sin umbral (decisión de David, 2026-10-21).
 import {claveBusquedaConcepto} from './captura-catalogo.mjs';
 
-export const NOMBRE_TIPO_CAPTURA = Object.freeze({fija:'Fija',implante:'Implantes',removible:'Removible',barras:'Barras'});
+export const NOMBRE_TIPO_CAPTURA = Object.freeze({fija:'Fija',implante:'Implantes',removible:'Removible',barras:'Barras',modelos:'Modelos'});
 
 const nombreDe = c => c?.display_name ?? c?.definition?.display_name ?? '';
 const activoDe = c => (c?.enabled ?? c?.definition?.enabled) !== false;

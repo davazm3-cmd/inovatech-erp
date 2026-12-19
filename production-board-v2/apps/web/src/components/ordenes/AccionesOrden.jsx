@@ -174,10 +174,10 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
           <p className="text-sm text-destructive">{describeError(cot.error)}</p>
         ) : c && (
           <div className="grid gap-3">
-            <div className="flex rounded-lg border p-0.5 text-xs">
+            {!deCaptura && <div className="flex rounded-lg border p-0.5 text-xs">
               <button type="button" onClick={() => setModo('aprobar')} className={`flex-1 rounded-md px-3 py-1.5 font-medium ${modo === 'aprobar' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}>Aprobar</button>
               <button type="button" onClick={() => setModo('observar')} className={`flex-1 rounded-md px-3 py-1.5 font-medium ${modo === 'observar' ? 'bg-amber-600 text-white' : 'text-muted-foreground'}`}>Requiere corrección</button>
-            </div>
+            </div>}
             {deCaptura && (
               <p className="flex items-start gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900" data-testid="revision-en-captura">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -203,7 +203,7 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
                 )}
               </div>
             )}
-            {modo === 'observar' ? (
+            {deCaptura ? null : modo === 'observar' ? (
               <div className="grid gap-1.5">
                 <Label className="text-xs">Observaciones para corregir</Label>
                 <Textarea value={obs} aria-invalid={longitudTexto(obs)>4000} onChange={(e) => setObs(e.target.value)} className="min-h-[100px] text-sm" placeholder="Qué falta o qué se debe corregir" />
@@ -293,11 +293,18 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
         )}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancelar</Button>
+          {/* Orden de Captura: en vez del botón deshabilitado (no se aprueba ni se devuelve desde aquí), el acceso a su revisión. */}
+          {deCaptura ? (contextoCaptura && (
+            <Button asChild className="gap-1.5" data-testid="ir-revision-captura">
+              <a href={`/ordenes/${encodeURIComponent(order.id)}?context=${encodeURIComponent(contextoCaptura)}`}>Abrir su revisión en Captura</a>
+            </Button>
+          )) : (
           <Button disabled={busy || !c || !validoTablero} onClick={enviar} className={`gap-1.5 ${modo === 'observar' ? 'bg-amber-600 hover:bg-amber-700' : ''}`}
             aria-describedby={modo === 'aprobar' && faltaPrecio ? 'aprobacion-falta-precio' : undefined}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : modo === 'observar' ? <XCircle className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
             {modo === 'observar' ? 'Devolver con observaciones' : 'Aprobar orden'}
           </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -640,6 +647,29 @@ export function CancelarOrdenDialog({ order, open, onOpenChange, onDone }) {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// David (2026-12-18): junto a la etiqueta «En revisión» va «Aprobar». Lo aprueban Recepción o Coordinación (ordenes.revisar). Una
+// orden de Captura se aprueba en su revisión de la Captura (fecha compromiso por trabajo); otra, con el diálogo de revisión.
+export function BotonAprobarOrden({ order, onChanged }) {
+  const { can } = useSession();
+  const captura = useContextosCaptura();
+  const [abierto, setAbierto] = useState(false);
+  if (order.cancelledAt || order.reviewStatus !== 'en_revision' || !can('ordenes.revisar')) return null;
+  if (order.captureSchema === 'captura-v1') {
+    const contexto = captura.contextoRevision(order.customerId);
+    return contexto ? (
+      <Button asChild size="sm" className="h-7 gap-1 px-2.5 text-xs" data-testid="aprobar-orden">
+        <a href={`/ordenes/${encodeURIComponent(order.id)}?context=${encodeURIComponent(contexto)}`}><CheckCircle2 className="h-3.5 w-3.5" /> Aprobar</a>
+      </Button>
+    ) : null;
+  }
+  return (
+    <>
+      <Button size="sm" className="h-7 gap-1 px-2.5 text-xs" data-testid="aprobar-orden" onClick={() => setAbierto(true)}><CheckCircle2 className="h-3.5 w-3.5" /> Aprobar</Button>
+      <RevisarOrdenDialog order={order} open={abierto} onOpenChange={setAbierto} onDone={onChanged} />
+    </>
   );
 }
 

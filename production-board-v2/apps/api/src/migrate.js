@@ -9,7 +9,7 @@ import {crearReglasDeFabrica} from './avisos-catalogo.js';
 import {USUARIO_SISTEMA, asegurarUsuarioSistema} from './usuario-sistema.js';
 import {crearTerminacionesDeFabrica,completarTerminacionesDeFabrica254} from './terminaciones-fabrica.js';
 import {crearZonasDeFabrica} from './zonas-fabrica.js';
-import {crearLineaBarrasDeFabrica, LINEA_BARRAS_FABRICA} from './lineas-fabrica.js';
+import {crearLineasDeFabrica} from './lineas-fabrica.js';
 
 // Verificador SCRAM-SHA-256 de PostgreSQL (RFC 5802 / RFC 7677), calculado aquí con node:crypto (H-30, OPE-06): la
 // contraseña del runtime nunca viaja ni queda en el texto de una sentencia (que la base puede registrar con
@@ -119,17 +119,19 @@ async function completarZonas(client, config) {
   return creadas;
 }
 
-// PRO-04 (David, 2026-11-27): una instalación existente recibe la línea «Barras» si no tiene ninguna con ese código
-// (lineas-fabrica.js), como las zonas. Si la crea, lo deja en la bitácora.
-async function completarLineaBarras(client, config) {
-  if (!(await client.query('SELECT 1 FROM laboratory_context')).rowCount) return 0;
+// PRO-04 (David, 2026-11-27) y Modelos (275; David, 2026-12-18): una instalación existente recibe las líneas «Barras» y «Modelos»
+// si no tiene ninguna con ese código (lineas-fabrica.js), como las zonas. Cada una que crea queda en la bitácora.
+async function completarLineasFabrica(client, config) {
+  if (!(await client.query('SELECT 1 FROM laboratory_context')).rowCount) return [];
   const {labId} = await resolverLaboratorio(client, config);
-  const creadas = await crearLineaBarrasDeFabrica(client, labId);
-  if (!creadas) return 0;
-  const actor = await actorDeLaActualizacion(client, labId, 'PRO-04: falta la línea de producción Barras');
-  await client.query(`INSERT INTO audit_entries(laboratory_id,id,actor_id,operation_id,module,entity,entity_id,action,data)
-    VALUES($1,$2,$3,NULL,'produccion','linea',NULL,'linea_creada',$4)`, [labId, randomUUID(), actor, {
-    herramienta: 'migrar', ejecutada_por: await dueno(client), entorno: config.environment, ...LINEA_BARRAS_FABRICA}]);
+  const creadas = await crearLineasDeFabrica(client, labId);
+  if (!creadas.length) return [];
+  const actor = await actorDeLaActualizacion(client, labId, 'PRO-04 y 275: faltan líneas de producción de fábrica');
+  for (const linea of creadas) {
+    await client.query(`INSERT INTO audit_entries(laboratory_id,id,actor_id,operation_id,module,entity,entity_id,action,data)
+      VALUES($1,$2,$3,NULL,'produccion','linea',NULL,'linea_creada',$4)`, [labId, randomUUID(), actor, {
+      herramienta: 'migrar', ejecutada_por: await dueno(client), entorno: config.environment, ...linea}]);
+  }
   return creadas;
 }
 
@@ -169,7 +171,7 @@ export async function migrate(config = cargarConfig()) {
     if (terminaciones) console.log(`Terminaciones cervicales de fábrica creadas o reordenadas (219/254): ${terminaciones}. Quedan en la bitácora («catalogo_alta»).`);
     const zonas = await completarZonas(client, config);
     if (zonas) console.log(`Zonas de reparto del laboratorio creadas (ESC-C4): ${zonas}. Quedan en la bitácora («catalogo_alta»).`);
-    if (await completarLineaBarras(client, config)) console.log('Línea de producción «Barras» creada (PRO-04), sin rutas. Queda en la bitácora («linea_creada»).');
+    for (const linea of await completarLineasFabrica(client, config)) console.log(`Línea de producción «${linea.label}» creada, sin rutas. Queda en la bitácora («linea_creada»).`);
     // Contraseña del runtime: la de la configuración (en producción, DB_PASSWORD), como verificador SCRAM. Nunca vive en una
     // migración ni en el texto de la sentencia.
     const sql = (await client.query("SELECT format('ALTER ROLE innovatech_api PASSWORD %L', $1::text) AS q", [verificador])).rows[0].q;

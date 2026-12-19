@@ -12,7 +12,7 @@ import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio
 import { EmptyState } from '../StateViews';
 import { AvisoSoloLectura, Chip, SubHeader, estadoConsulta, useAccion, usePermisosRutas } from './comun';
 
-const CATEGORIAS = { fija: 'Fija', removible: 'Removible', implante: 'Implante', barras: 'Barras' };
+const CATEGORIAS = { fija: 'Fija', removible: 'Removible', implante: 'Implante', barras: 'Barras', modelos: 'Modelos' };
 
 // Alta de una ruta alterna de la variante (bloque D, opción c; decisión de David del 2026-10-05). Solo rutas activas con
 // versión publicada, distintas de la propuesta y de las alternas vigentes. El servidor lo vuelve a validar y avisa si la receta

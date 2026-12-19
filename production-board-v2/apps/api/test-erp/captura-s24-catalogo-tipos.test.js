@@ -49,10 +49,10 @@ test('CA-059: un usuario sin catalogo.gestionar recibe 403 al crear un concepto'
   const other=await sesion('tecnico');
   const r=await http.post(other,path,body());assert.equal(r.status,403,JSON.stringify(r.body));
 });
-test('CA-060: cuatro tipos cerrados con su clase; tipo fuera de la lista se rechaza',async()=>{
-  const tipos={fija:{},implante:{},barras:{},removible:{category:'removible',charge_unit:'protesis',material_mode:'no_aplica',business_days:0,roles:[]}};
+test('CA-060: cinco tipos cerrados con su clase (Modelos, 275); tipo fuera de la lista se rechaza',async()=>{
+  const tipos={fija:{},implante:{},barras:{},modelos:{},removible:{category:'removible',charge_unit:'protesis',material_mode:'no_aplica',business_days:0,roles:[]}};
   const clases=['principal','material','extra'];
-  assert.deepEqual(Object.keys(tipos).sort(),['barras','fija','implante','removible']);
+  assert.deepEqual(Object.keys(tipos).sort(),['barras','fija','implante','modelos','removible']);
   for(const [tipo,patch] of Object.entries(tipos)){
     const def=complete({category:tipo,display_name:`Tipo ${tipo} S24T4 SINTÉTICO`,...patch});
     const probe=await http.post(admin,path,body(def));

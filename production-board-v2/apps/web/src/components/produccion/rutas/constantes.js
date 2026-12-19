@@ -62,7 +62,7 @@ export const toneDot = (tone) => TONE_DOT[tone] || TONE_DOT.slate;
 
 // Código de línea → categoría del distintivo de especialidad (solo color; el texto es la etiqueta real de la línea).
 // «implanto» (línea) y «implantologia» (distintivo) se mapean de forma explícita (SPEC-02 §9.4).
-export const categoriaDeLinea = (code) => ({ fija: 'fija', removible: 'removible', implanto: 'implantologia', barras: 'barras' }[code] || 'otros');
+export const categoriaDeLinea = (code) => ({ fija: 'fija', removible: 'removible', implanto: 'implantologia', barras: 'barras', modelos: 'modelos' }[code] || 'otros');
 
 // Instantes ISO del servidor presentados en la zona del laboratorio (la sesión la informa; nunca la del navegador).
 export const fechaHora = (iso) => fechaHoraLab(iso);
