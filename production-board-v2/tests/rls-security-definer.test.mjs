@@ -230,7 +230,7 @@ export const EN_LINEA = new Map([
   ['inventory_material_line(uuid,uuid,uuid)', 'línea de material D20 unida por LATERAL a cada reserva: H-10 exige que se expanda (sin Function Scan)'],
   ['unit_change_relevant(uuid,text,uuid)', 'SQL de un booleano que usa el productor de cambios de Unidades dentro de consultas; se expande en línea'],
   ['inventory_lot_costs(uuid,text)', 'valuación por lote que H-10 exige expandida en las lecturas de costo (054/067); la 270 la redefine con la familia del lote en revisión'],
-  ['inventory_material_charges(uuid,text,uuid)', 'cargos de material que H-10 exige expandidos en Rentabilidad, Reportes y Consumo (054, PRU-02); la 273 la redefine con la merma repartida (D13)'],
+  ['inventory_material_charges(uuid,text,uuid)', 'cargos de material que H-10 exige expandidos en Rentabilidad, Reportes y Consumo (054, PRU-02); la 278 la redefine con la merma repartida (D13)'],
   ['laboratorio_sesion()', 'la usan las 295 políticas rls_laboratorio; en línea se evalúa como filtro barato (242, cuerpo nuevo en la 253)'],
 ]);
 // Funciones y palabras de SQL o de `pg_catalog` que un cuerpo en línea puede llamar sin calificar: PostgreSQL busca `pg_catalog` siempre primero, así

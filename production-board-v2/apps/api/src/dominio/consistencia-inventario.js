@@ -147,7 +147,7 @@ const CHECKS = [
         coalesce((SELECT sum(quantity) FROM inventory_consumptions_net WHERE laboratory_id=ou.laboratory_id AND open_unit_id=ou.id),0)
         +coalesce((SELECT sum(quantity) FROM inventory_losses WHERE laboratory_id=ou.laboratory_id AND open_unit_id=ou.id),0) AS u) x
     WHERE ou.laboratory_id=$1 AND x.u>1`],
-  // D13 (273): la merma de una unidad abierta que se repartió se repartió completa, entre los trabajos que la usaron.
+  // D13 (278): la merma de una unidad abierta que se repartió se repartió completa, entre los trabajos que la usaron.
   ['MERMA_REPARTIDA', 'La merma repartida de un disco suma la merma y solo la cargan trabajos que lo usaron', `
     SELECT ${folio('MER', 'lo.number')}||': merma '||lo.quantity::text||', repartido '||sum(a.quantity)::text AS ref,lo.id AS loss_id
     FROM inventory_loss_allocations a JOIN inventory_losses lo ON (lo.laboratory_id,lo.id)=(a.laboratory_id,a.loss_id) WHERE a.laboratory_id=$1

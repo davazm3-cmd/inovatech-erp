@@ -5,7 +5,7 @@ import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos, A
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 
 // D13 (David, 2026-10-30, opción B, y 2026-12-16: «por lo que usó cada uno»; solo la merma, no el remanente reutilizable;
-// migración 273): al cerrar una unidad abierta, su merma se reparte entre los trabajos que la usaron, por su fracción atribuida,
+// migración 278): al cerrar una unidad abierta, su merma se reparte entre los trabajos que la usaron, por su fracción atribuida,
 // y entra al costo de cada orden como «merma_repartida». Sobre PostgreSQL real con los comandos reales y datos sintéticos.
 let app, http;
 const S = {};

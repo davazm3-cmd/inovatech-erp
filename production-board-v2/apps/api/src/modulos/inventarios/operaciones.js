@@ -1168,7 +1168,7 @@ export function registrarOperaciones({read, command, config, app}) {
   });
 }
 
-// D13 (David, 2026-10-30 y 2026-12-16; migración 273): la merma con que se cierra una unidad abierta se reparte entre los trabajos
+// D13 (David, 2026-10-30 y 2026-12-16; migración 278): la merma con que se cierra una unidad abierta se reparte entre los trabajos
 // que la usaron, por su fracción atribuida neta. El reparto es acumulado (redondeo del acumulado después menos el de antes, en el
 // orden de los trabajos), así que la suma es exactamente la merma; una parte que redondea a cero no se registra. Sin atribuciones,
 // la merma se queda como merma de almacén. Solo la merma: el remanente reutilizable no se reparte.

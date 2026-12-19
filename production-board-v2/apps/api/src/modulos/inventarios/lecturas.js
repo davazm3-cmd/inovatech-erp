@@ -392,7 +392,7 @@ export function registrarLecturas({read, config}) {
     [config.labId, desde, hasta, config.laboratoryTimezone, ocultos.lista])).rows;
     // Material cargado a trabajos por artículo en su propia unidad (nunca se suman unidades distintas): cargos de
     // inventory_material_charges (042): consumo directo y desde custodia, pérdidas y bajas de custodia y la parte de la merma de un
-    // disco que le toca a cada trabajo (D13, 273). Entregar a la custodia
+    // disco que le toca a cada trabajo (D13, 278). Entregar a la custodia
     // (surtir) no es consumo.
     const rangoCh = `ch.at>=($2::date::timestamp AT TIME ZONE $4) AND ch.at<(($3::date+1)::timestamp AT TIME ZONE $4)`;
     const consumo = (await c.query(`SELECT s.id AS sku_id,s.code,s.display_name AS name,s.unit,sum(ch.quantity)::numeric(14,4)::text AS net_quantity,
@@ -411,7 +411,7 @@ export function registrarLecturas({read, config}) {
       FROM inventory_material_charges($1,$5::text,NULL) ch JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,ch.order_id)
       WHERE ${rangoCh} AND ch.sku_id<>ALL($6::uuid[]) GROUP BY ch.order_id,oa.folio,oa.amount ORDER BY sum(ch.quantity*ch.unit_cost) DESC NULLS LAST LIMIT 50`,
     [config.labId, desde, hasta, config.laboratoryTimezone, costeo.metodo, ocultos.lista])).rows : null;
-    // D13 (273): de la merma, lo que se repartió a las órdenes al cerrar un disco ya está en «material cargado a trabajos» y en el
+    // D13 (278): de la merma, lo que se repartió a las órdenes al cerrar un disco ya está en «material cargado a trabajos» y en el
     // costo de cada orden; se dice aparte para no sumarlo dos veces.
     const mermas = (await c.query(`SELECT lo.reason_code,t.label,count(*)::int AS registros ${costeo.metodo ? ',round(sum(lo.quantity*mc.unit_cost),2)::text AS valor' : ''}
       FROM inventory_losses lo JOIN stock_movements m ON (m.laboratory_id,m.id)=(lo.laboratory_id,lo.movement_id)

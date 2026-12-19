@@ -1,4 +1,4 @@
--- 273 · D13: la merma de un disco (unidad abierta) se reparte entre los trabajos que lo usaron (decisión de David del 2026-10-30,
+-- 278 · D13: la merma de un disco (unidad abierta) se reparte entre los trabajos que lo usaron (decisión de David del 2026-10-30,
 -- opción B, con su base del 2026-12-16: «por lo que usó cada uno»; el remanente reutilizable no se reparte, solo la merma;
 -- docs/DECISIONES-DISCREPANCIAS-SPEC.md).
 --  · Al cerrar una unidad abierta con remanente, la merma que se registra (inventory_losses con open_unit_id) se reparte entre
@@ -9,13 +9,13 @@
 --  · inventory_material_charges agrega el cargo «merma_repartida» al costo de la orden (Rentabilidad, Reportes, Consumo), al
 --    costo del movimiento de la merma. La merma sigue registrada como merma de almacén; el reparto dice a qué trabajos se cargó.
 --    No cuenta como consumo en la línea de material (D20).
---  · Sin efecto retroactivo: las unidades cerradas antes de la 273 no se reparten.
+--  · Sin efecto retroactivo: las unidades cerradas antes de la 278 no se reparten.
 
 -- 0. Certificado de Unidades: el reparto entra en los materiales de Consumo por UP (inventory_material_charges), así que deja
 -- marca por trabajo (263: «todo lo que lee esa consulta tiene que dejar marca»). Se anota si era válido y se renueva abajo.
 DO $$
 BEGIN
- PERFORM set_config('innovatech.m273_unit_valid',coalesce(public.unit_change_valid(),false)::text,true);
+ PERFORM set_config('innovatech.m278_unit_valid',coalesce(public.unit_change_valid(),false)::text,true);
 END $$;
 
 -- 1. Reparto ------------------------------------------------------------------------------------------------------------------
@@ -33,7 +33,7 @@ CREATE TABLE public.inventory_loss_allocations (
  FOREIGN KEY(laboratory_id,created_by,operation_id) REFERENCES public.operations(laboratory_id,actor_id,operation_id)
 );
 COMMENT ON TABLE public.inventory_loss_allocations IS
- 'Parte de la merma de una unidad abierta cargada a cada trabajo que la usó, por su fracción atribuida (D13, 273). Inmutable.';
+ 'Parte de la merma de una unidad abierta cargada a cada trabajo que la usó, por su fracción atribuida (D13, 278). Inmutable.';
 CREATE INDEX inventory_loss_allocations_trabajo ON public.inventory_loss_allocations(laboratory_id,work_id);
 CREATE INDEX inventory_loss_allocations_orden ON public.inventory_loss_allocations(laboratory_id,order_id);
 CREATE TRIGGER immutable_inventory_loss_allocation BEFORE UPDATE OR DELETE ON public.inventory_loss_allocations
@@ -104,7 +104,7 @@ CREATE OR REPLACE FUNCTION public.inventory_material_charges(lab uuid, method te
  LEFT JOIN public.inventory_movement_costs(lab,coalesce(method,'promedio_ponderado')) cs ON cs.movement_id=k.delivery_movement_id AND method IS NOT NULL
  WHERE e.laboratory_id=lab AND (work IS NULL OR k.work_id=work) AND e.kind IN ('consumido','consumo_corregido','perdido','baja')
  UNION ALL
- -- D13 (273): la parte de la merma de una unidad abierta que le toca al trabajo por lo que usó, al costo del movimiento de la merma.
+ -- D13 (278): la parte de la merma de una unidad abierta que le toca al trabajo por lo que usó, al costo del movimiento de la merma.
  SELECT a.order_id,a.work_id,a.sku_id,a.lot_id,'merma_repartida',a.quantity,cs.unit_cost,a.created_at,lo.movement_id,NULL::uuid,NULL::uuid,NULL::uuid,
    NULL::uuid,a.work_revision
  FROM public.inventory_loss_allocations a JOIN public.inventory_losses lo ON (lo.laboratory_id,lo.id)=(a.laboratory_id,a.loss_id)
@@ -209,7 +209,7 @@ $$;
 DO $$
 DECLARE signature text;
 BEGIN
- IF current_setting('innovatech.m273_unit_valid')='true' AND NOT coalesce(public.unit_change_valid(),false) THEN
+ IF current_setting('innovatech.m278_unit_valid')='true' AND NOT coalesce(public.unit_change_valid(),false) THEN
   LOCK TABLE public.unit_changes,public.unit_change_state IN SHARE ROW EXCLUSIVE MODE;
   signature:=public.unit_change_fingerprint();
   IF signature IS NULL THEN RAISE EXCEPTION 'Productores de Unidades incompletos'; END IF;
@@ -217,7 +217,7 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'Certificado de Unidades ausente'; END IF;
   RAISE NOTICE 'certificado de Unidades renovado';
  END IF;
- IF current_setting('innovatech.m273_unit_valid')='true' AND NOT coalesce(public.unit_change_valid(),false) THEN
-  RAISE EXCEPTION 'el certificado de Unidades válido antes de la 273 quedó inválido tras renovarlo';
+ IF current_setting('innovatech.m278_unit_valid')='true' AND NOT coalesce(public.unit_change_valid(),false) THEN
+  RAISE EXCEPTION 'el certificado de Unidades válido antes de la 278 quedó inválido tras renovarlo';
  END IF;
 END $$;

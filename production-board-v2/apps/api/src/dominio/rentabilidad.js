@@ -23,7 +23,7 @@ import {movimientosIngreso, cuentaEnVentas, ordenesCanceladas, resumenCanceladas
 //    el método vigente de inventario.costeo: consumo directo, consumo desde la custodia de producción al costo de su
 //    entrega, pérdidas y bajas de esa custodia. El surtido es una entrega a custodia y la devolución vuelve al almacén al
 //    costo de su entrega: ninguno es un cargo. Las mermas de almacén no se cargan a la orden, salvo la de una unidad abierta (un disco)
-//    al cerrarse, que se reparte entre los trabajos que la usaron por su fracción atribuida (D13, 273: cargo «merma_repartida»). Completo si hay cargos, todos tienen costo y no queda material en custodia sin resolver; sin cargos =
+//    al cerrarse, que se reparte entre los trabajos que la usaron por su fracción atribuida (D13, 278: cargo «merma_repartida»). Completo si hay cargos, todos tienen costo y no queda material en custodia sin resolver; sin cargos =
 //    «sin costo» (nunca se supone cero).
 //  · mano de obra = Σ líneas de nómina de destajo (payroll_lines.amount) de la corrida que cuenta para cada participación
 //    de la orden/UP: la liquidada (pagable en un periodo aprobado o pagado) o, si no, la del periodo más reciente que la
