@@ -159,7 +159,7 @@ Once tablas (`apps/api/migrations/025_destajo.sql`, `062`, `065`): `piecework_pa
 | `nomina.politica` | Apagar reglas de cuatro ojos | `apps/api/src/ajustes/destajo.js` |
 | `destajo.configurar`, `configuracion.gestionar` | Editar tarifas y reglas | `apps/api/src/ajustes/destajo.js` |
 
-Rol «Pagos y costos»: `destajo.leer`, `nomina.leer`, `nomina.aprobar`, `nomina.pagar`, `inventario.costos` (`apps/api/src/roles-propuestos.js`). Administración y Dirección: `nomina.politica` (`apps/api/src/roles-propuestos.js`). Cada comando cita su permiso en `plan.md`.
+Rol «Pagos y costos»: `destajo.leer`, `nomina.leer`, `nomina.aprobar`, `nomina.pagar`, `inventario.costos` (`apps/api/src/roles-propuestos.js`). Administración y Dirección: `nomina.politica`. Desde el 2026-12-18 Administración también ve el destajo y la nómina con montos (`destajo.leer`, `nomina.leer`, e `inventario.costos`), sin aprobar ni pagar la nómina (AUD-23; David); Dirección trae los cinco (CAP-07) (`apps/api/src/roles-propuestos.js`). Cada comando cita su permiso en `plan.md`.
 
 ## 7. Criterios de éxito (de aserciones de prueba)
 

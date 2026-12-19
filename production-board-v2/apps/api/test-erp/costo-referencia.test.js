@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, config, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, config, pagosYCostos, ALMACEN_PRINCIPAL, sesionAdminSinCostos, cerrarAdminSinCostos} from './helpers.js';
 import {ROLES} from '../src/roles-propuestos.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 import {leerCsv} from '../src/dominio/csv.js';
@@ -28,10 +28,11 @@ before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   for (const u of ['admin', 'almacen', 'direccion', 'recepcion']) S[u] = await sesion(u);
+  S.adminSC = await sesionAdminSinCostos();
   S.pyc = await soloPagosYCostos();
   metodoOriginal = (await http.get(S.admin, '/api/v1/configuracion/ajustes/inventario.costeo')).body.payload.metodo;
 });
-after(async () => {await metodo(metodoOriginal); await app.close(); await owner.end();});
+after(async () => {await cerrarAdminSinCostos(); await metodo(metodoOriginal); await app.close(); await owner.end();});
 
 // Persona sintética con SOLO el rol real «Pagos y costos» (sin inventario.leer ni configurar), que le asigna Administración con
 // el comando real asignarRol.
@@ -127,8 +128,9 @@ test('AUD-35: una persona con solo «Pagos y costos» fija el costo de referenci
 
 test('AUD-35: sin el permiso de costos no se fija (403, sin registrar la operación); «Pagos y costos» no edita el resto del artículo; revisión vieja 409; el monto no llega a quien no ve costos', async () => {
   const a = await articulo();
-  // Almacén (configura artículos) y Administración (configura y aprueba compras), sin el permiso de costos: 403 sin operación.
-  for (const who of [S.almacen, S.admin]) {
+  // Almacén (configura artículos) y quien configura y aprueba compras sin el permiso de costos (Administración de fábrica lo trae
+  // desde el 2026-12-18): 403 sin operación.
+  for (const who of [S.almacen, S.adminSC]) {
     const r = await fijar(who, a.id, '1', '12');
     assert.equal(r.status, 403, JSON.stringify(r.body));
     assert.equal(await ops(r.key), 0);
@@ -156,15 +158,16 @@ test('AUD-35: sin el permiso de costos no se fija (403, sin registrar la operaci
   const art = ok(await http.get(S.almacen, `/api/v1/inventario/articulos/${a.id}`));
   assert.equal(art.sku.reference_cost, null);
   assert.equal(ok(await http.get(S.almacen, '/api/v1/inventario/articulos?estado=todos')).items.find(x => x.id === a.id).reference_cost, null);
-  for (const who of [S.almacen, S.admin]) {
+  for (const who of [S.almacen, S.adminSC]) {
     const cat = ok(await http.get(who, '/api/v1/inventario/compras/catalogos'));
     assert.equal(cat.costs_visible, false);
     const fila = cat.articulos.find(x => x.id === a.id);
     assert.ok(fila && !('reference_cost' in fila) && !('profile_revision' in fila), JSON.stringify(fila));
   }
-  // La bitácora: Administración (auditoria.leer y cuentas por pagar, que no abre la referencia: no es un precio de compra,
-  // AUD-40) lee quién, qué y cuándo, sin el monto; Dirección trae «Pagos y costos» de fábrica (David, 2026-10-22) y lo ve.
-  for (const who of [S.admin]) {
+  // La bitácora: con los permisos de Administración sin «Pagos y costos» (auditoria.leer y cuentas por pagar, que no abre la
+  // referencia: no es un precio de compra, AUD-40) se lee quién, qué y cuándo, sin el monto; Dirección (2026-10-22) y
+  // Administración de fábrica (2026-12-18) traen «Pagos y costos» y lo ven.
+  for (const who of [S.adminSC]) {
     const entradas = await bitacora(who, a.id, 'costo_referencia_fijado');
     assert.equal(entradas.length, 3);
     for (const e of entradas) {
@@ -173,8 +176,10 @@ test('AUD-35: sin el permiso de costos no se fija (403, sin registrar la operaci
       assert.equal(e.actor_id, S.pyc.user);
     }
   }
-  const entradas = await bitacora(S.direccion, a.id, 'costo_referencia_fijado');
-  assert.deepEqual(entradas.map(e => e.data.reference_cost).sort(), ['21.4', '21.4', null].sort());
+  for (const who of [S.direccion, S.admin]) {
+    const entradas = await bitacora(who, a.id, 'costo_referencia_fijado');
+    assert.deepEqual(entradas.map(e => e.data.reference_cost).sort(), ['21.4', '21.4', null].sort());
+  }
 });
 
 test('AUD-35: un artículo sin perfil (revisión 0): «Pagos y costos» le fija la referencia, el perfil nace solo con ese dato y otra captura con la revisión 0 responde 409', async () => {

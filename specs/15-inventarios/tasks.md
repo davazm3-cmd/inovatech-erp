@@ -16,7 +16,7 @@ modulo: 15-inventarios
 - [x] Traspaso, retención y liberación, correcciones (INV-FR-014, 015, 017).
 - [x] Consumo, devolución por UP, inutilización, reservas, unidades abiertas, diferencias (INV-FR-020 a 029).
 - [x] Mermas con catálogo de motivos (INV-FR-030 a 032).
-- [x] Conteos con aprobador distinto y tolerancia (INV-FR-040 a 045).
+- [x] Conteos con aprobador distinto y tolerancia (INV-FR-040 a 045); desde el 2026-12-18 toda diferencia la aprueba otra persona, sin interruptor ni tolerancia, y sin diferencias concilia el sistema.
 - [x] Custodia y evaluación de Calidad (INV-FR-050 a 054).
 - [x] Recall y carga inicial (INV-FR-060, 061, 070 a 073).
 - [x] Reorden, proveedores, solicitud, cotización, OC con huella de aprobación y recepción con tolerancia (INV-FR-080 a 090).

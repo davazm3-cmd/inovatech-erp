@@ -98,7 +98,7 @@ const EJEMPLOS = {
   'inventario.caducidad': { categorias_sin_caducidad: ['aleaciones'] },
   'inventario.reservas': { dias_sin_avance: 15 },
   'inventario.reorden': { dias_historial_consumo: 30, critico_pct_minimo: 50 },
-  'inventario.conteos': { requiere_aprobacion: true, aprobador_distinto: false, tolerancia_pct: 0, conteo_ciego: false },
+  'inventario.conteos': { conteo_ciego: false },
   'inventario.compras': { requiere_aprobacion: true, aprobador_distinto: false, tolerancia_recepcion_pct: 2.5 },
   // Datos de la prueba del formulario, no requisitos reales (D20: el laboratorio los define).
   'calidad.requisitos_tecnicos': { requisitos: [

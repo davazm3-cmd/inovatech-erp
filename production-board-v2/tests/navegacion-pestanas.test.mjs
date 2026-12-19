@@ -34,13 +34,12 @@ before(async () => {
 after(async () => { await vite?.close(); });
 
 // Administración: lo que devolvería permisosAdministracion con la tabla de permisos de las migraciones. El doble de la base aplica
-// el filtro de esa consulta (code NOT IN (...) AND NOT code=ANY($1)).
+// el filtro de esa consulta (code NOT IN (...)); desde el 2026-12-18 ya no excluye «Pagos y costos».
 async function permisosDeAdministracion() {
   const db = {
-    query: async (sql, [excluidos]) => {
-      assert.match(sql, /NOT code=ANY\(\$1::text\[\]\)/, 'la consulta de Administración conserva su forma');
+    query: async (sql) => {
       const fijos = [...sql.match(/code NOT IN \(([^)]*)\)/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-      return { rows: [...todos].filter((c) => !fijos.includes(c) && !excluidos.includes(c)).sort().map((code) => ({ code })) };
+      return { rows: [...todos].filter((c) => !fijos.includes(c)).sort().map((code) => ({ code })) };
     },
   };
   return permisosAdministracion(db);
@@ -69,20 +68,23 @@ const canDe = (permisos) => {
   return (...p) => p.some((x) => s.has(x));
 };
 
-test('Administración (de fábrica) tiene todos los permisos menos accesos, diferencias, liberar material y «Pagos y costos»', async () => {
+// David, 2026-12-18: Administración ve todas las funciones del ERP: costos de inventario, destajo y nómina con montos; no aprueba
+// ni paga la nómina (AUD-23: ya cambia su política).
+test('Administración (de fábrica) tiene todos los permisos y ve costos, destajo y nómina, menos accesos, diferencias, liberar material y aprobar o pagar la nómina', async () => {
   const admin = new Set(await permisosDeAdministracion());
   assert.ok(todos.size >= 50, `las migraciones crean los permisos (${todos.size})`);
-  for (const p of ['configuracion.usuarios', 'calidad.liberar_material', 'produccion.aceptar_diferencias', 'calidad.revisar_diferencias', ...PAGOS_Y_COSTOS]) {
+  for (const p of ['configuracion.usuarios', 'calidad.liberar_material', 'produccion.aceptar_diferencias', 'calidad.revisar_diferencias', 'nomina.aprobar', 'nomina.pagar']) {
     assert.equal(admin.has(p), false, p);
   }
-  for (const p of ['finanzas.leer', 'inventario.leer', 'inventario.comprar', 'destajo.registrar', 'logistica.caja']) assert.equal(admin.has(p), true, p);
+  for (const p of ['finanzas.leer', 'inventario.leer', 'inventario.comprar', 'destajo.registrar', 'logistica.caja', 'inventario.costos', 'destajo.leer', 'nomina.leer']) assert.equal(admin.has(p), true, p);
 });
 
 // [perfil, módulo, pestaña (null = el módulo), ¿la abre?, por qué]. Cada punto con su caso positivo y su caso negativo.
 const CASOS = [
   // Inteligencia › Áreas y Finanzas › Compras y CxP llevan a Inventarios › Compras y › Valor.
   ['direccion', 'inventarios', 'compras', true, 'respuesta 42: Dirección tiene los permisos de Administración (compra), sin costos'],
-  ['direccion', 'inventarios', 'valor', false, 'sin «Pagos y costos» no abre Valor'],
+  // David, 2026-12-18: Administración (y Dirección, que tiene sus permisos) trae «Pagos y costos» y abre Valor; Almacén no (caso AUD-03, abajo).
+  ['direccion', 'inventarios', 'valor', true, 'con los permisos de Administración, que incluyen «Pagos y costos», abre Valor'],
   ['direccion', 'inventarios', 'reorden', true, 'consulta el inventario'],
   ['direccion', 'inventarios', 'proveedores', true, 'consulta el inventario'],
   ['direccion_pagos', 'inventarios', 'compras', true, 'con «Pagos y costos» abre Compras'],
@@ -102,7 +104,7 @@ const CASOS = [
   ['calidad', 'inventarios', 'recepcion', true, 'consulta el inventario'],
   ['tecnico', 'inventarios', 'equipos', true, 'lee Equipos'],
   ['administracion', 'inventarios', 'compras', true, 'compra'],
-  ['administracion', 'inventarios', 'valor', false, 'DEC-5: Administración no tiene «Pagos y costos»'],
+  ['administracion', 'inventarios', 'valor', true, 'David, 2026-12-18: Administración ve costos y nómina'],
   // Finanzas: Nómina productiva, valuación, Activos y reposición y las pestañas de finanzas.leer.
   ['pagos_costos', 'finanzas', 'nomina', true, 'DEC-5'],
   ['pagos_costos', 'finanzas', 'resumen', false, 'sin finanzas.leer'],
@@ -111,7 +113,7 @@ const CASOS = [
   ['finanzas', 'finanzas', 'activos', true, 'finanzas.leer y lee Equipos'],
   ['finanzas', 'finanzas', 'nomina', false, 'Nómina es de «Pagos y costos»'],
   ['direccion', 'finanzas', 'compras', true, 'finanzas.leer'],
-  ['direccion', 'finanzas', 'nomina', false, 'sin «Pagos y costos»'],
+  ['direccion', 'finanzas', 'nomina', true, 'con los permisos de Administración, que incluyen «Pagos y costos» (2026-12-18)'],
   ['direccion_pagos', 'finanzas', 'nomina', true, 'con «Pagos y costos»'],
   ['recepcion_fabrica', 'finanzas', 'estados', false, 'sin finanzas.leer: no abre el estado de cuenta'],
   ['recepcion_fabrica', 'finanzas', 'nomina', true, 'tiene «Pagos y costos»'],
@@ -120,7 +122,7 @@ const CASOS = [
   ['direccion', 'finanzas', 'resumen', true, 'finanzas.leer'],
   ['coordinacion', 'finanzas', null, false, 'Coordinación no ve Finanzas'],
   ['administracion', 'finanzas', 'activos', true, 'finanzas.leer y Equipos'],
-  ['administracion', 'finanzas', 'nomina', false, 'DEC-5'],
+  ['administracion', 'finanzas', 'nomina', true, 'David, 2026-12-18: Administración ve costos y nómina'],
   // Producción › Destajo y el módulo.
   ['coordinacion', 'produccion', 'destajo', true, 'DEC-5: registra el destajo'],
   ['tecnico', 'produccion', 'destajo', false, 'el técnico no lee destajo'],

@@ -50,9 +50,9 @@ const visibles = (permisos) => nav.MODULES.filter((m) => nav.canSeeModule(m.id, 
 // de la base que navegacion-pestanas.test.mjs).
 async function permisosDeAdministracion() {
   const db = {
-    query: async (sql, [excluidos]) => {
+    query: async (sql) => {
       const fijos = [...sql.match(/code NOT IN \(([^)]*)\)/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-      return { rows: [...todos].filter((c) => !fijos.includes(c) && !excluidos.includes(c)).sort().map((code) => ({ code })) };
+      return { rows: [...todos].filter((c) => !fijos.includes(c)).sort().map((code) => ({ code })) };
     },
   };
   return permisosAdministracion(db);

@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {pagosYCostos, owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
+import {pagosYCostos, owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL, sesionAdminSinCostos, cerrarAdminSinCostos} from './helpers.js';
 import {poolRuntime} from '../src/conexiones.js';
 
 // AUD-33 y AUD-34 (David, 2026-10-07) sobre PostgreSQL real con los comandos reales:
@@ -37,6 +37,8 @@ before(async () => {
   http = cliente(app);
   runtime = poolRuntime(config);
   for (const u of ['admin', 'almacen', 'recepcion']) S[u] = await sesion(u);
+  // Quien aprueba compras sin ver costos: desde el 2026-12-18 Administración de fábrica sí los ve (David), así que es un rol propio.
+  S.adminSC = await sesionAdminSinCostos();
   // Recepción ya no trae «Pagos y costos» de fábrica (David, 2026-12-08): esta prueba se lo da como lo haría el administrador.
   await pagosYCostos(http, S.admin, ['recepcion']);
   // Otra persona que aprueba (sin costos ni comprar) y alguien que compra y además aprueba.
@@ -44,7 +46,7 @@ before(async () => {
   S.comprador = await usuarioCon('Compra y aprueba AUD-33', ['inventario.leer', 'inventario.comprar', 'inventario.aprobar_compras']);
   politicaOriginal = (await http.get(S.admin, '/api/v1/configuracion/ajustes/inventario.compras')).body.payload;
 });
-after(async () => {
+after(async () => {await cerrarAdminSinCostos(); 
   await pagosYCostos(http, S.admin, ['recepcion'], false);
   await politica({requiere_aprobacion: politicaOriginal.requiere_aprobacion, aprobador_distinto: politicaOriginal.aprobador_distinto});
   await app.close(); await runtime.end(); await owner.end();
@@ -216,7 +218,7 @@ const TOTAL = '1234.57';
 test('AUD-34: quien aprueba compras ve el total en Compras (lista y detalle), pero en Inteligencia › Inventario los totales de compras llegan vacíos sin el permiso de costos; con él, son los de Compras', async () => {
   const oc = await ocConPrecio();
   const aprobadorBi = await usuarioCon('Aprueba y consulta BI', ['inteligencia.leer', 'inventario.leer', 'inventario.aprobar_compras']);
-  for (const who of [S.admin, aprobadorBi]) {
+  for (const who of [S.adminSC, aprobadorBi]) {
     const caps = new Set((await http.get(who, '/api/v1/session')).body.lab_capabilities);
     assert.ok(caps.has('inventario.aprobar_compras') && !caps.has('inventario.costos'));
     // Compras conserva la excepción de AUD-21: lista y detalle con el total.
@@ -242,6 +244,6 @@ test('AUD-34: quien aprueba compras ve el total en Compras (lista y detalle), pe
   for (const o of bi.compras.items) assert.equal(o.total, compras.find(x => x.folio === o.folio).total ?? null, o.folio);
   // Quien solo aprueba sigue viendo en Compras el precio de la solicitud que aprueba (lista con precios y total de cotizaciones).
   const s = await solicitudCotizada();
-  const v = await vista(S.admin, s.folio, s.id);
+  const v = await vista(S.adminSC, s.folio, s.id);
   assert.deepEqual(v.quotes.map(q => [q.unit_cost, q.total]), [['14.2500', '42.75'], ['15.5000', '46.50']]);
 });

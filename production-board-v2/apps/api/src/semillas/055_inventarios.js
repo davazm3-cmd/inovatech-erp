@@ -4,6 +4,7 @@ import {ADMIN_ID, RECEPCION_ID, sid, operacion, ajuste} from './_util.js';
 import {demandSnapshot, RESERVATION_CONSUMER} from '../inventory.js';
 import {keyAvailability} from '../stock-availability.js';
 import {folio} from '../dominio/inventarios.js';
+import {usuarioSistema} from '../usuario-sistema.js';
 import {necesidadMaterial} from '../dominio/custodia.js';
 import {auditarInventario} from '../dominio/consistencia-inventario.js';
 import {excesoDeConsumo, lineaDemanda} from '../dominio/diferencias.js';
@@ -542,7 +543,7 @@ export async function sembrar(c, config) {
   // Retención por inspección de recepción pendiente (lote completo, sin mover existencia).
   plan(at(4.9), 'retención de inspección', ms => retener(new Date(ms).getTime(), {lot: lotes['PO-2026-0950'], wh: PRINCIPAL, kind: 'cuarentena',
     reason: 'Inspección de recepción pendiente (ejemplo).'}));
-  // Conteo en revisión (2 días): yeso con diferencia fuera de tolerancia, pendiente de aprobación.
+  // Conteo en revisión (2 días): yeso con diferencia, pendiente de que lo apruebe otra persona.
   plan(at(2), 'conteo CC-00002', async ms => {
     const t = new Date(ms).getTime(), operation = await op(ALMACEN, 'crearConteo', t - 0.1 * DAY);
     const k = sid('conteo:2');
@@ -557,8 +558,10 @@ export async function sembrar(c, config) {
     const operation = await op(ALMACEN, 'conteoMovil', new Date(ms).getTime());
     const k = sid('conteo:3');
     const saldo = (await c.query('SELECT on_hand::text AS q FROM stock_balances WHERE laboratory_id=$1 AND lot_id=$2 AND warehouse_id=$3', [lab, lotes['PO-2026-0835'].id, PRINCIPAL])).rows[0].q;
+    // Sin diferencias lo concilia el sistema, no quien contó (David, 2026-12-18).
     await c.query(`INSERT INTO inventory_counts(laboratory_id,id,warehouse_id,scope,blind,status,created_by,operation_id,created_at,submitted_by,submitted_at,decided_by,decided_at,decision_note)
-      VALUES($1,$2,$3,'movil',false,'aprobado',$4,$5,$6,$4,$6,$4,$6,'Conteo conciliado: sin diferencias.')`, [lab, k, PRINCIPAL, ALMACEN, operation, ms]);
+      VALUES($1,$2,$3,'movil',false,'aprobado',$4,$5,$6,$4,$6,$7,$6,'Conciliado automáticamente por el sistema: sin diferencias.')`,
+    [lab, k, PRINCIPAL, ALMACEN, operation, ms, await usuarioSistema(c, lab)]);
     await c.query(`INSERT INTO inventory_count_lines(laboratory_id,count_id,line,warehouse_id,sku_id,lot_id,unit,expected_qty,counted_qty,book_qty_at_count,counted_by,counted_at)
       VALUES($1,$2,1,$3,$4,$5,'g',$6::numeric,$6::numeric,$6::numeric,$7,$8)`, [lab, k, PRINCIPAL, skus['SKU-PORC-OPACA'].id, lotes['PO-2026-0835'].id, saldo, ALMACEN, ms]);
   });
@@ -794,7 +797,7 @@ export async function sembrar(c, config) {
     'Valor inicial: promedio ponderado; el laboratorio puede elegir otro método');
   await ajuste(c, config, 'inventario.caducidad', {categorias_sin_caducidad: ['aleaciones', 'repuestos']}, motivo);
   await ajuste(c, config, 'inventario.reorden', {dias_historial_consumo: 30, critico_pct_minimo: 50}, motivo);
-  await ajuste(c, config, 'inventario.conteos', {requiere_aprobacion: true, aprobador_distinto: false, tolerancia_pct: 0, conteo_ciego: false}, motivo);
+  await ajuste(c, config, 'inventario.conteos', {conteo_ciego: false}, motivo);
   await ajuste(c, config, 'inventario.compras', {requiere_aprobacion: true, aprobador_distinto: false, tolerancia_recepcion_pct: 0}, motivo);
   await ajuste(c, config, 'inventario.reservas', {dias_sin_avance: 15}, motivo);
   // Las reglas de aviso de Inventarios las crea 010_base_erp.js desde el catálogo de avisos (AUD-47).

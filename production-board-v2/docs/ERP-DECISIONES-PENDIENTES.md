@@ -4535,10 +4535,10 @@ su construcción. AUD-112 y AUD-113 confirman lo que hay y solo piden documentar
     | Acción (permiso) | Roles de fábrica que la tienen |
     |---|---|
     | Comprar: solicitudes, OC sin precio, proveedores, enviar, cancelar y cerrar OC (`inventario.comprar`) | Administración del laboratorio, Almacén |
-    | Capturar precios y registrar cotizaciones (`inventario.costos`; elegir la cotización: costos o aprobar compras) | Pagos y costos |
+    | Capturar precios y registrar cotizaciones (`inventario.costos`; elegir la cotización: costos o aprobar compras) | Pagos y costos, Dirección y, desde el 2026-12-18, Administración del laboratorio (David) |
     | Aprobar solicitudes y órdenes de compra (`inventario.aprobar_compras`) | Administración del laboratorio |
     | Recibir (`inventario.recibir`) | Administración del laboratorio, Almacén |
-    | Ajustar inventario: conteos, mermas, bajas, correcciones y carga inicial (`inventario.ajustar`). Con «aprueba otra persona» encendida, que es lo de fábrica, aprueba el conteo alguien distinto de quien contó o lo envió | Administración del laboratorio, Almacén |
+    | Ajustar inventario: conteos, mermas, bajas, correcciones y carga inicial (`inventario.ajustar`). Desde el 2026-12-18 (David) toda diferencia la aprueba alguien distinto de quien contó o lo envió, sin interruptor; sin diferencias concilia el sistema | Administración del laboratorio, Almacén |
     | Cambiar la política de conteos (`inventario.politica_conteos`, 074) | Administración del laboratorio |
     | Cambiar la política de compras (`inventario.politica_compras`) | Administración del laboratorio |
 

@@ -6,9 +6,10 @@ import {ROLES} from '../src/roles-propuestos.js';
 import {AMBITOS} from '../src/ajustes/inventarios.js';
 
 // AUD-09, conteos (David, 2026-10-06; H-42, migración 074), sobre PostgreSQL real con los comandos reales: la política de conteos
-// lleva un permiso propio fuera de Almacén («Política de conteos», inventario.politica_conteos), como la de compras; «aprueba
-// otra persona» viene encendida; apagarla pide motivo y queda en la bitácora, y aprobar un conteo propio con la regla apagada
-// deja la excepción en la auditoría de la decisión.
+// lleva un permiso propio fuera de Almacén («Política de conteos», inventario.politica_conteos), como la de compras. Desde el
+// 2026-12-18 (David: «Toda diferencia la aprueba otro») solo configura el conteo ciego: «aprueba otra persona», «requiere
+// aprobación» y la tolerancia ya no se apagan ni se ajustan; las claves viejas se aceptan para leer versiones guardadas y no
+// cambian nada.
 let app, http;
 const S = {};
 const lab = config.labId;
@@ -40,7 +41,7 @@ async function lote(cantidad) {
     lines: [{sku_id: sku, new_lot: {code: `CP-${sufijo}-${randomUUID().slice(0, 4)}`, expires_at: await hoyMas(400)}, quantity: cantidad}]}), 201);
   return r.lines[0].lot_id;
 }
-// Conteo móvil de Almacén con una diferencia fuera de tolerancia (la semilla exige aprobación con tolerancia 0): queda en revisión.
+// Conteo móvil de Almacén con una diferencia: cualquier diferencia queda en revisión.
 async function conteoEnRevision() {
   const lot = await lote('100');
   const c = ok(await http.post(S.almacen, '/api/v1/inventario/conteos/movil', {lot_id: lot, warehouse_id: ALMACEN_PRINCIPAL, counted_qty: '97'}), 201);
@@ -76,49 +77,32 @@ test('AUD-09: Almacén y quien configura el inventario o gestiona Configuración
   for (const who of ['almacen', 'configurador']) {
     const vista = ok(await http.get(S[who], URL_POLITICA));
     assert.equal(vista.puede_editar, false, who);
-    const r = await guardar(S[who], {tolerancia_pct: 7.5});
+    const r = await guardar(S[who], {conteo_ciego: !antes.payload.conteo_ciego});
     assert.equal(r.status, 403, `${who}: ${JSON.stringify(r.body)}`);
-    // Ni apagar «aprueba otra persona».
-    assert.equal((await guardar(S[who], {aprobador_distinto: false})).status, 403, who);
   }
   assert.equal((await vigente()).revision, antes.revision, 'nada se escribe');
   assert.equal(ok(await http.get(S.politica, URL_POLITICA)).puede_editar, true);
-  const r = ok(await guardar(S.politica, {tolerancia_pct: 1.5}));
+  const r = ok(await guardar(S.politica, {conteo_ciego: !antes.payload.conteo_ciego}));
   assert.equal(r.revision, String(Number(antes.revision) + 1));
-  assert.equal((await vigente()).payload.tolerancia_pct, 1.5);
+  assert.equal((await vigente()).payload.conteo_ciego, !antes.payload.conteo_ciego);
+  ok(await guardar(S.politica, {conteo_ciego: antes.payload.conteo_ciego}));
   // Quien solo lee el inventario la consulta, sin poder editarla.
   assert.equal(ok(await http.get(S.coordinador, URL_POLITICA)).puede_editar, false);
 });
 
-test('AUD-09: «aprueba otra persona» viene encendida: una versión sin la clave se guarda encendida', async () => {
-  const cur = await vigente();
-  const {aprobador_distinto: _, ...sinClave} = cur.payload;
-  const r = ok(await http.post(S.admin, URL_POLITICA, {expected_revision: cur.revision, payload: sinClave, reason: `Sin la clave ${sufijo}`}));
-  const guardada = (await owner.query('SELECT payload FROM settings_versions WHERE laboratory_id=$1 AND scope=$2 AND revision=$3', [lab, 'inventario.conteos', r.revision])).rows[0].payload;
-  assert.equal(guardada.aprobador_distinto, true);
-  assert.equal(AMBITOS['inventario.conteos'].esquema.parse({requiere_aprobacion: true, tolerancia_pct: 0, conteo_ciego: false}).aprobador_distinto, true);
-});
-
-test('AUD-09: encendida, quien contó recibe 409 al aprobar su conteo y otra persona lo aprueba; la regla apagada con motivo queda en la bitácora y aprobar el conteo propio deja la excepción', async () => {
-  ok(await guardar(S.admin, {aprobador_distinto: true, requiere_aprobacion: true, tolerancia_pct: 0}));
-  let k = await conteoEnRevision();
-  let r = await http.post(S.almacen, `/api/v1/inventario/conteos/${k.id}/decision`, {expected_revision: k.revision, decision: 'aprobar', note: 'Lo conté yo (prueba)'});
-  assert.equal(r.status, 409, JSON.stringify(r.body));
-  assert.equal(r.body.code, 'APROBADOR_DISTINTO');
-  r = ok(await http.post(S.admin, `/api/v1/inventario/conteos/${k.id}/decision`, {expected_revision: k.revision, decision: 'aprobar', note: 'Aprueba otra persona (prueba)'}));
+test('2026-12-18: la política solo configura el conteo ciego; una versión vieja con «aprueba otra persona», «requiere aprobación» o tolerancia se lee y no cambia la regla', async () => {
+  // Una versión guardada antes del 2026-12-18 se sigue leyendo; la de hoy no necesita esas claves.
+  assert.deepEqual(AMBITOS['inventario.conteos'].esquema.parse({requiere_aprobacion: false, aprobador_distinto: false, tolerancia_pct: 100, conteo_ciego: false}).conteo_ciego, false);
+  assert.ok(AMBITOS['inventario.conteos'].esquema.safeParse({conteo_ciego: true}).success);
+  // Aun con esas claves apagadas o al máximo, quien contó no decide su conteo y nada se ajusta al enviar.
+  ok(await guardar(S.admin, {aprobador_distinto: false, requiere_aprobacion: false, tolerancia_pct: 100}));
+  const k = await conteoEnRevision();
+  for (const decision of ['aprobar', 'rechazar']) {
+    const r = await http.post(S.almacen, `/api/v1/inventario/conteos/${k.id}/decision`, {expected_revision: k.revision, decision, note: 'Lo conté yo (prueba)'});
+    assert.deepEqual([r.status, r.body.code], [409, 'APROBADOR_DISTINTO'], `${decision}: ${JSON.stringify(r.body)}`);
+  }
+  const r = ok(await http.post(S.admin, `/api/v1/inventario/conteos/${k.id}/decision`, {expected_revision: k.revision, decision: 'aprobar', note: 'Aprueba otra persona (prueba)'}));
   assert.deepEqual([r.status, r.adjustments], ['aprobado', 1]);
-  let auditoria = (await owner.query("SELECT data FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 AND action='conteo_aprobado'", [lab, k.id])).rows[0].data;
-  assert.equal(auditoria.excepcion_cuatro_ojos, undefined, 'aprobó otra persona: sin excepción');
-
-  // Apagarla: quien tiene el permiso, con motivo; queda en la bitácora con ese motivo.
-  const motivo = `Una sola persona en el almacén este mes ${sufijo}`;
-  const apagada = ok(await guardar(S.politica, {aprobador_distinto: false}, motivo));
-  const bitacora = (await owner.query(`SELECT data FROM audit_entries WHERE laboratory_id=$1 AND action='configuracion_guardada' AND data->>'scope'='inventario.conteos'
-    AND data->>'revision'=$2`, [lab, apagada.revision])).rows[0].data;
-  assert.deepEqual([bitacora.reason, bitacora.revision], [motivo, apagada.revision]);
-  k = await conteoEnRevision();
-  r = ok(await http.post(S.almacen, `/api/v1/inventario/conteos/${k.id}/decision`, {expected_revision: k.revision, decision: 'aprobar', note: 'Sin otra persona (prueba)'}));
-  assert.equal(r.status, 'aprobado');
-  auditoria = (await owner.query("SELECT data FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 AND action='conteo_aprobado'", [lab, k.id])).rows[0].data;
-  assert.match(auditoria.excepcion_cuatro_ojos, /Aprueba otra persona \(apagada/);
+  const auditoria = (await owner.query("SELECT data FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 AND action='conteo_aprobado'", [lab, k.id])).rows[0].data;
+  assert.equal(auditoria.excepcion_cuatro_ojos, undefined, 'ya no hay excepción de cuatro ojos');
 });
