@@ -1,7 +1,9 @@
 // Roles de partida: «Administración del laboratorio» y 10 roles PROPUESTOS (P5 sigue abierto): el laboratorio los ajusta en
 // Configuración. Los usan la semilla de desarrollo y la instalación real (src/instalar.js), que los rotula «· propuesta».
 // DEC-5 (David, 2026-10-05): ver pagos y costos es su propio rol, «Pagos y costos», que se asigna por usuario desde
-// Configuración. Incluye aprobar y pagar la nómina; ningún otro rol lo tiene. Las tarifas del destajo se configuran en
+// Configuración. Incluye aprobar y pagar la nómina. David, 2026-12-18: Administración ve todas las funciones del ERP, así que
+// también trae los de ver (costos de inventario, destajo y nómina con montos), pero no aprueba ni paga la nómina (AUD-23: ya
+// cambia la política de nómina); DEC-5 deja de aplicar a Administración en lo que ve. Los demás roles siguen sin ellos. Las tarifas del destajo se configuran en
 // Configuración (Administración); Coordinación registra el destajo sin ver montos.
 // AUD-21 (David, 2026-10-06): con inventario.costos y sin inventario.leer, «Pagos y costos» entra solo a Inventarios › Compras
 // (registra cotizaciones, elige la cotización y captura precios); no recibe inventario.leer, que le abriría existencias, lotes
@@ -33,8 +35,8 @@ export const ROLES = {
   // exclusiones: accesos, liberar material y diferencias de material). Recepción recibe, captura y, desde el 2026-12-08
   // (David, ACC-01: «los colaboradores de recepción tienen acceso a ingreso, cancelación y modificación de órdenes»), también
   // cancela (ordenes.cancelar); Coordinación acepta o devuelve (ordenes.revisar); Administración cotiza, descuenta, da crédito, cancela y reabre. Decisión de David
-  // (2026-10-22, pendiente 2): «todo» incluye Pagos y costos, así que Dirección es el único rol de partida que, además de
-  // «Pagos y costos», trae esos permisos (excepción a DEC-5). CAP-07 (David, 2026-11-10, reafirmado
+  // (2026-10-22, pendiente 2): «todo» incluye Pagos y costos, así que Dirección trae esos permisos (excepción a DEC-5; desde el
+  // 2026-12-18 Administración también ve costos, destajo y nómina, sin aprobar ni pagar la nómina). CAP-07 (David, 2026-11-10, reafirmado
   // 2026-11-27): Dirección sí cambia la política de nómina, así que trae «Política de nómina» (AUD-23 deja de aplicar a
   // Dirección por decisión de David). Sigue sin «Política de pagos manuales»: AUD-107 la ligaba a «Política de nómina» y
   // queda como pregunta para David si también va a Dirección.
@@ -44,16 +46,18 @@ export const ROLES = {
 };
 
 // Permisos de «Administración»: todos menos administrar accesos (protegido: se concede directo, nunca por rol), liberar
-// material devuelto (Calidad o un responsable técnico, política del 2026-10-04), aceptar y revisar diferencias de material
-// (Coordinación y Calidad, D20) y los de «Pagos y costos» (DEC-5). Incluye exportar listados con el nombre del paciente
+// material devuelto (Calidad o un responsable técnico, política del 2026-10-04) y aceptar y revisar diferencias de material
+// (Coordinación y Calidad, D20), y aprobar y pagar la nómina (David, 2026-12-18: Administración ve la nómina y cambia su política,
+// AUD-23, pero no la aprueba ni la paga; eso queda en «Pagos y costos» y Dirección). Desde el 2026-12-18 incluye ver los costos
+// de inventario, el destajo y la nómina con montos (inventario.costos, destajo.leer, nomina.leer). Incluye exportar listados con el nombre del paciente
 // (`ordenes.exportar_pacientes`, TRV-05 y CLI-05, 061): nadie decidió qué otro rol lo recibe de fábrica, así que ningún rol
 // propuesto lo trae; el laboratorio lo concede en Configuración.
 export async function permisosAdministracion(c) {
   return (await c.query(`SELECT code FROM permissions WHERE code NOT IN ('configuracion.usuarios','calidad.liberar_material','produccion.aceptar_diferencias',
-    'calidad.revisar_diferencias') AND NOT code=ANY($1::text[]) ORDER BY code`, [PAGOS_Y_COSTOS])).rows.map(r => r.code);
+    'calidad.revisar_diferencias','nomina.aprobar','nomina.pagar') ORDER BY code`)).rows.map(r => r.code);
 }
 
 // Permisos de partida de un rol: los suyos o, con `permisos: null`, los de Administración (más «Pagos y costos» si el rol lo
 // trae, menos los de `sin`). Lo usan la semilla de desarrollo y la instalación real.
 export const permisosDeRol = (rol, administracion) => rol.permisos
-  ?? [...administracion.filter(p => !rol.sin?.includes(p)), ...(rol.conPagosYCostos ? PAGOS_Y_COSTOS : [])];
+  ?? [...new Set([...administracion.filter(p => !rol.sin?.includes(p)), ...(rol.conPagosYCostos ? PAGOS_Y_COSTOS : [])])];

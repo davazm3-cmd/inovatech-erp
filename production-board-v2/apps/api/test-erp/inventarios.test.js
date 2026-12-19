@@ -397,7 +397,7 @@ test('unidad abierta: cerrar con remanente registra merma y exige inventario.aju
   assert.deepEqual([despues.status, despues.mermas], ['cerrada', 0], 'cerrada sin merma');
 });
 
-test('conteo cíclico: sistema desde el saldo, aprobación con ajuste, segregación y tolerancia configurables', async () => {
+test('conteo cíclico: sistema desde el saldo, aprobación con ajuste por otra persona (sin interruptor) y sin tolerancia (David, 2026-12-18)', async () => {
   const lot = await recibir('SKU-YESO-IV', '500');
   const r = await http.post(S.almacen, '/api/v1/inventario/conteos', {warehouse_id: W.principal, scope: 'lote', lot_id: lot, notes: 'Prueba'});
   assert.equal(r.status, 201, JSON.stringify(r.body));
@@ -412,7 +412,10 @@ test('conteo cíclico: sistema desde el saldo, aprobación con ajuste, segregaci
   assert.equal(x.status, 200, JSON.stringify(x.body));
   assert.equal(x.body.status, 'en_revision');
   assert.equal(await saldo(lot, W.principal), '500.0000', 'nada se ajusta antes de aprobar');
-  x = await http.post(S.almacen, `/api/v1/inventario/conteos/${r.body.count_id}/decision`, {expected_revision: '3', decision: 'aprobar', note: 'Diferencia justificada (prueba)'});
+  // Quien contó no decide su conteo: 409; lo aprueba otra persona.
+  x = await http.post(S.almacen, `/api/v1/inventario/conteos/${r.body.count_id}/decision`, {expected_revision: '3', decision: 'aprobar', note: 'Lo conté yo (prueba)'});
+  assert.deepEqual([x.status, x.body.code], [409, 'APROBADOR_DISTINTO'], JSON.stringify(x.body));
+  x = await http.post(S.admin, `/api/v1/inventario/conteos/${r.body.count_id}/decision`, {expected_revision: '3', decision: 'aprobar', note: 'Diferencia justificada (prueba)'});
   assert.equal(x.status, 200, JSON.stringify(x.body));
   assert.deepEqual([x.body.status, x.body.adjustments], ['aprobado', 1]);
   assert.equal(await saldo(lot, W.principal), '490.0000');
@@ -423,8 +426,8 @@ test('conteo cíclico: sistema desde el saldo, aprobación con ajuste, segregaci
   const m = await http.post(S.almacen, '/api/v1/inventario/conteos/movil', {lot_id: lot, warehouse_id: W.principal, counted_qty: '490'});
   assert.equal(m.status, 201, JSON.stringify(m.body));
   assert.deepEqual([m.body.status, m.body.differences, m.body.adjustments], ['aprobado', 0, 0]);
-  // Segregación: con aprobador_distinto, quien contó no aprueba; Administración sí.
-  const previo = await ajuste('inventario.conteos', {aprobador_distinto: true});
+  // Segregación sin interruptor: aun con la clave vieja «aprueba otra persona» apagada, quien contó no decide; Administración sí.
+  const previo = await ajuste('inventario.conteos', {aprobador_distinto: false});
   try {
     const c2 = await http.post(S.almacen, '/api/v1/inventario/conteos/movil', {lot_id: lot, warehouse_id: W.principal, counted_qty: '480'});
     assert.equal(c2.body.status, 'en_revision');
@@ -435,11 +438,15 @@ test('conteo cíclico: sistema desde el saldo, aprobación con ajuste, segregaci
     assert.equal(x.body.status, 'rechazado');
     assert.equal(await saldo(lot, W.principal), '490.0000');
   } finally {await ajuste('inventario.conteos', previo);}
-  // Tolerancia: una diferencia dentro del porcentaje configurado se aplica al enviar.
-  const antes = await ajuste('inventario.conteos', {tolerancia_pct: 5});
+  // Sin tolerancia: aunque una versión vieja traiga 5 %, una diferencia chica también espera a otra persona.
+  const antes = await ajuste('inventario.conteos', {tolerancia_pct: 5, requiere_aprobacion: false});
   try {
     const c3 = await http.post(S.almacen, '/api/v1/inventario/conteos/movil', {lot_id: lot, warehouse_id: W.principal, counted_qty: '485'});
-    assert.deepEqual([c3.body.status, c3.body.adjustments], ['aprobado', 1]);
+    assert.deepEqual([c3.body.status, c3.body.adjustments], ['en_revision', 0]);
+    assert.equal(await saldo(lot, W.principal), '490.0000', 'nada se ajusta al enviar');
+    const det = (await http.get(S.admin, `/api/v1/inventario/conteos/${c3.body.count_id}`)).body;
+    x = await http.post(S.admin, `/api/v1/inventario/conteos/${c3.body.count_id}/decision`, {expected_revision: det.revision, decision: 'aprobar', note: 'Diferencia chica (prueba)'});
+    assert.deepEqual([x.status, x.body.adjustments], [200, 1], JSON.stringify(x.body));
     assert.equal(await saldo(lot, W.principal), '485.0000');
   } finally {await ajuste('inventario.conteos', antes);}
   // INV-11 (David, 2026-10-06): el conteo móvil sigue el ajuste «Conteo ciego», como el de Inventarios. Antes siempre se

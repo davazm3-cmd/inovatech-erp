@@ -1,6 +1,8 @@
 // D6 (c) (David, 2026-10-06): conteo ciego real. Mientras un conteo ciego está abierto, quien lo abrió no ve la existencia
 // de esos artículos: Existencias no los lista y avisa por qué, y el detalle del lote dice «Conteo ciego en curso». Quien no
 // cuenta los sigue viendo; al enviar el conteo vuelven a verse. El ajuste y el conteo se cambian con los comandos reales.
+// Quien cuenta no decide su propio conteo (David, 2026-12-18): con cualquier diferencia queda «por aprobar» y lo decide otra
+// persona (quien contó no ve «Aprobar» y el servidor le responde 409); sin diferencias, «conciliado automáticamente por el sistema».
 // MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
 //   node dev/erp/entorno-prueba.mjs --caso conteo_ciego --web 3022 --api 3122 -- node --test --test-concurrency=1 tests/erp-conteo-ciego.e2e.mjs
 import {test, before, after} from 'node:test';
@@ -219,5 +221,101 @@ test('D-9 · quien cuenta a ciegas y ve Inteligencia: un solo aviso de total par
       if (det?.revision) await comando(adm.page, `/inventario/conteos/${conteo.body.count_id}/cancelacion`, {expected_revision: det.revision, reason: 'limpieza de prueba'}).catch(() => {});
     }
     await adm.context.close(); await coord.context.close();
+  }
+});
+
+// ── Quien cuenta no decide su propio conteo (David, 2026-12-18) ─────────────────────────────────────────────────────────
+// Un lote con existencia entera en un solo almacén, sin conteo en curso.
+async function loteEntero() {
+  const [p] = await q(`SELECT l.code AS lote,b.lot_id,b.warehouse_id,trunc(b.on_hand)::text AS saldo FROM stock_balances b
+    JOIN stock_lots l ON (l.laboratory_id,l.id)=(b.laboratory_id,b.lot_id) JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id)
+    JOIN warehouses w ON (w.laboratory_id,w.id)=(b.laboratory_id,b.warehouse_id)
+    WHERE b.on_hand>=2 AND b.on_hand=trunc(b.on_hand) AND w.active AND s.active
+      AND (SELECT count(*) FROM stock_balances x WHERE x.lot_id=b.lot_id AND x.on_hand>0)=1
+      AND NOT EXISTS(SELECT 1 FROM inventory_count_lines cl JOIN inventory_counts k ON (k.laboratory_id,k.id)=(cl.laboratory_id,cl.count_id)
+        WHERE cl.sku_id=l.sku_id AND k.status IN ('abierto','en_revision'))
+      AND NOT EXISTS(SELECT 1 FROM inventory_open_units u WHERE u.lot_id=b.lot_id AND u.status='abierta')
+    ORDER BY l.code LIMIT 1`);
+  assert.ok(p, 'la semilla tiene un lote con existencia y sin conteo en curso');
+  return p;
+}
+// Almacén abre, cuenta y envía un conteo por lote con los comandos reales.
+async function contarYEnviar(page, p, contado) {
+  const k = await comando(page, '/inventario/conteos', {warehouse_id: p.warehouse_id, scope: 'lote', lot_id: p.lot_id, notes: 'Prueba de aprobación (sintético)'});
+  assert.equal(k.status, 201, JSON.stringify(k.body));
+  let det = await leer(page, `/inventario/conteos/${k.body.count_id}`);
+  let r = await comando(page, `/inventario/conteos/${k.body.count_id}/lineas`, {expected_revision: det.revision, lines: [{line: 1, counted_qty: contado}]});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  det = await leer(page, `/inventario/conteos/${k.body.count_id}`);
+  r = await comando(page, `/inventario/conteos/${k.body.count_id}/envio`, {expected_revision: det.revision});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return {...r.body, folio: det.folio};
+}
+async function abrirConteo(page, folio) {
+  await abrirModulo(page, 'Inventarios');
+  await abrirVistaInventarios(page, 'conteos');
+  await page.getByTestId('inv-conteo-fila').filter({hasText: folio}).first().click();
+  const hoja = page.getByRole('dialog').filter({hasText: folio});
+  await hoja.waitFor();
+  return hoja;
+}
+
+test('con diferencia, quien contó no ve «Aprobar» y el servidor le responde 409; otra persona lo aprueba desde la pantalla', async () => {
+  const p = await loteEntero();
+  const alm = await login('almacen');
+  const adm = await login('admin-lab');
+  try {
+    const env = await contarYEnviar(alm.page, p, String(Number(p.saldo) - 1));
+    assert.equal(env.status, 'en_revision');
+    // Quien contó: el conteo «por aprobar», sin botones de decisión y con la explicación.
+    let hoja = await abrirConteo(alm.page, env.folio);
+    await hoja.getByTestId('inv-conteo-decide-otra-persona').waitFor();
+    assert.equal(await hoja.getByTestId('inv-conteo-aprobar').count(), 0);
+    assert.equal(await hoja.getByTestId('inv-conteo-rechazar').count(), 0);
+    const det = await leer(alm.page, `/inventario/conteos/${env.count_id}`);
+    const r = await comando(alm.page, `/inventario/conteos/${env.count_id}/decision`, {expected_revision: det.revision, decision: 'aprobar', note: 'Lo conté yo (prueba)'});
+    assert.deepEqual([r.status, r.body?.code], [409, 'APROBADOR_DISTINTO'], JSON.stringify(r.body));
+    // Otra persona lo aprueba desde la pantalla.
+    hoja = await abrirConteo(adm.page, env.folio);
+    assert.equal(await hoja.getByTestId('inv-conteo-decide-otra-persona').count(), 0);
+    await hoja.getByTestId('inv-conteo-aprobar').click();
+    const dlg = adm.page.getByRole('dialog').filter({hasText: `Aprobar ${env.folio}`});
+    await dlg.locator('textarea').fill('Diferencia revisada (prueba)');
+    await dlg.getByRole('button', {name: 'Aprobar y aplicar ajustes'}).click();
+    for (let i = 0; i < 40 && (await q('SELECT status FROM inventory_counts WHERE id=$1', [env.count_id]))[0].status !== 'aprobado'; i++) await adm.page.waitForTimeout(250);
+    const [k] = await q('SELECT k.status,u.system_kind FROM inventory_counts k JOIN users u ON (u.laboratory_id,u.id)=(k.laboratory_id,k.decided_by) WHERE k.id=$1', [env.count_id]);
+    assert.deepEqual([k.status, k.system_kind], ['aprobado', null], 'lo decidió una persona');
+    // La hoja sigue abierta y tapa el menú de módulos: se recarga para abrir el conteo ya decidido.
+    await adm.page.reload();
+    hoja = await abrirConteo(adm.page, env.folio);
+    assert.match(await hoja.innerText(), /decidido por /);
+    // Se repone el saldo con otro conteo, aprobado por otra persona.
+    const rep = await contarYEnviar(alm.page, p, p.saldo);
+    const d2 = await leer(adm.page, `/inventario/conteos/${rep.count_id}`);
+    assert.equal((await comando(adm.page, `/inventario/conteos/${rep.count_id}/decision`, {expected_revision: d2.revision, decision: 'aprobar', note: 'Reponer (prueba)'})).status, 200);
+    assert.deepEqual([...alm.errores, ...adm.errores], []);
+  } finally {
+    await alm.context.close(); await adm.context.close();
+  }
+});
+
+test('sin diferencias, el conteo dice «conciliado automáticamente por el sistema» en la lista y en el detalle, no el nombre de quien contó', async () => {
+  const p = await loteEntero();
+  const alm = await login('almacen');
+  try {
+    const env = await contarYEnviar(alm.page, p, p.saldo);
+    assert.equal(env.status, 'aprobado');
+    await abrirModulo(alm.page, 'Inventarios');
+    await abrirVistaInventarios(alm.page, 'conteos');
+    const fila = alm.page.getByTestId('inv-conteo-fila').filter({hasText: env.folio}).first();
+    await fila.waitFor();
+    assert.match(await fila.innerText(), /conciliado automáticamente por el sistema/);
+    const hoja = await abrirConteo(alm.page, env.folio);
+    const texto = await hoja.innerText();
+    assert.match(texto, /conciliado automáticamente por el sistema/);
+    assert.doesNotMatch(texto, /decidido por/);
+    assert.deepEqual(alm.errores, []);
+  } finally {
+    await alm.context.close();
   }
 });

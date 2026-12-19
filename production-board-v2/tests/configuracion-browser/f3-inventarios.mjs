@@ -49,7 +49,6 @@ try {
   const otro = (actual, a, b) => (actual === a ? b : a);
   const historial = otro(vigente('inventario.reorden').dias_historial_consumo, 45, 46);
   const critico = otro(vigente('inventario.reorden').critico_pct_minimo, 40, 41);
-  const tolerancia = otro(vigente('inventario.conteos').tolerancia_pct, 2.5, 3.5);
   const sobre = otro(vigente('inventario.compras').tolerancia_recepcion_pct, 5, 6);
   await page.getByRole('region', { name: 'Método de costeo' }).getByLabel('Método de valuación').selectOption(metodo);
   const cad = page.getByRole('region', { name: 'Caducidad de lotes' });
@@ -62,7 +61,8 @@ try {
   const con = page.getByRole('region', { name: 'Conteos cíclicos' });
   const ciego = (await con.getByRole('switch', { name: 'Conteo ciego' }).getAttribute('aria-checked')) === 'true';
   await con.getByRole('switch', { name: 'Conteo ciego' }).click();
-  await con.getByLabel('Tolerancia (%)').fill(String(tolerancia));
+  // David, 2026-12-18: la política de conteos solo configura el conteo ciego; toda diferencia la aprueba otra persona.
+  for (const viejo of ['Tolerancia (%)', 'Requiere aprobación', 'Aprueba otra persona']) assert.equal(await con.getByLabel(viejo).count(), 0, viejo);
   const com = page.getByRole('region', { name: 'Compras' });
   await com.getByLabel('Tolerancia de sobre-recepción (%)').fill(String(sobre));
   // La caducidad solo ofrece sus categorías (con las de la semilla marcadas) y nada se guarda hasta confirmar con el motivo.
@@ -76,8 +76,7 @@ try {
   // D18 (fase 17): las categorías que no caducan (las de la semilla) se conservan.
   assert.deepEqual(vigente('inventario.caducidad'), { categorias_sin_caducidad: ['aleaciones', 'repuestos'] });
   assert.deepEqual(vigente('inventario.reorden'), { dias_historial_consumo: historial, critico_pct_minimo: critico });
-  assert.equal(vigente('inventario.conteos').conteo_ciego, !ciego);
-  assert.equal(vigente('inventario.conteos').tolerancia_pct, tolerancia);
+  assert.deepEqual(vigente('inventario.conteos'), { conteo_ciego: !ciego }, 'la versión nueva guarda solo el conteo ciego');
   assert.equal(vigente('inventario.compras').tolerancia_recepcion_pct, sobre);
   ok(`caducidad con solo sus categorías (sin revisión nueva); los otros 4 ámbitos de Inventarios guardados con un motivo (BD revisiones ${scopes.map(rev).join(', ')})`);
 

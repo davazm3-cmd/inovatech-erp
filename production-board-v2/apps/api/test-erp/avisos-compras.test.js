@@ -88,6 +88,9 @@ const delPanel = async (who, entityId) => {
   return r.body.items.filter(n => n.entity_id === entityId);
 };
 const panel = async (who, entityId) => (await delPanel(who, entityId)).map(n => n.kind);
+// Lo que el panel muestra de la aprobación: sin «SOL-… espera cotizaciones», que va al permiso de costos (Administración lo trae
+// desde el 2026-12-18) y no depende de quién pidió o eligió.
+const panelAprobacion = async (who, entityId) => (await panel(who, entityId)).filter(k => k !== 'inventario.solicitud_por_cotizar');
 const sinLeer = async who => Number((await http.get(who, '/api/v1/avisos?limit=1')).body.counts.no_leidos);
 const proveedores = [];
 async function prv(i = 0) {
@@ -123,9 +126,10 @@ test('AUD-50: una solicitud de compra nueva avisa en el panel a quien tiene el p
   assert.equal(a.body, `Solicitud de compra de ${sku.code} · ${sku.display_name}: quien tiene el permiso de costos registra las cotizaciones en Inventarios › Compras › `
     + 'Solicitudes y cotizaciones.');
   assert.doesNotMatch(`${a.title} ${a.body}`, /\$|\d+\.\d{2}/, 'sin precios ni importes');
-  // Recepción («Pagos y costos») lo ve y lo cuenta; Almacén (comprar, sin costos), Administración y quien solo aprueba, no.
-  assert.deepEqual(await panel(S.recepcion, s.request_id), [KIND]);
-  for (const who of ['almacen', 'admin', 'aprobador', 'comprador']) assert.deepEqual(await panel(S[who], s.request_id), [], who);
+  // Recepción («Pagos y costos») y Administración (que lo trae desde el 2026-12-18) lo ven; Almacén (comprar, sin costos) y quien
+  // solo aprueba, no.
+  for (const who of ['recepcion', 'admin']) assert.deepEqual(await panel(S[who], s.request_id), [KIND], who);
+  for (const who of ['almacen', 'aprobador', 'comprador']) assert.deepEqual(await panel(S[who], s.request_id), [], who);
   assert.deepEqual([await sinLeer(S.recepcion), await sinLeer(S.almacen)], [antes.recepcion + 1, antes.almacen]);
   // Otro camino: «Sugerir compra» desde el reorden también crea la solicitud y avisa igual.
   const art = await http.post(S.almacen, '/api/v1/inventario/articulos', {code: codigo('ARTA'), name: `Artículo AUD-50 ${sufijo} · SINTÉTICO`, unit: 'unidad'});
@@ -169,8 +173,8 @@ test('AUD-51: con «aprobador distinto», el aviso «Solicitud … por aprobar»
   assert.deepEqual([a.title, a.audience_permission, a.audience_user_id], [`Solicitud ${s.folio} por aprobar`, 'inventario.aprobar_compras', null]);
   assert.deepEqual([a.audience_except_user_id, a.audience_except_user_id_2], [S.comprador.user, S.admin.user]);
   // En el panel: la otra persona que aprueba lo ve; quien la pidió y quien eligió, no (ni lo cuentan ni lo marcan).
-  assert.deepEqual(await panel(S.aprobador, s.request_id), ['inventario.compra']);
-  for (const who of ['comprador', 'admin']) assert.deepEqual(await panel(S[who], s.request_id), [], who);
+  assert.deepEqual(await panelAprobacion(S.aprobador, s.request_id), ['inventario.compra']);
+  for (const who of ['comprador', 'admin']) assert.deepEqual(await panelAprobacion(S[who], s.request_id), [], who);
   const id = (await http.get(S.aprobador, '/api/v1/avisos?tipo=inventarios&limit=100')).body.items.find(n => n.entity_id === s.request_id).id;
   for (const who of ['comprador', 'admin']) {
     const m = await http.post(S[who], '/api/v1/avisos/lectura', {ids: [id], leido: true});
@@ -190,14 +194,14 @@ test('AUD-51: si quien pidió la solicitud también eligió la cotización queda
   let s = await enAprobacion(S.admin, S.admin);
   let [a] = await avisos(s.request_id, 'inventario.compra');
   assert.deepEqual([a.audience_except_user_id, a.audience_except_user_id_2], [S.admin.user, null]);
-  assert.deepEqual(await panel(S.admin, s.request_id), []);
-  for (const who of ['aprobador', 'comprador']) assert.deepEqual(await panel(S[who], s.request_id), ['inventario.compra'], who);
+  assert.deepEqual(await panelAprobacion(S.admin, s.request_id), []);
+  for (const who of ['aprobador', 'comprador']) assert.deepEqual(await panelAprobacion(S[who], s.request_id), ['inventario.compra'], who);
   // Política apagada: como antes, sin nadie fuera; lo ven quien la pidió, quien eligió y la otra persona que aprueba.
   await politica({requiere_aprobacion: true, aprobador_distinto: false});
   s = await enAprobacion(S.comprador, S.admin);
   [a] = await avisos(s.request_id, 'inventario.compra');
   assert.deepEqual([a.audience_permission, a.audience_except_user_id, a.audience_except_user_id_2], ['inventario.aprobar_compras', null, null]);
-  for (const who of ['comprador', 'admin', 'aprobador']) assert.deepEqual(await panel(S[who], s.request_id), ['inventario.compra'], who);
+  for (const who of ['comprador', 'admin', 'aprobador']) assert.deepEqual(await panelAprobacion(S[who], s.request_id), ['inventario.compra'], who);
   // La regla de «inventario.compra» («Compra por aprobar»; de fábrica, a quien aprueba compras desde AUD-61) no cambia a quién deja
   // fuera: con otra audiencia, siguen fuera quien pidió y quien eligió.
   await politica({requiere_aprobacion: true, aprobador_distinto: true});
@@ -208,8 +212,8 @@ test('AUD-51: si quien pidió la solicitud también eligió la cotización queda
     s = await enAprobacion(S.comprador, S.admin);
     [a] = await avisos(s.request_id, 'inventario.compra');
     assert.deepEqual([a.audience_permission, a.audience_except_user_id, a.audience_except_user_id_2], ['inventario.leer', S.comprador.user, S.admin.user]);
-    assert.deepEqual(await panel(S.aprobador, s.request_id), ['inventario.compra'], 'la otra persona lee el inventario');
-    for (const who of ['comprador', 'admin']) assert.deepEqual(await panel(S[who], s.request_id), [], who);
+    assert.deepEqual(await panelAprobacion(S.aprobador, s.request_id), ['inventario.compra'], 'la otra persona lee el inventario');
+    for (const who of ['comprador', 'admin']) assert.deepEqual(await panelAprobacion(S[who], s.request_id), [], who);
   } finally {
     await guardarRegla('inventario.compra', {panel: inicial.panel, email: inicial.email, audience_permission: inicial.audience_permission});
   }
@@ -244,9 +248,9 @@ test('AUD-61: «Compra por aprobar» (inventario.compra) y «OC aprobada» (inve
     [`${o.folio} aprobada`, 'Ya puede enviarse al proveedor.', 'info', 'inventarios', 'orden_compra', 'inventario.comprar', null, null]);
   assert.deepEqual((await avisos(id, 'inventario.compra')).map(x => x.title), [`${o.folio} por aprobar`], 'ningún «aprobada» de inventario.compra');
   // En el panel: Almacén (compra, no aprueba) solo ve «OC aprobada»; quien solo aprueba, solo «por aprobar»; quien hace las dos, ambos.
-  assert.deepEqual(await panel(S.almacen, id), ['inventario.oc_aprobada']);
-  assert.deepEqual(await panel(S.aprobador, id), ['inventario.compra']);
-  assert.deepEqual(await panel(S.comprador, id), ['inventario.oc_aprobada', 'inventario.compra']);
+  assert.deepEqual(await panelAprobacion(S.almacen, id), ['inventario.oc_aprobada']);
+  assert.deepEqual(await panelAprobacion(S.aprobador, id), ['inventario.compra']);
+  assert.deepEqual(await panelAprobacion(S.comprador, id), ['inventario.oc_aprobada', 'inventario.compra']);
 });
 
 test('AUD-61: cada tipo se configura por separado; una regla de «inventario.compra» ajustada sigue valiendo para «Compra por aprobar» (solicitud y OC) y no cambia «OC aprobada»', async () => {
@@ -301,13 +305,13 @@ test('AUD-61 en una base anterior: con la regla de «inventario.compra» sin des
     assert.deepEqual((await avisos(s.request_id, 'inventario.compra')).map(a => [a.title, a.audience_permission]),
       [[`Solicitud ${s.folio} por aprobar`, 'inventario.aprobar_compras']]);
     // Almacén compra y no aprueba: no ve «por aprobar» de la OC ni de la solicitud que pidió; quien aprueba, sí.
-    assert.deepEqual(await panel(S.almacen, id), []);
-    assert.deepEqual(await panel(S.almacen, s.request_id), []);
-    for (const entidad of [id, s.request_id]) assert.deepEqual(await panel(S.aprobador, entidad), ['inventario.compra']);
+    assert.deepEqual(await panelAprobacion(S.almacen, id), []);
+    assert.deepEqual(await panelAprobacion(S.almacen, s.request_id), []);
+    for (const entidad of [id, s.request_id]) assert.deepEqual(await panelAprobacion(S.aprobador, entidad), ['inventario.compra']);
     assert.equal((await aprobarOc(S.aprobador, id)).status, 200);
     assert.deepEqual((await avisos(id, 'inventario.oc_aprobada')).map(a => a.audience_permission), ['inventario.comprar']);
-    assert.deepEqual(await panel(S.almacen, id), ['inventario.oc_aprobada']);
-    assert.deepEqual(await panel(S.aprobador, id), ['inventario.compra']);
+    assert.deepEqual(await panelAprobacion(S.almacen, id), ['inventario.oc_aprobada']);
+    assert.deepEqual(await panelAprobacion(S.aprobador, id), ['inventario.compra']);
   } finally {
     await guardarRegla('inventario.compra', {panel: compra.panel, email: compra.email, audience_permission: compra.audience_permission});
   }
@@ -364,14 +368,14 @@ test('AUD-62: con la política apagada, el aviso «OC-… por aprobar» llega co
   let r = await http.post(S.comprador, OC(o.purchase_order_id), {expected_revision: o.revision, lines: [{sku_id: (await skuDe('SKU-TORNILLO')).id, quantity: '7'}]});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.deepEqual(await sinFuera(o.purchase_order_id), [[null, null], [null, null]], 'al crearla y al editarla, nadie fuera');
-  for (const who of ['compraCostos', 'comprador', 'aprobador']) assert.deepEqual(await panel(S[who], o.purchase_order_id), ['inventario.compra', 'inventario.compra'], who);
+  for (const who of ['compraCostos', 'comprador', 'aprobador']) assert.deepEqual(await panelAprobacion(S[who], o.purchase_order_id), ['inventario.compra', 'inventario.compra'], who);
   const o3 = await ocNueva(S.comprador, {conPrecio: false});
   r = await http.post(S.costosAprueba, `${OC(o3.purchase_order_id)}/precios`, {expected_revision: o3.revision, lines: [{line: 1, unit_cost: '11'}]});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.deepEqual(await sinFuera(o3.purchase_order_id), [[null, null]]);
   // (Quien tiene el permiso de costos también ve el aviso de precios por capturar de esa OC, R14.)
   for (const who of ['comprador', 'costosAprueba']) {
-    assert.deepEqual((await panel(S[who], o3.purchase_order_id)).filter(k => k === 'inventario.compra'), ['inventario.compra'], who);
+    assert.deepEqual((await panelAprobacion(S[who], o3.purchase_order_id)).filter(k => k === 'inventario.compra'), ['inventario.compra'], who);
   }
   // Sin la política, quien la creó también la aprueba.
   assert.equal((await aprobarOc(S.compraCostos, o.purchase_order_id)).status, 200);

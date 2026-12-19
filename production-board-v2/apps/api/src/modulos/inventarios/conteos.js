@@ -3,16 +3,15 @@ import {z} from 'zod';
 import {ApiError} from '../../security.js';
 import {parse, uuid} from '../../contracts.js';
 import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, isoText, quantity} from '../../comun.js';
+import {usuarioSistema} from '../../usuario-sistema.js';
 import {MODULO, LEER, folio, bloquearClaves, almacenActivo, compara, insertarMovimiento, ajustesRequeridos, ajustesOpcionales, exigirPiezaEntera} from '../../dominio/inventarios.js';
 
 // Conteos cíclicos. La cantidad del sistema sale del saldo (no se captura). Al contar una línea se guarda el saldo de ese
-// momento (book_qty_at_count) y la diferencia es conteo − saldo al contar. Al enviar:
-//  · sin diferencias → aprobado (conciliado), sin movimientos;
-//  · con diferencias → si la configuración inventario.conteos exige aprobación y alguna diferencia supera la tolerancia
-//    (% sobre el saldo al contar), queda en revisión; si no, se aplica: un movimiento 'ajuste' por línea con diferencia.
-// La aprobación exige un aprobador distinto de quien contó o envió (aprobador_distinto). AUD-09 (David, 2026-10-06; H-42): la
-// regla viene encendida (sin la clave, cuenta como encendida) y solo la apaga quien tiene «Política de conteos»; apagada, aprobar
-// un conteo propio deja la excepción en la auditoría de la decisión.
+// momento (book_qty_at_count) y la diferencia es conteo − saldo al contar. Al enviar (David, 2026-12-18):
+//  · sin diferencias → aprobado: lo concilia el sistema (decided_by = cuenta «Sistema», usuario-sistema.js), sin movimientos;
+//  · con cualquier diferencia → queda en revisión; los ajustes (un movimiento 'ajuste' por línea) se aplican al aprobarlo.
+// Aprueba o rechaza siempre una persona distinta de quien contó o envió (409 APROBADOR_DISTINTO), sin interruptor: la
+// tolerancia, «requiere aprobación» y «aprueba otra persona» de la política ya no aplican a conteos (antes AUD-09).
 const idParam = z.strictObject({id: uuid});
 const AJUSTAR = ['inventario.ajustar'];
 const countReceipt = receiptFrom({operation_id: z.string(), count_id: z.string(), folio: z.string(), status: z.string(), revision: z.string(),
@@ -23,12 +22,11 @@ async function cabecera(c, config, id, lock = false) {
     FROM inventory_counts k WHERE k.laboratory_id=$1 AND k.id=$2 ${lock ? 'FOR UPDATE' : ''}`, [config.labId, id])).rows[0];
 }
 
-// Diferencias de un conteo y si cada una está dentro de la tolerancia (% sobre el saldo al contar; con saldo 0, solo 0).
-async function diferencias(c, config, countId, tolerancia) {
-  return (await c.query(`SELECT line,sku_id,lot_id,unit,(counted_qty-book_qty_at_count)::text AS diff,
-      (abs(counted_qty-book_qty_at_count)<=book_qty_at_count*$3::numeric/100) AS within
+// Líneas con diferencia de un conteo.
+async function diferencias(c, config, countId) {
+  return (await c.query(`SELECT line,sku_id,lot_id,unit,(counted_qty-book_qty_at_count)::text AS diff
     FROM inventory_count_lines WHERE laboratory_id=$1 AND count_id=$2 AND counted_qty IS NOT NULL AND counted_qty<>book_qty_at_count ORDER BY line`,
-  [config.labId, countId, String(tolerancia ?? 0)])).rows;
+  [config.labId, countId])).rows;
 }
 
 // Aplica los ajustes de las líneas con diferencia (bajo bloqueo en orden global). Un ajuste negativo que exceda el saldo
@@ -55,28 +53,39 @@ async function aplicarAjustes(c, config, k, auth, key) {
   return lineas.length;
 }
 
-// Envío: decide conciliado / aplicado / en revisión según la configuración vigente.
+// ¿La persona contó o envió el conteo? «Contó» incluye a quien registró alguna línea aunque otra persona la haya vuelto a
+// registrar (bitácora del conteo). Quien participó no lo decide (David, 2026-12-18).
+async function participoEnConteo(c, config, k, userId) {
+  if (k.submitted_by === userId) return true;
+  return (await c.query(`SELECT 1 FROM inventory_count_lines WHERE laboratory_id=$1 AND count_id=$2 AND counted_by=$3
+      UNION ALL SELECT 1 FROM audit_entries WHERE laboratory_id=$1 AND entity='conteo' AND entity_id=$2 AND action='conteo_registrado' AND actor_id=$3
+      LIMIT 1`, [config.labId, k.id, userId])).rowCount > 0;
+}
+
+// Envío: sin diferencias lo concilia el sistema; con cualquier diferencia queda por aprobar (David, 2026-12-18).
 async function enviar(c, config, k, auth, key) {
   const pend = (await c.query('SELECT count(*)::int AS n FROM inventory_count_lines WHERE laboratory_id=$1 AND count_id=$2 AND counted_qty IS NULL', [config.labId, k.id])).rows[0].n;
   if (pend) fail(422, 'LINEAS_SIN_CONTEO', `${pend} línea(s) sin conteo físico`);
-  const ajustes = await ajustesRequeridos(c, config, 'inventario.conteos');
-  const difs = await diferencias(c, config, k.id, ajustes.tolerancia_pct);
-  let status, aplicados = 0, nota = null;
-  if (!difs.length) {status = 'aprobado'; nota = 'Conteo conciliado: sin diferencias.';}
-  else if (ajustes.requiere_aprobacion && difs.some(d => !d.within)) status = 'en_revision';
-  else {
-    aplicados = await aplicarAjustes(c, config, k, auth, key);
-    status = 'aprobado';
-    nota = ajustes.requiere_aprobacion ? `Diferencias dentro de la tolerancia (${ajustes.tolerancia_pct} %): ajustes aplicados al enviar.` : 'Ajustes aplicados al enviar (la configuración no exige aprobación).';
-  }
+  const difs = await diferencias(c, config, k.id);
+  const status = difs.length ? 'en_revision' : 'aprobado';
+  // La conciliación automática queda a nombre de la cuenta del sistema, no de quien contó; la base exige quién decidió un aprobado.
+  const sistema = status === 'aprobado' ? await usuarioSistema(c, config.labId) : null;
+  if (status === 'aprobado' && !sistema) fail(409, 'CUENTA_SISTEMA_FALTANTE', 'falta la cuenta del sistema (AUD-121): actualiza la instalación');
   const rev = (await c.query(`UPDATE inventory_counts SET status=$3,submitted_by=$4,submitted_at=clock_timestamp(),
-      decided_by=CASE WHEN $3='aprobado' THEN $4::uuid ELSE NULL END,decided_at=CASE WHEN $3='aprobado' THEN clock_timestamp() ELSE NULL END,
-      decision_note=$5,revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`, [config.labId, k.id, status, auth.user_id, nota])).rows[0].r;
+      decided_by=$5::uuid,decided_at=CASE WHEN $5::uuid IS NULL THEN NULL ELSE clock_timestamp() END,
+      decision_note=$6,revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`,
+  [config.labId, k.id, status, auth.user_id, sistema, sistema ? 'Conciliado automáticamente por el sistema: sin diferencias.' : null])).rows[0].r;
   if (status === 'en_revision') {
+    // El aviso «por aprobar» no va a quien contó o envió: no lo puede decidir (mismo criterio que participoEnConteo). Los avisos
+    // dejan fuera a dos personas como máximo (068): quien envió y otra que contó; si contaron más, el servidor igual les responde 409.
+    const participantes = (await c.query(`SELECT counted_by AS u FROM inventory_count_lines WHERE laboratory_id=$1 AND count_id=$2 AND counted_by IS NOT NULL
+        UNION SELECT actor_id FROM audit_entries WHERE laboratory_id=$1 AND entity='conteo' AND entity_id=$2 AND action='conteo_registrado'`,
+    [config.labId, k.id])).rows.map(r => r.u);
     await notify(c, config, {kind: 'inventario.conteo', severity: 'advertencia', module: MODULO, title: `Conteo ${k.folio} con diferencias por aprobar`,
-      body: `${difs.length} línea(s) con diferencia fuera de tolerancia.`, entity: 'conteo', entityId: k.id, audience: 'inventario.ajustar'});
+      body: `${difs.length} línea(s) con diferencia.`, entity: 'conteo', entityId: k.id, audience: 'inventario.ajustar',
+      exceptUserIds: [...new Set([auth.user_id, ...participantes])].slice(0, 2)});
   }
-  return {status, revision: rev, adjustments: aplicados, differences: difs.length};
+  return {status, revision: rev, adjustments: 0, differences: difs.length};
 }
 
 export function registrarConteos({read, command, config}) {
@@ -85,7 +94,7 @@ export function registrarConteos({read, command, config}) {
       mios: z.enum(['0', '1']).optional(), q: z.string().trim().max(100).optional()}), req.query ?? {});
     const items = (await c.query(`SELECT k.id,${folio('CC', 'k.number')} AS folio,k.scope,k.blind,k.status,k.notes,k.revision::text AS revision,
         w.id AS warehouse_id,w.code AS warehouse_code,w.display_name AS warehouse_name,${isoText('k.created_at')} AS created_at,cu.display_name AS created_by,
-        ${isoText('k.submitted_at')} AS submitted_at,su.display_name AS submitted_by,${isoText('k.decided_at')} AS decided_at,du.display_name AS decided_by,k.decision_note,
+        ${isoText('k.submitted_at')} AS submitted_at,su.display_name AS submitted_by,${isoText('k.decided_at')} AS decided_at,du.display_name AS decided_by,(du.system_kind IS NOT NULL) AS decided_auto,k.decision_note,
         (SELECT count(*) FROM inventory_count_lines x WHERE x.laboratory_id=k.laboratory_id AND x.count_id=k.id)::int AS lines,
         (SELECT count(*) FROM inventory_count_lines x WHERE x.laboratory_id=k.laboratory_id AND x.count_id=k.id AND x.counted_qty IS NOT NULL)::int AS counted,
         CASE WHEN k.blind AND k.status='abierto' THEN NULL ELSE
@@ -106,12 +115,12 @@ export function registrarConteos({read, command, config}) {
     return {items, settings: ajustes, configured: !!ajustes};
   });
 
-  read('/api/v1/inventario/conteos/:id', LEER, async (c, req) => {
+  read('/api/v1/inventario/conteos/:id', LEER, async (c, req, auth) => {
     const {id} = parse(idParam, req.params);
     const k = (await c.query(`SELECT k.id,${folio('CC', 'k.number')} AS folio,k.scope,k.blind,k.status,k.notes,k.revision::text AS revision,k.created_by AS created_by_id,
         k.submitted_by AS submitted_by_id,w.id AS warehouse_id,w.code AS warehouse_code,w.display_name AS warehouse_name,${isoText('k.created_at')} AS created_at,
         cu.display_name AS created_by,${isoText('k.submitted_at')} AS submitted_at,su.display_name AS submitted_by,${isoText('k.decided_at')} AS decided_at,
-        du.display_name AS decided_by,k.decision_note
+        du.display_name AS decided_by,(du.system_kind IS NOT NULL) AS decided_auto,k.decision_note
       FROM inventory_counts k JOIN warehouses w ON (w.laboratory_id,w.id)=(k.laboratory_id,k.warehouse_id) JOIN users cu ON (cu.laboratory_id,cu.id)=(k.laboratory_id,k.created_by)
       LEFT JOIN users su ON (su.laboratory_id,su.id)=(k.laboratory_id,k.submitted_by) LEFT JOIN users du ON (du.laboratory_id,du.id)=(k.laboratory_id,k.decided_by)
       WHERE k.laboratory_id=$1 AND k.id=$2`, [config.labId, id])).rows[0];
@@ -127,7 +136,9 @@ export function registrarConteos({read, command, config}) {
       LEFT JOIN inventory_locations loc ON (loc.laboratory_id,loc.id)=(ll.laboratory_id,ll.location_id)
       WHERE x.laboratory_id=$1 AND x.count_id=$2 ORDER BY x.line`, [config.labId, id])).rows;
     const ajustes = await ajustesOpcionales(c, config, 'inventario.conteos');
-    return {...k, blind_hidden: oculto, lines, settings: ajustes};
+    // Solo para la pantalla: si quien mira contó o envió el conteo en revisión, no ve «Aprobar» ni «Rechazar» (el servidor lo exige igual).
+    const decide_otra_persona = k.status === 'en_revision' && await participoEnConteo(c, config, {id: k.id, submitted_by: k.submitted_by_id}, auth.user_id);
+    return {...k, blind_hidden: oculto, lines, settings: ajustes, decide_otra_persona};
   });
 
   command('/api/v1/inventario/conteos', {
@@ -225,21 +236,16 @@ export function registrarConteos({read, command, config}) {
       if (!k) fail(404, 'NO_ENCONTRADO');
       if (k.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `el conteo cambió (revisión vigente ${k.revision})`);
       if (k.status !== 'en_revision') fail(409, 'TRANSICION_INVALIDA', `el conteo ${k.folio} está ${k.status}`);
-      const ajustes = await ajustesRequeridos(c, config, 'inventario.conteos');
-      const participo = (await c.query('SELECT 1 FROM inventory_count_lines WHERE laboratory_id=$1 AND count_id=$2 AND counted_by=$3 LIMIT 1', [config.labId, k.id, auth.user_id])).rowCount > 0
-        || k.submitted_by === auth.user_id;
-      const reglaEncendida = ajustes.aprobador_distinto !== false;
-      if (participo && reglaEncendida) fail(409, 'APROBADOR_DISTINTO', 'la configuración exige que apruebe una persona distinta de quien contó o envió');
+      // Decide una persona distinta de quien contó o envió, siempre (David, 2026-12-18): no hay interruptor que lo apague.
+      if (await participoEnConteo(c, config, k, auth.user_id)) fail(409, 'APROBADOR_DISTINTO', 'decide una persona distinta de quien contó o envió el conteo');
       let aplicados = 0;
       if (body.decision === 'aprobar') aplicados = await aplicarAjustes(c, config, k, auth, key);
       const status = body.decision === 'aprobar' ? 'aprobado' : 'rechazado';
       const rev = (await c.query(`UPDATE inventory_counts SET status=$3,decided_by=$4,decided_at=clock_timestamp(),decision_note=$5,revision=revision+1
         WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`, [config.labId, k.id, status, auth.user_id, body.note])).rows[0].r;
-      const difs = (await diferencias(c, config, k.id, ajustes.tolerancia_pct)).length;
-      // AUD-09: con «aprueba otra persona» apagada, la decisión de quien contó o envió lo deja escrito.
+      const difs = (await diferencias(c, config, k.id)).length;
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'conteo', entityId: k.id, action: `conteo_${status}`,
-        data: {folio: k.folio, adjustments: String(aplicados), note: body.note,
-          ...(participo ? {excepcion_cuatro_ojos: 'Aprueba otra persona (apagada en la política de conteos): decide quien contó o envió'} : {})}});
+        data: {folio: k.folio, adjustments: String(aplicados), note: body.note}});
       return {status: 200, result: {operation_id: key, count_id: k.id, folio: k.folio, status, revision: rev, adjustments: aplicados, differences: difs}};
     },
   });
