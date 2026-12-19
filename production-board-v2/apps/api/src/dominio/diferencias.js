@@ -74,7 +74,7 @@ export async function motivoDeExceso(c, config, {exceso, motivo, sku, estimado})
 
 // Un consumo que cubre material que una diferencia aceptada declaró no consumido se registra solo con la constancia explícita
 // de quien consume (regla 8: una aceptación y un consumo nunca quedan en contradicción silenciosa, tampoco si llegan a la vez).
-// No es un motivo de exceso: la diferencia no cambia y la línea queda con cobertura duplicada «por revisar» (D25, 272): quien
+// No es un motivo de exceso: la diferencia no cambia y la línea queda con cobertura duplicada «por revisar» (D25, 277): quien
 // tiene produccion.aceptar_diferencias la ratifica o la revoca con motivo, y quien aceptó cada diferencia (quien la registró y, si
 // pasó por revisión técnica, quien la confirmó) recibe un aviso.
 // Devuelve la cantidad cubierta.

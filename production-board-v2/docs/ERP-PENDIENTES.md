@@ -1772,7 +1772,7 @@ modelos anteriores. No se aprueba ninguna decisión: las recomendaciones van rot
   - **Auditoría:** aviso `COBERTURA_DUPLICADA`; error `COBERTURA_DUPLICADA_SIN_CONSTANCIA` si faltara la constancia.
   - **Salud del dato:** brecha «cobertura duplicada».
 - **La diferencia no cambia ni se borra.** Qué hacer con una aceptación contradicha lo decidió David en **D25** (revisión
-  obligatoria, 2026-10-30) y se construyó el 2026-12-16 (migración 272): la línea queda «por revisar», quien aceptó recibe
+  obligatoria, 2026-10-30) y se construyó el 2026-12-16 (migración 277): la línea queda «por revisar», quien aceptó recibe
   un aviso y la diferencia se ratifica o se revoca con motivo en un registro aparte; revocar reabre lo pendiente y lo reserva.
 - **Semilla:** OT-0032 deja el caso sembrado (porcelana: 12 estimados, 10 consumidos, 2 aceptados y 1 posterior con
   constancia).

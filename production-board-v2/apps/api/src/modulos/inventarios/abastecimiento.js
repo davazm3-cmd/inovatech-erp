@@ -179,9 +179,11 @@ export function registrarAbastecimiento({read, command, config}) {
     const items = r.items.filter(i => ocultos.visible(i.sku_id) && (!q.estado || i.status === q.estado) && (!t || `${i.sku_code} ${i.sku_name}`.toLowerCase().includes(t)));
     const sinPunto = (await c.query(`SELECT s.id,s.code,s.display_name AS name,s.unit FROM skus s WHERE s.laboratory_id=$1 AND s.active
       AND NOT EXISTS(SELECT 1 FROM inventory_reorder_points rp WHERE rp.laboratory_id=s.laboratory_id AND rp.sku_id=s.id) ORDER BY s.code`, [config.labId])).rows;
-    return {lab_date: fecha, configurado: r.configurado, settings: r.ajustes, items, skus_sin_punto: sinPunto,
-      counts: {critico: r.items.filter(i => i.status === 'critico').length, reorden: r.items.filter(i => i.status === 'reorden').length, ok: r.items.filter(i => i.status === 'ok').length},
-      blind_count: ocultos.aviso};
+    // D-9 (David, 2026-12-16): los conteos de quien cuenta a ciegas dejan fuera los artículos que cuenta (total parcial).
+    const visibles = r.items.filter(i => ocultos.visible(i.sku_id));
+    return {lab_date: fecha, configurado: r.configurado, settings: r.ajustes, items, skus_sin_punto: sinPunto.filter(x => ocultos.visible(x.id)),
+      counts: {critico: visibles.filter(i => i.status === 'critico').length, reorden: visibles.filter(i => i.status === 'reorden').length, ok: visibles.filter(i => i.status === 'ok').length},
+      partial_total: ocultos.parcial};
   });
 
   // Material por faltar (paso 5, David 2026-10-21): necesidad (demanda de órdenes enviadas sin aprobar + faltantes) contra lo
@@ -193,7 +195,7 @@ export function registrarAbastecimiento({read, command, config}) {
     const t = q.q?.toLowerCase();
     const ocultos = await ocultosPorConteo(c, config, auth);
     const items = r.items.filter(i => i.short && ocultos.visible(i.sku_id) && (!t || `${i.sku_code} ${i.sku_name}`.toLowerCase().includes(t)));
-    return {lab_date: fecha, items, lineas_sin_dato: r.lineas_sin_dato, blind_count: ocultos.aviso};
+    return {lab_date: fecha, items, lineas_sin_dato: r.lineas_sin_dato, partial_total: ocultos.parcial};
   });
   command('/api/v1/inventario/reorden', {
     name: 'guardarPuntoReorden', permissions: PLANIFICAR,

@@ -24,6 +24,7 @@ import { puedeAbrir } from '@/lib/orderConfig';
 import { enlaceDeIndicador } from '@/lib/inteligenciaEnlaces';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
+import { AvisoTotalParcial } from '@/components/inventarios/ui';
 import { describeError } from '@/lib/api';
 import { fecha as fechaLab, fechaHora as fechaHoraLab } from '@/lib/fechas';
 
@@ -329,7 +330,9 @@ export const VistaConsulta = ({ consulta, restringido, cargando, children }) => 
     return <ErrorState description={describeError(consulta.error)} onRetry={consulta.reload} />;
   }
   if (!consulta.data) return null;
-  return children(consulta.data);
+  // D-9: toda vista de Inteligencia avisa si sus cifras dejan fuera lo que la persona cuenta a ciegas.
+  if (!consulta.data.partial_total) return children(consulta.data);
+  return <><div className="px-4 pt-4 sm:px-6"><AvisoTotalParcial parcial /></div>{children(consulta.data)}</>;
 };
 
 // ── Panel de detalle (solo lectura) ─────────────────────────────────────────────────────────
@@ -366,6 +369,7 @@ export const DrilldownPanel = ({ kpi, open, onClose, periodo, filtros, onNavigat
           <Button variant="ghost" size="sm" className="h-7 px-2 text-muted-foreground" onClick={onClose}>Cerrar</Button>
         </div>
         <div className="flex-1 space-y-4 overflow-y-auto p-4 text-xs">
+          <AvisoTotalParcial parcial={!local && data?.partial_total} />
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-lg border bg-muted/40 p-3 sm:col-span-2">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Valor</p>

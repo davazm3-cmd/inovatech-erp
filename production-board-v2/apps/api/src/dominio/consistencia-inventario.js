@@ -183,7 +183,7 @@ const CHECKS = [
     SELECT ${trabajo('(SELECT w.order_id FROM works w WHERE w.laboratory_id=$1 AND w.id=l.work_id)', 'l.work_id', 'l.sku_id')}||': cobertura duplicada '||ml.duplicated::text
       ||', con constancia '||l.constancia::text AS ref,l.work_id,l.sku_id
     FROM l CROSS JOIN LATERAL inventory_material_line($1,l.work_id,l.sku_id) ml WHERE ml.duplicated>l.constancia`],
-  // D25 (272): solo las que siguen «por revisar»: su cobertura duplicada supera la que ratificó alguna de sus diferencias vigentes.
+  // D25 (277): solo las que siguen «por revisar»: su cobertura duplicada supera la que ratificó alguna de sus diferencias vigentes.
   ['COBERTURA_DUPLICADA', 'Diferencias aceptadas que un consumo posterior contradijo y nadie ha ratificado ni revocado (D25)', `
     SELECT ${trabajo('min(d.order_id::text)::uuid', 'd.work_id', 'd.sku_id')}||': aceptado '||sum(d.quantity)::text||', cubierto después '||max(ml.duplicated)::text AS ref,
       d.work_id,d.sku_id

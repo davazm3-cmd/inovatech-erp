@@ -15,6 +15,7 @@ import {ECONOMIA, verEconomia, verCostos, permisosEconomia, puedeVer, contexto, 
   advertenciasProductividad, kpisRentabilidad, ingresoPorSede, ingresoPorLinea, canceladasEn, kpisClientes, topClientes, kpisFinanzas, agingCartera, cargadoCobradoMensual,
   kpisInventario, existenciasPorAlmacen, kpisLogistica, entregasPorSede, pronostico, precisionPronostico, retrabajosActivos, indicadores, fueraDeMeta,
   METODO_PRONOSTICO} from '../dominio/inteligencia.js';
+import {ocultosPorConteo} from '../dominio/inventarios.js';
 import {hechos} from '../dominio/inteligencia-hechos.js';
 import {crearCacheSalud,crearCacheLectura} from '../dominio/salud-cache.js';
 import {auditarInventario} from '../dominio/consistencia-inventario.js';
@@ -50,8 +51,19 @@ const seccion = (res, fn, modulo, permiso = null) => (res.estado === 'ok' ? {est
 // Visibilidad económica de quien ejecuta un comando (para autorizar antes de abrir la transacción).
 const visibilidad = auth => ({economia: verEconomia(auth), costos: verCostos(auth)});
 
-async function contextoYVentana(c, config, auth, periodo, leer = null) {
+// D-9 (David, 2026-12-16): las cifras de Inventarios que se calculan aquí dejan fuera lo que la persona cuenta a ciegas.
+async function contextoConOcultos(c, config, auth, leer) {
   const ctx = await contexto(c, config, auth, leer);
+  ctx.ocultos = (await ocultosPorConteo(c, config, auth)).lista;
+  // La marca de la petición (lector de BI): cuántos ocultos tiene la persona y si la respuesta usó cifras de Inventarios.
+  if (leer?.marca) {
+    leer.marca.ocultos = ctx.ocultos.length;
+    Object.defineProperty(ctx, 'marca', {value: leer.marca, enumerable: false});
+  }
+  return ctx;
+}
+async function contextoYVentana(c, config, auth, periodo, leer = null) {
+  const ctx = await contextoConOcultos(c, config, auth, leer);
   return {ctx, w: await ventana(c, ctx, periodo ?? periodoPorDefecto(ctx))};
 }
 
@@ -195,16 +207,25 @@ export async function registrar({app, pool, config}) {
     for (let intento = 1; ; intento++) {
       const faltan = new Set(), usadas = new Set(), ultimo = intento === INTENTOS_BI;
       // En el último intento (nunca en la operación normal) lo que falte se lee como antes, para responder siempre.
+      const marca = {ocultos: 0, usado: false};
       req.lectorBI = url => {
         usadas.add(url);
         return leidas.has(url) ? Promise.resolve(leidas.get(url)) : ultimo ? inyectar(req, url) : (faltan.add(url), Promise.resolve(PENDIENTE));
       };
+      req.lectorBI.marca = marca;
       try {
         const res = await readOnly(pool, async c => {
           const auth = await authFor(c, config, req.cookies.innovatech_session);
           requireAny(auth, ...permissions);
           const out = await handler(c, req, auth, reply);
           if (faltan.size) throw new LecturaPendiente();
+          // D-9 (David, 2026-12-16), un solo punto para Inteligencia: si la persona cuenta a ciegas y la respuesta usó cifras de
+          // Inventarios (lecturas de su API, que ya filtran, o consultas propias marcadas), se marca como total parcial. La respuesta
+          // de cada ruta es un objeto nuevo (nunca uno de caché): la marca es de esta persona y esta petición.
+          if (out && typeof out === 'object' && !Array.isArray(out)) {
+            const inventario = marca.usado || [...usadas].some(u => /^\/api\/v1\/(inventario|finanzas\/inventario)\//.test(u));
+            out.partial_total = marca.ocultos > 0 && inventario;
+          }
           return out;
         });
         if (previstas.size >= MAX_PREVISTAS && !previstas.has(req.url)) previstas.clear();
@@ -223,7 +244,7 @@ export async function registrar({app, pool, config}) {
   // ── Resumen del módulo: periodo por defecto, permisos y estado de la configuración ──────────────
   read('/api/v1/inteligencia/resumen', LEER, async (c, req, auth) => {
     parse(z.strictObject({}), req.query ?? {});
-    const ctx = await contexto(c, config, auth, lector(req));
+    const ctx = await contextoConOcultos(c, config, auth, lector(req));
     return {...cabecera(ctx), periodo_default: periodoPorDefecto(ctx), periodo_default_configurado: Boolean(ctx.tablero?.periodo_default),
       periodos: Object.entries(PERIODOS).map(([id, p]) => ({id, etiqueta: p.etiqueta, comparador: p.comparador})),
       configuracion: {'inteligencia.tablero': Boolean(ctx.tablero), 'inteligencia.alertas': Boolean(ctx.alertasCfg), 'inteligencia.metas': ctx.metasRevision,
@@ -234,7 +255,7 @@ export async function registrar({app, pool, config}) {
   // ── Hoy: instantánea del día, alertas, agenda y observaciones contra metas ───────────────────────
   read('/api/v1/inteligencia/hoy', LEER, async (c, req, auth) => {
     parse(z.strictObject({}), req.query ?? {});
-    const ctx = await contexto(c, config, auth, lector(req));
+    const ctx = await contextoConOcultos(c, config, auth, lector(req));
     const al = await alertas(c, ctx);
     const crudos = await kpisHoy(c, ctx);
     crudos.splice(3, 0, {id: 'hoy.alertas_criticas', valor: al.configurada ? String(al.items.filter(a => a.severidad === 'critica').length) : null, previo: undefined,
@@ -250,7 +271,7 @@ export async function registrar({app, pool, config}) {
     const {tipo} = parse(z.strictObject({tipo: z.enum(TIPOS_ALERTA)}), req.params);
     const q = parse(z.strictObject({rango: z.string().regex(/^[a-z0-9][a-z0-9_+-]{0,19}$/).optional()}), req.query ?? {});
     if (tipo === 'cartera_vencida') requireAny(auth, ...ECONOMIA);
-    const ctx = await contexto(c, config, auth, lector(req));
+    const ctx = await contextoConOcultos(c, config, auth, lector(req));
     return {...cabecera(ctx), ...(await detalleAlerta(c, ctx, tipo, q.rango ?? null))};
   });
 
@@ -427,7 +448,7 @@ export async function registrar({app, pool, config}) {
 
   read('/api/v1/inteligencia/operacional', LEER, async (c, req, auth) => {
     parse(z.strictObject({}), req.query ?? {});
-    const ctx = await contexto(c, config, auth, lector(req));
+    const ctx = await contextoConOcultos(c, config, auth, lector(req));
     const p = await pronostico(c, ctx), precision = await precisionPronostico(c, ctx);
     const registrado = p.configurado ? precision.historial.find(x => x.inicio === p.proxima.inicio) ?? null : null;
     const kpis = await finalizar(c, ctx, [
@@ -453,7 +474,7 @@ export async function registrar({app, pool, config}) {
   // ── Metas de indicadores (configuración versionada `inteligencia.metas`) ─────────────────────────
   read('/api/v1/inteligencia/metas', LEER, async (c, req, auth) => {
     parse(z.strictObject({}), req.query ?? {});
-    const ctx = await contexto(c, config, auth, lector(req));
+    const ctx = await contextoConOcultos(c, config, auth, lector(req));
     const meta = (await c.query(`SELECT s.revision::text AS revision,${isoText('v.created_at')} AS actualizado_at,u.display_name AS actualizado_por,v.reason AS motivo
       FROM settings_current s JOIN settings_versions v ON (v.laboratory_id,v.scope,v.revision)=(s.laboratory_id,s.scope,s.revision)
       JOIN users u ON (u.laboratory_id,u.id)=(v.laboratory_id,v.actor_id) WHERE s.laboratory_id=$1 AND s.scope='inteligencia.metas'`, [config.labId])).rows[0] ?? null;
@@ -510,7 +531,7 @@ export async function registrar({app, pool, config}) {
   // ── Estrategias ──────────────────────────────────────────────────────────────────────────────────
   read('/api/v1/inteligencia/estrategias', LEER, async (c, req, auth) => {
     parse(z.strictObject({}), req.query ?? {});
-    const ctx = await contexto(c, config, auth, lector(req));
+    const ctx = await contextoConOcultos(c, config, auth, lector(req));
     const rows = await proyectarEstrategias(c, ctx, (await c.query(`${ESTRATEGIA_SQL}
       ORDER BY CASE st.status WHEN 'en_curso' THEN 0 WHEN 'pausada' THEN 1 WHEN 'completada' THEN 2 ELSE 3 END,st.due_date,st.code`, [config.labId, ctx.hoy])).rows);
     return {...cabecera(ctx), items: rows, periodo_kpi: periodoPublico(await ventana(c, ctx, periodoPorDefecto(ctx))),
@@ -520,7 +541,7 @@ export async function registrar({app, pool, config}) {
 
   read('/api/v1/inteligencia/estrategias/:id/historial', LEER, async (c, req, auth) => {
     const {id} = parse(idParam, req.params);
-    const ctx = await contexto(c, config, auth, lector(req));
+    const ctx = await contextoConOcultos(c, config, auth, lector(req));
     const st = (await c.query('SELECT kpi_id FROM bi_strategies WHERE laboratory_id=$1 AND id=$2', [config.labId, id])).rows[0];
     if (!st) throw new ApiError(404, 'NO_ENCONTRADO');
     const oculta = Boolean(st.kpi_id && !puedeVer(ctx, st.kpi_id));
@@ -617,7 +638,7 @@ export async function registrar({app, pool, config}) {
   // vez: toma un bloqueo consultivo antes de buscar el registrado, y la base repite «uno por semana».
   async function registrarPronosticoSemanal(c, auth, key, {semana = null, bitacora = null} = {}) {
     await c.query("SELECT pg_advisory_xact_lock(hashtext('inteligencia.pronostico'))");
-    const ctx = await contexto(c, config, auth);
+    const ctx = await contextoConOcultos(c, config, auth);
     const p = await pronostico(c, ctx);
     if (!p.configurado) fail(409, 'CONFIGURACION_PENDIENTE', p.detalle);
     if (semana !== null && p.proxima.inicio !== semana) fail(409, 'SEMANA_CAMBIO', `solo se registra el pronóstico de la próxima semana (inicia el ${fechaDiaTexto(p.proxima.inicio)})`);

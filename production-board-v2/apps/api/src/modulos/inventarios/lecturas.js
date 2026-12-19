@@ -76,45 +76,48 @@ export function registrarLecturas({read, config}) {
     const q = parse(z.strictObject({dias: z.coerce.number().int().min(1).max(365).optional().default(30)}), req.query ?? {});
     const fecha = await fechaLaboratorio(c, config);
     const costeo = await costeoDe(c, config, auth);
-    const args = [config.labId, fecha, costeo.metodo];
+    // D-9 (David, 2026-12-16): quien cuenta a ciegas ve los totales sin los artículos que cuenta (total parcial, con aviso).
+    const ocultos = await ocultosPorConteo(c, config, auth);
+    const args = [config.labId, fecha, costeo.metodo, ocultos.lista];
     const porEstado = (await c.query(`${POSICIONES_SQL}${PARTES_SQL}
       SELECT state,count(*)::int AS posiciones,count(DISTINCT lot_id)::int AS lotes,sum(v)::text AS valor,
-        count(*) FILTER (WHERE unit_cost IS NULL)::int AS sin_costo FROM partes GROUP BY state`, args)).rows;
+        count(*) FILTER (WHERE unit_cost IS NULL)::int AS sin_costo FROM partes WHERE sku_id<>ALL($4::uuid[]) GROUP BY state`, args)).rows;
     const totales = (await c.query(`${POSICIONES_SQL} SELECT count(*)::int AS posiciones,count(DISTINCT lot_id)::int AS lotes,
         count(*) FILTER (WHERE state='caducado')::int AS vencidas,
-        count(*) FILTER (WHERE state IN ('cuarentena','bloqueado','danado'))::int AS retenidas FROM costed`, args)).rows[0];
+        count(*) FILTER (WHERE state IN ('cuarentena','bloqueado','danado'))::int AS retenidas FROM costed WHERE sku_id<>ALL($4::uuid[])`, args)).rows[0];
     const reorden = await reordenSql(c, config, fecha);
+    const reordenVisible = reorden.items.filter(r => ocultos.visible(r.sku_id));
     const skus = (await c.query('SELECT count(*) FILTER (WHERE active)::int AS activos,count(*)::int AS total FROM skus WHERE laboratory_id=$1', [config.labId])).rows[0];
     const desde = (await c.query(`SELECT ((clock_timestamp() AT TIME ZONE $1)::date-($2::int-1))::text AS d`, [config.laboratoryTimezone, q.dias])).rows[0].d;
     const merma = (await c.query(`SELECT count(*)::int AS registros,
         ${costeo.metodo ? 'round(sum(lo.quantity*mc.unit_cost),2)::text' : 'NULL::text'} AS valor
       FROM inventory_losses lo ${costeo.metodo ? 'LEFT JOIN inventory_movement_costs($1,$4::text) mc ON mc.movement_id=lo.movement_id' : ''}
-      WHERE lo.laboratory_id=$1 AND lo.created_at>=($2::date::timestamp AT TIME ZONE $3)`,
-    costeo.metodo ? [config.labId, desde, config.laboratoryTimezone, costeo.metodo] : [config.labId, desde, config.laboratoryTimezone])).rows[0];
-    const movs = (await c.query(`SELECT count(*)::int AS n FROM stock_movements WHERE laboratory_id=$1 AND created_at>=($2::date::timestamp AT TIME ZONE $3)`,
-      [config.labId, desde, config.laboratoryTimezone])).rows[0].n;
+      WHERE lo.laboratory_id=$1 AND lo.created_at>=($2::date::timestamp AT TIME ZONE $3) AND lo.sku_id<>ALL($5::uuid[]) ${costeo.metodo ? '' : 'AND $4::text IS NULL'}`,
+    [config.labId, desde, config.laboratoryTimezone, costeo.metodo, ocultos.lista])).rows[0];
+    const movs = (await c.query(`SELECT count(*)::int AS n FROM stock_movements WHERE laboratory_id=$1 AND created_at>=($2::date::timestamp AT TIME ZONE $3)
+        AND sku_id<>ALL($4::uuid[])`, [config.labId, desde, config.laboratoryTimezone, ocultos.lista])).rows[0].n;
     const recientes = (await c.query(`SELECT m.id,${isoText('m.created_at')} AS at,${TIPO_MOVIMIENTO_SQL} AS kind,m.quantity::text AS quantity,m.unit,
         s.code AS sku_code,s.display_name AS sku_name,m.lot_id,l.code AS lot_code,w.code AS warehouse_code,${ORIGEN_MOVIMIENTO_SQL} AS origin
       FROM stock_movements m JOIN skus s ON (s.laboratory_id,s.id)=(m.laboratory_id,m.sku_id) JOIN stock_lots l ON (l.laboratory_id,l.id)=(m.laboratory_id,m.lot_id)
       JOIN warehouses w ON (w.laboratory_id,w.id)=(m.laboratory_id,m.warehouse_id) ${TIPO_MOVIMIENTO_JOINS}
-      WHERE m.laboratory_id=$1 AND m.sku_id<>ALL($2::uuid[]) ORDER BY m.created_at DESC,m.id DESC LIMIT 5`, [config.labId, (await ocultosPorConteo(c, config, auth)).lista])).rows;
+      WHERE m.laboratory_id=$1 AND m.sku_id<>ALL($2::uuid[]) ORDER BY m.created_at DESC,m.id DESC LIMIT 5`, [config.labId, ocultos.lista])).rows;
     const alertas = (await c.query(`SELECT
-      (SELECT count(*) FROM inventory_lot_holds WHERE laboratory_id=$1 AND released_at IS NULL)::int AS retenciones,
-      (SELECT count(*) FROM inventory_recalls WHERE laboratory_id=$1 AND status='abierto')::int AS recalls_abiertos,
+      (SELECT count(*) FROM inventory_lot_holds WHERE laboratory_id=$1 AND released_at IS NULL AND sku_id<>ALL($2::uuid[]))::int AS retenciones,
+      (SELECT count(*) FROM inventory_recalls WHERE laboratory_id=$1 AND status='abierto' AND sku_id<>ALL($2::uuid[]))::int AS recalls_abiertos,
       (SELECT count(*) FROM inventory_counts WHERE laboratory_id=$1 AND status='en_revision')::int AS conteos_en_revision,
       (SELECT count(*) FROM inventory_counts WHERE laboratory_id=$1 AND status='abierto')::int AS conteos_abiertos,
-      (SELECT count(*) FROM inventory_purchase_requests WHERE laboratory_id=$1 AND status IN ('abierta','en_aprobacion'))::int AS solicitudes_en_proceso,
-      (SELECT count(*) FROM inventory_purchase_requests WHERE laboratory_id=$1 AND status='en_aprobacion')::int AS solicitudes_en_aprobacion,
+      (SELECT count(*) FROM inventory_purchase_requests WHERE laboratory_id=$1 AND status IN ('abierta','en_aprobacion') AND sku_id<>ALL($2::uuid[]))::int AS solicitudes_en_proceso,
+      (SELECT count(*) FROM inventory_purchase_requests WHERE laboratory_id=$1 AND status='en_aprobacion' AND sku_id<>ALL($2::uuid[]))::int AS solicitudes_en_aprobacion,
       (SELECT count(*) FROM inventory_purchase_orders WHERE laboratory_id=$1 AND status IN ('enviada','parcial'))::int AS ordenes_por_recibir,
-      (SELECT count(*) FROM stock_reservations WHERE laboratory_id=$1 AND status IN ('reservada','faltante'))::int AS reservas_activas,
-      (SELECT count(*) FROM stock_reservations WHERE laboratory_id=$1 AND status='faltante')::int AS reservas_faltantes,
-      (SELECT count(*) FROM inventory_open_units WHERE laboratory_id=$1 AND status='abierta')::int AS unidades_abiertas,
-      (SELECT count(*) FROM inventory_delivery_custody WHERE laboratory_id=$1 AND pending>0)::int AS material_por_resolver,
-      (SELECT count(*) FROM inventory_delivery_returns WHERE laboratory_id=$1 AND status='registrada')::int AS devoluciones_por_recibir,
-      (SELECT count(*) FROM inventory_delivery_returns WHERE laboratory_id=$1 AND status='sin_cuantificar')::int AS devoluciones_sin_cuantificar,
-      (SELECT count(*) FROM inventory_quarantine_items WHERE laboratory_id=$1 AND pending>0)::int AS cuarentena_por_evaluar,
-      ((SELECT count(*) FROM inventory_delivery_custody WHERE laboratory_id=$1 AND rejected>0)
-        +(SELECT count(*) FROM inventory_quarantine_items WHERE laboratory_id=$1 AND rejected>0))::int AS no_apto_por_baja`, [config.labId])).rows[0];
+      (SELECT count(*) FROM stock_reservations WHERE laboratory_id=$1 AND status IN ('reservada','faltante') AND sku_id<>ALL($2::uuid[]))::int AS reservas_activas,
+      (SELECT count(*) FROM stock_reservations WHERE laboratory_id=$1 AND status='faltante' AND sku_id<>ALL($2::uuid[]))::int AS reservas_faltantes,
+      (SELECT count(*) FROM inventory_open_units WHERE laboratory_id=$1 AND status='abierta' AND sku_id<>ALL($2::uuid[]))::int AS unidades_abiertas,
+      (SELECT count(*) FROM inventory_delivery_custody WHERE laboratory_id=$1 AND pending>0 AND sku_id<>ALL($2::uuid[]))::int AS material_por_resolver,
+      (SELECT count(*) FROM inventory_delivery_returns WHERE laboratory_id=$1 AND status='registrada' AND sku_id<>ALL($2::uuid[]))::int AS devoluciones_por_recibir,
+      (SELECT count(*) FROM inventory_delivery_returns WHERE laboratory_id=$1 AND status='sin_cuantificar' AND sku_id<>ALL($2::uuid[]))::int AS devoluciones_sin_cuantificar,
+      (SELECT count(*) FROM inventory_quarantine_items WHERE laboratory_id=$1 AND pending>0 AND sku_id<>ALL($2::uuid[]))::int AS cuarentena_por_evaluar,
+      ((SELECT count(*) FROM inventory_delivery_custody WHERE laboratory_id=$1 AND rejected>0 AND sku_id<>ALL($2::uuid[]))
+        +(SELECT count(*) FROM inventory_quarantine_items WHERE laboratory_id=$1 AND rejected>0 AND sku_id<>ALL($2::uuid[])))::int AS no_apto_por_baja`, [config.labId, ocultos.lista])).rows[0];
     const compras = labScope(auth, 'inventario.comprar') || verCostos(auth);
     return {lab_date: fecha, periodo: {dias: q.dias, desde},
       costs: {visible: costeo.visibles, method: costeo.metodo, pending: costeo.pendiente},
@@ -126,12 +129,13 @@ export function registrarLecturas({read, config}) {
         const r = porEstado.find(x => x.state === s);
         return {state: s, posiciones: r?.posiciones ?? 0, lotes: r?.lotes ?? 0, valor: costeo.metodo ? (r?.valor ?? '0.00') : null, sin_costo: r?.sin_costo ?? 0};
       }),
-      reorden: {configurado: reorden.configurado, reorden: reorden.items.filter(r => r.status === 'reorden').length,
-        critico: reorden.items.filter(r => r.status === 'critico').length, puntos: reorden.items.length},
+      reorden: {configurado: reorden.configurado, reorden: reordenVisible.filter(r => r.status === 'reorden').length,
+        critico: reordenVisible.filter(r => r.status === 'critico').length, puntos: reordenVisible.length},
       merma: {registros: merma.registros, valor: merma.valor},
       movimientos: {periodo: movs},
       recientes,
-      alertas: {...alertas, ...(compras ? {} : {solicitudes_en_proceso: null, solicitudes_en_aprobacion: null, ordenes_por_recibir: null})}};
+      alertas: {...alertas, ...(compras ? {} : {solicitudes_en_proceso: null, solicitudes_en_aprobacion: null, ordenes_por_recibir: null})},
+      partial_total: ocultos.lista.length > 0};
   });
 
   // ── Existencias por lote y almacén ───────────────────────────────────────────────────────────────────────────────
@@ -152,7 +156,7 @@ export function registrarLecturas({read, config}) {
     const out = page(rows, q.limit, codec, r => [r.sku_code, r.lot_code, r.warehouse_code]);
     return {lab_date: fecha, costs: {visible: costeo.visibles, method: costeo.metodo, pending: costeo.pendiente},
       total: resumen.total, value_total: costeo.metodo ? resumen.valor ?? '0.00' : null, sin_costo: costeo.metodo ? resumen.sin_costo : null,
-      items: out.items.map(r => posicion(r, !!costeo.metodo)), next_cursor: out.next_cursor, blind_count: ocultos.aviso};
+      items: out.items.map(r => posicion(r, !!costeo.metodo)), next_cursor: out.next_cursor, partial_total: ocultos.parcial};
   });
 
   // ── Kardex: libro mayor con el tipo de negocio y el documento de origen de cada movimiento ─────────────────────────────
@@ -166,7 +170,7 @@ export function registrarLecturas({read, config}) {
     const rows = (await c.query(`SELECT * FROM (${k.sql}) k WHERE ($${k.args.length + 1}::timestamptz IS NULL OR (k.ts,k.id)<($${k.args.length + 1}::timestamptz,$${k.args.length + 2}::uuid))
       ORDER BY k.ts DESC,k.id DESC LIMIT $${k.args.length + 3}`, [...k.args, cur?.[0] ?? null, cur?.[1] ?? null, q.limit + 1])).rows;
     const out = page(rows, q.limit, codec, r => [r.at_key, r.id], ['at_key', 'ts', 'unit_id']);
-    return {items: out.items, next_cursor: out.next_cursor, timezone: config.laboratoryTimezone, blind_count: ocultos.aviso};
+    return {items: out.items, next_cursor: out.next_cursor, timezone: config.laboratoryTimezone, partial_total: ocultos.parcial};
   });
 
   // ── Búsqueda de lotes (recall, almacén móvil, selectores) ───────────────────────────────────────────────────────────
@@ -187,7 +191,7 @@ export function registrarLecturas({read, config}) {
       q.con_existencia === '1', fecha, q.limit])).rows;
     const ocultos = await ocultosPorConteo(c, config, auth);
     return {lab_date: fecha, items: items.filter(r => ocultos.visible(r.sku_id)).map(r => ({...r, days_to_expiry: r.days_to_expiry === null ? null : Number(r.days_to_expiry)})),
-      blind_count: ocultos.aviso};
+      partial_total: ocultos.parcial};
   });
 
   // ── Detalle de lote: origen, existencias por almacén, kardex con saldos, retenciones, usos y recalls ─────────────────
@@ -322,22 +326,24 @@ export function registrarLecturas({read, config}) {
   read('/api/v1/inventario/costos/procedencia', [COSTOS], async (c, req, auth) => {
     const metodo = await metodoCosteo(c, config, auth);
     if (!metodo) return {method: null, classes: [], unknown: [], stock: []};
+    const ocultos = await ocultosPorConteo(c, config, auth);
     const clase = `CASE WHEN s.unit_cost IS NULL OR s.source='sin_costo' THEN 'desconocido'
       WHEN s.source='compra' THEN 'documento' WHEN s.source='entrega' THEN 'heredado' WHEN s.source='promedio' THEN 'derivado' ELSE 'referencia' END`;
     const base = `WITH s AS (SELECT x.movement_id,m.movement_type,m.quantity,m.created_at,m.sku_id,m.lot_id,
         CASE $2::text WHEN 'estandar' THEN x.cost_estandar WHEN 'promedio_ponderado' THEN x.cost_promedio ELSE x.cost_lote END AS unit_cost,
         CASE $2::text WHEN 'estandar' THEN x.source_estandar WHEN 'promedio_ponderado' THEN x.source_promedio ELSE x.source_lote END AS source
-      FROM inventory_movement_cost_snapshots x JOIN stock_movements m ON (m.laboratory_id,m.id)=(x.laboratory_id,x.movement_id) WHERE x.laboratory_id=$1)`;
+      FROM inventory_movement_cost_snapshots x JOIN stock_movements m ON (m.laboratory_id,m.id)=(x.laboratory_id,x.movement_id)
+      WHERE x.laboratory_id=$1 AND m.sku_id<>ALL($3::uuid[]))`;
     const clases = (await c.query(`${base} SELECT ${clase} AS clase,count(*)::int AS movimientos,
-        round(sum(abs(s.quantity)*s.unit_cost),2)::text AS valor_movido FROM s GROUP BY 1 ORDER BY 1`, [config.labId, metodo])).rows;
+        round(sum(abs(s.quantity)*s.unit_cost),2)::text AS valor_movido FROM s GROUP BY 1 ORDER BY 1`, [config.labId, metodo, ocultos.lista])).rows;
     const desconocidos = (await c.query(`${base} SELECT s.movement_id,${isoText('s.created_at')} AS at,s.movement_type,s.quantity::text AS quantity,sk.code AS sku_code,
         l.code AS lot_code FROM s JOIN skus sk ON (sk.laboratory_id,sk.id)=($1,s.sku_id) JOIN stock_lots l ON (l.laboratory_id,l.id)=($1,s.lot_id)
-      WHERE ${clase}='desconocido' ORDER BY s.created_at DESC LIMIT 50`, [config.labId, metodo])).rows;
+      WHERE ${clase}='desconocido' ORDER BY s.created_at DESC LIMIT 50`, [config.labId, metodo, ocultos.lista])).rows;
     // Existencia actual por fuente del costo con que se valora (inventory_lot_costs).
     const existencia = (await c.query(`SELECT lc.cost_source AS source,count(*)::int AS posiciones,round(sum(b.on_hand*lc.unit_cost),2)::text AS valor
-      FROM stock_balances b JOIN inventory_lot_costs($1,$2::text) lc ON lc.lot_id=b.lot_id WHERE b.laboratory_id=$1 AND b.on_hand>0 GROUP BY 1 ORDER BY 1`,
-    [config.labId, metodo])).rows;
-    return {method: metodo, classes: clases, unknown: desconocidos, stock: existencia};
+      FROM stock_balances b JOIN inventory_lot_costs($1,$2::text) lc ON lc.lot_id=b.lot_id WHERE b.laboratory_id=$1 AND b.on_hand>0 AND b.sku_id<>ALL($3::uuid[]) GROUP BY 1 ORDER BY 1`,
+    [config.labId, metodo, ocultos.lista])).rows;
+    return {method: metodo, classes: clases, unknown: desconocidos, stock: existencia, partial_total: ocultos.lista.length > 0};
   });
 
   read('/api/v1/inventario/valor', [COSTOS], async (c, req, auth) => {
@@ -345,25 +351,29 @@ export function registrarLecturas({read, config}) {
     const metodo = await metodoCosteo(c, config, auth);
     if (!metodo) fail(409, 'CONFIGURACION_PENDIENTE', 'el laboratorio no ha configurado inventario.costeo (método de costeo)');
     const fecha = await fechaLaboratorio(c, config);
-    const args = [config.labId, fecha, metodo];
-    const estados = (await c.query(`${POSICIONES_SQL}${PARTES_SQL}
-      SELECT state,sum(v)::text AS valor,count(*)::int AS posiciones FROM partes GROUP BY state`, args)).rows;
-    const almacenes = (await c.query(`${POSICIONES_SQL} SELECT warehouse_id,warehouse_code,warehouse_name,warehouse_kind,sum(value_num)::text AS valor,
-      count(DISTINCT sku_id)::int AS skus,count(*)::int AS posiciones FROM costed GROUP BY warehouse_id,warehouse_code,warehouse_name,warehouse_kind ORDER BY warehouse_code`, args)).rows;
-    const articulos = (await c.query(valorPorArticuloSql({valor: 'valor DESC NULLS LAST,s.code', codigo: 's.code'}[q.orden]), args)).rows;
     const ocultos = await ocultosPorConteo(c, config, auth);
-    const total = (await c.query(`${POSICIONES_SQL} SELECT sum(value_num)::text AS valor,count(*) FILTER (WHERE unit_cost IS NULL)::int AS sin_costo FROM costed`, args)).rows[0];
+    const args = [config.labId, fecha, metodo];
+    const conOcultos = [...args, ocultos.lista];
+    const estados = (await c.query(`${POSICIONES_SQL}${PARTES_SQL}
+      SELECT state,sum(v)::text AS valor,count(*)::int AS posiciones FROM partes WHERE sku_id<>ALL($4::uuid[]) GROUP BY state`, conOcultos)).rows;
+    const almacenes = (await c.query(`${POSICIONES_SQL} SELECT warehouse_id,warehouse_code,warehouse_name,warehouse_kind,sum(value_num)::text AS valor,
+      count(DISTINCT sku_id)::int AS skus,count(*)::int AS posiciones FROM costed WHERE sku_id<>ALL($4::uuid[])
+      GROUP BY warehouse_id,warehouse_code,warehouse_name,warehouse_kind ORDER BY warehouse_code`, conOcultos)).rows;
+    const articulos = (await c.query(valorPorArticuloSql({valor: 'valor DESC NULLS LAST,s.code', codigo: 's.code'}[q.orden]), args)).rows;
+    const total = (await c.query(`${POSICIONES_SQL} SELECT sum(value_num)::text AS valor,count(*) FILTER (WHERE unit_cost IS NULL)::int AS sin_costo FROM costed
+      WHERE sku_id<>ALL($4::uuid[])`, conOcultos)).rows[0];
     // Lo surtido sigue siendo inventario mientras no se consume: valor en custodia de producción (inventario en proceso),
     // al costo de su entrega. Se informa aparte de las existencias de almacén (no se suma a ellas).
     const custodia = (await c.query(`SELECT round(sum(open_qty*unit_cost),2)::text AS valor,count(*)::int AS entregas,count(*) FILTER (WHERE unit_cost IS NULL)::int AS sin_costo
-      FROM inventory_custody_value($1,$2::text)`, [config.labId, metodo])).rows[0];
+      FROM inventory_custody_value($1,$2::text) WHERE sku_id<>ALL($3::uuid[])`, [config.labId, metodo, ocultos.lista])).rows[0];
     const sumar = s => sumaValor(estados, s);
     return {lab_date: fecha, method: metodo, totals: {apto: sumar(['disponible', 'reservado', 'cuarentena']), perdida: sumar(['caducado', 'danado', 'bloqueado']),
       total: total.valor ?? '0.00', posiciones_sin_costo: total.sin_costo,
       en_custodia: {valor: custodia.valor ?? '0.00', entregas: custodia.entregas, sin_costo: custodia.sin_costo}},
       by_state: ESTADOS.map(s => ({state: s, valor: estados.find(e => e.state === s)?.valor ?? '0.00', posiciones: estados.find(e => e.state === s)?.posiciones ?? 0})),
       by_warehouse: almacenes,
-      by_article: articulos.filter(a => ocultos.visible(a.id)).map(a => ({...a, valor: a.valor === null ? null : String(a.valor)})), blind_count: ocultos.aviso};
+      by_article: articulos.filter(a => ocultos.visible(a.id)).map(a => ({...a, valor: a.valor === null ? null : String(a.valor)})),
+      partial_total: ocultos.parcial};
   });
 
   // ── Reportes del periodo ─────────────────────────────────────────────────────────────────────────────────────────
@@ -374,9 +384,12 @@ export function registrarLecturas({read, config}) {
     const hasta = q.dia_hasta ?? fecha;
     if (desde > hasta) fail(400, 'DATOS_INVALIDOS', 'rango de días invertido');
     const costeo = await costeoDe(c, config, auth);
+    // D-9 (David, 2026-12-16): quien cuenta a ciegas ve los totales y listas del periodo sin los artículos que cuenta.
+    const ocultos = await ocultosPorConteo(c, config, auth);
     const rango = `m.created_at>=($2::date::timestamp AT TIME ZONE $4) AND m.created_at<(($3::date+1)::timestamp AT TIME ZONE $4)`;
     const porTipo = (await c.query(`SELECT k.kind,count(*)::int AS movimientos FROM (SELECT ${TIPO_MOVIMIENTO_SQL} AS kind FROM stock_movements m ${TIPO_MOVIMIENTO_JOINS}
-      WHERE m.laboratory_id=$1 AND ${rango}) k GROUP BY k.kind ORDER BY count(*) DESC`, [config.labId, desde, hasta, config.laboratoryTimezone])).rows;
+      WHERE m.laboratory_id=$1 AND ${rango} AND m.sku_id<>ALL($5::uuid[])) k GROUP BY k.kind ORDER BY count(*) DESC`,
+    [config.labId, desde, hasta, config.laboratoryTimezone, ocultos.lista])).rows;
     // Material cargado a trabajos por artículo en su propia unidad (nunca se suman unidades distintas): cargos de
     // inventory_material_charges (042): consumo directo y desde custodia, pérdidas y bajas de custodia y la parte de la merma de un
     // disco que le toca a cada trabajo (D13, 273). Entregar a la custodia
@@ -385,8 +398,8 @@ export function registrarLecturas({read, config}) {
     const consumo = (await c.query(`SELECT s.id AS sku_id,s.code,s.display_name AS name,s.unit,sum(ch.quantity)::numeric(14,4)::text AS net_quantity,
         count(DISTINCT ch.order_id)::int AS orders ${costeo.metodo ? ',round(sum(ch.quantity*ch.unit_cost),2)::text AS valor' : ''}
       FROM inventory_material_charges($1,$5::text,NULL) ch JOIN skus s ON (s.laboratory_id,s.id)=($1,ch.sku_id)
-      WHERE ${rangoCh} GROUP BY s.id,s.code,s.display_name,s.unit ORDER BY ${costeo.metodo ? 'sum(ch.quantity*ch.unit_cost) DESC NULLS LAST' : 's.code'}`,
-    [config.labId, desde, hasta, config.laboratoryTimezone, costeo.metodo])).rows;
+      WHERE ${rangoCh} AND ch.sku_id<>ALL($6::uuid[]) GROUP BY s.id,s.code,s.display_name,s.unit ORDER BY ${costeo.metodo ? 'sum(ch.quantity*ch.unit_cost) DESC NULLS LAST' : 's.code'}`,
+    [config.labId, desde, hasta, config.laboratoryTimezone, costeo.metodo, ocultos.lista])).rows;
     // Costo de material por orden (costos) y margen ilustrativo contra el importe congelado (solo con economía de órdenes).
     const economia = labScope(auth, 'ordenes.economia') || labScope(auth, 'finanzas.leer');
     const porOrden = costeo.metodo ? (await c.query(`SELECT ch.order_id,oa.folio,round(sum(ch.quantity*ch.unit_cost),2)::text AS costo_material,
@@ -394,52 +407,55 @@ export function registrarLecturas({read, config}) {
         ${economia ? 'CASE WHEN oa.amount IS NULL THEN NULL ELSE round(oa.amount-sum(ch.quantity*ch.unit_cost),2)::text END' : 'NULL::text'} AS margen,
         ${economia ? 'CASE WHEN coalesce(oa.amount,0)=0 THEN NULL ELSE round((oa.amount-sum(ch.quantity*ch.unit_cost))/oa.amount*100,1)::text END' : 'NULL::text'} AS margen_pct,
         (bool_or(ch.unit_cost IS NULL) OR EXISTS(SELECT 1 FROM inventory_delivery_custody k WHERE k.laboratory_id=$1 AND k.order_id=ch.order_id
-          AND k.assigned+k.pending+k.in_return+k.rejected>0)) AS costo_incompleto
+          AND k.assigned+k.pending+k.in_return+k.rejected>0 AND k.sku_id<>ALL($6::uuid[]))) AS costo_incompleto
       FROM inventory_material_charges($1,$5::text,NULL) ch JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,ch.order_id)
-      WHERE ${rangoCh} GROUP BY ch.order_id,oa.folio,oa.amount ORDER BY sum(ch.quantity*ch.unit_cost) DESC NULLS LAST LIMIT 50`,
-    [config.labId, desde, hasta, config.laboratoryTimezone, costeo.metodo])).rows : null;
+      WHERE ${rangoCh} AND ch.sku_id<>ALL($6::uuid[]) GROUP BY ch.order_id,oa.folio,oa.amount ORDER BY sum(ch.quantity*ch.unit_cost) DESC NULLS LAST LIMIT 50`,
+    [config.labId, desde, hasta, config.laboratoryTimezone, costeo.metodo, ocultos.lista])).rows : null;
     // D13 (273): de la merma, lo que se repartió a las órdenes al cerrar un disco ya está en «material cargado a trabajos» y en el
     // costo de cada orden; se dice aparte para no sumarlo dos veces.
     const mermas = (await c.query(`SELECT lo.reason_code,t.label,count(*)::int AS registros ${costeo.metodo ? ',round(sum(lo.quantity*mc.unit_cost),2)::text AS valor' : ''}
       FROM inventory_losses lo JOIN stock_movements m ON (m.laboratory_id,m.id)=(lo.laboratory_id,lo.movement_id)
       JOIN tech_catalog_items t ON (t.laboratory_id,t.catalog_key,t.code)=(lo.laboratory_id,lo.reason_catalog,lo.reason_code)
       ${costeo.metodo ? 'LEFT JOIN inventory_movement_costs($1,$5::text) mc ON mc.movement_id=lo.movement_id' : ''}
-      WHERE lo.laboratory_id=$1 AND ${rango} ${costeo.metodo ? '' : 'AND $5::text IS NULL'} GROUP BY lo.reason_code,t.label ORDER BY count(*) DESC`,
-    [config.labId, desde, hasta, config.laboratoryTimezone, costeo.metodo])).rows;
+      WHERE lo.laboratory_id=$1 AND ${rango} AND lo.sku_id<>ALL($6::uuid[]) ${costeo.metodo ? '' : 'AND $5::text IS NULL'} GROUP BY lo.reason_code,t.label ORDER BY count(*) DESC`,
+    [config.labId, desde, hasta, config.laboratoryTimezone, costeo.metodo, ocultos.lista])).rows;
     const mermaRepartida = (await c.query(`SELECT coalesce(sum(x.n),0)::int AS registros,${costeo.metodo ? 'round(sum(x.v),2)::text' : 'NULL::text'} AS valor
       FROM (SELECT 1 AS n,${costeo.metodo ? 'r.q*mc.unit_cost' : 'NULL::numeric'} AS v FROM inventory_losses lo JOIN stock_movements m ON (m.laboratory_id,m.id)=(lo.laboratory_id,lo.movement_id)
         JOIN LATERAL (SELECT sum(a.quantity) AS q FROM inventory_loss_allocations a WHERE a.laboratory_id=lo.laboratory_id AND a.loss_id=lo.id) r ON r.q IS NOT NULL
         ${costeo.metodo ? 'LEFT JOIN inventory_movement_costs($1,$5::text) mc ON mc.movement_id=lo.movement_id' : ''}
-        WHERE lo.laboratory_id=$1 AND ${rango} ${costeo.metodo ? '' : 'AND $5::text IS NULL'}) x`,
-    [config.labId, desde, hasta, config.laboratoryTimezone, costeo.metodo])).rows[0];
+        WHERE lo.laboratory_id=$1 AND ${rango} AND lo.sku_id<>ALL($6::uuid[]) ${costeo.metodo ? '' : 'AND $5::text IS NULL'}) x`,
+    [config.labId, desde, hasta, config.laboratoryTimezone, costeo.metodo, ocultos.lista])).rows[0];
     // Diferencias entre lo estimado y lo consumido del periodo (D20): solicitudes por causa y estado, y consumo superior a lo
     // estimado por motivo del catálogo (cantidades en su unidad, por artículo).
     const rangoDif = `d.requested_at>=($2::date::timestamp AT TIME ZONE $4) AND d.requested_at<(($3::date+1)::timestamp AT TIME ZONE $4)`;
     const diferencias = (await c.query(`SELECT d.cause,d.status,count(*)::int AS registros,count(DISTINCT d.order_id)::int AS orders FROM inventory_demand_differences d
-      WHERE d.laboratory_id=$1 AND ${rangoDif} GROUP BY d.cause,d.status ORDER BY d.cause,d.status`, [config.labId, desde, hasta, config.laboratoryTimezone])).rows;
+      WHERE d.laboratory_id=$1 AND ${rangoDif} AND d.sku_id<>ALL($5::uuid[]) GROUP BY d.cause,d.status ORDER BY d.cause,d.status`,
+    [config.labId, desde, hasta, config.laboratoryTimezone, ocultos.lista])).rows;
     const superior = (await c.query(`SELECT co.excess_reason_code AS reason_code,t.label,s.code AS sku_code,s.unit,count(*)::int AS registros,
         sum(co.excess_quantity)::numeric(14,4)::text AS quantity,count(DISTINCT co.order_id)::int AS orders
       FROM inventory_consumptions co JOIN skus s ON (s.laboratory_id,s.id)=(co.laboratory_id,co.sku_id)
       JOIN tech_catalog_items t ON (t.laboratory_id,t.catalog_key,t.code)=(co.laboratory_id,co.excess_reason_catalog,co.excess_reason_code)
       WHERE co.laboratory_id=$1 AND co.excess_quantity>0 AND co.created_at>=($2::date::timestamp AT TIME ZONE $4) AND co.created_at<(($3::date+1)::timestamp AT TIME ZONE $4)
-      GROUP BY co.excess_reason_code,t.label,s.code,s.unit ORDER BY t.label,s.code`, [config.labId, desde, hasta, config.laboratoryTimezone])).rows;
+        AND co.sku_id<>ALL($5::uuid[])
+      GROUP BY co.excess_reason_code,t.label,s.code,s.unit ORDER BY t.label,s.code`, [config.labId, desde, hasta, config.laboratoryTimezone, ocultos.lista])).rows;
     // Cobertura duplicada vigente: diferencias aceptadas que un consumo posterior contradijo (D25: se ratifican o revocan en Diferencias). Es un estado de
     // la línea, no un movimiento del periodo: se lista mientras dure, para que el motivo del consumo no la oculte.
     const duplicada = (await c.query(`SELECT oa.folio,w.position,s.code AS sku_code,s.unit,ml.accepted::text AS accepted,ml.accepted_effective::text AS accepted_effective,
         ml.duplicated::text AS duplicated
       FROM (SELECT DISTINCT d.work_id,d.sku_id FROM inventory_demand_differences d JOIN works w ON (w.laboratory_id,w.id)=(d.laboratory_id,d.work_id)
-        WHERE d.laboratory_id=$1 AND d.status='aceptada' AND d.work_revision=w.work_revision) x
+        WHERE d.laboratory_id=$1 AND d.status='aceptada' AND d.work_revision=w.work_revision AND d.sku_id<>ALL($2::uuid[])) x
       JOIN works w ON (w.laboratory_id,w.id)=($1,x.work_id) JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(w.laboratory_id,w.order_id)
       JOIN skus s ON (s.laboratory_id,s.id)=($1,x.sku_id) CROSS JOIN LATERAL inventory_material_line($1,x.work_id,x.sku_id) ml
-      WHERE ml.duplicated>0 ORDER BY oa.folio,w.position,s.code LIMIT 200`, [config.labId])).rows;
+      WHERE ml.duplicated>0 ORDER BY oa.folio,w.position,s.code LIMIT 200`, [config.labId, ocultos.lista])).rows;
     let valor = null;
     if (costeo.metodo) {
-      const args = [config.labId, fecha, costeo.metodo];
+      const args = [config.labId, fecha, costeo.metodo, ocultos.lista];
       const est = (await c.query(`${POSICIONES_SQL}${PARTES_SQL}
-        SELECT state,sum(v)::text AS valor FROM partes GROUP BY state`, args)).rows;
+        SELECT state,sum(v)::text AS valor FROM partes WHERE sku_id<>ALL($4::uuid[]) GROUP BY state`, args)).rows;
       const alm = (await c.query(`${POSICIONES_SQL} SELECT warehouse_code,warehouse_name,sum(value_num)::text AS valor,count(DISTINCT sku_id)::int AS skus
-        FROM costed GROUP BY warehouse_code,warehouse_name ORDER BY warehouse_code`, args)).rows;
-      const custodia = (await c.query('SELECT round(sum(open_qty*unit_cost),2)::text AS valor FROM inventory_custody_value($1,$2::text)', [config.labId, costeo.metodo])).rows[0];
+        FROM costed WHERE sku_id<>ALL($4::uuid[]) GROUP BY warehouse_code,warehouse_name ORDER BY warehouse_code`, args)).rows;
+      const custodia = (await c.query('SELECT round(sum(open_qty*unit_cost),2)::text AS valor FROM inventory_custody_value($1,$2::text) WHERE sku_id<>ALL($3::uuid[])',
+        [config.labId, costeo.metodo, ocultos.lista])).rows[0];
       valor = {al: fecha, alcance: 'existencia_actual', en_custodia: custodia.valor ?? '0.00',
         apto: sumaValor(est, ['disponible', 'reservado', 'cuarentena']), perdida: sumaValor(est, ['caducado', 'danado', 'bloqueado']),
         total: sumaValor(est, ESTADOS), by_state: ESTADOS.map(s => ({state: s, valor: est.find(e => e.state === s)?.valor ?? '0.00'})), by_warehouse: alm};
@@ -447,7 +463,7 @@ export function registrarLecturas({read, config}) {
     return {lab_date: fecha, periodo: {desde, hasta, timezone: config.laboratoryTimezone},
       costs: {visible: costeo.visibles, method: costeo.metodo, pending: costeo.pendiente}, economy_visible: economia,
       movimientos_por_tipo: porTipo, consumo_por_articulo: consumo, costo_por_orden: porOrden, merma_por_motivo: mermas, merma_repartida: mermaRepartida, valor,
-      diferencias: {por_causa: diferencias, consumo_superior: superior, cobertura_duplicada: duplicada}};
+      diferencias: {por_causa: diferencias, consumo_superior: superior, cobertura_duplicada: duplicada}, partial_total: ocultos.lista.length > 0};
   });
 
   // ── Opciones de formularios (almacenes, artículos, unidades, categorías, motivos, estaciones, personal, proveedores) ──

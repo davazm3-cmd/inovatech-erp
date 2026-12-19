@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { STOCK_STATES, STOCK_STATE_ORDER, MOVEMENT_KINDS, TONE_BAR, fmtQty, fmtMoney, fmtDate } from './meta';
 import { toneDot } from './shared';
-import { QueryState } from './ui';
+import { AvisoTotalParcial, QueryState } from './ui';
 import { useInvQuery } from './useInventario';
 import SaldosFecha from './SaldosFecha';
 
@@ -58,6 +58,7 @@ const Reportes = () => {
                 Periodo {fmtDate(d.periodo.desde)} – {fmtDate(d.periodo.hasta)} ({d.periodo.timezone}).
                 {!costos && (d.costs.visible ? ' Sin método de costeo configurado: se muestran cantidades.' : ' Los valores en pesos requieren «Pagos y costos».')}
               </p>
+              <div className="mt-2"><AvisoTotalParcial parcial={d.partial_total} /></div>
 
               {d.valor && (
                 <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">

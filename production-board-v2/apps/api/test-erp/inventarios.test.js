@@ -505,8 +505,9 @@ test('D6 (c) conteo ciego real: mientras el conteo está abierto, quien cuenta n
   assert.deepEqual(await loVe(S.almacen), oculto, 'quien abrió el conteo ciego no ve la existencia');
   const ciega = await filaLista(S.almacen);
   assert.deepEqual([ciega.available, ciega.by_state, ciega.reorder_status, ciega.stock_hidden], [null, null, null, true], 'conteo ciego: disponible, desglose y reorden van en null');
-  const aviso = (await http.get(S.almacen, listas.existencias)).body.blind_count;
-  assert.deepEqual([aviso.hidden_skus, aviso.counts], [1, [k.body.folio]]);
+  // D-9 (David, 2026-12-17): un solo aviso, el de total parcial; la lista no dice cuántos artículos ni qué conteos se ocultan.
+  const aviso = (await http.get(S.almacen, listas.existencias)).body;
+  assert.deepEqual([aviso.partial_total, aviso.blind_count], [true, undefined]);
   const detalle = await http.get(S.almacen, `/api/v1/inventario/lotes/${lot}`);
   assert.equal(detalle.body.code, 'CONTEO_CIEGO_EN_CURSO');
   assert.deepEqual(await loVe(S.coordinador), visible, 'quien no cuenta lo sigue viendo');
